@@ -1,4 +1,5 @@
-import type { Chart } from "../catalog";
+import { columns, leastOf, pack } from "../arrange";
+import type { Card, Chart } from "../catalog";
 
 const [one, two, three] = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"];
 const months = "4,34 22,24 40,28 58,14 76,18 92,6";
@@ -47,11 +48,43 @@ const drawings: Record<Chart | "columns", React.ReactNode> = {
   )),
 };
 
+const drawingOf = (chart: Chart, isByMonth: boolean) => drawings[chart === "bar" && isByMonth ? "columns" : chart];
+
 /** How each way to show a card looks like, with made-up numbers. The name beside it is what is said. */
 export function ChartExample({ chart, isByMonth }: { chart: Chart; isByMonth: boolean }) {
   return (
     <svg aria-hidden viewBox="0 0 96 40" className="h-auto w-full max-w-32">
-      {drawings[chart === "bar" && isByMonth ? "columns" : chart]}
+      {drawingOf(chart, isByMonth)}
+    </svg>
+  );
+}
+
+const [columnWidth, stepHeight, stepsShown] = [16, 8, 26];
+
+/** A whole arrangement in small: each card in its place, with its size. What is below the drawing is left out. */
+export function PanelExample({ cards }: { cards: Card[] }) {
+  const sizes = cards.map((card) => {
+    const least = leastOf(card);
+    return { width: Math.max(card.width, least.width), height: Math.max(card.height, least.height) };
+  });
+  const [width, height] = [columns * columnWidth, stepsShown * stepHeight];
+  return (
+    <svg aria-hidden viewBox={`0 0 ${width} ${height}`} className="h-auto w-full max-w-32">
+      {cards.length === 0 && <rect x={2} y={2} width={width - 4} height={height - 4} rx={8} fill="none" stroke="var(--input)" strokeWidth={2} strokeDasharray="8 6" />}
+      {pack(sizes).map(({ column, step }, index) => {
+        const { id, chart, group_by } = cards[index];
+        const size = sizes[index];
+        if (step + size.height > stepsShown) return null;
+        const box = { x: column * columnWidth + 2, y: step * stepHeight + 2, width: size.width * columnWidth - 4, height: size.height * stepHeight - 4 };
+        return (
+          <g key={id}>
+            <rect {...box} rx={4} fill="var(--card)" stroke="var(--input)" />
+            <svg x={box.x + 6} y={box.y + 4} width={box.width - 12} height={box.height - 8} viewBox="0 0 96 40" className="text-foreground">
+              {drawingOf(chart ?? "number", group_by === "month")}
+            </svg>
+          </g>
+        );
+      })}
     </svg>
   );
 }

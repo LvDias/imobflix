@@ -174,7 +174,7 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 ### Commission of a closed deal
 
 78. `finance` consumes `deal.closed` and `deal.reopened` as in the event contract below. A test publishes hand-built events through the outbox and the dispatcher, without the `customers` crate.
-79. `deal.closed` with a fee creates one commission A revisar, with the amount, the closing date and the deal. It enters no total, cash flow or notice. The same `closing_id` delivered twice creates one. A fee of zero creates none.
+79. `deal.closed` with a fee creates one commission A revisar, with the amount, the closing date and the deal. It enters no total, cash flow or notice. The same `closing_id` delivered twice creates one. A fee of zero creates none. The share of another broker in it is in `partner-share.md`.
 80. Commissions are seen by who can open at least one company book; once confirmed, only by who can open the book it went to. The buyer's name appears only to who has `customer:read`. If the deal cannot be read, the screen shows "Negócio fechado em DD/MM/AAAA" and everything else works.
 81. Confirming asks for company book, category of Receita (suggested Vendas diretas), amount, number of installments and date of the first, and creates the entries as Aguardando with the split of criterion 20. Each part's date and amount can be changed before confirming; if the sum differs from the commission, the screen shows the difference and asks for confirmation. If the chosen book already has an income with the amount of an installment, up to 60 days from it, that is of no commission nor transfer, the screen shows it and asks whether it is the same money. Confirming twice creates the entries once.
 82. A commission can be discarded, with confirmation, and restored to A revisar.
@@ -188,7 +188,7 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 
 ### Future import (Phase 5)
 
-87. Entries, categories, cards, charges, budgets, card debts, loans and assets accept an optional `external_reference`, up to 100 characters, not unique, never used as a key and shown only in the details. An entry also says its origin (manual, statement, transfer, charge, loan, commission). Nothing else is built for the import.
+87. Entries, categories, cards, charges, budgets, card debts, loans and assets accept an optional `external_reference`, up to 100 characters, not unique, never used as a key and shown only in the details. An entry also says its origin (manual, statement, transfer, charge, loan, commission, share of a partner). Nothing else is built for the import.
 88. The totals per month and group come from one read endpoint, the same used by the cash flow, so that the import can be compared with the spreadsheet.
 
 ### Quality
@@ -265,7 +265,7 @@ What `finance` does with each event is in criteria 78 to 85.
 - Importing card invoices, partial payment of an invoice, refunds on a card (cancel or correct the purchase), suggested categories on import, undoing a whole import, splitting one statement line into two entries.
 - Entries created by themselves from a frequency, and unpaid charges in the cash flow.
 - Read-only access to a book, or access given by someone other than the owner.
-- Bank connection, invoices (nota fiscal), taxes, exporting. Notices by WhatsApp or push.
+- Bank connection, invoices (nota fiscal), taxes. Exporting was left out too, and came later only as the spreadsheet of Lançamentos and of Fluxo de caixa (`screens/phase-3-entries.md`). Notices by WhatsApp or push.
 - Affiliate commission to pay (Phase 4.1). MCP tools, batch registration and its undo (Phase 5).
 
 ## Tasks

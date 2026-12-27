@@ -16,6 +16,7 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { periodLabel, wholeYear, widerPeriods, type Period } from "../../shared/periods";
 import { entriesPerPage, useEntries } from "../api/entries";
+import { DownloadEntries } from "./download-entries";
 import { EntryFiltersBar } from "./entry-filters";
 import { EntryList, EntryTotals } from "./entry-list";
 import { EntrySheets, useEntrySheets, type ShowFrom } from "./entry-sheets";
@@ -76,6 +77,7 @@ function Entries({
   const searchRef = useRef<HTMLInputElement>(null);
   const query = useEntries(book.id, toEntryQuery(filters, period, page), filters.lancamento);
   const filtered = countOf(filters, filterNames) > 0;
+  const everyPage = toEntryQuery(filters, period, 1);
   const total = query.isPlaceholderData || query.isError ? undefined : query.data?.meta.total;
   const searched = filters.busca !== "" && !filters.comissao && !filters.lancamento;
   const widerSearches = widerPeriods(period).map(({ year }) => (
@@ -205,6 +207,23 @@ function Entries({
             return (
               <div className="space-y-6">
                 <EntryTotals totals={totals} hasCancelled={data.some(({ status }) => status === "cancelled")} />
+                {!filters.lancamento && (
+                  <DownloadEntries
+                    key={JSON.stringify(everyPage)}
+                    bookId={book.id}
+                    query={everyPage}
+                    title={`Lançamentos de ${filters.comissao ? "uma comissão" : periodLabel(period)}`}
+                    notes={[
+                      filters.comissao
+                        ? "Só os lançamentos de uma comissão, de todas as datas."
+                        : `Período: ${periodLabel(period)}.`,
+                      `Livro: ${book.name}`,
+                      ...(countOf({ ...filters, comissao: "" }, filterNames) > 0
+                        ? ["Só os lançamentos dos filtros escolhidos."]
+                        : []),
+                    ]}
+                  />
+                )}
                 <EntryList
                   entries={data}
                   showFrom={showFrom}

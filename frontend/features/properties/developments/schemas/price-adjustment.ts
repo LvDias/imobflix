@@ -33,19 +33,24 @@ export function withChanges(adjusted: Adjusted, changes: FieldChange[]): Adjuste
   return { ...adjusted, ...Object.fromEntries(added) };
 }
 
-/** Without the adjustments: what was typed over one stays. `planIds` are the ones whose price went back. */
+/**
+ * Without the adjustments: what was typed over one stays. `planIds` are the ones whose price went back,
+ * and `isAny` says whether any amount did, also a down payment or an installment alone.
+ */
 export function beforeAdjusting(prices: PriceListValues["prices"], adjusted: Adjusted) {
   const planIds: string[] = [];
+  let isAny = false;
   const back = Object.entries(prices).map(([planId, values]) => {
     const fields = priceFields.map((field) => {
       const entry = adjusted[adjustedKey({ planId, field })];
       if (entry?.last !== values[field]) return [field, values[field]];
+      isAny = true;
       if (field === "price") planIds.push(planId);
       return [field, entry.first];
     });
     return [planId, { ...values, ...Object.fromEntries(fields) }];
   });
-  return { prices: Object.fromEntries(back) as PriceListValues["prices"], planIds };
+  return { prices: Object.fromEntries(back) as PriceListValues["prices"], planIds, isAny };
 }
 
 export function adjustmentChanges(prices: PriceListValues["prices"], planIds: string[], share: number, withTerms: boolean) {

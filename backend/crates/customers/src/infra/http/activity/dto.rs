@@ -219,6 +219,9 @@ enum TimelineChangeDto {
     DealEdited {
         fields: Vec<String>,
     },
+    /// Neither who referred nor the reason.
+    ReferralChanged,
+    ReferralRemoved,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -288,6 +291,8 @@ impl TimelineContentDto {
             HistoryChange::ContactMerged { .. } => TimelineChangeDto::ContactMerged,
             HistoryChange::ContactAssigned { .. } => TimelineChangeDto::ContactAssigned,
             HistoryChange::DealEdited { fields } => TimelineChangeDto::DealEdited { fields },
+            HistoryChange::ReferralChanged { .. } => TimelineChangeDto::ReferralChanged,
+            HistoryChange::ReferralRemoved { .. } => TimelineChangeDto::ReferralRemoved,
             HistoryChange::SiteForm {
                 form_name, message, ..
             } => {

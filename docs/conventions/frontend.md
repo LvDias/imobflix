@@ -7,12 +7,22 @@
 - Leaving a field never moves the page: the button under the mouse would slip away and the click would be lost. Reserve the line of a text that appears on blur; test with `clickLeavingTheField` of `e2e/click-leaving-the-field.ts`.
 - A page that Next hides takes the focus from its field, and `register` would then save it as empty. `useQuietHiddenFields`, in `Providers`, keeps that blur from every form: a form needs nothing of its own, and nothing may count on a blur to save what was typed.
 - Every screen has loading, empty and error states. WCAG 2.2 AA. Works at 360 px.
-- The API is same-origin under `/api`; never store tokens in `localStorage`.
+- The API is same-origin under `/api`; never store tokens in `localStorage`. A browser may block it, and then even reading it throws: every use is inside a `try`, and the page works without it. The same for `BroadcastChannel`, with `openChannel`. With all storage blocked the site does not work: Chromium then refuses `navigator.locks` too, which the refresh of the session needs.
 - The brand name lives in one place (`lib/brand.ts`).
 
 ## Focus
 
 `components/shared/focus-next.ts` moves the focus after the screen changes: `useAfterRedraw`, `useRemovalLanding` (the row that had it is gone) and `focusNext`. To ask whether the person is still there, use `isFocusAround`, not `document.body`: a click in Safari leaves the focus on the page around the button. Never `requestAnimationFrame`.
+
+## Licences of others
+
+The build drops the notices from the code, so the site gives them in `/licencas.txt`, linked at the foot of the terms and of the privacy policy. `scripts/notices.ts` writes it from the installed packages.
+
+- **After a change in the dependencies,** run `pnpm gen:notices` and commit the file. A test fails while it is old.
+- **It stops** at a package without a licence text, or with a licence that is not in `onlyAskForTheNotice`. Read the licence before adding it there. GPL, LGPL, AGPL and MPL ask for more than a notice: ask first.
+- **What no package tells** (a font, a component copied from another project, a library inside another one) goes in `byHand`, with its text in `scripts/notices/`. What `pdfjs-dist` brings already minified goes in `insidePdf`: the source maps in its package say what it is, and the script stops at a piece that is not there.
+- `e2e/notices.spec.ts` compares the file with what the build really sent: the packages in the source maps, which only a build with `E2E_FIXTURES` has, and the fonts of the CSS. It does not see code that was copied into ours, nor what a library brings already minified.
+- The API and the database run only on our server and nobody receives a copy, so they have no notice here. `backend/deny.toml` keeps out of the API the licences that would ask for more.
 
 ## Money, dates and phones
 

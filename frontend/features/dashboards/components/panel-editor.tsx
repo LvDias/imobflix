@@ -4,18 +4,17 @@ import { useRouter } from "next/navigation";
 import { LayoutDashboard } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { useAfterRedraw } from "@/components/shared/focus-next";
-import { isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
+import { useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { toTyped } from "@/lib/formula/panel";
 import { useCreditCards, type Asked, type Numbers } from "../api/use-dashboard";
-import { useRemovePanel, useSavePanel, type Panel } from "../api/use-saved-panel";
+import { useSavePanel, type Panel, type Sending } from "../api/use-saved-panel";
 import { engineCards } from "../calculation";
 import { columns, tallest } from "../arrange";
 import { askedOf, cardOf, freeId, leavingWith, written, type Card, type Entry, type Offer } from "../catalog";
@@ -67,7 +66,8 @@ export function PanelEditor({
   numbers?: Numbers[];
   isReading: boolean;
   onReload: () => Promise<unknown>;
-  onEnd: () => void;
+  // "Pronto" stays in this panel, also without a change. Given up, the address says which one opens.
+  onEnd: (stay?: Panel) => void;
 }) {
   const router = useRouter();
   // As they were when the editing began: read again meanwhile, a newer version would be written over without a word.
@@ -80,10 +80,10 @@ export function PanelEditor({
   const listRef = useRef<HTMLDivElement>(null);
   const afterRedraw = useAfterRedraw();
   const saving = useSavePanel();
-  const removing = useRemovePanel();
   // While it is sent, a change would be lost without a word, and "Cancelar" would not be true.
-  const isBusy = saving.isPending || removing.isPending;
-  const lost = useRef<string[]>([]);
+  const isBusy = saving.isPending;
+  const sending = useRef<Sending>({ lost: [] });
+  const afterSuccess = useAfterSuccess();
   const lateFailure = useLateFailure(undefined, { name: "Painel", recordId: "panel" });
   const dirty = written(cards) !== written(start);
   // Only prepared: a formula is calculated in its own sheet, so that a heavy panel always opens to be changed.
@@ -208,37 +208,27 @@ export function PanelEditor({
     // With a card in the hand, what is on the screen is not yet what would be sent.
     if (isBusy || giveUp.current) return;
     // With a lost answer, what is saved may not be how it began.
-    if (!dirty && lost.current.length === 0) return onEnd();
+    if (!dirty && sending.current.lost.length === 0) return onEnd(base ?? undefined);
     // Not the callbacks of the mutation: they do not run on a page left behind.
+    let saved: Panel;
     try {
-      await saving.mutateAsync({ cards, base, lost: lost.current });
+      saved = await saving.mutateAsync({ name: base?.name ?? "Painel", cards, base, remakes: true, sending: sending.current });
     } catch (error) {
-      if (error instanceof Error && isUnconfirmed(error)) lost.current.push(written(cards));
       return void lateFailure(error);
     }
     lateFailure.answered();
     toast.success("Painel salvo.");
-    onEnd();
+    // On a page left behind it waits: the address on the screen is of another one.
+    const end = () => onEnd(saved);
+    afterSuccess(end, end);
   }
 
   function leave() {
     onEnd();
-    if (lost.current.length === 0) return;
+    if (sending.current.lost.length === 0) return;
     toast.warning("O último envio pode ter sido salvo.");
     // Failed, it leaves the panel as it was read before, and the notice already said what may have happened.
     onReload().catch(() => {});
-  }
-
-  async function goBack(id: string) {
-    if (isBusy) return;
-    try {
-      await removing.mutateAsync(id);
-    } catch (error) {
-      return void lateFailure(error);
-    }
-    lateFailure.answered();
-    toast.success("O painel pronto voltou.");
-    onEnd();
   }
 
   return (
@@ -367,29 +357,6 @@ export function PanelEditor({
           );
         })}
       </div>
-      {base && (
-        <div className="space-y-3 border-t pt-4">
-          <ConfirmDialog
-            trigger={
-              <Button variant="outline" className="h-11 md:h-9" aria-disabled={removing.isPending}>
-                {removing.isPending ? "Voltando…" : "Voltar ao painel pronto"}
-              </Button>
-            }
-            title="Voltar ao painel pronto?"
-            description="Os cartões e as fórmulas que você montou são apagados, e não dá para desfazer. Os números do Financeiro e dos negócios continuam como estão."
-            confirmLabel="Apagar o meu e voltar"
-            onConfirm={() => void goBack(base.id)}
-            headingRef={headingRef}
-          />
-          {removing.error && (
-            <SaveFailure
-              key={removing.submittedAt}
-              error={removing.error}
-              unconfirmed={maybeDone(removing.error, "o painel pronto voltou", "toque de novo em Voltar ao painel pronto")}
-            />
-          )}
-        </div>
-      )}
       <LeaveDialog
         open={asking || exit !== undefined}
         onStay={() => {

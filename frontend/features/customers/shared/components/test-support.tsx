@@ -47,6 +47,7 @@ export function renderSignedIn(
   properties_enabled = false,
   developments_enabled = false,
   rental_months_enabled = false,
+  visits_enabled?: boolean,
   development_units_enabled = false,
 ) {
   const client = createQueryClient();
@@ -62,6 +63,7 @@ export function renderSignedIn(
     developments_enabled,
     development_units_enabled,
     rental_months_enabled,
+    visits_enabled,
     workspace: { id: "conta", role: "broker", permissions },
     workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind }],
   });

@@ -23,13 +23,14 @@ import { PropertyArrivalsBlock } from "@/features/properties/home/components/pro
 import { PriceListNoticesBlock } from "@/features/properties/home/components/price-list-notices";
 import { ReservationNoticesBlock } from "@/features/properties/home/components/reservation-notices";
 import { RentalNoticesBlock } from "@/features/properties/home/components/rental-notices";
+import { PropertySearch } from "@/features/properties/search/components/property-search";
 import { FirstStepsProfile } from "@/features/profile/components/first-steps-profile";
 import { TermsNotice } from "@/features/terms/components/terms-notice";
 
 export const metadata: Metadata = { title: "Início" };
 
 const entries: HomeEntry[] = [
-  { id: "today", permission: "customer:read", block: <TodayBlock /> },
+  { id: "today", permission: "customer:read", block: <TodayBlock PropertySearch={PropertySearch} /> },
   { id: "late-months", permission: "property:read", block: <MonthNoticesBlock kind="late" /> },
   { id: "transfers", permission: "property:read", block: <MonthNoticesBlock kind="transfer" /> },
   { id: "charges", permission: "finance:access", block: <ChargesBlock /> },

@@ -23,23 +23,41 @@ fn property_use(building_use: BuildingUse) -> PropertyUse {
     }
 }
 
+fn property_name((id, code, title, is_removed): (Uuid, String, String, bool)) -> PropertyName {
+    PropertyName {
+        id,
+        code,
+        title,
+        is_removed,
+    }
+}
+
+impl PropertiesOfDeals {
+    fn is_open(&self, actor: &Actor) -> bool {
+        self.is_enabled && (actor.agency_member_id().is_none() || self.is_open_to_agencies)
+    }
+}
+
 #[async_trait]
 impl PropertyDirectory for PropertiesOfDeals {
     async fn names(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<PropertyName>, UseCaseError> {
-        let is_open = actor.agency_member_id().is_none() || self.is_open_to_agencies;
-        if !self.is_enabled || !is_open {
+        if !self.is_open(actor) {
             return Ok(Vec::new());
         }
         let named = properties::named_properties(&self.pool, actor, ids).await?;
-        let named = named
-            .into_iter()
-            .map(|(id, code, title, is_removed)| PropertyName {
-                id,
-                code,
-                title,
-                is_removed,
-            });
-        Ok(named.collect())
+        Ok(named.into_iter().map(property_name).collect())
+    }
+
+    async fn overviewed(
+        &self,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<Vec<PropertyName>, UseCaseError> {
+        if !self.is_open(actor) {
+            return Ok(Vec::new());
+        }
+        let named = properties::overviewed_properties(&self.pool, actor, ids).await?;
+        Ok(named.into_iter().map(property_name).collect())
     }
 
     async fn find(
@@ -47,8 +65,7 @@ impl PropertyDirectory for PropertiesOfDeals {
         actor: &Actor,
         id: Uuid,
     ) -> Result<Option<RegisteredProperty>, UseCaseError> {
-        let is_open = actor.agency_member_id().is_none() || self.is_open_to_agencies;
-        if !self.is_enabled || !is_open {
+        if !self.is_open(actor) {
             return Ok(None);
         }
         let found = properties::deal_copy(&self.pool, actor, id).await?;

@@ -275,7 +275,7 @@ function PriceListForm({
     }
     const now = toPriceList(development.floor_plans, current, Boolean(listId));
     const values = form.getValues();
-    const { prices, planIds: takenBack } = beforeAdjusting(values.prices, adjustedRef.current);
+    const { prices, planIds: takenBack, isAny } = beforeAdjusting(values.prices, adjustedRef.current);
     const typed = { ...values, prices };
     // A value of the spreadsheet stays also when it is the one of before, which somebody else may have changed.
     const kept = imported ? { ...typed, prices: onlyPlans(development.floor_plans, typed.prices) } : keepTyped(now, before, typed);
@@ -288,8 +288,8 @@ function PriceListForm({
     if (Object.keys(adjustedRef.current).length > 0) {
       adjustedRef.current = {};
       setAdjustment({
-        left: planIds.filter((planId) => !takenBack.includes(planId)),
-        said: "A tabela mudou. Aplique o reajuste de novo.",
+        left: development.floor_plans.map((plan) => plan.id).filter((planId) => !takenBack.includes(planId)),
+        said: isAny ? "A tabela mudou e o reajuste foi desfeito. Confira os preços antes de aplicar de novo." : "",
       });
     }
     // Before the reset, which forgets the fields until they are drawn again.

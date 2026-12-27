@@ -17,6 +17,8 @@ export type PropertySlots = {
     onPick: (property: FoundProperty) => void;
     error?: string;
     ref?: React.Ref<HTMLInputElement>;
+    // A visit may be to a property that is only for rent. A deal is only of a sale.
+    takesRent?: boolean;
   }>;
   // Its title of today, with a link, the code and the situation.
   Linked: React.ComponentType<{ id: string; code: string }>;

@@ -7,11 +7,12 @@ use uuid::Uuid;
 
 use super::closing_owners;
 use super::confirmed_erasures;
-use super::departure_package::finish_deals;
+use super::departure_package::{self, finish_deals};
 use super::hold_facts;
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::postgres_departure_repository::{PASSED_ON, people_of};
+use super::referrals;
 use crate::application::repositories::traits::{DealUnit, Departed, Erased, ErasedProperties};
 use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
 
@@ -430,6 +431,9 @@ pub async fn erase_contact(
     cause: Cause<'_>,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
+    departure_package::referrals::hold(conn, workspace_id, id).await?;
+    referrals::erase(conn, workspace_id, id).await?;
+    referrals::erase_history(conn, workspace_id, id, now).await?;
     for sql in [
         "UPDATE customers.contacts SET name = 'Pessoa removida', whatsapp = '', email = NULL, \
          document_type = NULL, document = NULL, rg = NULL, rg_issuer = NULL, birth_date = NULL, \
@@ -443,9 +447,7 @@ pub async fn erase_contact(
          down_payment_cents = NULL, desired_installment_cents = NULL, message = NULL, \
          external_reference = NULL, version = version + 1, updated_at = $3 \
          WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.activities SET body = NULL, version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
+        "UPDATE customers.follow_ups SET action = '', note = NULL, updated_at = $3, \
          deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
          WHERE workspace_id = $1 AND contact_id = $2",
         // Who arrived with a broker: what they asked the agency for ends here, and loses its words.
@@ -504,6 +506,16 @@ pub async fn erase_contact(
          WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
          AND (c.id = $2 OR c.merged_into_id = $2)",
         "DELETE FROM customers.departure_fields WHERE workspace_id = $1 AND contact_id = $2",
+        // While one of the two is on the way, it still goes with them.
+        "DELETE FROM customers.departure_referrals l WHERE l.workspace_id = $1 AND $2 IN (l.contact_id, l.referrer_id) \
+         AND 2 = (SELECT count(*) FROM customers.departure_packages k WHERE k.departure_id = l.departure_id \
+         AND k.contact_id IN (l.contact_id, l.referrer_id) AND k.arrived_at IS NOT NULL)",
+        // Who arrived with a broker and is erased there: the other one may never come.
+        "DELETE FROM customers.departure_referrals l USING customers.departure_packages k \
+         JOIN customers.arrivals a ON a.package_id = k.id \
+         JOIN customers.contacts c ON c.workspace_id = a.workspace_id AND c.id = a.contact_id \
+         WHERE c.workspace_id = $1 AND (c.id = $2 OR c.merged_into_id = $2) \
+         AND l.departure_id = k.departure_id AND k.contact_id IN (l.contact_id, l.referrer_id)",
         "UPDATE customers.arrivals a SET missing_files = '{}' FROM customers.contacts c \
          WHERE a.workspace_id = $1 AND c.workspace_id = $1 AND c.id = a.contact_id \
          AND (c.id = $2 OR c.merged_into_id = $2)",
@@ -589,6 +601,7 @@ pub async fn erase_package(
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
         "DELETE FROM customers.departure_package_files f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
+        "DELETE FROM customers.departure_referrals WHERE workspace_id = $1 AND $2 IN (contact_id, referrer_id)",
     ] {
         sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
             .bind(workspace_id)

@@ -198,12 +198,32 @@ test("a panel is assembled by hand, opens the same on another device, and has th
     await expect.poll(async () => (await settled())[2]).toEqual(["754,33", "554,33"]);
   });
 
+  await test.step("the real server keeps each ready arrangement as another panel, and each one opens on the other computer", async () => {
+    const names = ["Visão geral", "Dinheiro do mês", "Vendas e clientes"];
+    await page.goto("/painel");
+    for (const name of names) {
+      await button(page, "Novo painel").click();
+      await page.getByRole("dialog", { name: "Novo painel" }).getByRole("radio", { name }).click();
+      await button(page, "Criar painel").click();
+      await expect(heading(page, name, 1)).toBeVisible();
+      await expect(page.getByText("Não foi possível ler estes dados.")).toHaveCount(0);
+    }
+    const saved = await get<Schemas["DashboardDto"][]>(context, "/dashboards");
+    expect(saved.map(({ name }) => name)).toEqual(["Painel", ...names]);
+    await there.goto(`/painel?painel=${saved[2].id}`);
+    await expect(heading(there, "Dinheiro do mês", 1)).toBeVisible();
+    await expect(region(there, "Fatura do cartão")).toContainText("R$ 300,00");
+    for (const { id } of saved.slice(1)) await call(context, "DELETE", `/dashboards/${id}`);
+    for (const each of [page, there]) await each.goto("/painel");
+    await expect(titlesOf(there)).toHaveText(titles);
+  });
+
   await test.step("back to the ready panel in one try, and what was saved is erased for every device", async () => {
     expect(await get<unknown[]>(context, "/dashboards")).toHaveLength(1);
-    await button(there, "Editar painel").click();
-    await button(there, "Voltar ao painel pronto").click();
-    await there.getByRole("alertdialog").getByRole("button", { name: "Apagar o meu e voltar" }).click();
-    await expect(there.getByText("O painel pronto voltou.")).toBeVisible();
+    await button(there, "Opções do painel").click();
+    await button(there, "Excluir painel").click();
+    await there.getByRole("alertdialog").getByRole("button", { name: "Excluir", exact: true }).click();
+    await expect(there.getByText("Painel excluído.")).toBeVisible();
     await expect(there.getByText("Não foi possível concluir.")).toHaveCount(0);
     await expect(button(there, "Editar painel")).toBeVisible();
     await expect(cardsOf(there)).toHaveCount(9);

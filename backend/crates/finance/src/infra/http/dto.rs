@@ -42,7 +42,14 @@ option_dto!(
         Exceeded
     }
 );
-option_dto!(CommissionIssueDto, CommissionIssue { Received, Transfer });
+option_dto!(
+    CommissionIssueDto,
+    CommissionIssue {
+        Received,
+        PassedOn,
+        Transfer
+    }
+);
 option_dto!(
     CommissionStatusDto,
     CommissionStatus {
@@ -109,7 +116,8 @@ option_dto!(
         Transfer,
         Charge,
         Loan,
-        Commission
+        Commission,
+        CommissionShare
     }
 );
 
@@ -127,6 +135,7 @@ option_dto!(
     SimilarKindDto,
     SimilarKind {
         AwaitedCommission,
+        AwaitedShare,
         Invoice,
         Charge,
         Loan,

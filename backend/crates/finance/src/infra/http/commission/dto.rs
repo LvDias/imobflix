@@ -10,7 +10,8 @@ use crate::application::usecases::commission::confirm::{ConfirmCommissionRequest
 use crate::application::usecases::commission::list::{
     CommissionView, ListCommissionsRequest, ListCommissionsResponse,
 };
-use crate::enterprise::entities::{InstallmentPart, SimilarIncome};
+use crate::application::usecases::commission::partner::PartnerStep;
+use crate::enterprise::entities::{InstallmentPart, PartnerData, ShareInput, SimilarIncome};
 use crate::enterprise::value_objects::Amount;
 use crate::infra::http::dto::{
     CommissionIssueDto, CommissionStatusDto, EntryStatusDto, business_date,
@@ -74,10 +75,30 @@ struct CommissionEntriesDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received) or transfer (nothing was received, but an installment is linked to a transfer). reviewed_on is the day it was confirmed or discarded"
+    description = "The other broker of the sale and their share, in cents, which is one expense of the book of the commission. own is amount less share. percentage is null when the share was typed as an amount. status is the one of the expense: pending (still to be passed on, planned for date), settled (passed on on date) or cancelled (the deal was reopened)"
+)]
+struct CommissionPartnerDto {
+    name: String,
+    creci: String,
+    creci_state: String,
+    #[schema(example = "40.0000")]
+    percentage: Option<String>,
+    share: i64,
+    own: i64,
+    status: EntryStatusDto,
+    #[serde(with = "business_date")]
+    #[schema(value_type = String, format = Date)]
+    date: Date,
+    category: Uuid,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received), passed_on (nothing was received, but the share of the partner was already passed on) or transfer (nothing was received, but an entry is linked to a transfer). version goes back in every change of the partner. reviewed_on is the day it was confirmed or discarded"
 )]
 struct CommissionDto {
     id: Uuid,
+    version: i32,
     status: CommissionStatusDto,
     issue_reason: Option<CommissionIssueDto>,
     deal: CommissionDealDto,
@@ -91,6 +112,7 @@ struct CommissionDto {
     book: Option<EntryReferenceDto>,
     amount: Option<i64>,
     entries: CommissionEntriesDto,
+    partner: Option<CommissionPartnerDto>,
     has_other_issue: bool,
     #[serde(with = "business_date::option")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -116,8 +138,22 @@ impl From<CommissionDetails> for CommissionDto {
             }) => (property_title, buyer_name, can_open),
             None => (None, None, false),
         };
+        let amounts = record.partner.as_ref().zip(record.amount);
+        let partner = amounts.zip(details.share.as_ref());
+        let partner = partner.map(|((partner, amount), entry)| CommissionPartnerDto {
+            name: partner.name.clone(),
+            creci: partner.creci.clone(),
+            creci_state: partner.creci_state.clone(),
+            percentage: partner.percentage.map(|percentage| percentage.to_string()),
+            share: partner.share.cents(),
+            own: amount.cents() - partner.share.cents(),
+            status: entry.data().status.into(),
+            date: entry.data().date,
+            category: entry.data().category_id,
+        });
         Self {
             id: record.id,
+            version: record.version,
             status: record.status.into(),
             issue_reason: record.issue.map(Into::into),
             deal: CommissionDealDto {
@@ -141,6 +177,7 @@ impl From<CommissionDetails> for CommissionDto {
                 received: details.totals.received,
                 pending: details.totals.pending,
             },
+            partner,
             has_other_issue: details.has_other_issue,
             reviewed_on: day(record.reviewed_at),
             reopened_on: day(record.reopened_at),
@@ -217,6 +254,72 @@ pub struct ConfirmCommissionBody {
     accepts_difference: bool,
     /// After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again.
     similar_income_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[schema(
+    description = "The partner is always a broker, with the number and the state of the CRECI. Send percentage, of the amount confirmed, or amount, in cents, never both. date is the day it is planned to be passed on. version is the one of the commission the person was looking at"
+)]
+pub struct SaveCommissionPartnerBody {
+    pub version: i32,
+    #[schema(max_length = 120)]
+    name: String,
+    #[schema(max_length = 20)]
+    creci: String,
+    #[schema(example = "GO")]
+    creci_state: String,
+    #[schema(example = "33.3333")]
+    percentage: Option<String>,
+    #[schema(minimum = 1, maximum = 99_999_999_999_i64)]
+    amount: Option<i64>,
+    category: Uuid,
+    #[serde(with = "business_date")]
+    #[schema(value_type = String, format = Date)]
+    date: Date,
+}
+
+impl SaveCommissionPartnerBody {
+    pub fn step(self) -> Result<PartnerStep, UseCaseError> {
+        let share = match (self.percentage, self.amount) {
+            (Some(percentage), None) => ShareInput::Percentage(percentage),
+            (None, Some(amount)) => ShareInput::Amount(amount),
+            _ => {
+                return Err(UseCaseError::validation(
+                    "amount",
+                    "Informe a porcentagem ou o valor, um dos dois.",
+                ));
+            }
+        };
+        Ok(PartnerStep::Save {
+            partner: PartnerData {
+                name: self.name,
+                creci: self.creci,
+                creci_state: self.creci_state,
+                share,
+            },
+            category_id: self.category,
+            date: self.date,
+        })
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SettleCommissionPartnerBody {
+    pub version: i32,
+    #[serde(with = "business_date")]
+    #[schema(value_type = String, format = Date)]
+    date: Date,
+    /// The account of the book the money left, if the person chose one.
+    account: Option<Uuid>,
+}
+
+impl SettleCommissionPartnerBody {
+    pub fn step(self) -> PartnerStep {
+        PartnerStep::PassOn {
+            date: self.date,
+            account_id: self.account,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]

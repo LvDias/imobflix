@@ -37,6 +37,26 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 **Remover,** in "Editar": `ConfirmDialog` "Remover este follow-up?", "“{ação}”. Data: {data}. Depois de remover, você tem alguns segundos para desfazer." †. The toast "Follow-up removido." has "Desfazer" for 10 seconds: it registers an open follow-up equal to the one removed, with the same person in charge, and says "O follow-up voltou para a lista." †. Refused: "O follow-up não voltou." † and the reason. No answer: "Não deu para confirmar se o follow-up voltou. …" † with "Tentar de novo", which sends the same `action_id`. "Cancelar" goes back to the sheet, with what was typed. "Remover" closes it, and what was typed goes. It removes also when the list was read again behind the sheet. Without a person in charge, whom the API asks for, there is no "Desfazer" and the question says "Não dá para desfazer.". 404 (someone already completed or removed it): "Este follow-up já foi concluído ou removido." 409 (someone changed it or handed it over in the meantime): "Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista." † In both, in every action, the list reloads.
 
+## Visit, with `VISITS_ENABLED`
+
+`../visits.md`. The same item and the same sheets, with these differences. Every text here is new and waits for Luan.
+
+- **Item:** the mark `MapPin` "Visita", the place as the title, and the note at the end. The names of the buttons for who hears them are the ones of a follow-up, "Concluir: Visita: {lugar}". A property that the reader can open has the link "Ver imóvel IM-0042".
+- **"Marcar visita"** beside "Novo follow-up", here, in the customer and in the deal. The sheet is called "Marcar visita" or "Editar visita":
+
+| Field | Notes |
+|---|---|
+| "Imóvel ou lugar" | required: "Escolha um imóvel ou escreva o lugar da visita." With access to properties, the button "Escolher um imóvel cadastrado" opens the search below the field; choosing fills the field and shows "Imóvel cadastrado: IM-0042" with "Tirar o vínculo", or "O imóvel ligado não está mais disponível." Typing over it takes the link away. In a deal, it starts with the property of the deal |
+| "Data", "Horário" | both required. "Informe o horário da visita." |
+| "Responsável", "Cliente", "Negócio (opcional)" | as in a follow-up |
+| "Observação (opcional)" | up to 500 characters. "Por exemplo: pegar a chave na portaria." |
+
+  Under the day and the hour: "Esta data já passou. A visita vai aparecer como atrasada." and "Este horário já passou. A visita fica em Hoje." Toasts "Visita salva.", and "Visita salva para 26/12/2026." for a later day. Without an answer, or already completed elsewhere, the texts of the follow-up.
+- **With visits on,** the form of a follow-up loses the help "Em uma visita, escreva qual é o imóvel.". The form of a visit never has it, also with visits off.
+- **Editing** has "Cancelar visita" in the place of "Remover follow-up". It opens "Como foi a visita?" with "Foi cancelada" chosen. What was typed in the edit is not saved.
+- **"Como foi a visita?":** "O que aconteceu?", radios "Aconteceu", "Não aconteceu", "Foi cancelada", none chosen ("Diga o que aconteceu com a visita."; "Aconteceu" before the day: "O dia desta visita ainda não chegou. Se ela já aconteceu, corrija a data antes."); "Conte em poucas palavras (opcional)"; "Criar o próximo follow-up". Saves with "Salvar resultado". Toast "Resultado da visita salvo.", and without an answer "Não deu para confirmar se o resultado da visita foi salvo. … toque de novo em Salvar resultado…". The next follow-up is a plain one, with an empty text.
+- **In the timeline:** "Aconteceu. Visita: {lugar}, 22/12/2026 às 10:00." and, below, what was typed.
+
 ## Agenda (`/agenda`)
 
 - `h1` "Agenda", action "Novo follow-up". Two links switch the view: "Follow-ups" and "Aniversários" (`?ver=aniversarios`).
@@ -67,7 +87,7 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 | 3 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | not there |
 
 - Follow-ups can be completed right here.
-- **Today before late.** A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Passou da hora" †. The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
+- **Today before late.** With `VISITS_ENABLED`, the visits of today come first and all of them show, also past the 5. A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Passou da hora" †. The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
 - **"Clientes que chegaram ({N})"**, above the blocks, only in an individual account and only while there is one (`arrival=pending`): "Avise cada um e confira o cadastro." and "Ver clientes" → `/clientes?chegada=pendentes`.
 - **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right. With nothing on the right, "Para hoje" takes the width, up to `max-w-3xl`. It keeps to its half until every block on the right answered, and then grows once, to the right.
 - **Only "Para hoje" says that it is empty.** Birthdays, stopped deals and charges are there only with something to say, or when their reading failed, as the blocks of properties. The next birthdays stay in Agenda. A block that leaves gives the focus to the title of the page only when the focus was in it.

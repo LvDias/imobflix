@@ -15,7 +15,7 @@ export type ContactSummary = Schemas["ContactSummaryDto"];
 export type NewContact = Schemas["RegisterContactBody"];
 export type ContactChange = Omit<Schemas["UpdateContactBody"], "version">;
 export type IdentityQuery = { document: string } | { document_or_whatsapp: string };
-export type ContactFilters = Pick<ListQuery, "text" | "profile" | "label_id" | "source" | "arrival">;
+export type ContactFilters = Pick<ListQuery, "text" | "profile" | "label_id" | "source" | "arrival" | "referrals">;
 
 export const contactsPerPage = 20;
 const contactsKey = ["customers", "contacts"];
@@ -44,9 +44,13 @@ export function useContacts({
     queryKey: [...contactsKey, identity ?? filters, page],
     queryFn: async ({ signal }) => {
       const range = { page, per_page: contactsPerPage };
-      const { data, error, response } = identity
+      const list = (query: ListQuery) => api.GET("/api/contacts", { params: { query: { ...query, ...range } }, signal });
+      let answered = identity
         ? await api.POST("/api/contacts/searches", { body: { ...identity, ...range }, signal })
-        : await api.GET("/api/contacts", { params: { query: { ...filters, ...range } }, signal });
+        : await list(filters);
+      // An address kept from when the referrals were on shows the list without this filter.
+      if (answered.error?.error.field === "referrals") answered = await list({ ...filters, referrals: undefined });
+      const { data, error, response } = answered;
       if (!data) throw new ApiError(response, error);
       return data;
     },

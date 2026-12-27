@@ -95,6 +95,7 @@ impl PostgresNumberQuery {
             .bind(None::<&str>)
             .bind(scope.only_member())
             .bind(false)
+            .bind(false)
             .bind(period.map(Period::from))
             .bind(period.map(Period::to))
             .fetch_all(&self.pool)

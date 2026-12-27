@@ -33,6 +33,7 @@ const january: PriceListDetail = {
   catalog_version: 7,
   prices: [priceOf(twoBedrooms, 59_600_000), priceOf(three, 80_000_000)],
 };
+const takenBackText = "A tabela mudou e o reajuste foi desfeito. Confira os preços antes de aplicar de novo.";
 const at = `*/api/developments/${inventado.id}`;
 let saved: Development;
 let source: PriceListDetail;
@@ -180,7 +181,8 @@ it("takes the adjustment back after a conflict, over what somebody else saved, a
   await userEvent.type(typed, "700000");
   await press(form, "Salvar tabela");
   const reload = await form.findByRole("button", { name: "Recarregar" });
-  saved = { ...saved, catalog_version: 8 };
+  const six: FloorPlan = { ...three, id: "0193e0a0-0000-7000-8000-0000000000a6", name: "6 quartos", bedrooms: 6 };
+  saved = { ...saved, catalog_version: 8, floor_plans: [...saved.floor_plans, six] };
   source = {
     ...source,
     catalog_version: 8,
@@ -188,10 +190,11 @@ it("takes the adjustment back after a conflict, over what somebody else saved, a
       { ...priceOf(twoBedrooms, 61_388_000), down_payment_cents: 7_000_000, installment_cents: 300_000 },
       priceOf(three, 82_400_000),
       priceOf(five, 90_000_000),
+      priceOf(six, 95_000_000),
     ],
   };
   await userEvent.click(reload);
-  expect(await form.findByText("A tabela mudou. Aplique o reajuste de novo.")).toBeInTheDocument();
+  expect(await form.findByText(takenBackText)).toBeInTheDocument();
   expect(form.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument();
   const of = (label: string) => field(form, /^2 quartos com suíte/, label);
   expect(of("Preço")).toHaveValue("613.880,00");
@@ -205,11 +208,40 @@ it("takes the adjustment back after a conflict, over what somebody else saved, a
   expect(form.getByRole("checkbox", { name: /^2 quartos com suíte/ })).toBeChecked();
   expect(form.getByRole("checkbox", { name: /^3 quartos/ })).not.toBeChecked();
   expect(form.getByRole("checkbox", { name: /^5 quartos/ })).not.toBeChecked();
+  expect(form.getByRole("checkbox", { name: /^6 quartos/ })).not.toBeChecked();
   await press(form, "Aplicar nos preços");
   expect(of("Preço")).toHaveValue("632.296,40");
+  expect(field(form, /^6 quartos/, "Preço")).toHaveValue("950.000,00");
   await press(form, "Salvar tabela");
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0].catalog_version).toBe(8);
+});
+
+it.each([
+  ["nothing, when every adjusted value was typed over", false],
+  ["that the adjustment was undone, when only a down payment went back", true],
+])("says after a conflict %s", async (_, withTerms) => {
+  server.use(http.post(`${at}/price-lists`, () => refuse(409, "Conflito", null, "conflict"), { once: true }));
+  const form = await openForm();
+  await userEvent.type(form.getByLabelText("Vale a partir de"), "2027-02-01");
+  await userEvent.click(line(form));
+  await userEvent.type(form.getByLabelText("Reajuste (%)"), "3");
+  if (withTerms) await userEvent.click(form.getByRole("checkbox", { name: "Reajustar também a entrada e a parcela" }));
+  await userEvent.click(form.getByRole("checkbox", { name: /^3 quartos/ }));
+  await press(form, "Aplicar nos preços");
+  const price = field(form, /^2 quartos com suíte/, "Preço");
+  await userEvent.clear(price);
+  await userEvent.type(price, "700000");
+  await press(form, "Salvar tabela");
+  const reload = await form.findByRole("button", { name: "Recarregar" });
+  saved = { ...saved, catalog_version: 8 };
+  source = { ...january, catalog_version: 8 };
+  await userEvent.click(reload);
+  await waitFor(() => expect(form.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument());
+  expect(form.queryAllByText(takenBackText)).toHaveLength(withTerms ? 1 : 0);
+  expect(form.queryByText(/^Reajuste de 3%/)).not.toBeInTheDocument();
+  expect(field(form, /^2 quartos com suíte/, "Preço")).toHaveValue("700.000,00");
+  expect(field(form, /^2 quartos com suíte/, "Entrada (opcional)")).toHaveValue("60.000,00");
 });
 
 it("says in how many floor plans the percentage is over the one before", async () => {
@@ -250,7 +282,7 @@ it("undoes only the last of two percentages, and takes both back after a conflic
   saved = { ...saved, catalog_version: 8 };
   source = { ...january, catalog_version: 8, prices: [priceOf(twoBedrooms, 60_000_000), priceOf(three, 80_000_000)] };
   await userEvent.click(reload);
-  expect(await form.findByText("A tabela mudou. Aplique o reajuste de novo.")).toBeInTheDocument();
+  expect(await form.findByText(takenBackText)).toBeInTheDocument();
   expect(field(form, /^2 quartos com suíte/, "Preço")).toHaveValue("600.000,00");
   expect(field(form, /^3 quartos/, "Preço")).toHaveValue("800.000,00");
 });

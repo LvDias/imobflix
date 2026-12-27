@@ -27,7 +27,7 @@ mod write_door;
 pub use deal_copies::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, ListedPrice, deal_copy, developer_names,
     development_copy, hold_development, hold_property, hold_property_owners, linked_floor_plans,
-    named_properties, property_owners,
+    named_properties, overviewed_properties, property_owners,
 };
 pub use deal_units::{
     DealReservation, DealUnit, LeftUnits, LinkedUnit, leave_units, linked_unit, units_of_deals,

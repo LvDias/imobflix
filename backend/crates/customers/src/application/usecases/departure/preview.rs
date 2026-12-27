@@ -9,7 +9,9 @@ use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::{
     DepartureDeal, DepartureProperty, DepartureRepository,
 };
-use crate::enterprise::entities::{ContestReason, DealFate, HoldFact, HoldReason, still_counts};
+use crate::enterprise::entities::{
+    ContestReason, DealFate, HoldFact, HoldReason, WaitingTerm, still_counts,
+};
 use crate::enterprise::value_objects::StageKind;
 
 /// The page never grows with the account: the totals say the rest.
@@ -119,6 +121,7 @@ pub struct PreviewDepartureResponse {
     pub stays: Amount,
     pub hold_days: Option<i64>,
     pub held_until: Option<Date>,
+    pub documents_kept_until: Option<Date>,
     pub attended_by_colleagues: usize,
     pub removed_customers: usize,
     pub held_deals: Vec<HeldDeal>,
@@ -128,6 +131,7 @@ pub struct PreviewDepartureResponse {
     pub contestable_total: usize,
     pub agency_copy_days: Option<i64>,
     pub is_delivery_paused: bool,
+    pub has_referrals: bool,
     pub properties: PropertiesAtDeparture,
 }
 
@@ -136,6 +140,8 @@ pub struct PreviewDepartureUseCase {
     members: Arc<dyn MemberDirectory>,
     agency_copy_days: Option<i64>,
     is_delivery_paused: bool,
+    has_waiting_term: bool,
+    has_referrals: bool,
 }
 
 impl PreviewDepartureUseCase {
@@ -144,12 +150,16 @@ impl PreviewDepartureUseCase {
         members: Arc<dyn MemberDirectory>,
         agency_copy_days: Option<i64>,
         is_delivery_paused: bool,
+        has_waiting_term: bool,
+        has_referrals: bool,
     ) -> Self {
         Self {
             departure_repository,
             members,
             agency_copy_days,
             is_delivery_paused,
+            has_waiting_term,
+            has_referrals,
         }
     }
 
@@ -211,6 +221,20 @@ impl PreviewDepartureUseCase {
         let contestable_total = contestable_deals.len();
         contestable_deals.truncate(SHOWN_DEALS);
         let is_about_another = actor.agency_member_id() != Some(member.id);
+        // About somebody else, a date would tell the agency that they have no individual account.
+        let documents_kept_until = if self.has_waiting_term
+            && !is_about_another
+            && plan.going().next().is_some()
+            && self
+                .members
+                .individual_account_of(actor.user_id())
+                .await?
+                .is_none()
+        {
+            Some(WaitingTerm::since(today).last_day(today))
+        } else {
+            None
+        };
         Ok(PreviewDepartureResponse {
             version,
             member: is_about_another.then_some(AboutTheMember {
@@ -238,6 +262,7 @@ impl PreviewDepartureUseCase {
             held_until: hold_days
                 .filter(|_| held_total > 0)
                 .map(|days| today + Duration::days(days)),
+            documents_kept_until,
             attended_by_colleagues: plan
                 .mine()
                 .filter(|contact| contact.has_another_assignee)
@@ -254,6 +279,7 @@ impl PreviewDepartureUseCase {
             contestable_total,
             agency_copy_days: self.agency_copy_days,
             is_delivery_paused: self.is_delivery_paused,
+            has_referrals: self.has_referrals,
             properties: PropertiesAtDeparture {
                 goes: plan.going_properties().collect(),
                 held: plan.waiting_properties().collect(),

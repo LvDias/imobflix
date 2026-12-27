@@ -6,7 +6,8 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ArrivalStep, CustomerRequestKind, Erased, LabelTarget, RequestStep, ShownToErase,
+    ArrivalStep, CustomerRequestKind, Erased, LabelTarget, ReferralChange, ReferralStep,
+    RequestStep, ShownToErase,
 };
 use crate::application::repositories::traits::{ErasureChange, SettledErasure, SettlementKey};
 use crate::enterprise::entities::{
@@ -53,6 +54,27 @@ pub fn contact_assigned(
     let changes = AuditChanges::new()
         .value("previous_assignee_member_id", before)
         .value("assignee_member_id", after);
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// The ids and the names of what changed, never the note, a reason or a name.
+pub fn referral_event(actor: &Actor, change: ReferralChange) -> Result<OutboxEvent, UseCaseError> {
+    let (step, fields): (_, &[&str]) = match change.step {
+        ReferralStep::Recorded => ("recorded", &["referrer_id", "note"]),
+        ReferralStep::Changed => ("changed", &["referrer_id", "note"]),
+        ReferralStep::NoteChanged => ("changed", &["note"]),
+        ReferralStep::Removed => ("removed", &["referrer_id", "note"]),
+        ReferralStep::Invalidated => ("marked_not_valid", &["is_valid"]),
+        ReferralStep::Validated => ("marked_valid", &["is_valid"]),
+    };
+    let id = |id: Option<Uuid>| id.map(|id| id.to_string());
+    let changes = AuditChanges::new()
+        .value("referral", step)
+        .value("referral_fields", json!(fields))
+        .value("previous_referrer_id", id(change.previous_referrer_id))
+        .value("referrer_id", id(change.referrer_id));
+    let contact_id = change.contact_id;
     AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
         .into_event(actor.workspace_id())
 }
@@ -628,7 +650,11 @@ pub fn activity_event(
     before: Option<&Activity>,
     after: &Activity,
 ) -> Result<OutboxEvent, UseCaseError> {
-    let changes = changed_fields(before.map(activity_fields), activity_fields(after), "text");
+    let changes = changed_fields(
+        before.map(activity_fields),
+        activity_fields(after),
+        &["text"],
+    );
     AuditEntry::new(actor, action, "activity", after.id(), changes).into_event(actor.workspace_id())
 }
 
@@ -641,7 +667,7 @@ pub fn follow_up_event(
     let changes = changed_fields(
         before.map(follow_up_fields),
         follow_up_fields(after),
-        "action",
+        &["action", "note"],
     );
     AuditEntry::new(actor, action, "follow_up", after.id(), changes)
         .into_event(actor.workspace_id())
@@ -649,7 +675,7 @@ pub fn follow_up_event(
 
 type Fields = Vec<(&'static str, Value)>;
 
-fn changed_fields(before: Option<Fields>, after: Fields, free_text: &str) -> AuditChanges {
+fn changed_fields(before: Option<Fields>, after: Fields, free_text: &[&str]) -> AuditChanges {
     let before = before.unwrap_or_default();
     after
         .into_iter()
@@ -658,7 +684,7 @@ fn changed_fields(before: Option<Fields>, after: Fields, free_text: &str) -> Aud
             old.map_or(&Value::Null, |(_, old)| old) != value
         })
         .fold(AuditChanges::new(), |changes, (field, value)| {
-            if field == free_text {
+            if free_text.contains(&field) {
                 changes.changed(field)
             } else {
                 changes.value(field, value)
@@ -701,6 +727,15 @@ fn follow_up_fields(follow_up: &FollowUp) -> Fields {
         (
             "due_time",
             json!(data.due_time.map(|time| time.to_string())),
+        ),
+        (
+            "visit",
+            data.visit.as_ref().map_or(Value::Null, |_| json!(true)),
+        ),
+        ("property_id", json!(data.property_id())),
+        (
+            "note",
+            json!(data.visit.as_ref().and_then(|visit| visit.note.as_ref())),
         ),
         (
             "completed",

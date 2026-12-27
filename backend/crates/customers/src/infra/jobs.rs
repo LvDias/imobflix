@@ -23,6 +23,7 @@ use crate::application::usecases::departure::tell::TellWhoLeftUseCase;
 use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
 use crate::application::usecases::erasure::send_emails::SendErasureEmailsUseCase;
 use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
+use crate::application::usecases::owner_notice::erase_old::EraseOldNoticesUseCase;
 use crate::application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 use crate::application::usecases::privacy::erase_kept_values::EraseKeptValuesUseCase;
 use crate::context::CustomersContext;
@@ -48,6 +49,16 @@ pub fn owner_notice_emails(
     let notices =
         PostgresOwnerNoticeRepository::new(context.pool.clone(), context.encryption.clone());
     SendOwnerNoticeEmailsUseCase::new(Arc::new(notices), mailer)
+}
+
+pub fn old_notices(context: &CustomersContext) -> EraseOldNoticesUseCase {
+    EraseOldNoticesUseCase {
+        notices: Arc::new(PostgresOwnerNoticeRepository::new(
+            context.pool.clone(),
+            context.encryption.clone(),
+        )),
+        kept_for: context.owner_notice_retention,
+    }
 }
 
 pub fn erasure_emails(
@@ -146,6 +157,7 @@ pub fn departure_notices(
         )),
         members: context.members.clone(),
         mailer,
+        has_waiting_term: context.departures.has_waiting_term(),
     }
 }
 
@@ -239,6 +251,11 @@ impl DepartureSwitches {
         (self.packages && self.originals).then_some(original_term::DAYS_KEPT)
     }
 
+    /// Whether the documents of who has no individual account are erased one day: only then may a text say a date.
+    pub fn has_waiting_term(self) -> bool {
+        self.agency_copy_days().is_some() && self.waits
+    }
+
     /// Nothing is copied nor arrives until it is on again, so no page may say that it comes by itself.
     pub fn is_delivery_paused(self) -> bool {
         !self.packages
@@ -281,7 +298,9 @@ pub fn package_routines(
             stuck: Mutex::default(),
         }),
         originals: erases.then(|| departure_originals(context, mailer.clone())),
-        waits: (erases && switches.waits).then(|| departure_waits(context, mailer)),
+        waits: switches
+            .has_waiting_term()
+            .then(|| departure_waits(context, mailer)),
     }
 }
 
@@ -438,6 +457,7 @@ pub async fn apply_erasures(context: CustomersContext) {
 
 pub async fn clean_up(context: CustomersContext) {
     let leftovers = departure_leftovers(&context);
+    let old_notices = old_notices(&context);
     let kept_values = EraseKeptValuesUseCase::new(Arc::new(PostgresPrivacyRepository::new(
         context.pool.clone(),
         context.encryption,
@@ -452,6 +472,9 @@ pub async fn clean_up(context: CustomersContext) {
         // Only needs the database, so it never waits for a slow storage.
         if let Err(error) = kept_values.handle().await {
             tracing::error!(%error, "kept values were not erased, will run again");
+        }
+        if let Err(error) = old_notices.handle(clock::now()).await {
+            tracing::error!(%error, "old notices were not erased, will run again");
         }
         if let Err(error) = cleanup.handle().await {
             tracing::error!(%error, "contact documents were not cleaned, will run again");

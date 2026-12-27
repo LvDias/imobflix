@@ -54,7 +54,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `lead_submissions` | follows the lead | consents | `page_url` erased; date, form and text version stay as proof |
 | `lead_forms`, `lead_form_consents` | no | text accepted | belong to the broker |
 | `activities` | moves | of the person, and of the deals with nobody else | `body` erased, same rule |
-| `follow_ups` | moves | of the person | `action` erased; open ones removed |
+| `follow_ups` | moves | of the person, with the `note` of a visit and without its property | `action` and `note` erased; open ones removed. `property_id`, `is_visit`, the day and the hour stay: ids and dates, and the row points only to `Pessoa removida` |
 | `contact_documents` and the object in the bucket | moves | list, without the content | of the person, and of the deals with nobody else: name erased, row removed, object deleted after the commit. If that fails, the 6-hour cleanup deletes it |
 | `contact_labels` | moves, without repeating | names | deleted |
 | `deal_parties` | moves; the strongest role stays | role of the person | stays, pointing to `Pessoa removida` |
@@ -68,7 +68,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `erased_accounts` (`customers-base.md`) | nothing | no | no data of a person: ids of accounts erased whole |
 | `erasure_closings` (`customers-ownership.md`) | nothing: the request stays with its customer | no | no data of the person |
 | `erasure_request_emails` | nothing: only when an e-mail went out | no | no |
-| `owner_notices` (`customers-ownership.md`) | moves | the replaced name, WhatsApp and e-mail, and when | `previous_value` erased, also in the merged ones. One about a property names no person and stays |
+| `owner_notices` (`customers-ownership.md`) | moves | the replaced name, WhatsApp and e-mail, and when | `previous_value` erased, also in the merged ones. One about a property names no person and stays. Time erases too, while `OWNER_NOTICE_RETENTION_DAYS` has a number of days: `previous_value` that long after the change, and the whole notice that long after it was seen |
 | `departures` | nothing | no | no data of the customer |
 | `departure_contacts`, `departure_deals` | refused (409) while the customer is in a held deal | no | stay: ids, dates and state. `original_erased_at` says that the copy of the agency went by its term, and not because someone asked. `document_hash`, a keyed hash of the CPF or CNPJ, only exists from then to the 90th day, and goes at once when they ask the agency to be erased, not when who left passes it on |
 | `departure_fields` | same | of a held customer, the value, in `kept_values`, when it is neither the current one nor already there; never the list, nor a word about a departure [to confirm: LGPD, art. 18, II] | deleted; a request about one item deletes only that line |
@@ -79,9 +79,11 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `departure_requests` | nothing: who left is not merged | no | the short name, what to correct and the reason erased, also when who arrived is anonymized in the account of the broker, which ends the request; ids, days, the block or file asked for and the kind of answer stay |
 | `broker_requests` | nothing: who left is not merged | no | the short name, what to correct and the reason of a refusal erased, and the open ones end as done, or as expired by the term of the copy of the agency, without anybody who answered. An open request to erase whose person is still in a property or an authorization does not end with the term: it stays with the short name, so that the agency can answer it, and any answer or end erases the name. The reason of a refusal given after the term goes 90 days later [to confirm with the lawyer], or at once when they ask the agency by the document; ids, days and the kind of answer stay. The name and what to correct go already with the answer |
 | `departure_packages`, `departure_package_fields`, `departure_package_files`, `departure_package_deals` | nothing: who left is not merged | no [to confirm: LGPD, art. 18, II] | the content erased, with `erased_at`; the lines of the values, of the files and of the deals of this customer alone deleted. So are, in the package of anybody else, the files without a customer named of the deals the person is or was in. A request about one item or file deletes only its line. The objects in the bucket leave with the cleanup of the departures, up to 18 hours later. The arrival does the same with the package it delivers; the lines of `departure_fields` stay until the original goes, for a restore. The content of a deal goes with the last of its customers |
+| `departure_referrals` | nothing: who left is not merged | no [to confirm: LGPD, art. 18, II] | the row deleted, whichever of the two is erased. By the term of the copy of the agency, or when only that copy is erased, only after both arrived: until then it is on the way. Erased in the account where they arrived, at once, also while the other is on the way. The arrival leaves it, for a restore, unless the agency already erased its copy of one of the two |
 | `arrivals` | moves, unless the kept one also arrived; `repeated_document_of` follows the merge | no | `missing_files` emptied: a file name may say who the person is. The rest is ids, days and names of items, never which account they came from |
 | `departure_losses` | nothing: who left is not merged | no | stays: ids, days and who of the operation decided, no data of the customer |
 | `departure_wait_emails` | nothing | no | nothing: the person who waits and the day, never a customer |
+| `referrals` (`product/referral-and-reviews.md`) | moves on both sides, going up in `version`; of two of the same customer, the older valid one stays; one between the two is deleted. `has_other_author` moves with it: it only says that somebody besides who recorded it wrote in it, a merge by somebody else counts too, and it never goes back to false | of who was referred, in `referral`: the date, the note and the reason of not valid, and never who referred. Of who referred, in `referrals_made`: dates and states, without a name. Only what the reader sees | of who was referred, deleted; of who referred, stays with `Pessoa removida`, without `note` and `invalid_reason`. The reasons typed to change or remove one (`body` of `referral_changed` and `referral_removed`) go with either side. Also in the merged ones |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.
@@ -94,13 +96,26 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 
 - **One transaction each.** Order of the locks: contacts by id, then deals by id. The checks (5 years, who else is in the deal) run after the locks.
 - **A customer and the records merged into them are held together,** in one statement by id, before any other lock on a customer: `contacts::hold_with_merged`. Merging, anonymizing, the routine of the requests to erase and what goes with a broker (`hold_people`) use it. A new write that changes the merged records too calls it first. After waiting for a merge it lets them go and starts again, because there is one more record to hold.
+- **Referrals after the customers, all at once:** what merges or erases holds every referral that the person made or received, by the id of who was referred, before the first change of any (`hold` in `referrals.rs`), and only then changes the history, by id. Two customers may have referred each other, and each would wait for the other. The history of who is erased and what mentions them go in one statement (`erase_history`): no index finds a mention, so each search reads the whole history of the account.
 - **Every edit of a text about a person carries the version that the screen read,** or a form opened before the erasure writes the text back: contacts, leads, deals, checklist and activities do, and anonymizing moves them all. Follow-ups have no version and need none: the open ones are removed, and a completed one refuses edits.
 - **A deal where everybody was anonymized takes no new comment, checklist item or file** (409 `refused`), or an upload or a form already open would leave data that nothing erases anymore. The check is `deals::refuse_erased`, always after locking the deal; `deals::hold` already calls it. With a new person in the deal, it takes them again. The object of a refused upload leaves the bucket with the cleanup.
 - **A merge touches only the rows of the two merged people** in `deal_parties`. Rewriting the others would wait for their contacts, and two operations in the same deal could deadlock.
 - **`contacts::hold_parties`** lets an anonymized person stay in a deal being edited, never enter one.
 - **Chain:** merging repoints `merged_into_id` of the older ones to the one that stays, so it is always one step.
 - **Never automatic:** nothing anonymizes by date or in a migration.
-- Audit: a merge writes `updated` (`merged_contact_id`), `deleted` (`merged_into_id`) and one `updated` per deal; an export writes `revealed`; anonymizing writes `deleted` with `anonymized` and the ids; restoring writes `updated` with `restored`, without the name or a number.
+- Audit: a merge writes `updated` (`merged_contact_id`), `deleted` (`merged_into_id`) and one `updated` per deal; an export writes `revealed` when the data leaves the server, which means that it was asked for, not that a file was saved: the screen may still wait for "Baixar mesmo assim"; anonymizing writes `deleted` with `anonymized` and the ids; restoring writes `updated` with `restored`, without the name or a number.
+
+## The partner of a commission
+
+The other broker of a sale (`finance-commissions.md`) is a person too, and is no customer: nothing above reaches them.
+
+- **What is kept:** the name, the number and the state of the CRECI, and what is theirs, only in `partner_*` of `finance.commissions`. Not the CPF, a phone, an e-mail or a bank account: do not ask for them.
+- **Who sees it:** only who opens the book of the commission. It is in no log, notice, search or export, and the chat has no tool that reads it.
+- **What is copied:** nothing. The entry of the share has the name of the property, and the audit says only that the data of the partner changed.
+- **How it is erased:** "Tirar parceiro", in the commission, erases the name and the CRECI at once, also when the deal was reopened, and removes the entry of the share from the book. After passing on, undo that first. With the whole account, it goes with the rows of the finance (`erase-account.sql`).
+- **To keep the expense without the person,** whoever has it already passed on takes the partner out and types the same expense in Lançamentos, without the name.
+- **After a restore,** a partner taken out after the backup is back: `restore-after-changes.md` lists the commission, to take them out again.
+- **There is no term** that erases it by itself [to confirm with the lawyer: for how long the record of a shared commission may, or must, be kept].
 
 ## Known limits
 

@@ -56,7 +56,8 @@ pub use infra::jobs::{
     departure_arrivals, departure_copies, departure_holds, departure_leftovers, departure_notices,
     departure_originals, departure_property_arrivals, departure_property_copies,
     departure_requests, departure_routines, departure_waits, erasure_emails, erasures,
-    follow_departures, lost_files, owner_notice_emails, package_routines, send_owner_notices,
+    follow_departures, lost_files, old_notices, owner_notice_emails, package_routines,
+    send_owner_notices,
 };
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
