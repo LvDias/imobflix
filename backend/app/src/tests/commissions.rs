@@ -200,6 +200,93 @@ async fn the_share_of_a_partner_counts_once_in_the_numbers_of_the_book(pool: PgP
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_share_of_a_partner_counts_in_the_goal_and_in_the_average_of_the_reserve(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let (book, category) = business_book(&router, &session).await;
+    let of_book = format!("/api/finance/books/{}", book.as_str().unwrap());
+    let (_, catalog) = get_as(&router, &session, &format!("{of_book}/catalog")).await;
+    let mut categories = catalog["data"]["categories"].as_array().unwrap().iter();
+    let expense = categories.find(|category| category["group"] == "expense");
+    let expense = expense.unwrap()["id"].clone();
+    // The average has only complete months, so the share is of the last one.
+    let today = clock::business_date(clock::now());
+    let day = today.replace_day(1).unwrap().previous_day().unwrap();
+    let (year, month) = (day.year(), u8::from(day.month()));
+
+    let [closed, _] = closing(ana.workspace_id, 1_000_000);
+    publish(&app, &[closed]).await;
+    dispatch_all(&app).await;
+    let listed = list(&router, &session, "to_review").await;
+    let uri = format!(
+        "/api/finance/commissions/{}",
+        listed["data"][0]["id"].as_str().unwrap()
+    );
+    let confirmation = json!({
+        "book": book, "category": category, "amount": 1_000_000,
+        "date": day.to_string(), "installments": 1,
+    });
+    let goal = json!({ "category": expense, "year": year, "month": month, "amount": 500_000 });
+    for (uri, body, expected) in [
+        (format!("{uri}/confirmation"), confirmation, 200),
+        (format!("{of_book}/budgets"), goal, 201),
+    ] {
+        let (status, answer) = call(&router, &session, "POST", &uri, body).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+
+    let partner = format!("{uri}/partner");
+    let settlement = format!("{partner}/settlement");
+    let recorded = json!({
+        "version": 2, "name": "Corretora Inventada", "creci": "12345-F", "creci_state": "GO",
+        "percentage": "40", "category": expense, "date": day.to_string(),
+    });
+    let passed_on = json!({ "version": 3, "date": day.to_string() });
+    for (method, uri, body, counted, settled, average) in [
+        ("PUT", &partner, recorded, 400_000, 0, json!(400_000)),
+        (
+            "POST",
+            &settlement,
+            passed_on,
+            400_000,
+            400_000,
+            json!(400_000),
+        ),
+        (
+            "DELETE",
+            &format!("{settlement}?version=4"),
+            json!({}),
+            400_000,
+            0,
+            json!(400_000),
+        ),
+        (
+            "DELETE",
+            &format!("{partner}?version=5"),
+            json!({}),
+            0,
+            0,
+            Value::Null,
+        ),
+    ] {
+        let (status, answer) = call(&router, &session, method, uri, body).await;
+        assert_eq!(status, 200, "{method} {uri} {answer}");
+        let goals = format!("{of_book}/budgets?year={year}&month={month}");
+        let (_, goals) = get_as(&router, &session, &goals).await;
+        let line = &goals["data"]["budgets"][0];
+        assert_eq!(line["spending"]["counted"], counted, "{method} {uri}");
+        assert_eq!(line["spending"]["settled"], settled, "{method} {uri}");
+        assert_eq!(line["remaining"], 500_000 - counted, "{method} {uri}");
+        let (_, reserve) = get_as(&router, &session, &format!("{of_book}/reserve")).await;
+        let shown = &reserve["data"]["target"]["average_expense"];
+        assert_eq!(*shown, average, "{method} {uri}");
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_deal_names_a_commission_and_the_buyer_only_with_customer_access(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
