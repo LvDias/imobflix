@@ -257,7 +257,7 @@ for (const width of [360, 1280]) {
     });
 
     test(`the agenda leads to the first customer, at ${at}`, async ({ page }) => {
-      await open(page, "/agenda", width, colorScheme);
+      await open(page, "/agenda?ver=follow-ups", width, colorScheme);
       await expect(page.getByRole("link", { name: "Cadastrar cliente" })).toHaveAttribute("href", "/clientes?novo=1");
       await expectAccessible(page, width);
       await shot(page, `agenda-${at}`);

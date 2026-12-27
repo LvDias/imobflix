@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { formatDay } from "@/components/shared/dates";
+import { formatDay, localDateTime } from "@/components/shared/dates";
 import { LoadMore } from "@/components/shared/load-more";
 import { RecordBlock } from "@/components/shared/record-block";
 import { RecordSection } from "@/components/shared/record-section";
@@ -37,8 +37,9 @@ export function HistorySection({ developmentId, ...section }: { id: string; titl
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const query = useDevelopmentHistory(developmentId);
+  const last = query.data?.rows[0];
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection {...section} headingRef={headingRef} summary={last && `Última mudança em ${formatDay(localDateTime(last.changed_at).date)}`}>
       <RecordBlock query={query} headingRef={headingRef} what="o histórico">
         {({ rows }) => (
           <>

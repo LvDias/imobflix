@@ -1,13 +1,16 @@
 import { useState } from "react";
+import { businessDate } from "@/components/shared/business-date";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { BlockField } from "@/components/shared/block-field";
+import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { leastOf, type Size } from "../arrange";
-import { useCreditCards } from "../api/use-dashboard";
-import { asksPeriod, chartsOf, entryOf, periodNames, periodsOf, withChart, written, type Card, type Chart, type Entry } from "../catalog";
+import { useCategories, useCreditCards, useStages } from "../api/use-dashboard";
+import { asksPeriod, chartsOf, entryOf, filterOf, isOneMonth, monthsUntil, periodNames, periodsOf, withChart, written, type Card, type Chart, type Entry } from "../catalog";
+import { monthOfYear } from "../texts";
 import { ChartExample } from "./chart-example";
 
 export type Book = { id: string; name: string };
@@ -89,11 +92,52 @@ function SizeSelect({
   );
 }
 
+/** Only one category or one stage. The title does not follow the choice: the name of a category is never saved by us. */
+function OnlyOne({ by, card, bookId, onChange }: { by: "category_id" | "stage_id"; card: Card; bookId?: string; onChange: (id?: string) => void }) {
+  const isCategory = by === "category_id";
+  const categories = useCategories(isCategory ? bookId : undefined);
+  const stages = useStages(!isCategory);
+  const { isError, refetch } = isCategory ? categories : stages;
+  const options = isCategory
+    ? categories.data?.filter(({ group }) => group === card.measures?.[0])
+    : stages.data?.filter(({ kind }) => kind !== "closed" && kind !== "lost");
+  const chosen = card.filter?.[by] ?? "";
+  return (
+    <>
+      <FormField
+        label={isCategory ? "Categoria" : "Etapa"}
+        help={chosen ? "O cartão diz qual é. Mude também o título: é por ele que uma fórmula encontra o cartão." : undefined}
+        error={isError ? `Não foi possível carregar as ${isCategory ? "categorias" : "etapas"}.` : undefined}
+      >
+        {(control) => (
+          <NativeSelect {...control} value={chosen} onChange={(event) => onChange(event.target.value || undefined)}>
+            <NativeSelectOption value="">Todas</NativeSelectOption>
+            {/* Still loading, removed, or closed since then: it counts until the person changes it. */}
+            {chosen && !options?.some(({ id }) => id === chosen) && <NativeSelectOption value={chosen}>Como está agora</NativeSelectOption>}
+            {options?.map(({ id, name }) => (
+              <NativeSelectOption key={id} value={id}>
+                {name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </FormField>
+      {isError && (
+        <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => void refetch()}>
+          Tentar novamente
+        </Button>
+      )}
+    </>
+  );
+}
+
 export function CardForm({ start, books, onApply }: { start: Card; books: Book[]; onApply: (card: Card) => void }) {
   const [card, setCard] = useState(start);
   const [isTried, setTried] = useState(false);
   const entry = entryOf(card);
   const charts = entry ? chartsOf(entry) : [];
+  const months = monthsUntil(businessDate());
+  const onlyOneBy = filterOf(card, entry);
   const periods = periodsOf(card);
   const bookId = books.find(({ id }) => id === card.filter?.book_id)?.id;
   const isCredit = card.source === "credit_card";
@@ -140,10 +184,29 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
       {card.kind === "numbers" && periods.length > 0 && asksPeriod(card) && (
         <FormField label="Período">
           {(control) => (
-            <NativeSelect {...control} value={card.period ?? ""} onChange={(event) => change({ period: event.target.value || undefined })}>
+            <NativeSelect
+              {...control}
+              value={isOneMonth(card.period) ? "one" : (card.period ?? "")}
+              // The same month of the year before: what is most compared with the one of now.
+              onChange={(event) => change({ period: event.target.value === "one" ? months[12] : event.target.value || undefined })}
+            >
               {periods.map((period) => (
                 <NativeSelectOption key={period} value={period}>
                   {periodNames[period]}
+                </NativeSelectOption>
+              ))}
+              {periods.includes("last_month") && <NativeSelectOption value="one">Escolher o mês</NativeSelectOption>}
+            </NativeSelect>
+          )}
+        </FormField>
+      )}
+      {card.period && isOneMonth(card.period) && (
+        <FormField label="Qual mês" help="O cartão fica neste mês, também quando o mês virar.">
+          {(control) => (
+            <NativeSelect {...control} value={card.period ?? ""} onChange={(event) => change({ period: event.target.value })}>
+              {[...new Set([...months, card.period ?? ""])].map((month) => (
+                <NativeSelectOption key={month} value={month}>
+                  {monthOfYear(month)}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
@@ -153,7 +216,7 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
       {asksBook && (
         <FormField label="Livro" error={isTried && !bookId ? "Escolha um livro." : undefined}>
           {(control) => (
-            <NativeSelect {...control} value={bookId ?? ""} onChange={(event) => change({ filter: { ...card.filter, book_id: event.target.value, card_id: undefined } })}>
+            <NativeSelect {...control} value={bookId ?? ""} onChange={(event) => change({ filter: { ...card.filter, book_id: event.target.value, card_id: undefined, category_id: undefined } })}>
               {!bookId && <NativeSelectOption value="">Escolha</NativeSelectOption>}
               {books.map(({ id, name }) => (
                 <NativeSelectOption key={id} value={id}>
@@ -187,6 +250,15 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
         <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => void creditCards.refetch()}>
           Tentar novamente
         </Button>
+      )}
+      {onlyOneBy && <OnlyOne by={onlyOneBy} card={card} bookId={bookId} onChange={(id) => change({ filter: { ...card.filter, [onlyOneBy]: id } })} />}
+      {card.source === "finance_results" && (
+        <CheckboxRow
+          label="Contar também o que está pendente"
+          hint="Sem marcar, só conta o que já foi efetivado."
+          checked={card.filter?.with_pending === true}
+          onCheckedChange={(checked) => change({ filter: { ...card.filter, with_pending: checked === true || undefined } })}
+        />
       )}
       <SizeFields card={card} onChange={change} />
       <FormSheetFooter dirty={written([card]) !== written([start])} pending={false}>

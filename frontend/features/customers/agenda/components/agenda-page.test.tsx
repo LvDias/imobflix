@@ -16,7 +16,7 @@ const manager = ["customer:read", "customer:write", "customer:manage"];
 let rows: components["schemas"]["FollowUpDto"][];
 
 function open(
-  searchParams = "",
+  searchParams = "?ver=follow-ups",
   permissions = manager,
   onUrlUpdate?: OnUrlUpdateFunction,
   kind?: "individual" | "agency",
@@ -85,7 +85,7 @@ describe("AgendaPage", () => {
     server.use(
       http.get("*/api/contacts", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total } })),
     );
-    open("", permissions);
+    open(undefined, permissions);
     expect(await screen.findByText(title)).toBeInTheDocument();
     if (title === "Nenhum follow-up") return;
     expect(screen.getByRole("link", { name: "Cadastrar cliente" })).toHaveAttribute("href", "/clientes?novo=1");
@@ -106,7 +106,7 @@ describe("AgendaPage", () => {
     rows = [...many(count, "velho", -2), followUp("amanha", 1)];
     serveFollowUps(() => rows);
     const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
-    open("", manager, onUrlUpdate);
+    open(undefined, manager, onUrlUpdate);
     const late = await group(`Atrasados (${count})`);
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
       "Hoje (0)",
@@ -334,7 +334,7 @@ describe("AgendaPage", () => {
     rows = [followUp("minha", 0), followUp("do-caio", 0, { assignee: { id: caio, name: "Caio Teste" } })];
     serveFollowUps(() => rows);
     const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
-    open("", manager, onUrlUpdate);
+    open(undefined, manager, onUrlUpdate);
     await screen.findByRole("option", { name: "Caio Teste" });
     const person = screen.getByRole("combobox", { name: "De quem" });
     await userEvent.selectOptions(person, "Caio Teste");
@@ -342,7 +342,7 @@ describe("AgendaPage", () => {
     expect(screen.queryByText("Ação minha")).not.toBeInTheDocument();
     expect(screen.getByText("1 follow-up.")).toHaveAttribute("role", "status");
     expect(person).toHaveFocus();
-    expect(onUrlUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ queryString: `?responsavel=${caio}` }));
+    expect(onUrlUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ queryString: `?ver=follow-ups&responsavel=${caio}` }));
     await userEvent.selectOptions(person, "Todos");
     expect(await screen.findByText("2 follow-ups.")).toBeInTheDocument();
   });
@@ -386,7 +386,7 @@ describe("AgendaPage", () => {
         return HttpResponse.json({ data: followUp("sobrou", -1) });
       }),
     );
-    open("?responsavel=sem-responsavel");
+    open("?ver=follow-ups&responsavel=sem-responsavel");
     expect(await screen.findByText("Estes follow-ups eram de quem saiu da conta.")).toBeInTheDocument();
     expect(await screen.findByRole("option", { name: "Sem responsável (1)" })).toBeInTheDocument();
     await press("Passar para…: Ação sobrou");
@@ -414,7 +414,7 @@ describe("AgendaPage", () => {
   it("in an agency, says that who stopped seeing the customer also leaves follow-ups", async () => {
     rows = [followUp("sobrou", 0, { assignee: null })];
     serveFollowUps(() => rows);
-    open("?responsavel=sem-responsavel", manager, undefined, "agency");
+    open("?ver=follow-ups&responsavel=sem-responsavel", manager, undefined, "agency");
     expect(
       await screen.findByText("Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente ou o negócio."),
     ).toBeInTheDocument();
@@ -441,7 +441,7 @@ describe("AgendaPage", () => {
   it("asks whose they are in an agency of one, and when the people cannot be read", async () => {
     serveMembers([member(ana, "Ana Exemplo", true)]);
     serveFollowUps(() => rows);
-    const agency = open("", manager, undefined, "agency");
+    const agency = open(undefined, manager, undefined, "agency");
     expect(screen.getByRole("combobox", { name: "De quem" })).toHaveValue("meus");
     agency.unmount();
     server.use(http.get("*/api/members", () => HttpResponse.json({}, { status: 500 })));
@@ -465,7 +465,7 @@ describe("AgendaPage", () => {
     serveMembers([member(ana, "Ana Exemplo", true)]);
     rows = [followUp("hoje", 0)];
     serveFollowUps(() => rows);
-    open("?responsavel=todos");
+    open("?ver=follow-ups&responsavel=todos");
     await group("Hoje (1)");
     const person = screen.getByRole("combobox", { name: "De quem" });
     await userEvent.selectOptions(person, "Meus");
@@ -476,7 +476,7 @@ describe("AgendaPage", () => {
   it("offers what has no one in charge only to who manages", async () => {
     rows = [followUp("sobrou", 0, { assignee: null })];
     const asked = serveFollowUps(() => rows);
-    open("?responsavel=sem-responsavel", ["customer:read"]);
+    open("?ver=follow-ups&responsavel=sem-responsavel", ["customer:read"]);
     expect(await screen.findByText("Nenhum follow-up")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "De quem" })).toHaveValue("meus");
     expect(screen.queryByRole("option", { name: /Sem responsável/ })).not.toBeInTheDocument();
@@ -593,7 +593,7 @@ describe("AgendaPage", () => {
 
   it("offers a new one, not to clear filters, when nobody has any", async () => {
     serveFollowUps(() => rows);
-    open("?responsavel=todos");
+    open("?ver=follow-ups&responsavel=todos");
     expect(await screen.findByText("Nenhum follow-up")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Limpar filtros" })).not.toBeInTheDocument();
   });
@@ -645,7 +645,7 @@ describe("AgendaPage", () => {
         return HttpResponse.json({ data: rows[0] }, { status: 201 });
       }),
     );
-    open("", [...manager, "customer:document"]);
+    open(undefined, [...manager, "customer:document"]);
     await screen.findByText("Nenhum follow-up");
     await userEvent.click(screen.getAllByRole("button", { name: "Novo follow-up" })[0]);
     await userEvent.type(await screen.findByLabelText("O que fazer?"), "Marcar visita");
@@ -678,7 +678,7 @@ describe("AgendaPage", () => {
           : pageOf(request, request.url.includes("when=today") ? [followUp("hoje", 0)] : []),
       ),
     );
-    open("", ["customer:read"]);
+    open(undefined, ["customer:read"]);
     expect(await screen.findByText("Não foi possível carregar sua agenda.")).toBeInTheDocument();
     fails = false;
     await press("Tentar novamente");
@@ -687,7 +687,7 @@ describe("AgendaPage", () => {
   });
 
   it("is closed to who cannot read customers", () => {
-    open("", ["finance:access"]);
+    open(undefined, ["finance:access"]);
     expect(screen.getByText("Você não tem permissão para ver esta página.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });

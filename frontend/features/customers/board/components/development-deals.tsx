@@ -3,8 +3,9 @@
 import { noPlan, removedPlan } from "@/features/customers/shared/components/development-texts";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useRef } from "react";
+import { useRecordDeals } from "../api/use-record-deals";
 import type { FixedDevelopment } from "./new-deal-form";
-import { CreateButton, DealsBlock, useCanCreateDeals } from "./property-deals";
+import { CreateButton, DealsBlock, dealsSummary, useCanCreateDeals } from "./property-deals";
 
 type Plan = {
   id: string;
@@ -51,9 +52,10 @@ export function DevelopmentDeals({
   development: DealDevelopment;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const { data: deals } = useRecordDeals({ development_id: development.id });
   const canCreate = useCanCreateDeals();
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection {...section} headingRef={headingRef} summary={deals && dealsSummary(deals)}>
       <DealsBlock
         record={{ development_id: development.id }}
         headingRef={headingRef}

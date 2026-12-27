@@ -74,7 +74,7 @@ export function CreateButton({
   );
 }
 
-function dealsSummary({ open, total }: { open: number; total: number }) {
+export function dealsSummary({ open, total }: { open: number; total: number }) {
   if (total === 0) return nothingYet;
   return open > 0 ? `${open} em andamento` : `${total} ${total === 1 ? "terminado" : "terminados"}`;
 }

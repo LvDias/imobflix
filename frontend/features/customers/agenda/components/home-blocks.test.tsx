@@ -46,7 +46,7 @@ describe("Início", () => {
     const today = await screen.findByRole("region", { name: "Para hoje (2)" });
     expect(within(today).getAllByRole("listitem")).toHaveLength(2);
     expect(within(today).getByText("Atrasado")).toBeInTheDocument();
-    expect(within(today).getByRole("link", { name: "Ver agenda" })).toHaveAttribute("href", "/agenda");
+    expect(within(today).getByRole("link", { name: "Ver agenda" })).toHaveAttribute("href", "/agenda?ver=follow-ups");
     const stopped = await screen.findByRole("region", { name: "Negócios parados (7)" });
     expect(within(stopped).getAllByRole("listitem")[0]).toHaveTextContent("Cliente 0Casa 0VisitaParado há 20 dias");
     expect(within(stopped).getByRole("link", { name: "Casa 0" })).toHaveAttribute("href", "/negocios/0");
@@ -98,7 +98,7 @@ describe("Início", () => {
     const today = await screen.findByRole("region", { name: "Para hoje (106)" });
     const shown = () => within(today).getAllByRole("listitem").map((row) => row.textContent?.match(/^Ação (hoje|velho-\d+)/)?.[1]);
     expect(shown()).toEqual(["hoje", "velho-0", "velho-1", "velho-2"]);
-    expect(within(today).getByRole("link", { name: "Ver agenda (mais 102)" })).toHaveAttribute("href", "/agenda");
+    expect(within(today).getByRole("link", { name: "Ver agenda (mais 102)" })).toHaveAttribute("href", "/agenda?ver=follow-ups");
     await userEvent.click(within(today).getByRole("button", { name: "Concluir: Ação velho-0" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Concluir" }));
     expect(await screen.findByRole("region", { name: "Para hoje (105)" })).toBe(today);

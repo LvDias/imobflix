@@ -8,6 +8,7 @@ export type Unit = NonNullable<Numbers["unit"]>;
 
 export const noAccess = "Você não tem mais acesso a estes dados.";
 export const creditCardGone = "Este cartão de crédito foi excluído ou você não tem mais acesso a ele.";
+export const stageGone = "Esta etapa foi excluída ou você não tem mais acesso a ela.";
 export const failed = "Não foi possível ler estes dados.";
 export const partial = "Não cobre todos os livros.";
 
@@ -16,6 +17,9 @@ const monthName = (day: string) =>
 
 export const nameOf = (card: Card) =>
   card.title || (card.kind === "formula" ? "Fórmula" : (entryOf(card)?.title ?? "Cartão de uma versão mais nova"));
+
+/** Of 2026-12: "dezembro de 2026". */
+export const monthOfYear = (month: string) => `${monthName(month)} de ${month.slice(0, 4)}`;
 
 type Period = Pick<Numbers, "from" | "to">;
 const spans = ({ from, to }: Period) => Boolean(from && to && from.slice(0, 4) !== to.slice(0, 4));
@@ -55,6 +59,12 @@ export function creditCardNotes({ name, limit, invoice }: NonNullable<Numbers["c
       ? `Limite: ${spoken(limit, "cents")}.`
       : `F${invoiceName(invoice).slice(1)}${status ? `, ${invoiceStatuses[status].label.toLowerCase()}` : ""}. Fecha em ${formatDay(closing_on)} e vence em ${formatDay(due_on)}.`,
   ];
+}
+
+/** A month whose neighbours have no value: a line has nothing to join there, and would draw nothing. */
+export function isAlone(rows: NonNullable<Numbers["rows"]>, place: number, column: number) {
+  const has = (index: number) => typeof rows[index]?.values[column] === "number";
+  return has(place) && !has(place - 1) && !has(place + 1);
 }
 
 /** For who hears a chart by month. */

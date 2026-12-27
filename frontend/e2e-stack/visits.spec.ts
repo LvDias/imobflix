@@ -54,7 +54,7 @@ test("a visit is scheduled, moved and given its result, and another account neve
   });
 
   await test.step("moved in the Agenda, and first on the home page", async () => {
-    await page.goto("/agenda");
+    await page.goto("/agenda?ver=follow-ups");
     await button(page, "Editar: Visita: Casa da Visita").click();
     await dialog.getByLabel("Horário").fill("23:30");
     await dialog.getByRole("button", { name: "Salvar" }).click();

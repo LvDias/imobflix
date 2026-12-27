@@ -260,7 +260,7 @@ test("each broker sees only their own customers, in lists, counts, searches and 
     await page.goto("/negocios");
     await expect(region(page, "Novo").getByRole("link", { name: "Cliente do Caio", exact: true })).toBeVisible();
     await expect(page.getByText("Cliente do Bruno")).toHaveCount(0);
-    await page.goto("/agenda?responsavel=todos");
+    await page.goto("/agenda?ver=follow-ups&responsavel=todos");
     await expect(page.getByText("Ligar para Cliente do Caio")).toBeVisible();
     // Of 00:00, so that its time has passed at any hour but the first minute of the day.
     await expect(heading(page, "Hoje (1)", 2)).toBeVisible();
@@ -282,7 +282,7 @@ test("each broker sees only their own customers, in lists, counts, searches and 
       await page.goto("/clientes");
       await expect(page.getByRole("link", { name: "Cliente do Caio", exact: true })).toBeVisible();
       await expect(page.getByRole("link", { name: "Cliente do Bruno", exact: true })).toBeVisible();
-      await page.goto("/agenda?responsavel=todos");
+      await page.goto("/agenda?ver=follow-ups&responsavel=todos");
       await expect(heading(page, "Hoje (2)", 2)).toBeVisible();
     }
   });
@@ -571,12 +571,12 @@ test("the person in charge changes while the one before has the record open", as
     await expect(before.getByText("Bia Inventada")).toHaveCount(0);
     expect((await read(caio, id)).name).toBe("Bia Inventada");
     expect((await call(bruno.context, "POST", `/contacts/${id}/reveals`, { field: "document" })).status).toBe(404);
-    await before.goto("/agenda");
+    await before.goto("/agenda?ver=follow-ups");
     await expect(before.getByText("Comece pelo primeiro cliente", { exact: true })).toBeVisible();
   });
 
   await test.step("the follow-up waits for somebody who sees the customer", async () => {
-    await page.goto("/agenda?responsavel=sem-responsavel");
+    await page.goto("/agenda?ver=follow-ups&responsavel=sem-responsavel");
     await expect(page.getByText(/^Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente ou o negócio\./)).toBeVisible();
     await button(page, "Editar: Ligar para a Bia").click();
     const edit = page.getByRole("dialog", { name: "Editar follow-up" });

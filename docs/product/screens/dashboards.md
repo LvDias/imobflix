@@ -26,6 +26,14 @@ The numbers of the work of a person on one page. Who never assembled one gets th
 
 - **Without any number** †, only in the ready panel: when everything was read and all of it is zero, also in the month before, and there is no credit card, one text takes the place of the cards. "Ainda não há números para mostrar." † "O painel se preenche sozinho com os seus lançamentos e negócios. Do Financeiro, só conta o que já foi efetivado." † It names only the areas that the person opens. "Novo negócio" is for who may write, and "Novo lançamento" opens the book; without a book it is "Abrir Financeiro". With more than one book: "Ainda não há números para mostrar neste livro." †, because another one may have them. A panel that the person arranged is shown as it is. **Limit:** in a new year, who used the last one and has nothing yet in this one, nor in December, reads the same text.
 
+## Money of the deals, balance and properties
+
+More cards in "Pôr cartão", all of them from numbers that the server already gave, so without a switch. None is in the ready panel.
+
+- **"Negócios abertos"** †, a number; **"Valor em negociação"** †, a number, and **"Valor em negociação por etapa"** †; **"Valor fechado"** †, also by month; and **"Valor perdido por motivo"** †. The value is the one of the deal, and never the commission. A deal without a value is left out of the sum, and only deals without a value are "Ainda sem valor".
+- **"Saldo do período"** †, also by month: the "Saldo do mês" of Resumo, with only what was settled. "Resultado" leaves out investments, redemptions, contributions and withdrawals.
+- **"Imóveis por finalidade"** † and **"Imóveis por tipo"** †: only the available and the reserved, as the list opens, and the card says so: "Só os disponíveis e os reservados." †, "Os disponíveis e os reservados de toda a imobiliária." † or "Só os disponíveis e os reservados em que você é o captador." †
+
 ## Credit card
 
 Two cards, each of **one** credit card. The panel says "cartão" of what is on it, so this area and these titles always say of what.
@@ -39,6 +47,17 @@ Two cards, each of **one** credit card. The panel says "cartão" of what is on i
 - **The name is never saved:** it comes with the reading and leaves with the access. The title of the card does not have it. In "Usar um cartão" and in the suggestions of a formula it is beside the title, "Fatura do cartão (2) · Cartão Verde" †: two of them have the same title.
 - **Removed, or without access:** "Este cartão de crédito foi excluído ou você não tem mais acesso a ele." † with no name, number or link. The server does not tell the two apart.
 - A purchase is pending until its invoice is paid, so "Gastos", which has only what was settled, does not count it yet.
+
+## Only a part of the numbers
+
+In "Ajustar cartão". The server already had these choices, so there is no switch.
+
+- **"Categoria"** †, in "Receitas" and "Gastos", as a number or by month: all of them, or one of its book. Another book starts again from "Todas" †.
+- **"Etapa"** †, in "Negócios abertos" and "Valor em negociação": all of them, or one that is open.
+- **"Contar também o que está pendente"** †, in every card of the book: the line of the period then says "efetivado e pendente" †, and the empty card "Nada efetivado nem pendente em dezembro de 2026." † A purchase on a credit card is pending, so this is how it counts before its invoice is paid.
+- **The card says what it counts** after its period, "Marketing", also while editing, and its file says "Só: Marketing" †. The name is never saved: it comes from the lists of now and is not there without access. When it is not in the list any more, or the list fails: "só uma categoria" † or "só uma etapa" †, and "Como está agora" in the choice.
+- **A removed stage has no number:** "Esta etapa foi excluída ou você não tem mais acesso a ela." † The server does not tell the two apart. A removed category still has the number of its entries.
+- **The title does not change by itself,** and the field says why it matters: "O cartão diz qual é. Mude também o título: é por ele que uma fórmula encontra o cartão." †
 
 ## Reading
 
@@ -65,7 +84,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 - A number shows the month before in reais, "Em novembro: R$ 3.200,00" †, and not a percentage: in the first days of a month it would always look like a fall.
 - **Bars and ring** have the name and the number of each part written beside them. The ring draws the five largest and "Demais" †, which is the rest of the total. When a part is below zero, bars take its place.
-- **By month** a card may be columns, lines, area or a table; **by part**, bars, ring or a table; and a number may become the months of a year. Lines are straight between the months, and two areas are not summed.
+- **By month** a card may be columns, lines, area or a table; **by part**, bars, ring or a table; and a number may become the months of a year. Lines are straight between the months, and two areas are not summed. A month with a value between months without one, as January of a new year, is a point: a line would have nothing to join.
 - **Columns, lines and area** have "Ver em tabela", as in Financeiro, and a sentence for screen readers with the highest month. The library of charts is downloaded only when the chart is seen; if its file does not come, the table still has the numbers.
 - Income and expense keep the colours of Financeiro.
 
@@ -75,7 +94,8 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 - **On each card:** "Mover para antes" and "Mover para depois" †, which do for the keyboard and for who hears the page what dragging does; "Ajustar" † and "Tirar" †.
 - **"Ajustar cartão":** the title, how to show it (a block for each way, with a small drawing of it made of invented numbers; Luan, 2026-12-26), the period, the book when there is more than one, the width on a computer (a quarter, a third, half, two thirds, three quarters or the whole line) and the height ("Baixo", "Normal", "Alto" †). Only what fits that card is there; a size that the hand left between two of them is "Como está agora" †.
-- **"Pôr cartão":** what the person opens, by area. The card goes to the end (with the mouse, where the person puts it: "By hand"), with the book that the panel already uses. At most 24 cards of numbers.
+- **One chosen month:** where "Mês passado" is offered, "Período" also has "Escolher o mês" †, and then "Qual mês" †, from the one of now to three years back. It begins in the same month of the year before, so that a formula may compare it with this one. The card stays in that month: "O cartão fica neste mês, também quando o mês virar." † By month there is no such choice.
+- **"Pôr cartão":** what the person opens, by area, each with the small drawing of how it is born, the same of "Como mostrar". With large text on a phone the drawings are not there. The card goes to the end (with the mouse, where the person puts it: "By hand"), with the book that the panel already uses. At most 24 cards of numbers.
 - **Numbers while editing:** the ones already read stay. A card that is new, or that asks for something else, says "O número aparece quando você tocar em Pronto." †: each reading counts for the limit of a minute, and an arrangement half done would spend them.
 - **A formula is written, not calculated**, so that a heavy one can always be changed. A card that a formula uses leaves with the formula, after a question that names it: the server refuses a formula that cites a card that is not there.
 - Without a change, "Pronto" sends nothing.
@@ -164,7 +184,7 @@ A grid of twelve columns and steps of 40 px (2.5rem, with the gap). A card has f
 
 - **Smallest:** a number, 3 × 4; a formula, 3 × 3; a chart by month, 4 × 7; bars, ring and table, 4 × 5; the invoice of a credit card, 4 × 5, and its limit, 3 × 5. A smaller size that was saved is shown with the smallest one.
 - **What is in a card may make it taller** than what was chosen, as a long list of parts or large text: nothing is cut. A table is as tall as the card, and its rows scroll.
-- **With large text on a phone** a number is smaller than twice its size, as in Resumo, so that it stays inside its card. In a card of one number, hundreds of thousands fit in one line; a longer amount breaks in two.
+- **With large text on a phone** a number is smaller than twice its size, as in Resumo, so that it stays inside its card. In a card of one number, hundreds of thousands fit in one line; a longer amount breaks in two. In a card of a quarter of the line of a computer, an amount from a million reais on is written smaller, and fits in one line up to hundreds of millions.
 - **One number on a phone** is in a line: its name and period at the left, the number at the right. In the ready panel, which nobody arranged, it is as tall as its text. In a saved panel the height of the person counts. It has no "Baixar em planilha" there, only from 768 px.
 - **The place is the order.** Each card goes after the one before, in the same line or below, and never back to fill a hole: what is seen is in the order in which it is heard, and no card is alone in the middle of nothing.
 

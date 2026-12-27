@@ -17,7 +17,15 @@ import { LossQuestion, type HeldChange } from "./loss-question";
 import { StepLink, type OpenStep } from "./step-link";
 import { savedStep, steps, type StepKey } from "./steps";
 
+// Draws nothing while the server has no AI for this account. The feature of the AI fills it, in `app/`.
+export type ImproveText = React.ComponentType<{
+  field: "presentation" | "experience";
+  text: string;
+  onChange: (text: string) => void;
+}>;
+
 export type StepProps = {
+  improveText?: ImproveText;
   profile: Profile;
   onDirtyChange: (dirty: boolean) => void;
   onSaved: () => void;

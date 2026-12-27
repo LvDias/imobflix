@@ -50,7 +50,7 @@ export const financeBooks: components["schemas"]["BookDto"][] = [
 
 export const test = base.extend({
   context: async ({ context }, provide) => {
-    // Changes the `press` of Playwright: Enter and Space wait for a question or a sheet that has just opened.
+    // Changes the `press` of Playwright: Enter and Space wait for a question or a sheet that has just opened, and Escape for the layer on top.
     waitsForWhatOpens(context);
     const outside = new Set<string>();
     context.on("response", (response) => {

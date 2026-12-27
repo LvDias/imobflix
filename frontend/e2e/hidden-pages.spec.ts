@@ -392,7 +392,7 @@ test.describe("only the hidden page has the element", () => {
     isGone = true;
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    expect(await copies(page, "aviso-do-pedido")).toEqual([true, false]);
+    await expect.poll(() => copies(page, "aviso-do-pedido")).toEqual([true, false]);
     await expect.poll(() => focused(page)).toBe("div: Este pedido não vale mais.");
   });
 });
@@ -720,7 +720,7 @@ test.describe("the sheets are outside the pages, in the order they were opened",
       }
       const sheet = await compare("Leo Teste", "Bia Teste");
       // The sheet left behind went back to its first step.
-      expect(await copies(page, "origens-diferentes")).toEqual([true]);
+      await expect.poll(() => copies(page, "origens-diferentes")).toEqual([true]);
       await expect(page.locator("[role=dialog]")).toHaveCount(leftOpen ? 2 : 1);
       const retry = sheet.getByRole("button", { name: "Tentar novamente" });
       isFailing = false;
