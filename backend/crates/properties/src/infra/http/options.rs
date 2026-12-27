@@ -11,11 +11,11 @@ use crate::enterprise::entities::{
 };
 use crate::enterprise::value_objects::{
     AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo, Category,
-    ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
-    DocumentKind, FollowedStage, Guarantee, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind,
-    Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind,
-    RentalGuarantee, RentalKind, RentalRole, Section, SideRequestStatus, Status, TaxPeriod,
-    UnitEventKind, Works,
+    ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentFileKind,
+    DevelopmentSection, DocumentKind, FollowedStage, Guarantee, MonthFeeKind, MonthRecordKind,
+    PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField,
+    RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section, SideRequestStatus, Status,
+    TaxPeriod, UnitEventKind, Works,
 };
 
 macro_rules! option_dtos {
@@ -70,6 +70,7 @@ option_dtos! {
     impl shown FollowedStageDto = FollowedStage { Received, InContact, Visit, Proposal, Documentation, Closed, NotAdvanced }
     impl both PropertySideRequestStatusDto = SideRequestStatus { Open, Accepted, Refused, Cancelled }
     impl both PropertyDocumentKindDto = DocumentKind { RegistryRecord, PropertyTax, FloorPlan, Other }
+    impl both DevelopmentFileKindDto = DevelopmentFileKind { Book, PriceList, Specifications, Other }
     impl shown PropertyAuthorizationStandingDto = Standing { Scheduled, InForce, Expiring, Expired, Ended, Replaced }
     impl shown PropertyAuthorizationFieldDto = AuthorizationField { Signers, GivenTo, Purpose, Exclusivity, Start, End, Fee }
     impl shown PropertyAuthorizationEventKindDto = AuthorizationEventKind { Registered, Corrected, FileSent, FileReplaced, Ended }

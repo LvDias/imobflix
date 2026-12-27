@@ -1,5 +1,6 @@
 mod authorization;
 mod development;
+mod development_file;
 mod document;
 mod floor_plan;
 mod owners;
@@ -19,6 +20,7 @@ pub use authorization::{
 pub use development::{
     Developer, Development, DevelopmentData, DevelopmentMissing, DevelopmentRecord,
 };
+pub use development_file::{DevelopmentFile, DevelopmentFileRecord};
 pub use document::{Document, DocumentRecord, sent_at};
 pub use floor_plan::{
     AreaRange, FloorPlan, FloorPlanData, FloorPlanRecord, MAX_FLOOR_PLANS, Overview, PricedPlan,

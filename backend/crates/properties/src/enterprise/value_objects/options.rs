@@ -116,6 +116,12 @@ options!(DocumentKind {
     FloorPlan = "floor_plan",
     Other = "other",
 });
+options!(DevelopmentFileKind {
+    Book = "book",
+    PriceList = "price_list",
+    Specifications = "specifications",
+    Other = "other",
+});
 options!(AuthorizationField {
     Signers = "signers",
     GivenTo = "given_to",

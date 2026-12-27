@@ -454,7 +454,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 135);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 140);
     }
 }
 

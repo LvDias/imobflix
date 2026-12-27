@@ -79,6 +79,10 @@ pub(super) const DECIDED: &[Decided] = &[
         "created_at id name name_key version workspace_id",
     ),
     stays(
+        "development_files",
+        "content_type created_at development_id file_name id kind sent_by_member_id size_bytes storage_key workspace_id",
+    ),
+    stays(
         "development_history",
         "changed_at changed_by_member_id development_id floor_plan_id id kind price_list_id sections workspace_id",
     ),

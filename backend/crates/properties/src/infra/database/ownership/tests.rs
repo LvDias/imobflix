@@ -354,6 +354,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "departure_packages: arrived_as arrived_at checked_at content departure_id erased_at id property_id workspace_id",
             "departure_properties: departure_id left_at original_erased_at property_id workspace_id",
             "developers: created_at id name name_key version workspace_id",
+            "development_files: content_type created_at development_id file_name id kind sent_by_member_id size_bytes storage_key workspace_id",
             "development_history: changed_at changed_by_member_id development_id floor_plan_id id kind price_list_id sections workspace_id",
             "developments: action_id catalog_version category city complement created_at deleted_at delivery_month description developer_id differentials district id name photos_version private_notes reference_points registered_by_member_id registration_number removed_by_member_id state street street_number updated_at version works workspace_id zip_code",
             "documents: content_type created_at file_name id kind property_id sent_by_member_id size_bytes storage_key workspace_id",

@@ -1641,6 +1641,7 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE properties.price_changes SET to_cents = 1",
         "DELETE FROM properties.history",
         "DELETE FROM properties.developments",
+        "UPDATE properties.development_files SET file_name = 'x'",
         "DELETE FROM properties.floor_plans",
         "UPDATE properties.development_history SET kind = 'removed'",
         "DELETE FROM properties.development_history",

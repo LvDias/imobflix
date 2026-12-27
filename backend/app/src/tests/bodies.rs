@@ -249,6 +249,7 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
                 | "/api/developments/{id}/photos"
                 | "/api/developments/{id}/floor-plans/{floor_plan_id}/photos" => &photo,
                 "/api/properties/{id}/documents" => "?kind=registry_record",
+                "/api/developments/{id}/files" => "?kind=book",
                 "/api/properties/{id}/authorizations" | "/api/properties/{id}/rentals" => {
                     &authorization
                 }

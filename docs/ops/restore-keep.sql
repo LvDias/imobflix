@@ -677,6 +677,9 @@ DO $$ BEGIN
         DELETE FROM properties.unit_reservations;
         DELETE FROM properties.units;
     END IF;
+    IF to_regclass('properties.development_files') IS NOT NULL THEN
+        DELETE FROM properties.development_files;
+    END IF;
     DELETE FROM properties.development_history;
     DELETE FROM properties.price_lists;
     DELETE FROM properties.floor_plans;
@@ -687,6 +690,7 @@ DO $$ BEGIN
     CALL pg_temp.replace_rows('properties.price_lists', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.price_list_prices', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.price_list_changes', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    CALL pg_temp.replace_rows('properties.development_files', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.development_history', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     IF to_regclass('properties.units') IS NOT NULL THEN
         CALL pg_temp.replace_rows('properties.units', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');

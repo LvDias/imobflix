@@ -1,4 +1,5 @@
 mod authorization_repository;
+mod development_file_repository;
 mod development_repository;
 mod document_repository;
 mod owner_repository;
@@ -16,6 +17,7 @@ pub use authorization_repository::{
     AuthorizationChange, AuthorizationEvent, AuthorizationNotice, AuthorizationRepository,
     AuthorizationUpdate,
 };
+pub use development_file_repository::{DevelopmentFileRepository, MAX_DEVELOPMENT_FILES};
 pub use development_repository::{
     DevelopmentChange, DevelopmentEvent, DevelopmentFilter, DevelopmentRepository, DevelopmentSort,
     FloorPlanChange, FloorPlanRepository, RemovedDevelopment, SameName, StoredDevelopment,

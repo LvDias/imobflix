@@ -1,5 +1,6 @@
 pub mod authorization;
 pub mod development;
+pub mod development_file;
 pub mod document;
 pub mod floor_plan;
 pub mod followed_deal;
