@@ -36,16 +36,47 @@ const releasePhotos = () =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     "UPDATE properties.photos SET next_attempt_at = now() WHERE status = 'preparing' AND next_attempt_at > now()");
 
-/** Starts `api-listed` again with the chat open only to these accounts: a server reads the variable only when it starts. */
-export function openChatTo(...workspaceIds: string[]) {
+/** Starts these APIs of the stack again with other values: a server reads the variables only when it starts. */
+function startAgain(services: string[], values: Record<string, string>) {
   const files = ["compose.dev.yml", "compose.e2e.yml", "compose.e2e-agency.yml"].flatMap((file) => ["-f", `../deploy/${file}`]);
   execFileSync(
     "docker",
-    ["compose", "-p", project, "--env-file", "../.env.example", ...files, "up", "-d", "--no-deps", "--no-build", "--wait", "api-listed"],
-    { env: { ...process.env, CHAT_WORKSPACES: workspaceIds.join(",") }, stdio: ["ignore", "pipe", "pipe"] },
+    ["compose", "-p", project, "--env-file", "../.env.example", ...files, "up", "-d", "--no-deps", "--no-build", "--wait", ...services],
+    { env: { ...process.env, ...values }, stdio: ["ignore", "pipe", "pipe"] },
   );
   releasePhotos();
 }
+
+/** `api-listed` with the chat open only to these accounts. */
+export const openChatTo = (...workspaceIds: string[]) => startAgain(["api-listed"], { CHAT_WORKSPACES: workspaceIds.join(",") });
+
+/**
+ * The catalogue between brokers, for these accounts with their CRECI (`GO-12345`). In every API of the stack: one without
+ * the list ends the requests of all of them, when it starts and every 5 minutes. So only the project `catalogue` of
+ * `playwright.stack.config.ts` may use it, which runs alone. `turnOff` keeps the list, as who runs the site would.
+ */
+export async function withCatalogue(crecis: Record<string, string>, work: (turnOff: () => void) => Promise<void>) {
+  const start = (isOn: boolean, list = "") =>
+    startAgain(["api", "api-agency", "api-listed"], { CATALOGUE_ENABLED: String(isOn), CATALOGUE_WORKSPACES: list });
+  const list = Object.entries(crecis).map(([workspaceId, creci]) => `${workspaceId}:${creci}`).join(",");
+  start(true, list);
+  try {
+    await work(() => start(false, list));
+  } finally {
+    start(false);
+  }
+}
+
+/** As if every request for an address that this account made, and its answer, were this many days older. */
+export const passDays = (askerWorkspaceId: string, days: number) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `BEGIN;
+     UPDATE catalogue.address_openings SET opened_on = opened_on - ${days}
+       WHERE request_id IN (SELECT id FROM catalogue.address_requests WHERE asker_workspace_id = '${askerWorkspaceId}');
+     UPDATE catalogue.address_requests SET asked_at = asked_at - interval '${days} days', expires_at = expires_at - interval '${days} days',
+       answered_at = answered_at - interval '${days} days', ended_at = ended_at - interval '${days} days',
+       released_until = released_until - ${days} WHERE asker_workspace_id = '${askerWorkspaceId}';
+     COMMIT`);
 
 /** What was accepted in this account becomes of another text, as when a new one is published. */
 export const publishChatText = (workspaceId: string) =>
