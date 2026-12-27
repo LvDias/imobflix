@@ -322,6 +322,31 @@ describe("saved transfer", () => {
     expect(screen.queryByText(/data ou situação diferentes/)).not.toBeInTheDocument();
   });
 
+  it("keeps each side in a closed row that says what is in it", async () => {
+    await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
+    const row = await screen.findByRole("button", { name: "Em Pessoal Exemplo Outras receitas · Sem conta" });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Em Imobiliária Exemplo Retiradas dos sócios · Sem conta" })).toBeVisible();
+    expect(screen.getByLabelText("Valor em reais")).toBeVisible();
+    expect(await screen.findByLabelText("Categoria em Pessoal Exemplo")).not.toBeVisible();
+    await userEvent.click(row);
+    expect(screen.getByLabelText("Categoria em Pessoal Exemplo")).toBeVisible();
+    await choose("Conta bancária em Pessoal Exemplo (opcional)", "Banco Pessoal");
+    await userEvent.click(row);
+    expect(row).toHaveAccessibleName("Em Pessoal Exemplo Outras receitas · Banco Pessoal");
+    expect(screen.getByLabelText("Conta bancária em Pessoal Exemplo (opcional)")).not.toBeVisible();
+  });
+
+  it("opens the row of the side with an error, with the focus on the field", async () => {
+    await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
+    await choose("Categoria em Pessoal Exemplo", "Escolha uma categoria");
+    await press("Salvar");
+    expect(await screen.findByText("Escolha uma categoria.")).toBeVisible();
+    await waitFor(() => expect(screen.getByLabelText("Categoria em Pessoal Exemplo")).toHaveFocus());
+    expect(screen.getByLabelText("Categoria em Imobiliária Exemplo")).not.toBeVisible();
+    expect(scene.sent).toEqual([]);
+  });
+
   it("removes both sides after confirming", async () => {
     await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
     await press("Excluir transferência");

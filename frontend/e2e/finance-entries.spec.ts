@@ -249,6 +249,10 @@ for (const width of [360, 1280]) {
 
       await button(page, "Retirada para Pessoal").click();
       await button(page, "abra a transferência").click();
+      const side = page.getByRole("button", { name: /^Em Pessoal/ });
+      await expect(side).toHaveAttribute("aria-expanded", "false");
+      await check(page);
+      await side.click();
       await expect(page.getByLabel("Categoria em Pessoal")).toBeVisible();
       await check(page);
     });

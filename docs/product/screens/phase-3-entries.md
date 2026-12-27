@@ -113,7 +113,7 @@ No steps here: a simple expense keeps its few taps. Under them, two closed group
 
 Title "Transferência entre livros". Text: "Registra a saída em um livro e a entrada no outro. O dinheiro não é movimentado."
 
-Two steps (`FormSteps`, as in `properties.md`, section 2), sent once at the end: "De onde para onde" † with the books, "Valor", "Data" and "Situação"; "Descrição e categorias" † with the rest and the summary. Changing a saved one has no steps.
+Two steps (`FormSteps`, as in `properties.md`, section 2), sent once at the end: "De onde para onde" † with the books, "Valor", "Data" and "Situação"; "Descrição e categorias" † with the rest and the summary. Changing a saved one has no steps: "Valor", "Data", "Descrição" and "Situação" are in sight, and each side is one closed row, "Em {livro}" †, that says what is in it, such as "Outras receitas · Sem conta" † ("Sem categoria" † when it was emptied). Inside: the category, the subcategory, the account and, when the sides have different ones, the description, which the row then says first. An error opens the row, with the focus on the field. An expense with its contribution is the same, with "Em {livro} (gasto)" and "Em {livro} (aporte)", and "Observação" in sight. That the sides have another date or situation, and that one was paid with a card, stay outside the rows.
 
 | Field | Behavior |
 |---|---|
