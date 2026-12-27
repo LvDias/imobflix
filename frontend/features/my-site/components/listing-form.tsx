@@ -16,6 +16,10 @@ import {
   type CopyValues,
   type Finding,
 } from "@/components/shared/listing-copy/copy-schema";
+import { OfferForm } from "@/components/shared/listing-copy/offer-form";
+import type { Preview } from "@/components/shared/listing-copy/offer-review";
+import { useDeskDraft, useMayOffer } from "@/components/shared/listing-copy/use-desk";
+import { useOwnProperty } from "@/components/shared/listing-copy/use-own-property";
 import { RecordBlock } from "@/components/shared/record-block";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
@@ -23,15 +27,46 @@ import { useListingDraft, useSiteWrites, type ListingDraft } from "../api/use-my
 
 const unconfirmed = "Não deu para confirmar se o imóvel foi para o site. Confira na lista antes de repetir.";
 
-export function ListingForm({
-  id,
-  titleRef,
-  onSaved,
-}: {
+type Props = {
   id: string;
   titleRef: React.RefObject<HTMLElement | null>;
   onSaved: () => void;
-}) {
+};
+
+export function ListingForm({ Preview, ...props }: Props & { Preview?: Preview }) {
+  const mayOffer = useMayOffer();
+  return mayOffer && Preview ? <FormOfBoth {...props} Preview={Preview} /> : <SiteForm {...props} />;
+}
+
+// The catalogue answers 404 to who does not take part, and never offers a property only for rent.
+function FormOfBoth({ Preview, ...props }: Props & { Preview: Preview }) {
+  const { id, onSaved, titleRef } = props;
+  const { reloadDraft } = useSiteWrites();
+  const property = useOwnProperty(id);
+  const site = useListingDraft(id);
+  const { error } = useDeskDraft(id);
+  if (property.data?.purpose === "rent" || (error instanceof ApiError && error.status === 404)) return <SiteForm {...props} />;
+  return (
+    <RecordBlock query={property} headingRef={titleRef} what="este imóvel">
+      {() => (
+        <RecordBlock query={site} headingRef={titleRef} what="este imóvel">
+          {({ has_changed_text, new_photos }) => (
+            <OfferForm
+              id={id}
+              titleRef={titleRef}
+              onSaved={onSaved}
+              Preview={Preview}
+              changes={{ has_changed_text, new_photos }}
+              onReload={() => reloadDraft(id)}
+            />
+          )}
+        </RecordBlock>
+      )}
+    </RecordBlock>
+  );
+}
+
+function SiteForm({ id, onSaved, titleRef }: Props) {
   const { reloadDraft } = useSiteWrites();
   const query = useListingDraft(id);
   const [turn, setTurn] = useState(0);

@@ -88,10 +88,11 @@ The sheet is one form, sent once, at the end (`FormSteps`). A step that has noth
 3. **Site and catalogue are two boxes,** and each one says what taking its mark off does, before saving: "Ao salvar, ele sai do seu site e continua no catálogo." † and "Ao salvar, ele sai do catálogo e continua no seu site. Pedidos sem resposta são cancelados e endereços liberados param de abrir." †
 4. **What cannot go to the catalogue now** has no box "No catálogo" but the reason: "Não pode ir ao catálogo agora: sem autorização de venda." † One that is already there keeps the box, also while it is out.
 5. An authorization that ended while the offer exists does not stop who changes the text, the readers or the places: the step 4 is not there, and the list goes on saying why it is out. The step comes when another one is in force.
+   "Quem vê" never asks it either: taking somebody off the list does not wait for the authorization.
 6. **Two tabs:** a save over an older version is the shared 409, with "Recarregar", which starts the sheet over with what is saved now. **A lost answer** says so and keeps what was typed; the next try is refused by the version if the first one was saved.
 7. A finding of the server, or a refusal of a field, goes back to the step of that field.
 8. "Quem vê" and "Confirmar" open one step, without the texts. While the texts wait to be checked, "Quem vê" opens the whole sheet: a save says that they were checked, and nobody may say it without seeing them.
-9. "Meu site" reads the catalogue only with `catalogue_enabled`. With it off, for a property only for rent, or when the account does not take part (404), the sheet is the one of before, with the same requests.
+9. "Meu site" reads the catalogue only with `catalogue_enabled`. With it off, the sheet is the one of before, with the same requests. Also for a property only for rent, and when the account does not take part (404).
 10. In "Pôr um imóvel" the box "No catálogo" comes marked. In "Meu site", only for one never published. The confirmation of step 4 is never marked before.
 
 ## 3. In the record of the property

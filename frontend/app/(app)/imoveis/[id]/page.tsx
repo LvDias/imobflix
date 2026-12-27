@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { CatalogueSection } from "@/features/catalogue/offer/components/catalogue-section";
 import { CreateDeal, DealCounts, PropertyDeals } from "@/features/customers/board/components/property-deals";
 import { AuthorizationSection } from "@/features/customers/properties/components/authorization-section";
 import { CaptorActions } from "@/features/customers/properties/components/captor-actions";
@@ -31,6 +32,12 @@ const extra: ExtraSection[] = [
     title: "Autorização para anunciar",
     group: "people",
     Content: AuthorizationSection,
+  },
+  {
+    id: "catalogo",
+    title: "Catálogo",
+    group: "people",
+    Content: CatalogueSection,
   },
   {
     id: "negocios",
