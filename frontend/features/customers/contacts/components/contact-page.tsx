@@ -30,6 +30,7 @@ import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
+import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
@@ -47,7 +48,15 @@ import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
 import { MadeReferralsBlock, ReferralSection } from "./referral-section";
 import { RepeatedNotice } from "./repeated-notice";
 
-export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions?: PrivacyActionsType }) {
+export function ContactPage({
+  id,
+  PrivacyActions,
+  PropertySearch,
+}: {
+  id: string;
+  PrivacyActions?: PrivacyActionsType;
+  PropertySearch?: PropertySlots["Search"];
+}) {
   const query = useContact(id);
   const isWaiting = useIsWaitingForNetwork(query.isPaused);
   const inAgency = useIsInAgency();
@@ -97,7 +106,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
           !refusal &&
           (query.isPaused && !isWaiting ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
         {anonymizedOn && <DealsBlock id="negocios" title="Negócios" contactId={id} readOnly />}
-        {contact && <Record contact={contact} PrivacyActions={PrivacyActions} />}
+        {contact && <Record contact={contact} PrivacyActions={PrivacyActions} PropertySearch={PropertySearch} />}
       </div>
     </SheetPage>
   );
@@ -143,7 +152,15 @@ const titleRef = {
   },
 };
 
-function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?: PrivacyActionsType }) {
+function Record({
+  contact,
+  PrivacyActions,
+  PropertySearch,
+}: {
+  contact: Contact;
+  PrivacyActions?: PrivacyActionsType;
+  PropertySearch?: PropertySlots["Search"];
+}) {
   const [mergeWith, setMergeWith] = useState<React.ComponentProps<PrivacyActionsType>["mergeWith"]>();
   const canMerge = useCanMerge(contact.origin);
   const { hold } = contact;
@@ -187,7 +204,11 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
 
   return (
     <AskErasureProvider brokerId={contact.origin?.owner_id ?? undefined} headingRef={titleRef}>
-      <FollowUpProvider source={source} fixed={{ contact: { id: contactId, name: contact.name } }}>
+      <FollowUpProvider
+        source={source}
+        fixed={{ contact: { id: contactId, name: contact.name } }}
+        PropertySearch={PropertySearch}
+      >
         {hold && (
           <HoldNotice until={hold.until}>
             {hold.broker_name ? `${hold.broker_name}, que trouxe este cliente,` : "O corretor que trouxe este cliente"} saiu

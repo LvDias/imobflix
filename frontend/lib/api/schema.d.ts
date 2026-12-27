@@ -6067,10 +6067,12 @@ export interface components {
             /** Format: uuid */
             subcategory?: string | null;
         };
-        /** @description Both optional: with neither, nothing is recorded; a text without kind is a note */
+        /** @description All optional: without kind and text, nothing is recorded; a text without kind is a note. visit_outcome is only of a visit, while visits are turned on: with it kind is not read, text goes up to 500 characters, and the timeline gets a visit when it happened, or else a note. seen is as in updateFollowUp */
         CompleteFollowUpBody: {
             kind?: components["schemas"]["RecordKindDto"] | null;
+            seen?: components["schemas"]["SeenFollowUpBody"] | null;
             text?: string | null;
+            visit_outcome?: components["schemas"]["VisitOutcomeDto"] | null;
         };
         ConfirmChannelBody: {
             /** @example 123456 */
@@ -6583,6 +6585,7 @@ export interface components {
             properties_enabled: boolean;
             rental_months_enabled: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
+            visits_enabled?: boolean;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
             workspaces?: components["schemas"]["OwnWorkspaceDto"][];
         };
@@ -7756,6 +7759,8 @@ export interface components {
             due_on: string;
             /** @example 14:30 */
             due_time?: string | null;
+            is_visit: boolean;
+            note?: string | null;
         } & {
             is_removed: boolean;
         };
@@ -8109,7 +8114,7 @@ export interface components {
             /** @example 82.5 */
             total_area?: string | null;
         };
-        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
+        /** @description The whole follow-up: an omitted due_time or deal_id is erased, and an omitted visit is kept. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
         FollowUpBody: {
             action: string;
             /** Format: uuid */
@@ -8123,6 +8128,7 @@ export interface components {
             /** @example 14:30 */
             due_time?: string | null;
             seen?: components["schemas"]["SeenFollowUpBody"] | null;
+            visit?: components["schemas"]["VisitBody"] | null;
         };
         /** @description whatsapp is null when the person may not write to this customer any more, and the answer does not say why */
         FollowUpContactDto: {
@@ -8132,7 +8138,7 @@ export interface components {
             name: string;
             whatsapp?: string | null;
         };
-        /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal */
+        /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal. visit comes only for a visit, while visits are turned on */
         FollowUpDto: {
             action: string;
             assignee?: components["schemas"]["FollowUpPersonDto"] | null;
@@ -8144,6 +8150,7 @@ export interface components {
             due_time?: string | null;
             /** Format: uuid */
             id: string;
+            visit?: components["schemas"]["VisitDto"] | null;
         };
         FollowUpListResponse: {
             data: components["schemas"]["FollowUpDto"][];
@@ -10870,6 +10877,7 @@ export interface components {
             due_on: string;
             /** @example 14:30 */
             due_time?: string | null;
+            visit?: components["schemas"]["VisitBody"] | null;
         };
         RegisterLabelBody: {
             color: components["schemas"]["LabelColorDto"];
@@ -11411,7 +11419,7 @@ export interface components {
             data: components["schemas"]["SecurityEventDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins */
+        /** @description The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. An omitted visit is not compared. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins */
         SeenFollowUpBody: {
             action: string;
             /** Format: uuid */
@@ -11424,6 +11432,7 @@ export interface components {
             due_on: string;
             /** @example 14:30 */
             due_time?: string | null;
+            visit?: components["schemas"]["VisitBody"] | null;
         };
         /** @description expected_amount is the one the person saw, in cents: if it is no longer the same, nothing is saved. The installment takes the amount, the date and the account of the line */
         SeenInstallmentBody: {
@@ -12380,6 +12389,21 @@ export interface components {
             /** Format: int64 */
             rental_version: number;
         };
+        /** @description Makes of the follow-up a visit, whose place is the text of action, as in Visita: Casa no Bueno. A visit has a due_time. property_id is of a property of the account that the person sees. 422 on visit while visits are turned off, and to turn a follow-up into a visit */
+        VisitBody: {
+            note?: string | null;
+            /** Format: uuid */
+            property_id?: string | null;
+        };
+        /** @description property_code is null when the property was removed or the person does not see it, and the answer does not say why: then there is no link to it */
+        VisitDto: {
+            note?: string | null;
+            property_code?: string | null;
+            /** Format: uuid */
+            property_id?: string | null;
+        };
+        /** @enum {string} */
+        VisitOutcomeDto: "happened" | "missed" | "cancelled";
         /** @description What still waits for the agency in the departures of the whole account. Seeing the notices does not change it, and neither do unseen and the page. */
         WaitingInDeparturesDto: {
             /**
@@ -26452,7 +26476,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid action, due_on, due_time, assignee_id, contact_id or deal_id */
+            /** @description Invalid action, due_on, due_time, assignee_id, contact_id, deal_id, property_id or note, or a visit that is not allowed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26523,7 +26547,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid action, due_on, due_time, assignee_id, contact_id or deal_id */
+            /** @description Invalid action, due_on, due_time, assignee_id, contact_id, deal_id, property_id or note, or a visit that is not allowed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26643,7 +26667,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Already completed */
+            /** @description conflict: already completed; refused, with the message to show: it is no longer as in seen */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26652,7 +26676,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid kind or text */
+            /** @description Invalid kind, text or visit_outcome, also of what is not a visit */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27605,7 +27629,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;

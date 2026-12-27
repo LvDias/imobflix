@@ -206,7 +206,7 @@ function OpenDeal({
   const newParty = useSheet(partiesRef);
   const [first, setFirst] = useState<PropertyField>();
   const main = mainPartyOf(deal);
-  const { closed_on, id, missing, property_title } = deal;
+  const { closed_on, id, linked_property: linked, missing, property_title } = deal;
 
   function editProperty(opener: HTMLElement, field?: PropertyField) {
     setFirst(field);
@@ -235,6 +235,11 @@ function OpenDeal({
     <FollowUpProvider
       source={source}
       fixed={{ contact: main && { id: main.contact_id, name: main.name }, deal: { id, property_title } }}
+      visitAt={{
+        action: property_title ?? undefined,
+        visit: linked && !linked.is_removed ? { property_id: linked.id, property_code: linked.code } : {},
+      }}
+      PropertySearch={property?.Search}
     >
       {closed_on && (
         <Alert role="note">
