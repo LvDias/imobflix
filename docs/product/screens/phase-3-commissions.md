@@ -73,7 +73,7 @@ In Confirmadas and in Pendências, for a sale made with another broker (`../part
   Below the share, "Comissão", "Parte do parceiro" and "Sua parte" follow what is typed. At the end: "A parte do parceiro entra como um gasto a repassar no livro {nome}. Se você já lançou este gasto, cancele aquele lançamento antes, para não contar duas vezes." † Button "Salvar parceiro" †, toast "Parte do parceiro registrada." †
 - **"Tirar parceiro":** `ConfirmDialog` "Tirar o parceiro desta comissão?" †, "O gasto do repasse sai do livro, e o nome e o CRECI do parceiro são apagados." †, toast "Parceiro retirado." †
 - **Sheet "Marcar como repassado":** "O sistema só registra. Quem paga o parceiro é você." †, "Data do repasse" † ("O dia em que o dinheiro saiu da sua conta." †), and "Conta (opcional)" † only when the book has accounts. Toast "Repasse registrado." †
-- **"Desfazer repasse":** `ConfirmDialog` "Desfazer o repasse?" †, "O valor volta para A repassar. O dinheiro que você já pagou não muda." †, toast "Repasse desfeito." †, with the focus in the row.
+- **"Desfazer repasse":** `ConfirmDialog` "Desfazer o repasse?" †, "O valor volta para A repassar. O dinheiro que você já pagou não muda." †, toast "Repasse desfeito." †, with the focus in the row. The day planned before is back.
 
 ## Closed
 

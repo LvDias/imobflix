@@ -45,7 +45,7 @@ Every change goes through `CommissionRepository::save`: one transaction that upd
 | `PUT /finance/commissions/{id}/partner` | records or changes the partner: `version`, `name`, `creci`, `creci_state`, `percentage` or `amount`, `category`, `date` |
 | `DELETE /finance/commissions/{id}/partner?version=` | erases the partner and removes the entry of the share |
 | `POST /finance/commissions/{id}/partner/settlement` | "Repassado": `version`, `date` and, when there is one, `account` |
-| `DELETE /finance/commissions/{id}/partner/settlement?version=` | back to "A repassar", without the account |
+| `DELETE /finance/commissions/{id}/partner/settlement?version=` | back to "A repassar", on the planned day and without the account |
 
 - `entries` in the answer is calculated from the entries of now: "1 de 3 recebidas" is `settled_count` of `settled_count + pending_count`.
 - Repeating a confirmation answers 200 with the commission as it is now and what was saved first, even when the body is another one or the deal was reopened meanwhile. **3W9**: read `data.status` before saying "Comissão confirmada."
@@ -63,7 +63,7 @@ Every change goes through `CommissionRepository::save`: one transaction that upd
 Specified in `docs/product/partner-share.md`. Another broker, always with a CRECI, has part of a commission.
 
 - **One rule for the numbers:** the whole commission stays income, and the share is **one** expense entry of the same book, with `EntryOrigin::CommissionShare(commission_id)`. No total, dashboard or goal knows the partner: do not subtract the share anywhere, or it counts twice. What counts installments (`entries`, `cameDifferent`) leaves the share out.
-- The columns `partner_*` of `finance.commissions` say who it is and how it was typed. The situation, the date, the category and the account are only in the entry. The cents are in both, and only `ChangePartnerUseCase` writes them, in one transaction. One share for each commission: `entries_commission_share_key`.
+- The columns `partner_*` of `finance.commissions` say who it is and how it was typed. The situation, the date, the category and the account are only in the entry. `partner_planned_on` keeps the planned day only while the share is passed on, for undoing to give it back. The cents are in both, and only `ChangePartnerUseCase` writes them, in one transaction. One share for each commission: `entries_commission_share_key`.
 - `percentage` is of `amount_cents`, with up to 4 decimal places, half a cent up, in the API and in the screen. The amount confirmed never changes, so the share does not either: an installment that came lower, or was cancelled, does not touch it.
 - The entry is linked (`finance-base.md`): Lançamentos changes only the category, the subcategory and the note, and the import never settles it.
 - **Version and lost answers:** the version is the one of the commission. What is already as asked answers 200, whatever the version, and saves nothing. Otherwise an old version is 409 `conflict`. Every change raises the version of the commission, also passing on.

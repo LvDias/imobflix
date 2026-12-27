@@ -113,18 +113,26 @@ impl ChangePartnerUseCase {
             }
             (step, Some((partner, share))) => {
                 before.divisible_amount()?;
-                let data = match step {
-                    PartnerStep::PassOn { date, account_id } => EntryData {
-                        date: *date,
-                        account_id: *account_id,
-                        status: EntryStatus::Settled,
-                        ..share.data().clone()
-                    },
-                    _ => EntryData {
-                        account_id: None,
-                        status: EntryStatus::Pending,
-                        ..share.data().clone()
-                    },
+                let planned_on = partner.planned_on.unwrap_or(share.data().date);
+                let (data, planned_on) = match step {
+                    PartnerStep::PassOn { date, account_id } => (
+                        EntryData {
+                            date: *date,
+                            account_id: *account_id,
+                            status: EntryStatus::Settled,
+                            ..share.data().clone()
+                        },
+                        Some(planned_on),
+                    ),
+                    _ => (
+                        EntryData {
+                            date: planned_on,
+                            account_id: None,
+                            status: EntryStatus::Pending,
+                            ..share.data().clone()
+                        },
+                        None,
+                    ),
                 };
                 if data == *share.data() {
                     return Ok(());
@@ -132,6 +140,10 @@ impl ChangePartnerUseCase {
                 ensure_version(&before, request.version)?;
                 ensure_not_paired(&share)?;
                 let changed = self.with_data(&share, data).await?;
+                let partner = Partner {
+                    planned_on,
+                    ..partner
+                };
                 (
                     before.with_partner(partner)?,
                     nothing.update(share, changed),

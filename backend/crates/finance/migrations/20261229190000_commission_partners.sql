@@ -7,11 +7,12 @@ ALTER TABLE finance.commissions
     ADD COLUMN partner_percentage NUMERIC(7, 4)
         CHECK (partner_percentage > 0 AND partner_percentage <= 100),
     ADD COLUMN partner_share_cents BIGINT,
+    ADD COLUMN partner_planned_on DATE,
     ADD CONSTRAINT commissions_partner_rule CHECK (
         CASE num_nonnulls(partner_name, partner_creci, partner_creci_state, partner_share_cents)
             WHEN 4 THEN amount_cents IS NOT NULL
                 AND partner_share_cents BETWEEN 1 AND amount_cents
-            WHEN 0 THEN partner_percentage IS NULL
+            WHEN 0 THEN partner_percentage IS NULL AND partner_planned_on IS NULL
             ELSE FALSE
         END),
     DROP CONSTRAINT commissions_issue_reason_check,

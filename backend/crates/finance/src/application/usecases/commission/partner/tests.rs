@@ -178,9 +178,15 @@ async fn what_was_passed_on_changes_only_after_it_is_undone() {
     }
     assert_eq!(scene.totals(), (100_000, 40_000));
 
+    let step = PartnerStep::PassOn {
+        date: date!(2026 - 11 - 06),
+        account_id: None,
+    };
+    scene.partner(id, step).await.unwrap();
     let undone = scene.partner(id, PartnerStep::UndoPassing).await.unwrap();
     let share = undone.share.unwrap();
     assert_eq!(share.data().status, EntryStatus::Pending);
+    assert_eq!(share.data().date, date!(2026 - 11 - 02), "the planned day");
     assert_eq!(share.data().account_id, None);
     scene.partner(id, save(50_000)).await.unwrap();
     assert_eq!(scene.totals(), (100_000, 50_000));

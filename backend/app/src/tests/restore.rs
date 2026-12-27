@@ -788,7 +788,8 @@ async fn a_partner_taken_out_after_the_backup_is_listed_to_be_taken_out_again(po
             partners
         } else {
             "ALTER TABLE finance.commissions DROP COLUMN partner_name, DROP COLUMN partner_creci, \
-             DROP COLUMN partner_creci_state, DROP COLUMN partner_percentage, DROP COLUMN partner_share_cents"
+             DROP COLUMN partner_creci_state, DROP COLUMN partner_percentage, DROP COLUMN partner_share_cents, \
+             DROP COLUMN partner_planned_on"
         };
         run(&restored, change).await;
         let rows = keep_from(&pool, &restored).await;

@@ -37,7 +37,7 @@ Not chosen: taking the share out of the income (the statement would not match, a
 3. The share is exact to the cent, and the share and what is the broker's add up to the commission.
 4. Recording it creates one waiting expense in the book of the commission, with the name of the property and never the name of the partner.
 5. The commission shows the partner, what is theirs, what is the broker's, and "A repassar" with the planned date or "Repassado" with the day.
-6. "Marcar como repassado" asks for the day, and for the account when the book has any, and settles the expense. It can be undone, and then the expense waits again, without the account.
+6. "Marcar como repassado" asks for the day, and for the account when the book has any, and settles the expense. It can be undone, and then the expense waits again, on the day it was planned for and without the account.
 7. While it is "A repassar", all of it can be changed, and the partner can be removed: the expense leaves the book. Once passed on, both ask to undo that first.
 8. In Lançamentos the expense shows where it comes from. Only its category, subcategory and note change there: the amount, the date, the account and the situation change in the commission.
 9. A commission without a partner, also every one recorded before, keeps the same entries and the same numbers.

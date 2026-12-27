@@ -833,8 +833,9 @@ async fn a_partner_is_recorded_passed_on_undone_and_removed(pool: PgPool) {
         (409, &json!("refused"))
     );
     let undo = format!("{settlement}?version=4");
-    let (status, _) = scene.send(&scene.bia, "DELETE", &undo, json!({})).await;
+    let (status, undone) = scene.send(&scene.bia, "DELETE", &undo, json!({})).await;
     assert_eq!(status, 200);
+    assert_eq!(undone["data"]["partner"]["date"], "2026-12-31");
     assert_eq!(
         scene.shares().await,
         vec![(303_333, String::from("pending"))]

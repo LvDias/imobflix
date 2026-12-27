@@ -17551,7 +17551,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The expense waits again, without an account",
+            "description": "The expense waits again, on the planned day and without an account",
             "content": {
               "application/json": {
                 "schema": {

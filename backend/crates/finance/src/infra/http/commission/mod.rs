@@ -330,7 +330,7 @@ async fn settle_commission_partner(
     operation_id = "undoCommissionPartnerSettlement",
     params(("id" = Uuid, Path), RemovePositionQuery),
     responses(
-        (status = 200, description = "The expense waits again, without an account", body = CommissionResponse),
+        (status = 200, description = "The expense waits again, on the planned day and without an account", body = CommissionResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access, or no company book this person can open", body = ErrorBody),
         (status = 404, description = "Not a commission this person can open", body = ErrorBody),
