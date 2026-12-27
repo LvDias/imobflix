@@ -2238,6 +2238,7 @@ async fn a_card_goes_through_the_board_and_its_texts_reach_neither_outbox_nor_au
         ("?assignee=nobody", 0),
         ("?source=none", 0),
         ("?stopped=true&sort=longest_stopped", 0),
+        ("?new_leads=true&sort=longest_waiting", 0),
         ("?sort=highest_value&per_page=1", 1),
     ] {
         let (status, list) = api("GET", &format!("/api/deals{query}"), json!({})).await;

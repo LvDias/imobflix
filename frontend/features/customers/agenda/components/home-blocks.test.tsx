@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import Link from "next/link";
@@ -7,8 +7,8 @@ import { HomePage } from "@/features/home/components/home-page";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
-import { ArrivalsBlock, BirthdaysBlock, DeparturesBlock, ErasuresBlock, FirstCustomer, NextSteps, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
-import { ana, birthday, followUp, pageOf, serveFollowUps, stoppedDeal } from "./test-support";
+import { ArrivalsBlock, BirthdaysBlock, DeparturesBlock, ErasuresBlock, FirstCustomer, NewLeadsBlock, NextSteps, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
+import { ana, birthday, followUp, newLead, pageOf, serveFollowUps, stoppedDeal } from "./test-support";
 
 const permission = "customer:read";
 const entries = [
@@ -433,6 +433,106 @@ describe("Início", () => {
     await userEvent.click(within(stopped).getByRole("button", { name: "Mostrar mais" }));
     await waitFor(() => expect(within(stopped).getAllByRole("listitem")[5]).toHaveFocus());
     expect(within(stopped).getAllByRole("listitem")).toHaveLength(7);
+  });
+
+  describe("who wrote through the site", () => {
+    const minute = 60_000;
+    const serveLeads = (answer: (request: Request) => Response) => {
+      const asked: string[] = [];
+      server.use(
+        http.get("*/api/deals", ({ request }) => {
+          const query = new URL(request.url).searchParams;
+          if (!query.has("new_leads")) return pageOf(request, []);
+          asked.push(query.toString());
+          return answer(request);
+        }),
+      );
+      return asked;
+    };
+    const home = (permissions = [permission]) =>
+      renderSignedIn(<HomePage entries={[...entries, { id: "x", permission: "finance:access", block: null }]} start={<NewLeadsBlock />} />, permissions);
+
+    it("is above the work of the day, with how long each one waits, in the order of the answer", async () => {
+      const waits = [3 * 1440 + 100, 1440, 125, 60, 59, 1, 0.5].map((minutes) => minutes * minute);
+      const asked = serveLeads((request) => pageOf(request, waits.map((wait, index) => newLead(String(index), wait))));
+      home();
+      const block = await screen.findByRole("region", { name: "Contatos novos pelo site (7)" });
+      expect(asked).toEqual(["new_leads=true&sort=longest_waiting&page=1&per_page=5"]);
+      expect(block).toHaveTextContent("Anote a conversa ou marque um follow-up, e a pessoa sai daqui.");
+      expect(within(block).getAllByRole("listitem")).toHaveLength(5);
+      expect(within(block).getByRole("link", { name: "Casa 0" })).toHaveAttribute("href", "/negocios/0");
+      await userEvent.click(within(block).getByRole("button", { name: "Mostrar mais" }));
+      await waitFor(() => expect(within(block).getAllByRole("listitem")[5]).toHaveFocus());
+      expect(within(block).getAllByRole("listitem").map((row) => row.textContent?.replace(/^.*Espera/, "Espera"))).toEqual([
+        "Espera há 3 dias",
+        "Espera há 1 dia",
+        "Espera há 2 horas",
+        "Espera há 1 hora",
+        "Espera há 59 minutos",
+        "Espera há 1 minuto",
+        "Espera há menos de 1 minuto",
+      ]);
+      const today = await screen.findByRole("region", { name: "Para hoje (2)" });
+      expect(block.compareDocumentPosition(today)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it("names who wrote, and not the main customer of the deal", async () => {
+      serveLeads((request) => pageOf(request, [{ ...newLead("0", minute), property_title: null, waiting_name: "Vendedora Inventada" }]));
+      home();
+      const block = await screen.findByRole("region", { name: "Contatos novos pelo site (1)" });
+      expect(within(block).getByRole("listitem")).toHaveTextContent("Vendedora InventadaNegócio de Cliente 0Espera há 1 minuto");
+    });
+
+    it("counts the time again when the same list is read again", async () => {
+      const lead = newLead("0", minute);
+      serveLeads((request) => pageOf(request, [lead]));
+      const { client } = home();
+      expect(await screen.findByText("Espera há 1 minuto")).toBeInTheDocument();
+      vi.setSystemTime(Date.now() + 2 * 60 * minute);
+      await act(() => client.refetchQueries({ queryKey: ["customers", "new-leads"] }));
+      expect(await screen.findByText("Espera há 2 horas")).toBeInTheDocument();
+    });
+
+    it("holds the rest of the page only until the first answer or the first failure", async () => {
+      const held = Promise.withResolvers<void>();
+      server.use(http.get("*/api/deals", async ({ request }) => {
+        if (!new URL(request.url).searchParams.has("new_leads")) return pageOf(request, []);
+        await held.promise;
+        return HttpResponse.json({}, { status: 500 });
+      }));
+      const { container } = home();
+      await screen.findByRole("region", { name: "Para hoje (2)" });
+      const waits = () =>
+        [...container.querySelectorAll("[data-loading][hidden]")].some(({ parentElement }) => parentElement?.classList.contains("group/home"));
+      expect(waits()).toBe(true);
+      held.resolve();
+      await waitFor(() => expect(waits()).toBe(false));
+    });
+
+    it("is not there with nobody waiting, and is not asked for who does not see customers", async () => {
+      const asked = serveLeads((request) => pageOf(request, []));
+      const none = home();
+      await screen.findByRole("region", { name: "Para hoje (2)" });
+      await waitFor(() => expect(none.client.isFetching()).toBe(0));
+      expect(asked).toHaveLength(1);
+      expect(screen.queryByText(/Contatos novos/)).not.toBeInTheDocument();
+      none.unmount();
+      const finance = home(["finance:access"]);
+      await waitFor(() => expect(finance.client.isFetching()).toBe(0));
+      expect(asked).toHaveLength(1);
+      expect(screen.queryByText(/Contatos novos/)).not.toBeInTheDocument();
+    });
+
+    it("says that it could not read them, and tries again", async () => {
+      let fails = true;
+      serveLeads((request) => (fails ? HttpResponse.json({}, { status: 500 }) : pageOf(request, [newLead("0", minute)])));
+      home();
+      const failed = await screen.findByRole("region", { name: "Contatos novos pelo site" });
+      expect(await within(failed).findByRole("alert")).toHaveTextContent("Não foi possível carregar.");
+      fails = false;
+      await userEvent.click(within(failed).getByRole("button", { name: "Tentar novamente" }));
+      expect(await screen.findByRole("region", { name: "Contatos novos pelo site (1)" })).toBeInTheDocument();
+    });
   });
 
   it("keeps the other blocks when one fails", async () => {
