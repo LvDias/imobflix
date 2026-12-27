@@ -97,11 +97,11 @@ pub fn arrange(
                 }
                 let is_small = highlights.items.first().is_some_and(is_small);
                 let size = match size {
-                    HighlightsSize::FirstLarge if is_small => {
-                        notices.push(LookNotice::SmallFirstPhoto);
+                    HighlightsSize::FirstLarge if highlights.items.len() == 2 => {
                         HighlightsSize::Equal
                     }
-                    HighlightsSize::FirstLarge if highlights.items.len() == 2 => {
+                    HighlightsSize::FirstLarge if is_small => {
+                        notices.push(LookNotice::SmallFirstPhoto);
                         HighlightsSize::Equal
                     }
                     size => size,

@@ -146,6 +146,7 @@ async fn what_there_is_not_to_show_leaves_no_empty_place() {
         (4, 1920, "first_large", true, vec![]),
         (3, 1920, "first_large", false, vec!["few_listings"]),
         (2, 1920, "equal", false, vec!["few_listings"]),
+        (2, 1023, "equal", false, vec!["few_listings"]),
         (1, 1920, "first_large", false, vec!["few_listings"]),
         (0, 1920, "first_large", false, vec!["no_listings"]),
     ] {
