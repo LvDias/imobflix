@@ -40,6 +40,7 @@ import {
 } from "../schemas/price-list";
 import type { Imported, Way } from "../spreadsheet/prices";
 import { AmountWay, howAmountsAre, ImportSteps, StepTitle, type ImportStep } from "./import-steps";
+import { PriceAdjustment } from "./price-adjustment";
 
 export const correctButtonId = "corrigir-tabela";
 export const nextListButtonId = "ver-proxima-tabela";
@@ -343,6 +344,10 @@ function PriceListForm({
         <DayField name="starts_on" label="Vale a partir de" />
         <DayField name="ends_on" label="Vale até (opcional)" help="O último dia ainda vale." />
       </div>
+      {/* After "Recarregar" it starts over: undoing would bring back prices that somebody else changed. */}
+      {!listId && !imported && planIds.some((planId) => before.prices[planId].price) && (
+        <PriceAdjustment key={version} plans={plans} />
+      )}
       {plans.map((plan) => (
         <PlanPrices
           key={plan.id}
