@@ -105,6 +105,22 @@ describe("the first time", () => {
     expect(address).toHaveFocus();
   });
 
+  it("says that another address is one of the changes of the year, on the way back to the first step", async () => {
+    const { sent } = serveSite({ site: newSite, form: newForm });
+    open();
+    const limit = /Você pode mudar até 5 vezes por ano\./;
+    await screen.findByRole("textbox", { name: /Endereço do site/ });
+    expect(screen.queryByText(limit)).not.toBeInTheDocument();
+    await next();
+    await screen.findByRole("heading", { name: "Aparência" });
+    await click("Voltar");
+    expect(await screen.findByText(limit)).toBeInTheDocument();
+    // The same address goes on without being sent again.
+    await next();
+    await screen.findByRole("heading", { name: "Aparência" });
+    expect(sent.map(({ what }) => what)).toEqual(["/address"]);
+  });
+
   it("asks for one way to be reached, and with the form off leaves no text to finish", async () => {
     const { sent } = serveSite({ site: { ...newSite, version: 1, address: "ana-exemplo", accent: "blue" }, form: newForm });
     open();

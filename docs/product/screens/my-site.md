@@ -24,6 +24,7 @@ Prepare the site, see it as a visitor does, turn it on, and know at any moment w
 - Help: "Letras sem acento, números e hífen. De 3 a 40 caracteres."
 - Checked when leaving the field and when saving, never at each letter: "Este endereço está livre." / "Este endereço não está disponível. Tente outro." The same text for taken, reserved and already used by somebody.
 - Out of the rule: "Use só letras sem acento, números e hífen, sem começar nem terminar com hífen.", "Use de 3 a 40 caracteres.", "Use pelo menos uma letra." The answer has its place kept, so that leaving the field moves nothing.
+- Back in this step with an address already chosen: "O endereço antigo vai levar ao novo. Você pode mudar até 5 vezes por ano." Another one there counts.
 
 **Step 2, "Aparência"**
 

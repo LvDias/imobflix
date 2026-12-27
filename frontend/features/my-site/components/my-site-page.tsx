@@ -228,12 +228,7 @@ function NewAddress({ site, ...place }: FormPlace & { site: MySite }) {
       </p>
     );
   }
-  return (
-    <>
-      <p className="text-sm">O endereço antigo vai levar ao novo. Você pode mudar até 5 vezes por ano.</p>
-      <AddressForm {...place} site={site} />
-    </>
-  );
+  return <AddressForm {...place} site={site} />;
 }
 
 function portraitFailure(error: Error) {
