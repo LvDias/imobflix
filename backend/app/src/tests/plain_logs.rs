@@ -1,6 +1,7 @@
 use std::io;
 use std::sync::LazyLock;
 
+use ::catalogue::{CatalogueSwitches, Creci};
 use ::sites::SiteSwitches;
 use shared_kernel::{AUDIT_RECORDED, PROPERTY_CAPTOR_TOLD};
 use tracing::Dispatch;
@@ -174,6 +175,11 @@ async fn the_start_says_what_counts_and_nothing_secret() {
             accounts: [Uuid::now_v7()].into(),
             is_indexed: true,
         };
+        let catalogue = CatalogueSwitches {
+            is_enabled: true,
+            accounts: [(Uuid::now_v7(), Creci::parse("GO-98765").unwrap())].into(),
+            ..CatalogueSwitches::default()
+        };
         let (_, logs) = logs_of(async {
             settings::log(
                 &auth,
@@ -181,6 +187,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 &roomy(),
                 has_chat,
                 &sites,
+                &catalogue,
                 &settings::Server::default(),
             )
         })
@@ -252,6 +259,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"departure_packages="off""#,
                 r#"chat="off""#,
                 r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off""#,
+                r#"catalogue="off" catalogue_accounts=1"#,
             ],
         ),
         (
@@ -266,6 +274,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"chat="on""#,
                 "person_events_kept_days=all",
                 r#"broker_sites="on" broker_sites_accounts=1 broker_sites_indexed="on""#,
+                r#"catalogue="on" catalogue_accounts=1"#,
             ],
         ),
     ] {

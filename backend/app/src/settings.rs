@@ -1,4 +1,5 @@
 use auth::AuthConfig;
+use catalogue::CatalogueSwitches;
 use customers::DepartureSwitches;
 use properties::PhotoSpace;
 use sites::SiteSwitches;
@@ -71,6 +72,7 @@ pub fn log(
     photos: &PhotoSpace,
     has_chat: bool,
     sites: &SiteSwitches,
+    catalogue: &CatalogueSwitches,
     server: &Server,
 ) {
     let database = server.database.as_ref();
@@ -104,6 +106,8 @@ pub fn log(
         broker_sites = on(sites.is_enabled),
         broker_sites_accounts = sites.accounts.len(),
         broker_sites_indexed = on(sites.is_enabled && sites.is_indexed),
+        catalogue = of_properties(catalogue.is_enabled),
+        catalogue_accounts = catalogue.accounts.len(),
         person_events_kept_days = %auth
             .person_event_retention
             .map_or("all".into(), |term| term.whole_days().to_string()),

@@ -170,6 +170,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         &config.photo_space,
         chat.is_some(),
         &config.sites,
+        &config.catalogue,
         &settings::Server::read(&pool).await,
     );
     let encryption = config.auth.keys.encryption();
@@ -355,7 +356,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool,
         auth,
         customers,
-        http::Configured { chat, sites },
+        // shortcut: its ports are not written, so no route of the catalogue exists, also with it turned on.
+        http::Configured {
+            chat,
+            sites,
+            catalogue: None,
+        },
         config.photo_space,
         config.upload_limits,
         bodies::BodyLimits::default(),

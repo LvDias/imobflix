@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
 use std::num::{NonZeroU32, NonZeroUsize};
@@ -8,6 +8,7 @@ use auth::{
     AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget, TermsSchedule,
 };
 use axum::http::Uri;
+use catalogue::{CatalogueSwitches, Creci, ReadingLimits};
 use customers::DepartureSwitches;
 use shared_kernel::S3Config;
 use sites::SiteSwitches;
@@ -37,6 +38,7 @@ pub struct Config {
     pub photo_space: PhotoSpace,
     pub departures: DepartureSwitches,
     pub sites: SiteSwitches,
+    pub catalogue: CatalogueSwitches,
 }
 
 impl Config {
@@ -67,6 +69,7 @@ impl Config {
             env::var("DEPARTURES_ENABLED").ok().as_deref(),
         )?;
         let sites = site_switches(development, |name| env::var(name).ok())?;
+        let catalogue = catalogue_switches(development, |name| env::var(name).ok())?;
         let web_url = web_url(&env::var("WEB_URL").unwrap_or_default(), development)?;
         Ok(Self {
             database_url: env::var("DATABASE_URL")
@@ -124,6 +127,7 @@ impl Config {
             photo_space: photo_space(|name| env::var(name).ok())?,
             departures,
             sites,
+            catalogue,
         })
     }
 }
@@ -367,6 +371,75 @@ fn site_switches(
         accounts,
         is_indexed,
     })
+}
+
+/// The list and the numbers are read also with the switch off, as the ones of the sites.
+fn catalogue_switches(
+    development: bool,
+    read: impl Fn(&str) -> Option<String>,
+) -> Result<CatalogueSwitches, String> {
+    let accounts = catalogue_accounts(&read("CATALOGUE_WORKSPACES").unwrap_or_default())?;
+    let limits = reading_limits(&read)?;
+    let is_enabled = is_on("CATALOGUE_ENABLED", read("CATALOGUE_ENABLED").as_deref())?;
+    // Its other parts, the scripts of a restore and the texts read by a lawyer come in other versions.
+    if is_enabled && !development {
+        return Err(
+            "CATALOGUE_ENABLED: this version only accepts it when APP_ENV=development".to_string(),
+        );
+    }
+    Ok(CatalogueSwitches {
+        is_enabled,
+        accounts,
+        limits,
+    })
+}
+
+/// Each account with the CRECI that was looked at, because the one of the profile is typed by the person.
+fn catalogue_accounts(value: &str) -> Result<BTreeMap<Uuid, Creci>, String> {
+    if value.trim().is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let mut accounts = BTreeMap::new();
+    for item in value.split(',') {
+        let item = item.trim().split_once(':');
+        let account =
+            item.and_then(|(id, creci)| Some((Uuid::parse_str(id).ok()?, Creci::parse(creci)?)));
+        // Twice, one of the two would count without anybody choosing which.
+        let is_new = account.is_some_and(|(id, creci)| accounts.insert(id, creci).is_none());
+        if !is_new {
+            return Err("CATALOGUE_WORKSPACES must be empty or a list of items as id:UF-number, each account once".to_string());
+        }
+    }
+    Ok(accounts)
+}
+
+fn reading_limits(read: impl Fn(&str) -> Option<String>) -> Result<ReadingLimits, String> {
+    let number = |name: &str, default: u32| match read(name).filter(|value| !value.is_empty()) {
+        None => Ok(default),
+        Some(value) => match value.parse::<u32>() {
+            Ok(number) if number > 0 => Ok(number),
+            _ => Err(format!("{name} must be a whole number above zero")),
+        },
+    };
+    let default = ReadingLimits::default();
+    let limits = ReadingLimits {
+        pages_per_day: number("CATALOGUE_PAGES_PER_DAY", default.pages_per_day)?,
+        shown_per_day: number("CATALOGUE_SHOWN_PER_DAY", default.shown_per_day)?,
+        shown_per_30_days: number("CATALOGUE_SHOWN_PER_30_DAYS", default.shown_per_30_days)?,
+        opened_per_day: number("CATALOGUE_OPENED_PER_DAY", default.opened_per_day)?,
+        opened_per_30_days: number("CATALOGUE_OPENED_PER_30_DAYS", default.opened_per_30_days)?,
+    };
+    for (name, day, month) in [
+        ("SHOWN", limits.shown_per_day, limits.shown_per_30_days),
+        ("OPENED", limits.opened_per_day, limits.opened_per_30_days),
+    ] {
+        if day > month {
+            return Err(format!(
+                "CATALOGUE_{name}_PER_DAY must not be larger than CATALOGUE_{name}_PER_30_DAYS"
+            ));
+        }
+    }
+    Ok(limits)
 }
 
 /// Never every account, as `ASSISTANT_WORKSPACES` lets: each one enters after its CRECI was checked.
@@ -813,6 +886,131 @@ mod tests {
         for name in ["BROKER_SITES_ENABLED", "BROKER_SITES_INDEXED"] {
             let error = read(name, "yes").unwrap_err();
             assert_eq!(error, format!("{name} must be true or false"));
+        }
+    }
+
+    #[test]
+    fn the_catalogue_is_off_and_only_turned_on_in_development() {
+        let read = |development, value: &str| {
+            catalogue_switches(development, |asked| {
+                (asked == "CATALOGUE_ENABLED").then(|| value.to_string())
+            })
+        };
+        for off in ["", "false"] {
+            assert_eq!(read(false, off), Ok(CatalogueSwitches::default()));
+        }
+        let refused = read(false, "true").unwrap_err();
+        assert!(refused.contains("APP_ENV=development"), "{refused}");
+        assert!(read(true, "true").unwrap().is_enabled);
+        for development in [false, true] {
+            let error = read(development, "yes").unwrap_err();
+            assert_eq!(error, "CATALOGUE_ENABLED must be true or false");
+        }
+    }
+
+    #[test]
+    fn an_account_enters_the_catalogue_with_the_creci_that_was_checked() {
+        let [one, other] = [Uuid::from_u128(1), Uuid::from_u128(2)];
+        let read = |value: &str| {
+            catalogue_switches(false, |asked| {
+                (asked == "CATALOGUE_WORKSPACES").then(|| value.to_string())
+            })
+            .map(|switches| switches.accounts)
+        };
+        let creci = |value| Creci::parse(value).unwrap();
+        assert_eq!(read(""), Ok(BTreeMap::new()));
+        assert_eq!(read("  "), Ok(BTreeMap::new()));
+        let two = format!(" {one}:GO-00000 ,{other}:SP-11111-J ");
+        let expected = BTreeMap::from([(one, creci("GO-00000")), (other, creci("SP-11111-J"))]);
+        assert_eq!(read(&two), Ok(expected));
+
+        for wrong in [
+            "*".to_string(),
+            format!("*,{one}:GO-00000"),
+            "*:GO-00000".to_string(),
+            one.to_string(),
+            format!("{one}:"),
+            format!("{one}:00000"),
+            format!("{one}:GO"),
+            format!("{one}:GO-00000,"),
+            format!("{one}:GO-00000,{one}:GO-00000"),
+            format!("{one}:GO-00000,{one}:GO-11111"),
+        ] {
+            let error = read(&wrong).unwrap_err();
+            assert!(error.starts_with("CATALOGUE_WORKSPACES must"), "{error}");
+            assert!(!error.contains(&one.to_string()) && !error.contains("00000"));
+        }
+    }
+
+    #[test]
+    fn the_numbers_of_the_catalogue_have_a_default_and_never_make_no_sense() {
+        let read = |set: &[(&str, &str)]| {
+            catalogue_switches(false, |asked| {
+                let found = set.iter().find(|(name, _)| *name == asked);
+                found.map(|(_, value)| value.to_string())
+            })
+            .map(|switches| switches.limits)
+        };
+        assert_eq!(read(&[]), Ok(ReadingLimits::default()));
+        assert_eq!(read(&[("CATALOGUE_PAGES_PER_DAY", "")]), read(&[]));
+        let limits = read(&[
+            ("CATALOGUE_PAGES_PER_DAY", "1"),
+            ("CATALOGUE_SHOWN_PER_DAY", "2"),
+            ("CATALOGUE_SHOWN_PER_30_DAYS", "2"),
+            ("CATALOGUE_OPENED_PER_DAY", "3"),
+            ("CATALOGUE_OPENED_PER_30_DAYS", "4"),
+        ]);
+        let expected = ReadingLimits {
+            pages_per_day: 1,
+            shown_per_day: 2,
+            shown_per_30_days: 2,
+            opened_per_day: 3,
+            opened_per_30_days: 4,
+        };
+        assert_eq!(limits, Ok(expected));
+        for name in [
+            "CATALOGUE_PAGES_PER_DAY",
+            "CATALOGUE_SHOWN_PER_DAY",
+            "CATALOGUE_SHOWN_PER_30_DAYS",
+            "CATALOGUE_OPENED_PER_DAY",
+            "CATALOGUE_OPENED_PER_30_DAYS",
+        ] {
+            for wrong in ["0", "-1", "muitos", "1.5", " 5"] {
+                let error = read(&[(name, wrong)]).unwrap_err();
+                assert_eq!(error, format!("{name} must be a whole number above zero"));
+            }
+        }
+        for (name, value) in [
+            ("CATALOGUE_SHOWN_PER_DAY", "3001"),
+            ("CATALOGUE_SHOWN_PER_30_DAYS", "299"),
+            ("CATALOGUE_OPENED_PER_DAY", "401"),
+            ("CATALOGUE_OPENED_PER_30_DAYS", "59"),
+        ] {
+            let error = read(&[(name, value)]).unwrap_err();
+            assert!(error.contains("must not be larger than"), "{name}: {error}");
+        }
+    }
+
+    #[test]
+    fn compose_gives_the_catalogue_to_the_api_turned_off() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("CATALOGUE_ENABLED: ${CATALOGUE_ENABLED:-false}"));
+            for name in [
+                "CATALOGUE_WORKSPACES",
+                "CATALOGUE_PAGES_PER_DAY",
+                "CATALOGUE_SHOWN_PER_DAY",
+                "CATALOGUE_SHOWN_PER_30_DAYS",
+                "CATALOGUE_OPENED_PER_DAY",
+                "CATALOGUE_OPENED_PER_30_DAYS",
+            ] {
+                assert!(
+                    compose.contains(&format!("{name}: ${{{name}:-}}")),
+                    "{name}"
+                );
+            }
         }
     }
 

@@ -54,7 +54,10 @@ fn router_with(
         pool.clone(),
         auth,
         customers,
-        http::Configured { chat: None, sites },
+        http::Configured {
+            sites,
+            ..http::Configured::default()
+        },
         roomy(),
         UploadLimits::default(),
         BodyLimits::default(),

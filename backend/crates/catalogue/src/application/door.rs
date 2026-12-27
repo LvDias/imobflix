@@ -1,0 +1,195 @@
+use std::sync::Arc;
+
+use shared_kernel::{Actor, UseCaseError};
+
+use super::ports::{Broker, BrokerDirectory, CatalogueReader};
+use super::repositories::traits::{BlockRepository, ParticipantRepository};
+use super::switches::CatalogueSwitches;
+
+/// The text of the rules in force. A new one asks everybody again.
+pub const RULES_VERSION: i16 = 1;
+
+/// The same for every reason, so that nobody finds out which one it is.
+pub fn not_found() -> UseCaseError {
+    UseCaseError::NotFound("catalogue")
+}
+
+/// Who came in, and the ones who take part at this moment. It is never kept for another request.
+pub struct Entered {
+    pub reader: CatalogueReader,
+    pub brokers: Vec<Broker>,
+}
+
+/// Criterion 1. Every answer about another account comes through here, at each request.
+#[derive(Clone)]
+pub struct CatalogueDoor {
+    switches: Arc<CatalogueSwitches>,
+    brokers: Arc<dyn BrokerDirectory>,
+    blocks: Arc<dyn BlockRepository>,
+    participants: Arc<dyn ParticipantRepository>,
+}
+
+impl CatalogueDoor {
+    pub fn new(
+        switches: Arc<CatalogueSwitches>,
+        brokers: Arc<dyn BrokerDirectory>,
+        blocks: Arc<dyn BlockRepository>,
+        participants: Arc<dyn ParticipantRepository>,
+    ) -> Self {
+        Self {
+            switches,
+            brokers,
+            blocks,
+            participants,
+        }
+    }
+
+    pub async fn taking_part(&self) -> Result<Vec<Broker>, UseCaseError> {
+        let mut listed = self.switches.listed();
+        if listed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<_> = listed.iter().map(|account| account.workspace_id).collect();
+        let blocked = self.blocks.blocked(&ids).await?;
+        listed.retain(|account| !blocked.contains(&account.workspace_id));
+        self.brokers.taking_part(&listed).await
+    }
+
+    /// Everything but the participation asks for the rules of now to be accepted (criterion 36).
+    pub async fn enter(&self, actor: &Actor) -> Result<Entered, UseCaseError> {
+        let workspace_id = actor.workspace_id();
+        let brokers = self.taking_part().await?;
+        let captors: Vec<_> = brokers.iter().map(|broker| broker.workspace_id).collect();
+        let participant = self.participants.find(workspace_id).await?;
+        let accepted = participant.is_some_and(|one| one.rules_version == RULES_VERSION);
+        if !accepted || !captors.contains(&workspace_id) {
+            return Err(not_found());
+        }
+        Ok(Entered {
+            reader: CatalogueReader::new(workspace_id, captors),
+            brokers,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use shared_kernel::Channel;
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::application::fakes::InMemoryCatalogue;
+    use crate::application::repositories::fakes::{
+        InMemoryBlockRepository, InMemoryParticipantRepository,
+    };
+    use crate::application::repositories::traits::Participant;
+    use crate::application::switches::Creci;
+
+    struct Scene {
+        ana: Uuid,
+        bruno: Uuid,
+        switches: CatalogueSwitches,
+        catalogue: Arc<InMemoryCatalogue>,
+        blocks: Arc<InMemoryBlockRepository>,
+        participants: Arc<InMemoryParticipantRepository>,
+    }
+
+    impl Scene {
+        fn new() -> Self {
+            let [ana, bruno] = [Uuid::now_v7(), Uuid::now_v7()];
+            let listed = [(ana, "GO-00000"), (bruno, "GO-11111")];
+            let accounts = listed.map(|(id, creci)| (id, Creci::parse(creci).unwrap()));
+            let scene = Self {
+                ana,
+                bruno,
+                switches: CatalogueSwitches {
+                    is_enabled: true,
+                    accounts: accounts.clone().into(),
+                    ..CatalogueSwitches::default()
+                },
+                catalogue: Arc::default(),
+                blocks: Arc::default(),
+                participants: Arc::default(),
+            };
+            for (workspace_id, creci) in accounts {
+                scene.catalogue.brokers.lock().unwrap().push(Broker {
+                    workspace_id,
+                    professional_name: "Pessoa Inventada".into(),
+                    creci,
+                    is_company: false,
+                    cities: Vec::new(),
+                });
+                let participant = Participant {
+                    workspace_id,
+                    partner_whatsapp: "+5562900000001".into(),
+                    rules_version: RULES_VERSION,
+                    version: 1,
+                };
+                scene
+                    .participants
+                    .participants
+                    .lock()
+                    .unwrap()
+                    .push(participant);
+            }
+            scene
+        }
+
+        async fn enter(&self, workspace_id: Uuid) -> Option<Vec<Uuid>> {
+            let door = CatalogueDoor::new(
+                Arc::new(self.switches.clone()),
+                self.catalogue.clone(),
+                self.blocks.clone(),
+                self.participants.clone(),
+            );
+            let actor = Actor::new(Uuid::now_v7(), workspace_id, Vec::new(), Channel::Web);
+            match door.enter(&actor).await {
+                Ok(entered) => {
+                    assert_eq!(entered.reader.workspace_id(), workspace_id);
+                    Some(entered.reader.captors().to_vec())
+                }
+                Err(UseCaseError::NotFound(_)) => None,
+                Err(error) => panic!("{error}"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn only_who_takes_part_now_and_accepted_the_rules_comes_in() {
+        let mut scene = Scene::new();
+        let (ana, bruno) = (scene.ana, scene.bruno);
+        let mut both = vec![ana, bruno];
+        both.sort_unstable();
+        let mut captors = scene.enter(ana).await.unwrap();
+        captors.sort_unstable();
+        assert_eq!(captors, both);
+        assert_eq!(scene.enter(Uuid::now_v7()).await, None);
+
+        scene.participants.participants.lock().unwrap()[0].rules_version = RULES_VERSION - 1;
+        assert_eq!(scene.enter(ana).await, None);
+        assert!(scene.enter(bruno).await.is_some());
+        scene.participants.participants.lock().unwrap()[0].rules_version = RULES_VERSION;
+
+        scene.switches.is_enabled = false;
+        assert_eq!(scene.enter(ana).await, None);
+        scene.switches.is_enabled = true;
+
+        // Another CRECI in the profile is not the one that our team looked at.
+        scene
+            .switches
+            .accounts
+            .insert(bruno, Creci::parse("GO-22222").unwrap());
+        assert_eq!(scene.enter(bruno).await, None);
+        assert_eq!(scene.enter(ana).await, Some(vec![ana]));
+    }
+
+    #[tokio::test]
+    async fn a_blocked_account_neither_comes_in_nor_is_read() {
+        let scene = Scene::new();
+        scene.blocks.blocked.lock().unwrap().insert(scene.bruno);
+        assert_eq!(scene.enter(scene.bruno).await, None);
+        assert_eq!(scene.enter(scene.ana).await, Some(vec![scene.ana]));
+        scene.blocks.blocked.lock().unwrap().clear();
+        assert!(scene.enter(scene.bruno).await.is_some());
+    }
+}
