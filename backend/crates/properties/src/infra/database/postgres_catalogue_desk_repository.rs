@@ -709,6 +709,29 @@ pub struct AccessNumber {
     pub had_authorization: bool,
 }
 
+/// An offer in the catalogue now, for the copy of the data of who offered it.
+#[derive(sqlx::FromRow)]
+pub struct OfferMade {
+    pub member_id: Uuid,
+    pub code_number: i32,
+    pub audience: String,
+    pub offered_at: OffsetDateTime,
+}
+
+/// `member_ids`: the memberships of one person.
+pub async fn offers_made_by(
+    pool: &PgPool,
+    member_ids: &[Uuid],
+) -> Result<Vec<OfferMade>, UseCaseError> {
+    let made = sqlx::query_as(
+        "SELECT o.offered_by_member_id AS member_id, p.code_number, o.audience, o.offered_at \
+         FROM properties.catalogue_offers o \
+         JOIN properties.properties p ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
+         WHERE o.offered_by_member_id = ANY ($1) ORDER BY o.offered_at",
+    );
+    Ok(made.bind(member_ids).fetch_all(pool).await?)
+}
+
 /// Makes the line of who asks, or reads the one that is there, of an offer that this account sees now.
 pub async fn open_access(
     pool: &PgPool,

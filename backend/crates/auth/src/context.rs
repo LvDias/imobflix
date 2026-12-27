@@ -13,7 +13,7 @@ use crate::application::gateways::{EmailGateway, WhatsAppGateway};
 use crate::application::identity::{ConfirmedIdentity, IdentityCheck};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
-use crate::application::ports::{OwnDashboards, PasswordHasher, Secrets};
+use crate::application::ports::{OwnDashboards, OwnRecords, PasswordHasher, Secrets};
 use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{
     MemberRepository, SessionRepository, UserRepository,
@@ -88,6 +88,7 @@ pub struct AuthContext {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
     pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
+    pub(crate) own_records: Option<Arc<dyn OwnRecords>>,
     pub(crate) site_accounts: Arc<[Uuid]>,
     pub(crate) catalogue_accounts: Arc<[Uuid]>,
 }
@@ -116,6 +117,7 @@ impl AuthContext {
             storage,
             manager_guard: None,
             own_dashboards: None,
+            own_records: None,
             site_accounts: Arc::default(),
             catalogue_accounts: Arc::default(),
         }
@@ -123,6 +125,11 @@ impl AuthContext {
 
     pub fn with_manager_guard(mut self, guard: Arc<dyn ManagerGuard>) -> Self {
         self.manager_guard = Some(guard);
+        self
+    }
+
+    pub fn with_own_records(mut self, records: Arc<dyn OwnRecords>) -> Self {
+        self.own_records = Some(records);
         self
     }
 

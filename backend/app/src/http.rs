@@ -24,6 +24,7 @@ use crate::assistant_chat::{ApiTools, Chat, SignedInSessions};
 use crate::assistant_members::AuthAssistantMembers;
 use crate::assistant_records::AccountRecords;
 use crate::bodies::{self, BodyLimits};
+use crate::catalogue_own_data::CatalogueOwnRecords;
 use crate::channel_routes;
 use crate::dashboard_members::{self, AuthDashboardMembers};
 use crate::dashboard_numbers::{NumbersOfScreens, ReadingsPerPerson};
@@ -245,8 +246,18 @@ fn routes(
         Some(sites) => site_limits::limit(sites::router(&sites), SiteLimits::default()),
         None => Router::new(),
     };
+    // What was stored is of the person also while it is off.
+    let own_records = catalogue.clone().map(CatalogueOwnRecords);
     let catalogue = catalogue.filter(|_| auth.properties_enabled());
     let catalogue = catalogue.filter(|catalogue| catalogue.switches.is_enabled);
+    let accounts = catalogue.iter().flat_map(|on| on.switches.accounts.keys());
+    let auth_of_routes = auth_with_sites
+        .with_catalogue_accounts(accounts.copied().collect())
+        .with_own_dashboards(Arc::new(AuthDashboardMembers(pool.clone())));
+    let auth_of_routes = match own_records {
+        Some(records) => auth_of_routes.with_own_records(Arc::new(records)),
+        None => auth_of_routes,
+    };
     let catalogue = catalogue.as_ref().map(catalogue::router);
     Router::new()
         .route("/health", get(health))
@@ -254,9 +265,7 @@ fn routes(
         .with_state(pool.clone())
         .merge(assistant::router(assistant))
         .merge(audit::router(pool.clone()))
-        .merge(auth::router(auth_with_sites.with_own_dashboards(Arc::new(
-            AuthDashboardMembers(pool.clone()),
-        ))))
+        .merge(auth::router(auth_of_routes))
         .merge(dashboards::router(dashboard_members::context(&pool)))
         .merge(dashboards::numbers_router(
             Arc::new(NumbersOfScreens::new(&pool, auth)),

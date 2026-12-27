@@ -205,6 +205,7 @@ fn only_these_functions_take_the_reader() {
     assert_eq!(
         found,
         [
+            "app/src/catalogue_ports.rs: viewer places page offer photo captor_of read open",
             "crates/catalogue/src/application/fakes.rs: seen places page offer photo captor_of read open",
             "crates/catalogue/src/application/ports.rs: places page offer photo captor_of read open",
             "crates/properties/src/application/repositories/traits/catalogue_reader_repository.rs: places page offer stored_photo captor_of address",
@@ -248,6 +249,7 @@ fn only_these_files_reach_another_account() {
         (
             &tables,
             &[
+                "crates/catalogue/src/infra/database/own_data.rs",
                 "crates/catalogue/src/infra/database/postgres_block_repository.rs",
                 "crates/catalogue/src/infra/database/postgres_counting_repository.rs",
                 "crates/catalogue/src/infra/database/postgres_participant_repository.rs",
@@ -262,6 +264,7 @@ fn only_these_files_reach_another_account() {
         (
             &["CatalogueReader"],
             &[
+                "app/src/catalogue_ports.rs",
                 "crates/catalogue/src/application/door.rs",
                 "crates/catalogue/src/application/fakes.rs",
                 "crates/catalogue/src/application/ports.rs",
@@ -276,6 +279,7 @@ fn only_these_files_reach_another_account() {
         (
             &["CatalogueViewer"],
             &[
+                "app/src/catalogue_ports.rs",
                 "crates/properties/src/application/repositories/traits/catalogue_reader_repository.rs",
                 "crates/properties/src/application/scope.rs",
                 "crates/properties/src/application/usecases/catalogue_reader/mod.rs",
@@ -309,8 +313,11 @@ fn only_these_files_reach_another_account() {
                 "crates/properties/src/infra/database/postgres_catalogue_reader_repository.rs",
             ],
         ),
-        // The adapter in `app`, and no other, when it exists.
-        (&["CatalogueViewer::admitted("], &[]),
+        // The adapter in `app`, and no other.
+        (
+            &["CatalogueViewer::admitted("],
+            &["app/src/catalogue_ports.rs"],
+        ),
     ];
     for (names, expected) in closed {
         assert_eq!(naming(names), expected, "{names:?}");

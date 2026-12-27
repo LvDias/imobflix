@@ -8,7 +8,7 @@ use super::file::{self, Images, StoredImage};
 use super::held_until;
 use crate::application::copy_slots::{CopySlot, CopySlots};
 use crate::application::current_password::CurrentPasswordCheck;
-use crate::application::ports::OwnDashboards;
+use crate::application::ports::{OwnDashboards, OwnRecords};
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::traits::{
     DataCopy, OwnDataRepository, ProfileRepository, TwoFactorRepository, UserRepository,
@@ -36,6 +36,7 @@ pub struct DownloadOwnDataUseCase {
     pub profile_repository: Arc<dyn ProfileRepository>,
     pub own_data_repository: Arc<dyn OwnDataRepository>,
     pub own_dashboards: Option<Arc<dyn OwnDashboards>>,
+    pub own_records: Option<Arc<dyn OwnRecords>>,
     pub storage: Arc<dyn Storage>,
     pub current_password: CurrentPasswordCheck,
     pub codes: TwoFactorCodes,
@@ -142,6 +143,9 @@ impl DownloadOwnDataUseCase {
         let (mut data, profile) = data.zip(profile).ok_or(UseCaseError::Unauthorized)?;
         if let Some(dashboards) = &self.own_dashboards {
             data.dashboards = dashboards.of(user.id()).await?;
+        }
+        if let Some(records) = &self.own_records {
+            data.of_other_modules = records.of(user.id()).await?;
         }
         let images = timeout(self.images_within, self.images(&profile))
             .await

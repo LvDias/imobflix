@@ -96,16 +96,6 @@ impl BrokerDirectory for InMemoryCatalogue {
         Ok(brokers.iter().filter(is_listed).cloned().collect())
     }
 
-    async fn by_creci(
-        &self,
-        listed: &[ListedAccount],
-        creci: &Creci,
-    ) -> Result<Option<Broker>, UseCaseError> {
-        let mut found = self.taking_part(listed).await?;
-        found.retain(|broker| broker.creci == *creci);
-        Ok(found.pop().filter(|_| found.is_empty()))
-    }
-
     async fn member_of(
         &self,
         workspace_id: Uuid,

@@ -19,7 +19,7 @@ use super::options::{
     CatalogueTaxPeriodDto,
 };
 use super::people::CatalogueBrokerDto;
-use super::request::SentAddressRequestDto;
+use super::request::{SentAddressRequestDto, requests};
 use crate::application::door::not_found;
 use crate::application::usecases::finding::{Finding, PhotoRoom};
 use crate::context::CatalogueContext;
@@ -41,6 +41,7 @@ pub fn router(context: &CatalogueContext) -> Router {
         offers: context.ports.offers.clone(),
         limits: context.ports.limits.clone(),
         counting: Arc::new(PostgresCountingRepository::new(context.pool.clone())),
+        requests: requests(context),
         numbers: context.switches.limits,
         room: PhotoRoom::default(),
     };

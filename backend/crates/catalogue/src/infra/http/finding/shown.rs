@@ -104,6 +104,7 @@ impl From<ShownOffer> for CatalogueOfferDto {
             offer,
             captor,
             is_mine,
+            request,
         } = shown;
         let offer_id = offer.card.offer_id;
         let photos = offer.photos.into_iter();
@@ -129,8 +130,7 @@ impl From<ShownOffer> for CatalogueOfferDto {
             offered_on: offer.offered_on.to_string(),
             is_mine,
             holds: holds.map(Into::into).collect(),
-            // shortcut: always null, until the requests of the address are written.
-            request: None,
+            request: request.map(Into::into),
         }
     }
 }

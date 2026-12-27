@@ -12,6 +12,7 @@ use crate::application::ports::{
 };
 use crate::application::repositories::traits::CountingRepository;
 use crate::application::switches::ReadingLimits;
+use crate::application::usecases::request::{AddressRequests, SentRequest};
 
 const PHOTOS_AT_A_TIME: usize = 10;
 const LARGEST_PHOTO: u32 = 1_024;
@@ -42,6 +43,8 @@ pub struct ShownOffer {
     pub offer: Offer,
     pub captor: Broker,
     pub is_mine: bool,
+    /// The last one of this account.
+    pub request: Option<SentRequest>,
 }
 
 impl PhotoRoom {
@@ -60,6 +63,7 @@ pub struct Finding {
     pub offers: Arc<dyn OfferReader>,
     pub limits: Arc<dyn CatalogueLimits>,
     pub counting: Arc<dyn CountingRepository>,
+    pub requests: AddressRequests,
     pub numbers: ReadingLimits,
     pub room: PhotoRoom,
 }
@@ -112,6 +116,7 @@ impl Finding {
         let captor = captor(&entered.brokers, offer.card.captor_workspace_id)?.clone();
         let workspace_id = actor.workspace_id();
         let is_mine = captor.workspace_id == workspace_id;
+        let mut request = None;
         if !is_mine {
             let member_id = self.brokers.member_of(workspace_id, actor.user_id());
             let member_id = member_id.await?.ok_or(UseCaseError::Forbidden)?;
@@ -124,11 +129,13 @@ impl Finding {
                     clock::now(),
                 )
                 .await?;
+            request = self.requests.latest(&entered, offer_id).await?;
         }
         Ok(ShownOffer {
             offer,
             captor,
             is_mine,
+            request,
         })
     }
 

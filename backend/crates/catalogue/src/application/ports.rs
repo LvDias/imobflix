@@ -78,13 +78,6 @@ pub trait BrokerDirectory: Send + Sync {
     /// The first two are the join of `PostgresPublicBrokerRepository::profile`, in `auth`.
     async fn taking_part(&self, listed: &[ListedAccount]) -> Result<Vec<Broker>, UseCaseError>;
 
-    /// `None` for one that does not exist, does not take part, or is of two of them.
-    async fn by_creci(
-        &self,
-        listed: &[ListedAccount],
-        creci: &Creci,
-    ) -> Result<Option<Broker>, UseCaseError>;
-
     /// The member of this person in the own account, for the columns of who did it. `None` for who left it.
     async fn member_of(
         &self,
