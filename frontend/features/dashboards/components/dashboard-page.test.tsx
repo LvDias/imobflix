@@ -17,6 +17,8 @@ import { DashboardPage } from "./dashboard-page";
 import { DashboardsWatch } from "./dashboards-watch";
 
 vi.mock("@/lib/formula/csv", async (load) => ({ ...(await load<typeof import("@/lib/formula/csv")>()), downloadCsv: vi.fn() }));
+// One test opens the page for another person, which the real one refuses in the same document.
+vi.mock("@/lib/api/send", async (load) => ({ ...(await load<typeof import("@/lib/api/send")>()), confirmPerson: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const month = { from: "2026-12-01", to: "2026-12-31" };
