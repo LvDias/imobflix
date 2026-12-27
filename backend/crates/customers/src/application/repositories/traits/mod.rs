@@ -5,6 +5,7 @@ mod broker_request_repository;
 mod checklist_repository;
 mod contact_document_repository;
 mod contact_repository;
+mod contract_template_repository;
 mod deal_repository;
 mod departure_notice_repository;
 mod departure_package_repository;
@@ -33,7 +34,7 @@ mod site_lead_repository;
 mod stage_repository;
 mod waiting_term_repository;
 
-pub use activity_repository::{ActivityRepository, TimelineFilter, TimelineItem};
+pub use activity_repository::{ActivityRepository, ProposalAnswer, TimelineFilter, TimelineItem};
 pub use arrival_card_repository::{ArrivalCard, ArrivalCardRepository, ArrivalStep};
 pub use arrival_repository::{ArrivalRepository, ArrivedFile, Arriving, PackedFile};
 pub use broker_request_repository::{
@@ -47,6 +48,7 @@ pub use contact_repository::{
     ContactFilter, ContactMatch, ContactOrigin, ContactRecord, ContactRepository, ContactSummary,
     ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RefusalDetail, RepeatedContact,
 };
+pub use contract_template_repository::{ContractTemplateRepository, ListedTemplate};
 pub use deal_repository::{
     DealAttempt, DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard,
     PropertyCopied, RequestsToErase,

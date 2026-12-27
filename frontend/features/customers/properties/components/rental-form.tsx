@@ -15,6 +15,7 @@ import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useCurrentUser } from "@/lib/session";
 import { payersOfApi } from "../api/month-answers";
 import { useHasRentalMonths, useMonthControl, useMonthMoves } from "../api/use-rental-months";
 import { useRentalWrites, type Rental, type RentalCorrection, type RentalProperty } from "../api/use-rentals";
@@ -67,6 +68,7 @@ export function RentalForm({
   const { correct, register: registerRental } = useRentalWrites(property.id);
   const actionIdOf = useActionId();
   const hasMonths = useHasRentalMonths();
+  const goesToReview = useCurrentUser().data?.rental_fees_enabled === true;
   const origin = useNewPersonOrigin(property);
   const saved = rental?.landlords ?? [];
   // Who is already in the rental may stay after leaving the property.
@@ -302,7 +304,11 @@ export function RentalForm({
     <Money
       name="brokerage_cents"
       label="Comissão da locação (opcional)"
-      help="Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões."
+      help={
+        goesToReview
+          ? "Com o controle dos aluguéis, ela vai para Financeiro, em Taxas de aluguel, quando você registrar que recebeu."
+          : "Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões."
+      }
     />
   );
   // Closed, each with what it has: in a correction, all of them; in a registration, only what is optional.

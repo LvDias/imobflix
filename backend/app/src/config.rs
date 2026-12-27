@@ -112,11 +112,14 @@ impl Config {
                 properties_enabled: switch("PROPERTIES_ENABLED")?,
                 developments_enabled: switch("DEVELOPMENTS_ENABLED")?,
                 rental_months_enabled: switch("RENTAL_MONTHS_ENABLED")?,
+                rental_fees_enabled: switch("RENTAL_FEES_ENABLED")?,
                 agency_properties_enabled: agency_properties_enabled(
                     development,
                     env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
                 )?,
+                contract_templates_enabled: switch("CONTRACT_TEMPLATES_ENABLED")?,
                 visits_enabled: switch("VISITS_ENABLED")?,
+                proposals_enabled: switch("PROPOSALS_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
@@ -858,6 +861,17 @@ mod tests {
     }
 
     #[test]
+    fn the_proposals_with_a_state_are_off_until_somebody_turns_them_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("PROPOSALS_ENABLED: ${PROPOSALS_ENABLED:-false}"));
+        }
+        assert!(include_str!("../../../.env.example").contains("\nPROPOSALS_ENABLED=false\n"));
+    }
+
+    #[test]
     fn a_switch_is_off_unless_turned_on_and_a_wrong_value_names_it() {
         for off in [None, Some(""), Some("false")] {
             assert_eq!(is_on("PROPERTIES_ENABLED", off), Ok(false), "{off:?}");
@@ -930,6 +944,8 @@ mod tests {
             "PROPERTIES_ENABLED",
             "DEVELOPMENTS_ENABLED",
             "RENTAL_MONTHS_ENABLED",
+            "RENTAL_FEES_ENABLED",
+            "CONTRACT_TEMPLATES_ENABLED",
         ] {
             assert!(keys.contains(&name), "{name}");
         }

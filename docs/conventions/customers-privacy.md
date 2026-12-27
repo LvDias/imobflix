@@ -54,7 +54,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `lead_submissions` | follows the lead | consents | `page_url` erased; date, form and text version stay as proof |
 | `lead_forms`, `lead_form_consents` | no | text accepted | belong to the broker |
 | `site_lead_notices` | no | no | only when the e-mail about new requests goes out: belongs to the broker |
-| `activities` | moves | of the person, and of the deals with nobody else | `body` erased, same rule |
+| `activities` | moves | of the person, and of the deals with nobody else | `body` erased, same rule. The amount, the deadline and the state of a proposal stay |
 | `follow_ups` | moves | of the person, with the `note` of a visit and without its property | `action` and `note` erased; open ones removed. `property_id`, `is_visit`, the day and the hour stay: ids and dates, and the row points only to `Pessoa removida` |
 | `contact_documents` and the object in the bucket | moves | list, without the content | of the person, and of the deals with nobody else: name erased, row removed, object deleted after the commit. If that fails, the 6-hour cleanup deletes it |
 | `contact_labels` | moves, without repeating | names | deleted |
@@ -86,6 +86,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `departure_wait_emails` | nothing | no | nothing: the person who waits and the day, never a customer |
 | `referrals` (`product/referral-and-reviews.md`) | moves on both sides, going up in `version`; of two of the same customer, the older valid one stays; one between the two is deleted. `has_other_author` moves with it: it only says that somebody besides who recorded it wrote in it, a merge by somebody else counts too, and it never goes back to false | of who was referred, in `referral`: the date, the note and the reason of not valid, and never who referred. Of who referred, in `referrals_made`: dates and states, without a name. Only what the reader sees | of who was referred, deleted; of who referred, stays with `Pessoa removida`, without `note` and `invalid_reason`. The reasons typed to change or remove one (`body` of `referral_changed` and `referral_removed`) go with either side. Also in the merged ones |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
+| `contract_templates` | no | no | nothing: texts of the account, linked to no customer. The screen asks for fields instead of data |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.
 
@@ -105,6 +106,10 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 - **Chain:** merging repoints `merged_into_id` of the older ones to the one that stays, so it is always one step.
 - **Never automatic:** nothing anonymizes by date or in a migration.
 - Audit: a merge writes `updated` (`merged_contact_id`), `deleted` (`merged_into_id`) and one `updated` per deal; an export writes `revealed` when the data leaves the server, which means that it was asked for, not that a file was saved: the screen may still wait for "Baixar mesmo assim"; anonymizing writes `deleted` with `anonymized` and the ids; restoring writes `updated` with `restored`, without the name or a number.
+
+## The fee of a rental in Financeiro
+
+`finance.rental_fees` has only ids, a status and an amount of the broker, and the entry has the code of the property and the month. Nobody is named, so anonymizing a customer does not reach them, and they are in no export of a customer. With the whole account, they go with the rows of the finance (`erase-account.sql`).
 
 ## The partner of a commission
 

@@ -52,6 +52,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activities/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description What happened to a proposal with a state, by anyone who may write in the deal, also when it has expired. A counter-offer is another proposal: registerActivity, with proposal.answers. The deal does not change */
+        post: operations["answerProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agency-rule": {
         parameters: {
             query?: never;
@@ -831,6 +848,38 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contract-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listContractTemplates"];
+        put?: never;
+        post: operations["registerContractTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contract-templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getContractTemplate"];
+        put: operations["updateContractTemplate"];
+        post?: never;
+        delete: operations["removeContractTemplate"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2639,6 +2688,54 @@ export interface paths {
         };
         get: operations["getReconciliation"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rental-fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRentalFees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rental-fees/{id}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmRentalFee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rental-fees/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["answerRentalFee"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5565,6 +5662,7 @@ export interface components {
             kind: components["schemas"]["RecordKindDto"];
             /** Format: date-time */
             occurred_at: string;
+            proposal?: components["schemas"]["ProposalDto"] | null;
             text?: string | null;
             /** Format: int64 */
             version: number;
@@ -5604,6 +5702,11 @@ export interface components {
         };
         AgencyRuleResponse: {
             data: components["schemas"]["AgencyRuleDto"];
+        };
+        AgencyToLeaveDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         AnonymizationPreviewDto: {
             /** @description In the individual account, where a customer who arrived came from. When the customer asked the agency too, send each one a request before anonymizing; without it the agency is told nothing. Empty for any other customer, and while a closed deal does not let this one be erased. It does not say whether the agency still has a copy. */
@@ -5745,6 +5848,20 @@ export interface components {
             /** @enum {string} */
             type: "error";
         };
+        /** @description open undoes the answer that the proposal has. action_id is made by the client once per answer and repeated until a reply arrives: a repetition by the same person answers the proposal as it is now and writes nothing */
+        AnswerProposalBody: {
+            /** Format: uuid */
+            action_id: string;
+            status: components["schemas"]["ProposalAnswerDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description discarded: it does not enter the finance. to_review: a discarded one waits again, or a confirmed one that has no entry in the book. already_recorded: the money is already in the finance, and nothing is created. resolved: the person already corrected the book. The last two need amount, the one the person saw */
+        AnswerRentalFeeBody: {
+            /** Format: int64 */
+            amount?: number | null;
+            answer: components["schemas"]["RentalFeeAnswerDto"];
+        };
         /** @enum {string} */
         AnswerSubjectDto: "contacts" | "deals" | "follow_ups" | "finance" | "charges" | "budgets";
         AnsweredCustomerRequestDto: {
@@ -5758,6 +5875,12 @@ export interface components {
         };
         AnsweredCustomerRequestResponse: {
             data: components["schemas"]["AnsweredCustomerRequestDto"];
+        };
+        AnsweredProposalBody: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            version: number;
         };
         /** @description The agency changed the block on this day. The customer has the value of the broker */
         ArrivalChangeDto: {
@@ -6612,6 +6735,27 @@ export interface components {
             /** @description Every one of erased_rental_files. */
             erased_rental_file_ids?: string[];
         };
+        /** @description amount is the one the person saw: when the fee is another one by now, nothing is saved. date is the day the money came in, never after today */
+        ConfirmRentalFeeBody: {
+            /**
+             * Format: uuid
+             * @description The account of the book where the money is, if the person chose one.
+             */
+            account?: string | null;
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            book: string;
+            /** Format: uuid */
+            category: string;
+            /** Format: date */
+            date: string;
+            /**
+             * Format: uuid
+             * @description After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again.
+             */
+            similar_income_id?: string | null;
+        };
         ConfirmStatementImportBody: {
             lines: components["schemas"]["ChosenLineBody"][];
         };
@@ -6898,6 +7042,21 @@ export interface components {
             on: string;
             reason: components["schemas"]["ContestReasonDto"];
         };
+        ContractTemplateDto: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["TemplateKindDto"];
+            name: string;
+            text: string;
+            /** Format: int64 */
+            version: number;
+        };
+        ContractTemplateListResponse: {
+            data: components["schemas"]["ListedContractTemplateDto"][];
+        };
+        ContractTemplateResponse: {
+            data: components["schemas"]["ContractTemplateDto"];
+        };
         ConversationDetailDto: components["schemas"]["ConversationDto"] & {
             messages: components["schemas"]["ConversationMessageDto"][];
         };
@@ -7063,6 +7222,7 @@ export interface components {
         CurrentUserDto: {
             agency_creation_enabled: boolean;
             can_register_properties: boolean;
+            contract_templates_enabled: boolean;
             departures_enabled: boolean;
             developments_enabled: boolean;
             email: string;
@@ -7073,6 +7233,8 @@ export interface components {
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             properties_enabled: boolean;
+            rental_fees_enabled: boolean;
+            proposals_enabled?: boolean;
             rental_months_enabled: boolean;
             site_enabled?: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
@@ -7843,7 +8005,7 @@ export interface components {
         EntriesResponse: {
             data: components["schemas"]["EntryDto"][];
         };
-        /** @description amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change */
+        /** @description amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan, commission or rental fee that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change */
         EntryDto: {
             account?: components["schemas"]["EntryReferenceDto"] | null;
             /** Format: int64 */
@@ -7904,7 +8066,7 @@ export interface components {
             totals: components["schemas"]["EntryTotalsDto"];
         };
         /** @enum {string} */
-        EntryOriginDto: "manual" | "statement" | "transfer" | "charge" | "loan" | "commission" | "commission_share";
+        EntryOriginDto: "manual" | "statement" | "transfer" | "charge" | "loan" | "commission" | "commission_share" | "rental_fee";
         EntryReferenceDto: {
             /** Format: uuid */
             id: string;
@@ -8188,6 +8350,7 @@ export interface components {
             kind: string;
             /** Format: date-time */
             occurred_at: string;
+            proposal?: components["schemas"]["ProposalDto"] | null;
             text?: string | null;
         } & {
             is_removed: boolean;
@@ -9034,6 +9197,12 @@ export interface components {
             /** @description The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any. */
             lacks_owner_in_deal?: boolean | null;
         };
+        ListedContractTemplateDto: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["TemplateKindDto"];
+            name: string;
+        };
         /** @description has_old_code: in the last 30 days a site sent a lead with another consent_version, or with an unknown one */
         ListedLeadFormDto: components["schemas"]["LeadFormDto"] & {
             has_old_code: boolean;
@@ -9550,6 +9719,13 @@ export interface components {
         NetWorthResponse: {
             data: components["schemas"]["NetWorthDto"];
         };
+        /** @description Gives a state to a proposal of a deal, which starts open and needs amount_cents; the conditions go in text. valid_until is the last day of the deadline, in São Paulo. answers is the open proposal of the other side, in the same deal, that this counter-offer answers: both are saved or none. 422 on proposal while proposals are turned off */
+        NewProposalBody: {
+            answers?: components["schemas"]["AnsweredProposalBody"] | null;
+            made_by: components["schemas"]["ProposalSideDto"];
+            /** Format: date */
+            valid_until?: string | null;
+        };
         NewTransferSideBody: {
             /** Format: uuid */
             account?: string | null;
@@ -9866,13 +10042,15 @@ export interface components {
             /** Format: uuid */
             property_id: string;
         };
-        /** @description version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false */
+        /** @description version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false. Also only then, and only while departures are on, agencies_to_leave has the agencies that the person may leave without accepting, neither theirs nor suspended, and own_account_name the name of their own individual account; both are left out when there is no agency to leave */
         PendingTermsDto: {
             /** Format: uuid */
             active_workspace_id?: string | null;
+            agencies_to_leave?: components["schemas"]["AgencyToLeaveDto"][];
             /** Format: date */
             effective_on: string;
             outdated: boolean;
+            own_account_name?: string | null;
             owns_an_account: boolean;
             version: string;
         };
@@ -11194,6 +11372,26 @@ export interface components {
         PropertyTaxPeriodDto: "monthly" | "yearly";
         /** @enum {string} */
         PropertyUseDto: "residential" | "commercial";
+        /** @enum {string} */
+        ProposalAnswerDto: "accepted" | "refused" | "withdrawn" | "open";
+        /** @description Only of a proposal with a state. A null or omitted valid_until takes the deadline away */
+        ProposalChangeBody: {
+            /** Format: date */
+            valid_until?: string | null;
+        };
+        /** @description status is expired when it is open and the last day of the deadline, in São Paulo, has passed: nothing is written then. answers_id is the proposal that this counter-offer answers, which may have been removed */
+        ProposalDto: {
+            /** Format: uuid */
+            answers_id?: string | null;
+            made_by: components["schemas"]["ProposalSideDto"];
+            status: components["schemas"]["ProposalStatusDto"];
+            /** Format: date */
+            valid_until?: string | null;
+        };
+        /** @enum {string} */
+        ProposalSideDto: "buyer" | "owner";
+        /** @enum {string} */
+        ProposalStatusDto: "open" | "expired" | "accepted" | "refused" | "withdrawn" | "countered";
         PublicCreciDto: {
             number?: string | null;
             state?: string | null;
@@ -11369,6 +11567,7 @@ export interface components {
             kind: components["schemas"]["RecordKindDto"];
             /** Format: date-time */
             occurred_at: string;
+            proposal?: components["schemas"]["NewProposalBody"] | null;
             text?: string | null;
         };
         RegisterAssetBody: components["schemas"]["AssetFields"] & {
@@ -11478,6 +11677,16 @@ export interface components {
             street?: string | null;
             whatsapp: string;
             zip_code?: string | null;
+        };
+        RegisterContractTemplateBody: {
+            /**
+             * Format: uuid
+             * @description One for each attempt to register: sent again with it, the same content is saved once
+             */
+            action_id: string;
+            kind: components["schemas"]["TemplateKindDto"];
+            name: string;
+            text: string;
         };
         RegisterDashboardBody: {
             /** @description In the order in which they fill the grid, on every screen. */
@@ -11750,6 +11959,48 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @enum {string} */
+        RentalFeeAnswerDto: "discarded" | "to_review" | "already_recorded" | "resolved";
+        RentalFeeCountsDto: {
+            /** Format: int64 */
+            issues: number;
+            /** Format: int64 */
+            to_review: number;
+        };
+        /** @description What one record of the months of a rental earned for the broker. Never the rent, a customer or an address. Amounts in cents. amount is what it is worth now, 0 when the record was removed; confirmed_amount is what it was worth when the person answered. status: to_review, discarded, confirmed, issue (confirmed, and amount is another one now) or cancelled (worth nothing before any answer, and in no view). kind, property_code, month and happened_on are null when the rental does not exist any more. book is null in a confirmed one when the person said that the money was already in the finance. entry_on is the day of its entry, null when there is none in the book */
+        RentalFeeDto: {
+            /** Format: int64 */
+            amount: number;
+            book?: components["schemas"]["EntryReferenceDto"] | null;
+            /** Format: int64 */
+            confirmed_amount?: number | null;
+            /** Format: date */
+            entry_on?: string | null;
+            /** Format: date */
+            happened_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind?: components["schemas"]["RentalFeeKindDto"] | null;
+            /** @example 2027-01 */
+            month?: string | null;
+            /** @example IM-0042 */
+            property_code?: string | null;
+            /** Format: date */
+            reviewed_on?: string | null;
+            status: components["schemas"]["RentalFeeStatusDto"];
+        };
+        /** @enum {string} */
+        RentalFeeKindDto: "administration" | "brokerage";
+        RentalFeeListResponse: {
+            counts: components["schemas"]["RentalFeeCountsDto"];
+            data: components["schemas"]["RentalFeeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        RentalFeeResponse: {
+            data: components["schemas"]["RentalFeeDto"];
+        };
+        /** @enum {string} */
+        RentalFeeStatusDto: "cancelled" | "to_review" | "discarded" | "confirmed" | "issue";
         /** @enum {string} */
         RentalFileKindDto: "contract" | "inspection";
         ReopenDealBody: {
@@ -12363,6 +12614,11 @@ export interface components {
         SimilarIncomeDto: {
             /** Format: int64 */
             amount: number;
+            /**
+             * Format: uuid
+             * @description Always the chosen one in a commission. The entry of a fee may be in another one that this person opens.
+             */
+            book_id: string;
             /** @description How many there are, with this one, the nearest to an installment. */
             count: number;
             /** Format: date */
@@ -13018,6 +13274,8 @@ export interface components {
             /** Format: uuid */
             workspace_id: string;
         };
+        /** @enum {string} */
+        TemplateKindDto: "contract" | "authorization";
         TermsAcceptanceDto: {
             /** Format: date-time */
             accepted_at: string;
@@ -13123,12 +13381,19 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "referral_removed";
+        } | {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            /** @enum {string} */
+            kind: "proposal_answered";
+            status?: components["schemas"]["ProposalAnswerDto"] | null;
         };
         TimelineContentDto: {
             /** Format: int64 */
             amount_cents?: number | null;
             can_edit: boolean;
             kind: components["schemas"]["RecordKindDto"];
+            proposal?: components["schemas"]["ProposalDto"] | null;
             text?: string | null;
             /** @enum {string} */
             type: "record";
@@ -13214,13 +13479,14 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
-        /** @description The whole record: an omitted text or amount_cents is erased */
+        /** @description The whole record: an omitted text or amount_cents is erased, and an omitted proposal keeps the deadline. 409 refused, with the message to show, when the proposal has an answer or would stop being one */
         UpdateActivityBody: {
             /** Format: int64 */
             amount_cents?: number | null;
             kind: components["schemas"]["RecordKindDto"];
             /** Format: date-time */
             occurred_at: string;
+            proposal?: components["schemas"]["ProposalChangeBody"] | null;
             text?: string | null;
             /** Format: int64 */
             version: number;
@@ -13338,6 +13604,16 @@ export interface components {
             version: number;
             whatsapp?: string | null;
             zip_code?: string | null;
+        };
+        UpdateContractTemplateBody: {
+            kind: components["schemas"]["TemplateKindDto"];
+            name: string;
+            text: string;
+            /**
+             * Format: int64
+             * @description The version that was read
+             */
+            version: number;
         };
         UpdateDashboardBody: {
             /** @description All of them: one that is not here is removed. */
@@ -13775,7 +14051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: everybody in the deal was anonymized */
+            /** @description refused, with the message to show: everybody in the deal was anonymized, or the proposal of answers already has an answer; conflict: that proposal changed meanwhile */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13784,7 +14060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents */
+            /** @description Invalid contact_id, deal_id, kind, occurred_at, text, amount_cents, valid_until or proposal */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -13846,7 +14122,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: changed by someone else, or erased, meanwhile */
+            /** @description conflict: changed by someone else, or erased, meanwhile; refused, with the message to show: a proposal that has an answer, or that would stop being one */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13855,7 +14131,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid kind, occurred_at, text or amount_cents */
+            /** @description Invalid kind, occurred_at, text, amount_cents, valid_until or proposal */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -13906,6 +14182,86 @@ export interface operations {
             };
             /** @description Not found in this workspace, or an entry written by the system */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only of a proposal with a state. refused, with the message to show: it has an answer; conflict: it changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answerProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerProposalBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, now or by an earlier request with the same action_id; the history of the deal has the answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a proposal with a state in this workspace, or in a deal the person does not see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: it changed meanwhile; refused, with the message to show: it already has an answer, the deal already has an accepted one, its counter-offer is still there, or everybody in the deal was anonymized */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid action_id, version or status, or proposals are turned off */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17494,7 +17850,7 @@ export interface operations {
             query?: {
                 page?: number;
                 per_page?: number;
-                type?: "record" | "history";
+                type?: "record" | "history" | "proposal";
             };
             header?: never;
             path: {
@@ -17542,6 +17898,282 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listContractTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every template by name, without the text; never paginated, because a workspace has at most 50 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractTemplateListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The templates are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerContractTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterContractTemplateBody"];
+            };
+        };
+        responses: {
+            /** @description Registered, now or by an earlier request with the same action_id */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractTemplateResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The template of this action_id was removed, or the templates are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid name, kind or text, or 50 templates already */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getContractTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template with its text, as the person wrote it: the fields are filled by the screen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractTemplateResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the templates are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateContractTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateContractTemplateBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, now or by an earlier request with the same content */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractTemplateResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the templates are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else changed it after this version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid name, kind or text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeContractTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, and its name and text erased */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractTemplateResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the templates are turned off */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18947,7 +19579,7 @@ export interface operations {
             query?: {
                 page?: number;
                 per_page?: number;
-                type?: "record" | "history";
+                type?: "record" | "history" | "proposal";
             };
             header?: never;
             path: {
@@ -27503,6 +28135,208 @@ export interface operations {
             };
         };
     };
+    listRentalFees: {
+        parameters: {
+            query: {
+                view: "to_review" | "issues" | "confirmed" | "discarded";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One view, newest first. counts is always of the two views that wait for a person. What went to a book this person cannot open is not here nor in any count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalFeeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open. The owner without one still sees what waits */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The reviews are off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unknown view or invalid page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirmRentalFee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmRentalFeeBody"];
+            };
+        };
+        responses: {
+            /** @description The fee is now one settled income of the book. The same person repeating it creates nothing and gets the review as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalFeeResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A book or a review this person cannot open, the reviews are off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. refused: already reviewed, worth nothing any more, or another fee of the same rental was confirmed with an amount that is not the one of now. conflict: the fee is another one by now, or the book or the category was removed. similar_income: the chosen book already has an income with this amount, up to 10 days from date, or 60 for the brokerage, that is of no other rental fee nor transfer; or a removed record of the same rental, month and kind was resolved with its entry still in a book, whatever its amount, day and book. One income at a time: send the id of the last one */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmCommissionErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. Fields book, category, account, amount or date */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answerRentalFee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerRentalFeeBody"];
+            };
+        };
+        responses: {
+            /** @description The answer is saved, and no entry changes. The same answer again changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalFeeResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a review this person can open, the reviews are off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. refused: it is in another state. conflict: the fee is another one by now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description amount is missing, or is not of this answer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listFinanceStartingCategories: {
         parameters: {
             query: {
@@ -29135,7 +29969,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -29705,7 +30539,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not an agency, the owner leaving, or somebody this person may not remove */
+            /** @description Not an agency, the owner leaving, or somebody this person may not remove. terms_outdated: a version of the terms has to be accepted before removing somebody, and any member_id counts as removing. Leaving, without it, does not wait for the acceptance */
             403: {
                 headers: {
                     [name: string]: unknown;

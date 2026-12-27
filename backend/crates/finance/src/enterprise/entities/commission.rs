@@ -216,6 +216,7 @@ impl fmt::Debug for Commission {
 #[derive(Clone, PartialEq, Eq)]
 pub struct SimilarIncome {
     pub id: Uuid,
+    pub book_id: Uuid,
     pub amount: Amount,
     pub date: Date,
     pub description: String,
@@ -227,6 +228,15 @@ pub struct SimilarIncome {
 
 impl SimilarIncome {
     pub fn find(parts: &[InstallmentPart], entries: &[Entry]) -> Option<Self> {
+        let entries = entries.iter().filter(|entry| entry.may_be_a_commission());
+        Self::nearest(parts, entries, AWAITED_COMMISSION_DAYS)
+    }
+
+    pub fn nearest<'a>(
+        parts: &[InstallmentPart],
+        entries: impl Iterator<Item = &'a Entry>,
+        within_days: i64,
+    ) -> Option<Self> {
         let distance = |entry: &Entry| {
             let data = entry.data();
             parts
@@ -234,24 +244,28 @@ impl SimilarIncome {
                 .filter(|part| part.amount == data.amount)
                 .map(|part| (part.date - data.date).whole_days().abs())
                 .min()
-                .filter(|days| *days <= AWAITED_COMMISSION_DAYS)
+                .filter(|days| *days <= within_days)
         };
         let near: Vec<(i64, &Entry)> = entries
-            .iter()
-            .filter(|entry| entry.may_be_a_commission())
             .filter_map(|entry| Some((distance(entry)?, entry)))
             .collect();
         let (_, nearest) = near
             .iter()
             .min_by_key(|(days, entry)| (*days, entry.id()))?;
-        Some(Self {
-            id: nearest.id(),
-            amount: nearest.data().amount,
-            date: nearest.data().date,
-            description: nearest.data().description.clone(),
-            status: nearest.data().status,
-            count: near.len(),
-        })
+        Some(Self::of(nearest, near.len()))
+    }
+
+    pub fn of(entry: &Entry, count: usize) -> Self {
+        let data = entry.data();
+        Self {
+            id: entry.id(),
+            book_id: entry.book_id(),
+            amount: data.amount,
+            date: data.date,
+            description: data.description.clone(),
+            status: data.status,
+            count,
+        }
     }
 }
 

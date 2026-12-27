@@ -17,7 +17,8 @@ use finance::{FinanceContext, FinanceMembers};
 use serde_json::{Value, json};
 use shared_kernel::{
     Actor, AuditAction, AuditChanges, AuditEntry, Channel, ClientIp, DEAL_CLOSED, DEAL_REOPENED,
-    Encryption, InMemoryStorage, OutboxEvent, UseCaseError, WORKSPACE_CREATED, clock, outbox,
+    Encryption, InMemoryStorage, OutboxEvent, RENTAL_FEE_CHANGED, RENTAL_FEE_RECORDED,
+    UseCaseError, WORKSPACE_CREATED, clock, outbox,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -54,9 +55,11 @@ mod captor_notices;
 mod cleanup;
 mod closing_owners;
 mod commissions;
+mod contract_templates;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod customer_proposals;
 mod customer_referrals;
 mod customer_visits;
 mod dashboard_numbers;
@@ -77,6 +80,7 @@ mod property_owners;
 mod property_rental_months;
 mod property_rentals;
 mod property_side_requests;
+mod rental_fees;
 mod rental_money;
 mod restore;
 mod restore_owners;
@@ -315,6 +319,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         departures: DepartureSwitches::default(),
         referrals_enabled: true,
         visits_enabled: auth.visits_enabled(),
+        proposals_enabled: auth.proposals_enabled(),
         owner_notice_retention: None,
     }
 }
@@ -353,8 +358,11 @@ fn auth_config() -> AuthConfig {
         properties_enabled: true,
         developments_enabled: true,
         rental_months_enabled: true,
+        rental_fees_enabled: true,
         agency_properties_enabled: false,
+        contract_templates_enabled: true,
         visits_enabled: false,
+        proposals_enabled: false,
         person_event_retention: None,
     }
 }
@@ -794,6 +802,8 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/checklist/{item_id}",
         "/api/labels",
         "/api/labels/{id}",
+        "/api/contract-templates",
+        "/api/contract-templates/{id}",
         "/api/lead-forms",
         "/api/lead-forms/{id}",
         "/api/lead-forms/{id}/key",

@@ -16,6 +16,7 @@
 | `contact_labels`, `deal_labels` | C5 | C1, C2 |
 | `deal_checklist_items` | C5 | C2 ("3/7") |
 | `contact_documents` | C4 | C1 (criterion 10) |
+| `contract_templates` | the templates of contracts | only their own routes (`product/contract-templates.md`) |
 | `lead_forms`, `lead_form_consents`, `lead_submissions` | C7 | C1 (consents of a contact), C8 |
 
 - C8 (merge, export, anonymize) touches every table. **A new table or column fails a test of `PostgresPrivacyRepository` until it is treated there and in the list of `customers-privacy.md`.**
@@ -151,6 +152,8 @@ The module `properties` has two more, for the same dashboards:
 - **Only properties that the person sees whole count.** In an agency the list shows a broker also the ones of the team, so the number may be lower than the total of the list. `counted` says which ones are in it: all of an individual account, all of the agency, or the ones that the person captures. Who sees none whole, as the assistant of an agency, gets 403 and not zero.
 - `rental_month_numbers(pool)`: the same sums as `GET /properties/rental-months/summary`, from the same use case. It asks the same permissions, and an agency gets 404.
 - Neither goes through the routes, so whoever calls them checks `PROPERTIES_ENABLED` and `RENTAL_MONTHS_ENABLED`.
+
+For the finance, `rental_fees(pool, workspace_id, record_ids)` says what records of the months earned for the broker, and nothing of the rent or of anybody. It checks no permission (`finance-commissions.md`).
 
 ## Adding an area
 

@@ -263,6 +263,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
              UNION ALL SELECT 'spent ' || t::text FROM assistant.model_calls t \
              UNION ALL SELECT 'warned ' || t::text FROM assistant.spend_warnings t \
              UNION ALL SELECT 'dashboard ' || t::text FROM dashboards.dashboards t WHERE id <> id('db', 4) \
+             UNION ALL SELECT 'template ' || t::text FROM customers.contract_templates t WHERE id <> id('ct', 4) \
              UNION ALL SELECT 'conversation ' || t::text FROM assistant.conversations t WHERE id <> id('v', 4) \
              UNION ALL SELECT 'message ' || t::text FROM assistant.messages t WHERE conversation_id <> id('v', 4) \
              UNION ALL SELECT 'record ' || t::text FROM assistant.conversation_records t WHERE conversation_id <> id('v', 4) \
@@ -273,8 +274,15 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .unwrap()
     };
     let kept = chat(&restored).await;
-    assert_eq!(kept.len(), 19);
+    assert_eq!(kept.len(), 22);
     assert_eq!(kept, chat(&pool).await);
+    let of_a_lost_account =
+        "SELECT count(*) FROM customers.contract_templates WHERE id = id('ct', 4)";
+    let of_a_lost_account: i64 = sqlx::query_scalar(of_a_lost_account)
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(of_a_lost_account, 0);
     let conversations: Vec<bool> =
         sqlx::query_scalar("SELECT id IN (id('v', 2), id('v', 3)) FROM assistant.conversations")
             .fetch_all(&restored)
@@ -790,6 +798,56 @@ async fn a_lost_contest_of_who_left_is_asked_again(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(confirmed, 0);
+}
+
+/// The same addresses as in the test of `Email` in `auth`: with another `email_normalized`, the person never signs in again.
+#[sqlx::test(migrations = false)]
+async fn the_guide_gives_a_locked_person_their_email_back_once(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    let start = GUIDE
+        .find("UPDATE auth.users\n   SET email = :'email'")
+        .unwrap();
+    let command = &GUIDE[start..start + GUIDE[start..].find("\nSQL").unwrap()];
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM auth.users ORDER BY id LIMIT 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let give = async |email: &str| {
+        let command = command
+            .replace("<id>", &id.to_string())
+            .replace(":'email'", &format!("'{}'", email.replace('\'', "''")));
+        run(&pool, &command).await.len()
+    };
+    for (email, normalized) in [
+        ("Ana.Silva+x@gmail.com", "anasilva@gmail.com"),
+        ("ANASILVA@GoogleMail.com", "anasilva@gmail.com"),
+        ("Ana.Silva+x@Example.com", "ana.silva+x@example.com"),
+        ("o'neil$(x)@example.com", "o'neil$(x)@example.com"),
+    ] {
+        lock(&pool).await;
+        for incomplete in ["", "ana", "ana@example"] {
+            assert_eq!(give(incomplete).await, 0, "{incomplete}");
+        }
+        assert_eq!(give(email).await, 1, "{email}");
+        let saved: (String, String) =
+            sqlx::query_as("SELECT email, email_normalized FROM auth.users WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(saved, (email.to_string(), normalized.to_string()));
+        assert_eq!(give("another@example.com").await, 0, "only a locked one");
+    }
+}
+
+/// The command of the guide that locks every login.
+async fn lock(pool: &PgPool) {
+    let start = GUIDE
+        .find("UPDATE auth.users\n   SET email = 'locked-'")
+        .unwrap();
+    let end = start + GUIDE[start..].find("\nCOMMIT;").unwrap();
+    run(pool, &GUIDE[start..end]).await;
 }
 
 #[test]
@@ -1803,6 +1861,85 @@ async fn a_restored_backup_brings_back_no_text_of_a_visit_erased_since(pool: PgP
         .map(|row| row.get("found"))
         .collect();
     assert_eq!(left, [" t ", "old t old"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// Without conditions, a proposal is copied as if it had been emptied: its state must not come along.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_keeps_one_accepted_proposal_after_another_was_accepted(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    let proposals = "INSERT INTO customers.activities \
+             (id, workspace_id, deal_id, kind, body, amount_cents, details, occurred_at, created_at, updated_at) \
+         SELECT id('v', n), id('a', 1), id('d', 1), 'proposal', body, 100, \
+             jsonb_build_object('proposal', jsonb_build_object('made_by', 'buyer', 'status', status)), now(), now(), now() \
+         FROM (VALUES (11, 'Entrada', 'accepted'), (12, NULL, 'open'), (13, NULL, 'open')) p (n, body, status)";
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, proposals).await;
+    }
+    let since = "UPDATE customers.activities SET details = jsonb_set(details, '{proposal,status}', '\"open\"') \
+             WHERE id = id('v', 11); \
+         UPDATE customers.activities SET details = jsonb_set(details, '{proposal,status}', '\"accepted\"') \
+             WHERE id = id('v', 12); \
+         UPDATE customers.activities SET deleted_at = now() WHERE id = id('v', 13)";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let left: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT details -> 'proposal' ->> 'status', deleted_at IS NOT NULL FROM customers.activities \
+         WHERE kind = 'proposal' ORDER BY array_position(ARRAY[id('v', 11), id('v', 12), id('v', 13)], id)",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    let expected = [("accepted", false), ("open", false), ("open", true)];
+    assert_eq!(
+        left,
+        expected.map(|(status, gone)| (status.to_owned(), gone))
+    );
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_restored_proposal_never_mixes_the_state_and_the_amount_of_two_days(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    let accepted = "INSERT INTO customers.activities \
+             (id, workspace_id, deal_id, kind, body, amount_cents, details, occurred_at, created_at, updated_at) \
+         SELECT id('v', n), id('a', 1), id('d', 1), 'proposal', body, 48000000, \
+             jsonb_build_object('proposal', jsonb_build_object('made_by', 'buyer', 'status', status)), now(), now(), now() \
+         FROM (VALUES (11, NULL, 'accepted'), (12, 'Entrada', 'open')) p (n, body, status)";
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, accepted).await;
+    }
+    let since = "UPDATE customers.activities SET amount_cents = 49000000, body = NULL, version = version + 1, \
+             details = jsonb_set(details, '{proposal,status}', '\"open\"') WHERE id IN (id('v', 11), id('v', 12))";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let left: Vec<(String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT details -> 'proposal' ->> 'status', amount_cents, body FROM customers.activities \
+         WHERE id IN (id('v', 11), id('v', 12)) ORDER BY details -> 'proposal' ->> 'status'",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    let expected = ["accepted", "open"].map(|status| (status.to_owned(), 48_000_000, None));
+    assert_eq!(left, expected);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

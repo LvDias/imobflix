@@ -24,7 +24,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 27] = [
+const DECIDED: [(&str, &[Decision]); 28] = [
     (
         "deal_copies.rs",
         &[
@@ -365,6 +365,7 @@ const DECIDED: [(&str, &[Decision]); 27] = [
             ("covers", 3, LISTED),
             ("lock_listings", 1, SITE),
             ("held", 1, HELD),
+            ("same_source", 1, HELD),
             ("write_photos", 3, HELD),
             (
                 "account_of_photo",
@@ -374,7 +375,7 @@ const DECIDED: [(&str, &[Decision]); 27] = [
             ("keyed_photos", 2, HIDES),
             ("shown_photo", 2, HIDES),
             ("draft", 2, LISTED),
-            ("save", 3, HELD),
+            ("save", 4, HELD),
             ("take_off", 1, HELD),
             ("highlight", 2, SITE),
         ],
@@ -382,6 +383,18 @@ const DECIDED: [(&str, &[Decision]); 27] = [
     (
         "property_row.rs",
         &[("columns", 2, "of a property that the query already chose")],
+    ),
+    (
+        "rental_fees.rs",
+        &[
+            (
+                "rental_fees",
+                5,
+                "for the finance of an individual account, which no broker leaves",
+            ),
+            ("publish", 2, HELD),
+            ("publish_new", 2, HELD),
+        ],
     ),
     (
         "site_listing_copy.rs",

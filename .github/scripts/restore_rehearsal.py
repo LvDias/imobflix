@@ -88,6 +88,7 @@ WHO, FIND, SEE, APPLY, ERASE = "1. Confirm who is asking", "2. Find the person",
 INTERRUPTED = "If it was interrupted"
 HAS_NO_PLACE = "An account is suspended"
 FIND_IT, SEE_IT, SUSPEND = "1. Find the account", "2. See what would change", "3. Suspend"
+TYPED = "read -r E_MAIL"
 ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
@@ -175,11 +176,11 @@ USED = {
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
     (AFTER, HAS_NO_PLACE): ["SELECT id, suspended_at", "SET suspended_at = NULL", "imobflix_app NOLOGIN", "imobflix_app LOGIN",
                             "SELECT rolcanlogin", "{{.State.Health.Status}}"],
-    (SUSPENSION, FIND_IT): ["FROM auth.users"],
+    (SUSPENSION, FIND_IT): [TYPED, "FROM auth.users"],
     (SUSPENSION, SEE_IT): ["ROLLBACK;"],
     (SUSPENSION, SUSPEND): ["echo APPLIED"],
-    (ACCOUNT, WHO): ["LEFT JOIN auth.person_events"],
-    (ACCOUNT, FIND): ["FROM auth.users"],
+    (ACCOUNT, WHO): [TYPED, "LEFT JOIN auth.person_events"],
+    (ACCOUNT, FIND): [TYPED, "FROM auth.users"],
     (ACCOUNT, SEE): ["ROLLBACK;"],
     (ACCOUNT, APPLY): ["echo APPLIED"],
     (ACCOUNT, INTERRUPTED): ["FROM pg_stat_activity", "FROM auth.account_closures"],
@@ -280,12 +281,15 @@ class Terminal:
         """In a group of its own, so that it can be interrupted whole, as by Ctrl-C."""
         return subprocess.Popen(["bash", "-c", self.written(guide, title, part, **options)], cwd=self.folder, start_new_session=True)
 
-    def run(self, guide, title, part, refused=False, **options):
+    def run(self, guide, title, part, refused=False, typed=None, **options):
+        """`typed` is the e-mail that the person types into the block before this one, in the same terminal."""
         command = self.written(guide, title, part, **options)
+        if typed is not None:
+            command = f"{command_of(guide, title, TYPED)}\n{command}"
         # `-e` alone does not stop at `one && other` when the first one fails.
         script = f"{command}\n[ $? -eq 0 ]\npwd > {WORK}/folder"
         path = REAL_PATH if "curl" in part else os.environ["PATH"]
-        done = subprocess.run(["bash", "-ec", script], cwd=self.folder, text=True, stdout=subprocess.PIPE,
+        done = subprocess.run(["bash", "-ec", script], cwd=self.folder, text=True, input=typed and f"{typed}\n", stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, env={**os.environ, "PATH": path})
         print(done.stdout[-6000:], flush=True)
         if refused and done.returncode:
@@ -1376,9 +1380,11 @@ class Closed(Account):
 
     def leave(self):
         print("\n=== Ana closes her account and is erased", flush=True)
-        asking = self.terminal.run(ACCOUNT, WHO, "LEFT JOIN auth.person_events", instead={"pessoa@example.com": self.ana.email})
+        asking = self.terminal.run(ACCOUNT, WHO, "LEFT JOIN auth.person_events", typed=self.ana.email)
         expect_that(self.ana.phone in asking, "the guide shows the phone of the login of Ana")
-        found = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
+        found = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", typed=self.ana.email)
+        nobody = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", typed=f"o'neil$(touch {WORK}/ran)`touch {WORK}/ran`@example.com")
+        expect_that("(0 rows)" in nobody and not os.path.exists(f"{WORK}/ran"), "an address with a quote and commands is only text")
         # From here on, the list of closed accounts: outside the database.
         [self.person] = re.findall(ID, found)
         self.asked_at = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat(timespec="seconds")
@@ -1474,7 +1480,7 @@ class Suspended(Closed):
         self.terminal.folder = f"{WORK}/suspend-account"
         os.mkdir(self.terminal.folder, 0o700)
         shutil.copy(f"{ROOT}/docs/ops/suspend-account.sql", self.terminal.folder)
-        found = self.terminal.run(SUSPENSION, FIND_IT, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
+        found = self.terminal.run(SUSPENSION, FIND_IT, "FROM auth.users", typed=self.ana.email)
         [self.account] = re.findall(ID, found)
         expect(self.account, self.of_ana, "the guide finds the account of Ana, and not the one of Caio where she takes part")
         self.whole, self.of_his_own = self.what_ana_opens(), self.what_caio_opens()
@@ -2123,7 +2129,7 @@ def main():
         return
     [commit, scenes] = sys.argv[1:]
     prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED",
-             "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED"])
+             "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED", "CONTRACT_TEMPLATES_ENABLED"])
     terminal = Terminal()
     deploy()
     if scenes == "account":

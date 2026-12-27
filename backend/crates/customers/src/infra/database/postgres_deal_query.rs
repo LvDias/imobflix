@@ -24,7 +24,8 @@ use crate::infra::database::{deals, departure_hold, leads};
 
 macro_rules! movement {
     () => {
-        "a.kind IN ('call', 'message', 'visit', 'proposal', 'note', 'stage_changed', 'deal_reopened')"
+        "a.kind IN ('call', 'message', 'visit', 'proposal', 'note', 'stage_changed', 'deal_reopened', \
+          'proposal_answered')"
     };
 }
 

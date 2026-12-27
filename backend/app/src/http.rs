@@ -31,6 +31,7 @@ use crate::departure_route;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
 use crate::property_members::properties_context;
+use crate::rental_fees::PropertiesRentalFees;
 use crate::site_limits::{self, SiteLimits};
 use crate::terms_routes;
 use crate::uploads::{self, UploadLimits};
@@ -83,8 +84,12 @@ pub fn router(
         photo_space,
         upload_limits,
     );
+    let departures_enabled = auth.departures_enabled();
     let router = Router::new()
-        .nest("/api", auth::protect(terms_routes::close(api), &auth))
+        .nest(
+            "/api",
+            auth::protect(terms_routes::close(api, departures_enabled), &auth),
+        )
         .fallback(async || UseCaseError::NotFound("route"))
         .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed);
     bodies::limit(router, body_limits)
@@ -189,6 +194,10 @@ fn routes(
 ) -> Router {
     let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
     let departure = departure_route::router(pool.clone(), auth, customers.encryption.clone());
+    let contract_templates = match auth.contract_templates_enabled() {
+        true => customers::contract_templates_router(&customers),
+        false => Router::new(),
+    };
     let customers = customers::router(&customers);
     let finance = finance_context(&pool, auth);
     let assistant = assistant_context(pool.clone(), auth, finance.clone(), assistant);
@@ -214,6 +223,10 @@ fn routes(
         Some(sites) => site_limits::limit(sites::router(&sites), SiteLimits::default()),
         None => Router::new(),
     };
+    let rental_fees = match auth.rental_fees_enabled() {
+        true => finance::rental_fees_router(&finance, Arc::new(PropertiesRentalFees(pool.clone()))),
+        false => Router::new(),
+    };
     Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
@@ -230,8 +243,10 @@ fn routes(
         ))
         .merge(billing::router(pool))
         .merge(customers)
+        .merge(contract_templates)
         .merge(departure)
         .merge(finance::router(finance))
+        .merge(rental_fees)
         .merge(properties)
         .merge(developments)
         .merge(rental_months)

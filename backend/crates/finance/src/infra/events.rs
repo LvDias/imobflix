@@ -3,18 +3,26 @@ use std::sync::Arc;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use shared_kernel::{DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, UseCaseError};
+use shared_kernel::{
+    DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, RENTAL_FEE_CHANGED, RENTAL_FEE_RECORDED, UseCaseError,
+};
 use sqlx::PgPool;
 use time::Date;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::DealReopening;
+use crate::application::ports::RentalFeeDirectory;
+use crate::application::repositories::traits::{DealReopening, RentalFeeSource};
 use crate::application::usecases::commission::register::{
     RegisterCommissionRequest, RegisterCommissionUseCase,
 };
 use crate::application::usecases::commission::reopen::ReopenCommissionUseCase;
+use crate::application::usecases::rental_fee::reconcile::{
+    ReconcileRentalFeeRequest, ReconcileRentalFeeUseCase,
+};
 use crate::enterprise::entities::ClosedDeal;
-use crate::infra::database::{PostgresCommissionRepository, PostgresEntryRepository};
+use crate::infra::database::{
+    PostgresCommissionRepository, PostgresEntryRepository, PostgresRentalFeeRepository,
+};
 use crate::infra::http::dto::business_date;
 
 #[derive(Deserialize)]
@@ -86,6 +94,45 @@ impl DealConsumer {
             }
             _ => Err(UseCaseError::Internal("not a deal event".into())),
         }
+    }
+}
+
+/// Only ids: what a record is worth is asked of the rentals.
+#[derive(Deserialize)]
+struct RentalFeePayload {
+    record_id: Uuid,
+    rental_id: Uuid,
+    property_id: Uuid,
+}
+
+pub struct RentalFeeConsumer {
+    reconcile: ReconcileRentalFeeUseCase,
+}
+
+impl RentalFeeConsumer {
+    pub fn new(pool: PgPool, rentals: Arc<dyn RentalFeeDirectory>) -> Self {
+        let fees = Arc::new(PostgresRentalFeeRepository::new(pool));
+        Self {
+            reconcile: ReconcileRentalFeeUseCase::new(fees, rentals),
+        }
+    }
+
+    pub async fn handle(&self, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        let is_new = match event.event_type.as_str() {
+            RENTAL_FEE_RECORDED => true,
+            RENTAL_FEE_CHANGED => false,
+            _ => return Err(UseCaseError::Internal("not a rental fee event".into())),
+        };
+        let payload: RentalFeePayload = read(event)?;
+        let source = RentalFeeSource {
+            workspace_id: event.workspace_id,
+            record_id: payload.record_id,
+            rental_id: payload.rental_id,
+            property_id: payload.property_id,
+        };
+        self.reconcile
+            .handle(ReconcileRentalFeeRequest { source, is_new })
+            .await
     }
 }
 

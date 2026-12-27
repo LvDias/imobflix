@@ -62,7 +62,7 @@ pub use infra::database::{
     records_seen,
 };
 pub use infra::events::CaptorToldConsumer;
-pub use infra::http::{ApiDoc, router};
+pub use infra::http::{ApiDoc, contract_templates_router, router};
 pub use infra::jobs::{
     DepartureSwitches, apply_erasures, broker_requests, clean_up, deliver_packages,
     departure_arrivals, departure_copies, departure_holds, departure_leftovers, departure_notices,

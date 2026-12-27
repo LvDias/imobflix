@@ -416,7 +416,13 @@ SELECT w.* FROM was_customers.deal_assignees w
 CALL pg_temp.copy_rows('customers.contact_documents', '{workspace_id,contact_id,deal_id}', 'w.deleted_at IS NOT NULL');
 CALL pg_temp.copy_rows('customers.leads', '{workspace_id,contact_id,deal_id}',
     'w.deleted_at IS NOT NULL OR w.contact_id IN (SELECT id FROM was_customers.contacts WHERE anonymized_at IS NOT NULL)');
-CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id,action_id,action_user_id}', 'w.body IS NULL OR w.deleted_at IS NOT NULL');
+CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id,action_id,action_user_id}',
+    $$(w.body IS NULL OR w.deleted_at IS NOT NULL) AND w.kind <> 'proposal'$$);
+-- Of a proposal, only the removal and the emptied text. The rest stays as in the backup: a state and an amount of
+-- different days would make a proposal that never existed.
+UPDATE customers.activities t SET body = CASE WHEN w.body IS NULL THEN NULL ELSE t.body END, deleted_at = w.deleted_at
+  FROM was_customers.activities w
+ WHERE w.id = t.id AND w.kind = 'proposal' AND (w.body IS NULL OR w.deleted_at IS NOT NULL);
 -- What holds a deal at a departure. A version from before this table has no place for it.
 DO $$ BEGIN
     IF to_regclass('customers.hold_facts') IS NOT NULL THEN
@@ -647,6 +653,8 @@ CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id I
 -- Every call, also of an account that was lost: the general ceiling adds them all.
 CALL pg_temp.replace_rows('assistant.model_calls');
 CALL pg_temp.replace_rows('assistant.spend_warnings');
+-- The same for the broker's own templates of contracts: a removed one, whose text was erased, stays removed.
+CALL pg_temp.replace_rows('customers.contract_templates', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
 -- The same for what each person arranged for themselves.
 CALL pg_temp.replace_rows('dashboards.dashboards', 'w.member_id IN (SELECT id FROM auth.members)');
 
@@ -1096,6 +1104,21 @@ END $$;
 INSERT INTO audit.records
 SELECT w.* FROM was_audit.records w JOIN auth.workspaces a ON a.id = w.workspace_id ON CONFLICT DO NOTHING;
 CALL pg_temp.copy_rows('kernel.outbox', '{workspace_id,event_type,payload}');
+-- The months of the rentals are the ones of today and the finance is the one of the backup, so every review is looked at
+-- again: one that is not there waits for a person, and a confirmed one with another amount becomes a pending issue. A
+-- version without the reviews leaves them in the queue.
+DO $$ BEGIN
+    IF to_regclass('was_finance.rental_fees') IS NULL THEN
+        RETURN;
+    END IF;
+    INSERT INTO kernel.outbox (id, workspace_id, event_type, payload, occurred_at)
+    SELECT gen_random_uuid(), again.workspace_id, 'rental.fee_recorded', again.payload, now()
+      FROM (SELECT workspace_id, jsonb_build_object('record_id', record_id, 'rental_id', rental_id, 'property_id', property_id) AS payload
+              FROM was_finance.rental_fees
+             UNION
+            SELECT workspace_id, payload FROM was_kernel.outbox WHERE event_type = 'rental.fee_recorded' AND processed_at IS NULL) again
+      JOIN auth.workspaces a ON a.id = again.workspace_id;
+END $$;
 DELETE FROM auth.notices t WHERE NOT EXISTS (SELECT 1 FROM was_auth.notices w WHERE w.id = t.id);
 CALL pg_temp.copy_rows('finance.charge_emails', '{workspace_id,user_id,day}');
 INSERT INTO finance.charge_emails

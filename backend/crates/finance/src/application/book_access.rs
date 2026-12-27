@@ -59,6 +59,17 @@ impl BookAccess {
         Ok(books)
     }
 
+    /// The books where a commission or the fee of a rental enters. Who manages the books also sees what waits
+    /// before there is one.
+    pub async fn list_business(&self, actor: &Actor) -> Result<Vec<Book>, UseCaseError> {
+        let mut books = self.list(actor).await?;
+        books.retain(|book| book.kind() == BookKind::Business);
+        if books.is_empty() {
+            actor.require(MANAGE_PERMISSION)?;
+        }
+        Ok(books)
+    }
+
     /// Whether the chat may read the personal books in the conversations of this person.
     pub(crate) async fn is_personal_on_in_chat(&self, actor: &Actor) -> Result<bool, UseCaseError> {
         match &self.personal_in_chat {

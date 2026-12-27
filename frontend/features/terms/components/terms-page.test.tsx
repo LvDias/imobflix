@@ -88,7 +88,10 @@ it("says what refusing does, tells only an owner that the others go on and how t
   const client = createQueryClient();
   const { unmount } = render(
     <QueryClientProvider client={client}>
-      <TermsPage conversations={<button type="button">Suas conversas</button>} />
+      <TermsPage
+        conversations={<button type="button">Suas conversas</button>}
+        leaving={<button type="button">Ver a saída</button>}
+      />
     </QueryClientProvider>,
   );
   await box();
@@ -96,6 +99,7 @@ it("says what refusing does, tells only an owner that the others go on and how t
   expect(screen.getByText("Em Segurança, você cuida do seu acesso e baixa os seus dados.")).toBeVisible();
   expect(screen.getByText(/^Quer excluir a conta\? Fale com o/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Suas conversas" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ver a saída" })).toBeVisible();
   unmount();
   me = { pending_terms: { ...outdated, owns_an_account: false } };
   open();

@@ -41,6 +41,7 @@ customers.contact_data_facts: block contact_id kept_value member_id recorded_at 
 customers.contact_documents: contact_id content_type created_at deal_id deleted_at file_name id kind sender_member_id size_bytes storage_key updated_at workspace_id
 customers.contact_labels: contact_id label_id workspace_id
 customers.contacts: anonymized_at assignee_member_id birth_date city complement contact_type created_at deleted_at district document document_type email external_reference first_contact_on id legal_basis marital_status merged_into_id name name_key notes owner_member_id ownership ownership_reviewed_as_repeated ownership_reviewed_at profession profiles rg rg_issuer source state street street_number transferred_at updated_at version whatsapp workspace_id zip_code
+customers.contract_templates: action_id created_at deleted_at id kind name text updated_at version workspace_id
 customers.deal_assignees: deal_id position user_id workspace_id
 customers.deal_checklist_items: created_at deal_id deleted_at done id position text updated_at version workspace_id
 customers.deal_labels: deal_id label_id workspace_id
@@ -103,6 +104,7 @@ finance.loan_payments: book_id created_at deleted_at entry_id id installment_num
 finance.loans: book_id created_at deleted_at due_day external_reference id installment_cents monthly_rate name next_due_on paid_installments total_installments updated_at version workspace_id
 finance.opening_balances: amount_cents book_id created_at deleted_at id updated_at version workspace_id year
 finance.recurring_charges: amount_cents book_id card_id category_id created_at due_day due_month ended_on entry_group external_reference frequency id is_active name notice_day notify paid_until payment_method responsible_id starts_on subcategory_id updated_at version workspace_id
+finance.rental_fees: amount_cents book_id created_at id property_id record_id rental_id reviewed_at status updated_at version workspace_id
 finance.reserve_goals: book_id created_at id months updated_at version workspace_id
 finance.statement_imports: account_id book_id created_at expires_at format id lines user_id workspace_id
 finance.subcategories: book_id category_id created_at deleted_at id name updated_at version workspace_id

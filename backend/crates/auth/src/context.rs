@@ -51,8 +51,11 @@ pub struct AuthConfig {
     pub properties_enabled: bool,
     pub developments_enabled: bool,
     pub rental_months_enabled: bool,
+    pub rental_fees_enabled: bool,
     pub agency_properties_enabled: bool,
+    pub contract_templates_enabled: bool,
     pub visits_enabled: bool,
+    pub proposals_enabled: bool,
     pub person_event_retention: Option<Duration>,
 }
 
@@ -155,6 +158,10 @@ impl AuthContext {
         self.config.visits_enabled
     }
 
+    pub fn proposals_enabled(&self) -> bool {
+        self.config.proposals_enabled
+    }
+
     pub fn departures_enabled(&self) -> bool {
         self.config.departures_enabled
     }
@@ -167,6 +174,15 @@ impl AuthContext {
     /// They are part of the properties, and do not exist without them.
     pub fn rental_months_enabled(&self) -> bool {
         self.config.properties_enabled && self.config.rental_months_enabled
+    }
+
+    /// They come from the months of the rentals, and do not exist without them.
+    pub fn rental_fees_enabled(&self) -> bool {
+        self.rental_months_enabled() && self.config.rental_fees_enabled
+    }
+
+    pub fn contract_templates_enabled(&self) -> bool {
+        self.config.contract_templates_enabled
     }
 
     /// The same account, read through another set of connections.

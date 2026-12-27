@@ -585,6 +585,40 @@ fn a_share_to_pass_on_explains_what_went_out_up_to_60_days_apart() {
 }
 
 #[test]
+fn a_fee_of_a_rental_is_searched_as_far_as_its_confirmation_asks() {
+    for (description, near, far) in [
+        (
+            "Taxa de administração, IM-0042, outubro de 2026",
+            ["20261020", "20260930"],
+            ["20261021", "20260929"],
+        ),
+        (
+            "Comissão da locação, IM-0042, outubro de 2026",
+            ["20261209", "20260811"],
+            ["20261210", "20260810"],
+        ),
+    ] {
+        let mut ledger = Ledger::new();
+        let data = EntryData {
+            date: date!(2026 - 10 - 10),
+            description: description.into(),
+            amount: cents(25_000),
+            status: EntryStatus::Settled,
+            origin: EntryOrigin::RentalFee(Uuid::now_v7()),
+            ..ledger.catalog.entry(EntryGroup::Income)
+        };
+        let fee = Entry::new(&ledger.catalog.book, data).unwrap();
+        ledger.history.entries.push(fee);
+        for (days, expected) in [(near, Similar), (far, New)] {
+            for day in days {
+                let line = [(day, "250.00", "A")];
+                assert_eq!(ledger.situations(&line), [expected], "{description} {day}");
+            }
+        }
+    }
+}
+
+#[test]
 fn only_a_commission_still_awaited_is_searched_beyond_3_days() {
     let mut ledger = Ledger::new();
     ledger.commission(date!(2026 - 10 - 10), 500_000, EntryStatus::Settled);

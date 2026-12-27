@@ -137,7 +137,7 @@
             }
           },
           "409": {
-            "description": "refused: everybody in the deal was anonymized",
+            "description": "refused, with the message to show: everybody in the deal was anonymized, or the proposal of answers already has an answer; conflict: that proposal changed meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -147,7 +147,7 @@
             }
           },
           "422": {
-            "description": "Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents",
+            "description": "Invalid contact_id, deal_id, kind, occurred_at, text, amount_cents, valid_until or proposal",
             "content": {
               "application/json": {
                 "schema": {
@@ -228,7 +228,7 @@
             }
           },
           "409": {
-            "description": "conflict: changed by someone else, or erased, meanwhile",
+            "description": "conflict: changed by someone else, or erased, meanwhile; refused, with the message to show: a proposal that has an answer, or that would stop being one",
             "content": {
               "application/json": {
                 "schema": {
@@ -238,7 +238,7 @@
             }
           },
           "422": {
-            "description": "Invalid kind, occurred_at, text or amount_cents",
+            "description": "Invalid kind, occurred_at, text, amount_cents, valid_until or proposal",
             "content": {
               "application/json": {
                 "schema": {
@@ -298,6 +298,108 @@
           },
           "404": {
             "description": "Not found in this workspace, or an entry written by the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only of a proposal with a state. refused, with the message to show: it has an answer; conflict: it changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/activities/{id}/answer": {
+      "post": {
+        "tags": [
+          "activity"
+        ],
+        "description": "What happened to a proposal with a state, by anyone who may write in the deal, also when it has expired. A counter-offer is another proposal: registerActivity, with proposal.answers. The deal does not change",
+        "operationId": "answerProposal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerProposalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, now or by an earlier request with the same action_id; the history of the deal has the answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a proposal with a state in this workspace, or in a deal the person does not see",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: it changed meanwhile; refused, with the message to show: it already has an answer, the deal already has an accepted one, its counter-offer is still there, or everybody in the deal was anonymized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid action_id, version or status, or proposals are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -4868,7 +4970,8 @@
               "type": "string",
               "enum": [
                 "record",
-                "history"
+                "history",
+                "proposal"
               ]
             }
           }
@@ -4916,6 +5019,333 @@
           },
           "422": {
             "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contract-templates": {
+      "get": {
+        "tags": [
+          "contract_template"
+        ],
+        "operationId": "listContractTemplates",
+        "responses": {
+          "200": {
+            "description": "Every template by name, without the text; never paginated, because a workspace has at most 50",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplateListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The templates are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "contract_template"
+        ],
+        "operationId": "registerContractTemplate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterContractTemplateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Registered, now or by an earlier request with the same action_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The template of this action_id was removed, or the templates are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid name, kind or text, or 50 templates already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contract-templates/{id}": {
+      "get": {
+        "tags": [
+          "contract_template"
+        ],
+        "operationId": "getContractTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The template with its text, as the person wrote it: the fields are filled by the screen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the templates are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "contract_template"
+        ],
+        "operationId": "updateContractTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContractTemplateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, now or by an earlier request with the same content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the templates are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed it after this version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid name, kind or text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "contract_template"
+        ],
+        "operationId": "removeContractTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed, and its name and text erased",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the templates are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -6831,7 +7261,8 @@
               "type": "string",
               "enum": [
                 "record",
-                "history"
+                "history",
+                "proposal"
               ]
             }
           }
@@ -18576,6 +19007,284 @@
         }
       }
     },
+    "/api/finance/rental-fees": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "listRentalFees",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "to_review",
+                "issues",
+                "confirmed",
+                "discarded"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One view, newest first. counts is always of the two views that wait for a person. What went to a book this person cannot open is not here nor in any count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentalFeeListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open. The owner without one still sees what waits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The reviews are off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unknown view or invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/rental-fees/{id}/confirmation": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "confirmRentalFee",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmRentalFeeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The fee is now one settled income of the book. The same person repeating it creates nothing and gets the review as it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentalFeeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A book or a review this person cannot open, the reviews are off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was saved. refused: already reviewed, worth nothing any more, or another fee of the same rental was confirmed with an amount that is not the one of now. conflict: the fee is another one by now, or the book or the category was removed. similar_income: the chosen book already has an income with this amount, up to 10 days from date, or 60 for the brokerage, that is of no other rental fee nor transfer; or a removed record of the same rental, month and kind was resolved with its entry still in a book, whatever its amount, day and book. One income at a time: send the id of the last one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmCommissionErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing was saved. Fields book, category, account, amount or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/rental-fees/{id}/review": {
+      "put": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "answerRentalFee",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerRentalFeeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The answer is saved, and no entry changes. The same answer again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentalFeeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a review this person can open, the reviews are off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was saved. refused: it is in another state. conflict: the fee is another one by now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "amount is missing, or is not of this answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/starting-categories": {
       "get": {
         "tags": [
@@ -20618,7 +21327,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -21342,7 +22051,7 @@
             }
           },
           "403": {
-            "description": "Not an agency, the owner leaving, or somebody this person may not remove",
+            "description": "Not an agency, the owner leaving, or somebody this person may not remove. terms_outdated: a version of the terms has to be accepted before removing somebody, and any member_id counts as removing. Leaving, without it, does not wait for the acceptance",
             "content": {
               "application/json": {
                 "schema": {
@@ -36001,6 +36710,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "proposal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProposalDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "type": [
               "string",
@@ -36127,6 +36846,22 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/AgencyRuleDto"
+          }
+        }
+      },
+      "AgencyToLeaveDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -36605,6 +37340,49 @@
           }
         ]
       },
+      "AnswerProposalBody": {
+        "type": "object",
+        "description": "open undoes the answer that the proposal has. action_id is made by the client once per answer and repeated until a reply arrives: a repetition by the same person answers the proposal as it is now and writes nothing",
+        "required": [
+          "action_id",
+          "version",
+          "status"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalAnswerDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AnswerRentalFeeBody": {
+        "type": "object",
+        "description": "discarded: it does not enter the finance. to_review: a discarded one waits again, or a confirmed one that has no entry in the book. already_recorded: the money is already in the finance, and nothing is created. resolved: the person already corrected the book. The last two need amount, the one the person saw",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 0
+          },
+          "answer": {
+            "$ref": "#/components/schemas/RentalFeeAnswerDto"
+          }
+        }
+      },
       "AnswerSubjectDto": {
         "type": "string",
         "enum": [
@@ -36644,6 +37422,23 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/AnsweredCustomerRequestDto"
+          }
+        }
+      },
+      "AnsweredProposalBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -39640,6 +40435,52 @@
           }
         }
       },
+      "ConfirmRentalFeeBody": {
+        "type": "object",
+        "description": "amount is the one the person saw: when the fee is another one by now, nothing is saved. date is the day the money came in, never after today",
+        "required": [
+          "book",
+          "category",
+          "date",
+          "amount"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account of the book where the money is, if the person chose one."
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "book": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "similar_income_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again."
+          }
+        }
+      },
       "ConfirmStatementImportBody": {
         "type": "object",
         "required": [
@@ -40856,6 +41697,60 @@
           }
         }
       },
+      "ContractTemplateDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "name",
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TemplateKindDto"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ContractTemplateListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedContractTemplateDto"
+            }
+          }
+        }
+      },
+      "ContractTemplateResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ContractTemplateDto"
+          }
+        }
+      },
       "ConversationDetailDto": {
         "allOf": [
           {
@@ -41498,13 +42393,18 @@
           "properties_enabled",
           "developments_enabled",
           "rental_months_enabled",
-          "can_register_properties"
+          "rental_fees_enabled",
+          "can_register_properties",
+          "contract_templates_enabled"
         ],
         "properties": {
           "agency_creation_enabled": {
             "type": "boolean"
           },
           "can_register_properties": {
+            "type": "boolean"
+          },
+          "contract_templates_enabled": {
             "type": "boolean"
           },
           "departures_enabled": {
@@ -41540,6 +42440,12 @@
             "type": "string"
           },
           "properties_enabled": {
+            "type": "boolean"
+          },
+          "proposals_enabled": {
+            "type": "boolean"
+          },
+          "rental_fees_enabled": {
             "type": "boolean"
           },
           "rental_months_enabled": {
@@ -44298,7 +45204,7 @@
       },
       "EntryDto": {
         "type": "object",
-        "description": "amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change",
+        "description": "amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan, commission or rental fee that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change",
         "required": [
           "id",
           "version",
@@ -44539,7 +45445,8 @@
           "charge",
           "loan",
           "commission",
-          "commission_share"
+          "commission_share",
+          "rental_fee"
         ]
       },
       "EntryReferenceDto": {
@@ -45519,6 +46426,16 @@
               "occurred_at": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "proposal": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ProposalDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "text": {
                 "type": [
@@ -48676,6 +49593,26 @@
           }
         }
       },
+      "ListedContractTemplateDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TemplateKindDto"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ListedLeadFormDto": {
         "allOf": [
           {
@@ -50288,6 +51225,35 @@
           }
         }
       },
+      "NewProposalBody": {
+        "type": "object",
+        "description": "Gives a state to a proposal of a deal, which starts open and needs amount_cents; the conditions go in text. valid_until is the last day of the deadline, in São Paulo. answers is the open proposal of the other side, in the same deal, that this counter-offer answers: both are saved or none. 422 on proposal while proposals are turned off",
+        "required": [
+          "made_by"
+        ],
+        "properties": {
+          "answers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnsweredProposalBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "made_by": {
+            "$ref": "#/components/schemas/ProposalSideDto"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "NewTransferSideBody": {
         "type": "object",
         "required": [
@@ -51391,7 +52357,7 @@
       },
       "PendingTermsDto": {
         "type": "object",
-        "description": "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false",
+        "description": "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false. Also only then, and only while departures are on, agencies_to_leave has the agencies that the person may leave without accepting, neither theirs nor suspended, and own_account_name the name of their own individual account; both are left out when there is no agency to leave",
         "required": [
           "version",
           "effective_on",
@@ -51406,12 +52372,24 @@
             ],
             "format": "uuid"
           },
+          "agencies_to_leave": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgencyToLeaveDto"
+            }
+          },
           "effective_on": {
             "type": "string",
             "format": "date"
           },
           "outdated": {
             "type": "boolean"
+          },
+          "own_account_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "owns_an_account": {
             "type": "boolean"
@@ -56380,6 +57358,76 @@
           "commercial"
         ]
       },
+      "ProposalAnswerDto": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "refused",
+          "withdrawn",
+          "open"
+        ]
+      },
+      "ProposalChangeBody": {
+        "type": "object",
+        "description": "Only of a proposal with a state. A null or omitted valid_until takes the deadline away",
+        "properties": {
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "ProposalDto": {
+        "type": "object",
+        "description": "status is expired when it is open and the last day of the deadline, in São Paulo, has passed: nothing is written then. answers_id is the proposal that this counter-offer answers, which may have been removed",
+        "required": [
+          "made_by",
+          "status"
+        ],
+        "properties": {
+          "answers_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "made_by": {
+            "$ref": "#/components/schemas/ProposalSideDto"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalStatusDto"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "ProposalSideDto": {
+        "type": "string",
+        "enum": [
+          "buyer",
+          "owner"
+        ]
+      },
+      "ProposalStatusDto": {
+        "type": "string",
+        "enum": [
+          "open",
+          "expired",
+          "accepted",
+          "refused",
+          "withdrawn",
+          "countered"
+        ]
+      },
       "PublicCreciDto": {
         "type": "object",
         "properties": {
@@ -57005,6 +58053,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "proposal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewProposalBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "type": [
               "string",
@@ -57487,6 +58545,35 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "RegisterContractTemplateBody": {
+        "type": "object",
+        "required": [
+          "action_id",
+          "name",
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "One for each attempt to register: sent again with it, the same content is saved once"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TemplateKindDto"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 30000,
+            "minLength": 1
           }
         }
       },
@@ -58510,6 +59597,168 @@
             "format": "int64"
           }
         }
+      },
+      "RentalFeeAnswerDto": {
+        "type": "string",
+        "enum": [
+          "discarded",
+          "to_review",
+          "already_recorded",
+          "resolved"
+        ]
+      },
+      "RentalFeeCountsDto": {
+        "type": "object",
+        "required": [
+          "to_review",
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "to_review": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "RentalFeeDto": {
+        "type": "object",
+        "description": "What one record of the months of a rental earned for the broker. Never the rent, a customer or an address. Amounts in cents. amount is what it is worth now, 0 when the record was removed; confirmed_amount is what it was worth when the person answered. status: to_review, discarded, confirmed, issue (confirmed, and amount is another one now) or cancelled (worth nothing before any answer, and in no view). kind, property_code, month and happened_on are null when the rental does not exist any more. book is null in a confirmed one when the person said that the money was already in the finance. entry_on is the day of its entry, null when there is none in the book",
+        "required": [
+          "id",
+          "status",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "book": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntryReferenceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmed_amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "entry_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "happened_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RentalFeeKindDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2027-01"
+          },
+          "property_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "IM-0042"
+          },
+          "reviewed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RentalFeeStatusDto"
+          }
+        }
+      },
+      "RentalFeeKindDto": {
+        "type": "string",
+        "enum": [
+          "administration",
+          "brokerage"
+        ]
+      },
+      "RentalFeeListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/RentalFeeCountsDto"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RentalFeeDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "RentalFeeResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RentalFeeDto"
+          }
+        }
+      },
+      "RentalFeeStatusDto": {
+        "type": "string",
+        "enum": [
+          "cancelled",
+          "to_review",
+          "discarded",
+          "confirmed",
+          "issue"
+        ]
       },
       "RentalFileKindDto": {
         "type": "string",
@@ -60604,6 +61853,7 @@
         "type": "object",
         "required": [
           "id",
+          "book_id",
           "amount",
           "date",
           "description",
@@ -60614,6 +61864,11 @@
           "amount": {
             "type": "integer",
             "format": "int64"
+          },
+          "book_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Always the chosen one in a commission. The entry of a fee may be in another one that this person opens."
           },
           "count": {
             "type": "integer",
@@ -63038,6 +64293,13 @@
           }
         }
       },
+      "TemplateKindDto": {
+        "type": "string",
+        "enum": [
+          "contract",
+          "authorization"
+        ]
+      },
       "TermsAcceptanceDto": {
         "type": "object",
         "required": [
@@ -63501,6 +64763,38 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "open when the answer was undone. Null, with the amount, when a broker who left answered the proposal of a colleague.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "amount_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "proposal_answered"
+                ]
+              },
+              "status": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ProposalAnswerDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
           }
         ]
       },
@@ -63527,6 +64821,16 @@
               },
               "kind": {
                 "$ref": "#/components/schemas/RecordKindDto"
+              },
+              "proposal": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ProposalDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "text": {
                 "type": [
@@ -63856,7 +65160,7 @@
       },
       "UpdateActivityBody": {
         "type": "object",
-        "description": "The whole record: an omitted text or amount_cents is erased",
+        "description": "The whole record: an omitted text or amount_cents is erased, and an omitted proposal keeps the deadline. 409 refused, with the message to show, when the proposal has an answer or would stop being one",
         "required": [
           "version",
           "kind",
@@ -63877,6 +65181,16 @@
           "occurred_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "proposal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProposalChangeBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "text": {
             "type": [
@@ -64360,6 +65674,35 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "UpdateContractTemplateBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/TemplateKindDto"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 30000,
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version that was read"
           }
         }
       },
