@@ -160,7 +160,6 @@ describe("the authorization of a property", () => {
     open();
     await press("Registrar autorização");
     const sheet = await dialog("Registrar autorização");
-    expect(sheet.getByText(/toma o lugar da atual da mesma finalidade/)).toBeInTheDocument();
     expect(sheet.getByText("Etapa 1 de 3")).toBeInTheDocument();
     expect(sheet.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument();
     await pressReady(sheet, "Continuar");
@@ -171,6 +170,7 @@ describe("the authorization of a property", () => {
     await userEvent.type(sheet.getByLabelText("A quem foi dada"), "Corretora Exemplo");
     await pressReady(sheet, "Continuar");
     await waitFor(() => expect(sheet.getByRole("heading", { name: "Finalidade e prazo" })).toHaveFocus());
+    expect(sheet.getByText(/toma o lugar da atual da mesma finalidade/)).toBeVisible();
     await pressReady(sheet, "Continuar");
     for (const text of ["Escolha a data do fim ou Prazo indeterminado.", "Diga se a autorização é exclusiva."]) {
       expect(await sheet.findByText(text)).toBeInTheDocument();

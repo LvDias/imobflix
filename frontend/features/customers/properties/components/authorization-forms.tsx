@@ -136,11 +136,6 @@ export function AuthorizationForm({
 
   const given = (
     <>
-      {takesPlace && (
-        <p className="text-sm text-muted-foreground">
-          A partir do início, ela toma o lugar da atual da mesma finalidade. A anterior fica guardada.
-        </p>
-      )}
       <Controller
         control={control}
         name="signer_ids"
@@ -171,6 +166,11 @@ export function AuthorizationForm({
   );
   const period = (
     <>
+      {takesPlace && (
+        <p className="text-sm text-muted-foreground">
+          A partir do início, ela toma o lugar da atual da mesma finalidade. A anterior fica guardada.
+        </p>
+      )}
       <Choice
         control={control}
         name="purpose"
