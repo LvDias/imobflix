@@ -45,6 +45,23 @@ Newest date first.
 - Marks after the description, as muted text: "Transferência", "Gasto pessoal", "Fatura paga", "Comissão", "Cobrança", "Importado".
 - Row action on Aguardando entries of a bank account or without one: "Marcar como efetivado". Small sheet with "Data" (the entry's date, or today when that one is in the future) and "Se o dinheiro caiu em outro dia, corrija a data. O mês do lançamento muda junto." Button "Marcar como efetivado", toast "Lançamento efetivado." Card entries do not have it: they become Efetivado when the invoice is paid.
 
+## "Baixar em planilha" †
+
+A button (`Download`, `variant="outline"`) between the totals and the list, on any width. The file is the CSV of the dashboards (`dashboards.md`): `;` between cells, comma in the decimals, the mark that keeps the accents, and an empty cell for what has no value.
+
+1. **What goes:** every entry of the filters in use, of every page, in the order of the list, the newest date first. One line each.
+2. **Columns:** "Data" (`22/12/2026`), "Descrição", "Grupo", "Categoria", "Subcategoria", "Forma", "Conta ou cartão", "Situação", "Valor", "Valor cancelado", "Observação".
+3. **Money is a number,** without "R$", with the sign of the list: Gasto, Investimento and Retirada are negative. A cancelled entry has its amount in "Valor cancelado" and nothing in "Valor", so the sum of "Valor" is the balance of the filter and never counts what does not count on the screen.
+4. **A text never runs as a formula:** one that starts with `=`, `+`, `-` or `@`, also after spaces, goes with an apostrophe in front.
+5. **After an empty line,** out of the table: "Período: dezembro de 2026." or "Só os lançamentos de uma comissão, de todas as datas.", "Livro: {nome}" and, with any other filter, "Só os lançamentos dos filtros escolhidos."
+6. **Name:** `imobflix-lancamentos-de-dezembro-de-2026.csv`, `imobflix-lancamentos-de-2026.csv` or `imobflix-lancamentos-de-uma-comissao.csv`. Never the book, the search nor a customer, because the name stays in the history of the browser.
+7. **Nothing to download:** without entries there is no button. Nor in the one entry of a link (`lancamento`).
+8. **Very many:** up to 5.000 entries. Above it no file is made: "São mais de 5.000 lançamentos, o limite da planilha. Escolha um mês ou use um filtro."
+9. **Never cut nor mixed:** the pages are read of 100 and, when there are several, read again to compare. If anything changed meanwhile, no file is made: "Os lançamentos mudaram enquanto a planilha era preparada. Baixe de novo.", and the list reloads. A failure in any page makes no file either.
+10. **While it reads,** the button says "Preparando…", keeps the focus and takes no other press. Changing the filter, the period or the book, or leaving the page, gives the download up. At the end: "Arquivo baixado."
+11. **Who may:** whoever opens the book, as for the list. A transfer with a book that the person cannot open goes as in the list, "Transferência com outro livro", without its note. An access lost while reading makes no file.
+12. **Not in the audit,** as the file of the dashboards: it is made in the browser, from readings that the person already has, and kept nowhere. Only the export of a customer, which the server makes with documents without a mask, is recorded.
+
 ## New or edit entry (sheet)
 
 Title "Novo lançamento" / "Editar lançamento". Quick entry on the phone needs only amount, description and category (criterion 22): they fit above the keyboard line without scrolling, and the rest comes filled.
