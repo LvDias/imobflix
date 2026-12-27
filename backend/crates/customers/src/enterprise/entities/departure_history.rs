@@ -124,6 +124,7 @@ mod tests {
             assert_eq!(fate(&proposal, by_the_broker, left_out), record);
             assert_eq!(fate(&lost, by_the_broker, left_out), loss);
             let answer = history(HistoryChange::ProposalAnswered {
+                proposal_id: Some(MINE),
                 status: ProposalStatus::Accepted,
                 amount_cents: Some(1),
             });

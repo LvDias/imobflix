@@ -246,14 +246,21 @@ impl ActivityRepository for PostgresActivityRepository {
         Ok(())
     }
 
-    async fn has_answered(&self, scope: Scope, attempt: Attempt) -> Result<bool, UseCaseError> {
+    async fn has_answered(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+        proposal_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
         Ok(sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM customers.activities WHERE workspace_id = $1 AND action_id = $2 \
-             AND action_user_id = $3 AND kind = 'proposal_answered')",
+             AND action_user_id = $3 AND kind = 'proposal_answered' \
+             AND details -> 'proposal_answer' ->> 'proposal_id' = $4::uuid::text)",
         )
         .bind(scope.workspace_id())
         .bind(attempt.action_id)
         .bind(attempt.user_id)
+        .bind(proposal_id)
         .fetch_one(&self.pool)
         .await?)
     }

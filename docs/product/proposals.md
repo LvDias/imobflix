@@ -35,7 +35,7 @@ Sending, signing or a document of the proposal; reminder of the deadline; propos
 8. An expired one can still be answered, or have its deadline changed [R]: the answer may have come in time and been written down later.
 9. **One accepted at a time** in a deal. Accepting another answers 409, also when two people accept two of them at the same moment. The first one has to be undone.
 10. Two people answering the same proposal at the same time: the first counts, and the second reads 409 and the current state.
-11. An answer sent again because the reply was lost is saved once and gives the same result, also when both arrive together.
+11. An answer sent again because the reply was lost is saved once and gives the same result, also when both arrive together. The same code on another proposal answers nothing: 404.
 12. **"Desfazer resposta"** takes an accepted, refused or withdrawn one back to open. A countered one goes back only after its counter-offer was removed.
 13. Who may register in the deal may answer and undo, also the proposal that a colleague registered [R]. Changing or removing one is still only of its author, the owner or an admin.
 14. Only an open one is changed or removed. An answered one has to be undone first, also by a page from before this change. Who made it and the kind never change: remove it and register again.

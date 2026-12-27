@@ -66,8 +66,13 @@ pub trait ActivityRepository: Send + Sync {
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError>;
 
-    /// Whether this attempt already answered a proposal.
-    async fn has_answered(&self, scope: Scope, attempt: Attempt) -> Result<bool, UseCaseError>;
+    /// Whether this attempt already answered this proposal.
+    async fn has_answered(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+        proposal_id: Uuid,
+    ) -> Result<bool, UseCaseError>;
 
     /// `entry` is the counter-offer or the line of the history: it and the new state are saved, or none. False when
     /// the attempt already registered it, and then nothing is written.

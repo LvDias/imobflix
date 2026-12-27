@@ -91,8 +91,9 @@ pub enum HistoryChange {
         referrer_ids: Vec<Uuid>,
         reason: Option<String>,
     },
-    /// `Open` when the answer was undone.
+    /// `Open` when the answer was undone. Without the proposal, it came with a broker who left: the id is of the agency.
     ProposalAnswered {
+        proposal_id: Option<Uuid>,
         status: ProposalStatus,
         amount_cents: Option<i64>,
     },

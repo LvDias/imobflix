@@ -73,6 +73,8 @@ enum Details {
     Proposal(ProposalDetails),
     ProposalAnswer {
         status: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proposal_id: Option<Uuid>,
     },
 }
 
@@ -307,6 +309,7 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 ..party("referral_removed", contact_id, referral(referrer_ids))
             },
             HistoryChange::ProposalAnswered {
+                proposal_id,
                 status,
                 amount_cents,
             } => Self {
@@ -314,6 +317,7 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 amount_cents: *amount_cents,
                 details: Some(Details::ProposalAnswer {
                     status: status.as_str().into(),
+                    proposal_id: *proposal_id,
                 }),
                 ..base
             },
@@ -340,8 +344,10 @@ impl PackagedEntry {
         let is_whole = fate != EntryFate::OnlyKindAndDate;
         let mut details = columns.details.filter(|_| is_whole);
         // An id of the agency: the copy has its own.
-        if let Some(Details::Proposal(proposal)) = &mut details {
-            proposal.answers_id = None;
+        match &mut details {
+            Some(Details::Proposal(proposal)) => proposal.answers_id = None,
+            Some(Details::ProposalAnswer { proposal_id, .. }) => *proposal_id = None,
+            _ => {}
         }
         Self {
             kind: columns.kind.into(),
@@ -513,12 +519,17 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
                 reason: row.body.clone(),
             }
         }
-        ("proposal_answered", Some(Details::ProposalAnswer { status })) => {
-            HistoryChange::ProposalAnswered {
-                status: ProposalStatus::parse(status)?,
-                amount_cents: row.amount_cents,
-            }
-        }
+        (
+            "proposal_answered",
+            Some(Details::ProposalAnswer {
+                status,
+                proposal_id,
+            }),
+        ) => HistoryChange::ProposalAnswered {
+            proposal_id: *proposal_id,
+            status: ProposalStatus::parse(status)?,
+            amount_cents: row.amount_cents,
+        },
         _ => return None,
     };
     let is_of_contact = matches!(
@@ -759,6 +770,7 @@ mod tests {
                 message: Some("Quero\nvisitar".into()),
             },
             HistoryChange::ProposalAnswered {
+                proposal_id: Some(Uuid::now_v7()),
                 status: ProposalStatus::Withdrawn,
                 amount_cents: Some(10),
             },

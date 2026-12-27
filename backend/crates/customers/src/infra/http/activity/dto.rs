@@ -469,6 +469,7 @@ impl TimelineContentDto {
             HistoryChange::ProposalAnswered {
                 status,
                 amount_cents,
+                ..
             } => TimelineChangeDto::ProposalAnswered {
                 status: status.into(),
                 amount_cents,

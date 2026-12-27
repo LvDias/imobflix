@@ -45,7 +45,7 @@ impl AnswerProposalUseCase {
         let attempt = Attempt::new(actor, request.action_id);
         if self
             .activity_repository
-            .has_answered(scope, attempt)
+            .has_answered(scope, attempt, request.id)
             .await?
         {
             let data = self.find(actor, request.id).await?;
@@ -62,6 +62,7 @@ impl AnswerProposalUseCase {
             content: ActivityContent::History {
                 deal_id: before.deal_id(),
                 change: HistoryChange::ProposalAnswered {
+                    proposal_id: Some(request.id),
                     status: request.status,
                     amount_cents,
                 },
@@ -83,7 +84,7 @@ impl AnswerProposalUseCase {
         }
         if !self
             .activity_repository
-            .has_answered(scope, attempt)
+            .has_answered(scope, attempt, request.id)
             .await?
         {
             return Err(UseCaseError::NotFound("activity"));

@@ -725,7 +725,10 @@ async fn two_answers_at_the_same_time_leave_one_and_a_lost_one_is_repeated(pool:
     let before = (stored(&pool).await, answers_told(&pool).await);
     assert_eq!(answer(&rui, &id, lost.clone()).await, one);
     assert_eq!((stored(&pool).await, answers_told(&pool).await), before);
-    assert_eq!(answer(&colleague, &id, lost).await.0, 409);
+    assert_eq!(answer(&colleague, &id, lost.clone()).await.0, 409);
+    let another = offered(&app, &rui, deal).await;
+    assert_eq!(answer(&rui, &another, lost).await.0, 404);
+    assert!(states(&app, &rui, deal).await.contains(&"open".to_string()));
 
     let reader = actor(rui.workspace_id(), &["customer:read"]);
     assert_eq!(answer(&reader, &id, answer_with(2, "open")).await.0, 403);
