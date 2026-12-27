@@ -242,7 +242,7 @@ describe("the own templates", () => {
     ]);
     await press("Agora não");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByText("Casas de campo")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Casas de campo/ })).toBeInTheDocument();
   }, 20_000);
 
   it("moves a part, says its new place and keeps the focus", async () => {
@@ -401,7 +401,6 @@ describe("the own templates", () => {
       }),
     );
     page();
-    await screen.findByText("Casas de campo");
     await press("Mais ações Casas de campo");
     await press("Apagar Casas de campo");
     const question = await screen.findByRole("alertdialog", { name: "Apagar o modelo Casas de campo?" });
@@ -424,7 +423,7 @@ describe("the own templates", () => {
       }),
     );
     page();
-    expect(await screen.findByText("Do futuro")).toBeInTheDocument();
+    expect(await screen.findByText("Do futuro", { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText("Não deu para ler este modelo. Você só pode apagar.")).toBeInTheDocument();
     expect(screen.queryByText("Você ainda não criou um modelo.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Do futuro$/ })).toHaveAccessibleName("Apagar Do futuro");

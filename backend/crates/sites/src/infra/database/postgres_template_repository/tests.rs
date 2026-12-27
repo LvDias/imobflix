@@ -74,7 +74,10 @@ async fn a_template_comes_back_as_it_was_made_and_only_to_its_account(pool: PgPo
         assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
     }
     repository.update(&second, &event(&second)).await.unwrap();
-    assert_eq!(repository.list(ana).await.unwrap(), [second.clone()]);
+    assert_eq!(
+        repository.list(ana).await.unwrap(),
+        std::slice::from_ref(&second)
+    );
     let old = repository.update(&second, &event(&second)).await;
     assert!(matches!(old, Err(UseCaseError::Conflict(_))));
     let stored: Value = sqlx::query_scalar("SELECT look FROM sites.templates")
