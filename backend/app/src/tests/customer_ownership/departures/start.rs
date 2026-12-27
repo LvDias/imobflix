@@ -1,5 +1,10 @@
 use super::*;
+use crate::terms_routes;
+use crate::tests::assistant_locks::{operations, stored, with_ids};
 use crate::tests::person_record::totp;
+use crate::tests::terms::{
+    ANNOUNCED, IN_FORCE, WEBHOOK_KEY, assert_the_rest_is_closed_to_who_may_leave, router_asking_for,
+};
 
 const START: &str = "/api/member-departures/start";
 
@@ -12,13 +17,32 @@ fn departing_with(
     limits: AuthLimits,
     emails: Arc<InMemoryEmailGateway>,
 ) -> (Router, AuthContext) {
+    let config = AuthConfig {
+        departures_enabled: true,
+        limits,
+        ..auth_config()
+    };
+    departing_as(pool, config, emails)
+}
+
+fn departing_with_terms(pool: &PgPool, versions: &str) -> Router {
+    let config = AuthConfig {
+        departures_enabled: true,
+        terms: TermsSchedule::parse(versions).unwrap(),
+        evolution_webhook_key: Some(WEBHOOK_KEY.into()),
+        ..auth_config()
+    };
+    departing_as(pool, config, Arc::default()).0
+}
+
+fn departing_as(
+    pool: &PgPool,
+    config: AuthConfig,
+    emails: Arc<InMemoryEmailGateway>,
+) -> (Router, AuthContext) {
     let auth = AuthContext::new(
         pool.clone(),
-        AuthConfig {
-            departures_enabled: true,
-            limits,
-            ..auth_config()
-        },
+        config,
         emails,
         Arc::new(InMemoryWhatsAppGateway::default()),
         Arc::new(InMemoryStorage::default()),
@@ -30,7 +54,7 @@ fn departing_with(
         pool.clone(),
         auth.clone(),
         customers,
-        assistant_on(),
+        crate::tests::sites::configured(pool, []),
         roomy(),
         limits,
         BodyLimits::default(),
@@ -745,4 +769,186 @@ async fn an_individual_account_changes_nothing_that_the_agency_reads(pool: PgPoo
         seen.push((answer, events, told));
     }
     assert_eq!(seen[0], seen[1]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn before_the_new_terms_only_the_routes_to_leave_open_and_only_about_oneself(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = departing_with_terms(&app, IN_FORCE);
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    for session in [&of_ana, &of_bia] {
+        assert_the_rest_is_closed_to_who_may_leave(&pool, &router, session).await;
+    }
+
+    let routes = operations();
+    for (method, path) in terms_routes::OPEN_TO_LEAVE {
+        let exists = routes.iter().any(|(m, p)| m == method && p == path);
+        assert!(exists, "{method} {path}");
+        let (status, body) = call(&router, &of_bia, method, &with_ids(path), json!({})).await;
+        assert_ne!(status, 403, "{method} {path}: {body}");
+    }
+
+    let before = stored(&pool).await;
+    let closed = refusal(403, "terms_outdated", None);
+    for session in [&of_ana, &of_bia] {
+        for query in [
+            format!("member_id={caio_id}"),
+            format!("member_id={bia_id}"),
+            format!("member%5Fid={caio_id}"),
+            String::new(),
+        ] {
+            let uri = format!("/api/departure-preview?{query}");
+            let (status, body) = get_as(&router, session, &uri).await;
+            let code = &body["error"]["code"];
+            assert_eq!((status.as_u16(), code), (403, &json!("terms_outdated")));
+        }
+        for member in [caio_id, bia_id] {
+            let removes = body(Some(member), "qualquer", PASSWORD, None);
+            assert_eq!(refused(&router, session, removes).await, closed);
+        }
+    }
+    assert_eq!(before, stored(&pool).await);
+    assert!(departures(&pool).await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_does_not_accept_the_new_terms_sees_the_departure_and_leaves(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let accepted = departing(&app, AuthLimits::default());
+    let router = departing_with_terms(&app, IN_FORCE);
+    let (_, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&accepted).await;
+    let contact = register(&accepted, &of_bia, "Cliente que vai", Some("me")).await;
+    let codes = turn_on_second_step(&accepted, &of_bia).await;
+    let code = Some(codes[0].as_str());
+
+    let mine = preview(&router, &of_bia, "").await;
+    assert_eq!(mine, preview(&accepted, &of_bia, "").await);
+    assert_eq!(mine["goes"]["customers"], 1);
+    let list = "/api/departure-preview/customers?group=goes&page=1&per_page=20";
+    let (status, listed) = get_as(&router, &of_bia, list).await;
+    assert_eq!(
+        (status.as_u16(), names(&listed["data"])),
+        (200, vec!["Cliente que vai"])
+    );
+    let one = format!("/api/departure-preview/customers/{contact}");
+    assert_eq!(get_as(&router, &of_bia, &one).await.0, 200);
+
+    let mine = version(&mine);
+    for (asked, expected) in [
+        (
+            body(None, mine, "outrasenha2?", code),
+            refusal(422, "validation_error", Some("current_password")),
+        ),
+        (
+            body(None, mine, PASSWORD, None),
+            refusal(422, "validation_error", Some("code")),
+        ),
+        (
+            body(None, "outra", PASSWORD, code),
+            refusal(409, "conflict", None),
+        ),
+    ] {
+        assert_eq!(refused(&router, &of_bia, asked).await, expected);
+    }
+    assert!(departures(&pool).await.is_empty());
+
+    let acceptances = "SELECT count(*)::text FROM auth.terms_acceptances";
+    let before = text(&pool, acceptances).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let departure = started(&router, &of_bia, body(None, mine, PASSWORD, code)).await;
+    assert_eq!(departures(&pool).await, [(departure, bia_id, bia_id)]);
+    assert!(!is_active(&pool, bia_id).await);
+    assert_eq!(text(&pool, acceptances).await, before);
+    assert_the_rest_is_closed_to_who_may_leave(&pool, &router, &of_bia).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_person_is_told_which_agencies_they_may_leave_before_the_new_terms(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = departing_with_terms(&app, IN_FORCE);
+    let (agency_id, [ana, bia, _]) = agency(&pool).await;
+    let told = async |router: &Router, session: &str| {
+        let (_, me) = get_as(router, session, "/api/me").await;
+        let terms = &me["data"]["pending_terms"];
+        assert_eq!(terms["outdated"], true);
+        let part = |name: &str| terms.get(name).cloned().unwrap_or_default();
+        (part("agencies_to_leave"), part("own_account_name"))
+    };
+    let agencies = json!([{ "id": agency_id, "name": "Imobiliária Inventada" }]);
+    let nothing = (Value::Null, Value::Null);
+
+    let of_ana = ana.sign_in(&router).await;
+    assert_eq!(told(&router, &of_ana).await, nothing, "the owner");
+    let of_bia = bia.sign_in(&router).await;
+    let only_the_agency = (agencies.clone(), Value::Null);
+    assert_eq!(told(&router, &of_bia).await, only_the_agency);
+
+    let joins = async |role: &str, kind: &str, name: &str, document: &str, suspended: bool| {
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, suspended_at, \
+             created_at, updated_at) \
+             VALUES (gen_random_uuid(), $1, $2, CASE length($3) WHEN 11 THEN 'cpf' ELSE 'cnpj' END, $3, \
+             CASE WHEN $4 THEN now() END, now(), now()) RETURNING id",
+        )
+        .bind(name)
+        .bind(kind)
+        .bind(document)
+        .bind(suspended)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, now(), now())",
+        )
+        .bind(id)
+        .bind(bia.user_id)
+        .bind(role)
+        .bind(kind)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    joins(
+        "broker",
+        "agency",
+        "Imobiliária Suspensa",
+        "11444777000161",
+        true,
+    )
+    .await;
+    joins(
+        "assistant",
+        "individual",
+        "Conta de Outra Pessoa",
+        "11144477735",
+        false,
+    )
+    .await;
+    let of_bia = bia.sign_in(&router).await;
+    assert_eq!(told(&router, &of_bia).await, only_the_agency);
+
+    joins("owner", "individual", "Conta da Bia", "39053344705", false).await;
+    // Signing in with several accounts leaves none active.
+    let of_bia = bia.sign_in(&router).await;
+    let with_the_own_one = (agencies, json!("Conta da Bia"));
+    assert_eq!(told(&router, &of_bia).await, with_the_own_one);
+
+    let switched_off = router_asking_for(&app, IN_FORCE);
+    assert_eq!(told(&switched_off, &of_bia).await, nothing);
+
+    let announced = departing_with_terms(&app, ANNOUNCED);
+    let (_, me) = get_as(&announced, &of_bia, "/api/me").await;
+    let before_the_day = json!({
+        "version": "1.0",
+        "effective_on": "2999-01-01",
+        "outdated": false,
+        "active_workspace_id": null,
+        "owns_an_account": false,
+    });
+    assert_eq!(me["data"]["pending_terms"], before_the_day);
 }

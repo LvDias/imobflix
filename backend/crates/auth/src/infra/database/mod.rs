@@ -1,8 +1,12 @@
+mod creci_check_rows;
+#[cfg(test)]
+mod creci_check_table_tests;
 pub mod departure;
 mod postgres_agency_rule_repository;
 mod postgres_catalogue_broker_repository;
 mod postgres_cleanup_repository;
 mod postgres_contact_change_repository;
+pub mod postgres_creci_check_repository;
 mod postgres_invitation_repository;
 mod postgres_member_repository;
 mod postgres_membership_repository;
@@ -10,6 +14,9 @@ mod postgres_notice_repository;
 mod postgres_own_data_repository;
 mod postgres_password_repository;
 mod postgres_person_event_repository;
+pub mod postgres_platform_access;
+pub mod postgres_platform_case_repository;
+pub mod postgres_platform_entry_repository;
 mod postgres_profile_repository;
 mod postgres_public_broker_repository;
 mod postgres_rate_limit_repository;

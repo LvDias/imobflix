@@ -4,10 +4,20 @@ For somebody who asks to leave Imobflix, with an individual account or only taki
 
 ## 1. Confirm who is asking
 
-The request comes from the e-mail of the login, and that alone is not enough: call the person as in step 1 of `two-factor-reset.md`. Then see the phone of the login, and whether the password, the e-mail or the phone changed in the last 7 days:
+The request comes from the e-mail of the login, and that alone is not enough: call the person as in step 1 of `two-factor-reset.md`. Then see the phone of the login, and whether the password, the e-mail or the phone changed in the last 7 days.
+
+**Somebody else chose this e-mail, and an address may carry commands for the server. Never put it inside a command.** Copy this line alone and press Enter. Nothing shows. Then type the e-mail, by hand, and press Enter:
 
 ```
-docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT u.phone, e.event, e.occurred_at FROM auth.users u LEFT JOIN auth.person_events e ON e.user_id = u.id AND e.occurred_at > now() - interval '7 days' AND e.event IN ('password_changed', 'password_recovered', 'email_changed', 'phone_changed') WHERE lower(u.email) = lower('pessoa@example.com') AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL ORDER BY e.occurred_at"
+read -r E_MAIL
+```
+
+Now this one, changing only `<postgres>`:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -v email="$E_MAIL" -U imobflix -d imobflix <<'SQL'
+SELECT u.phone, e.event, e.occurred_at FROM auth.users u LEFT JOIN auth.person_events e ON e.user_id = u.id AND e.occurred_at > now() - interval '7 days' AND e.event IN ('password_changed', 'password_recovered', 'email_changed', 'phone_changed') WHERE lower(u.email) = lower(:'email') AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL ORDER BY e.occurred_at;
+SQL
 ```
 
 - **One line, with `event` empty, and `phone` is the number that was called:** go on.
@@ -18,8 +28,18 @@ Ask for the "yes" in writing, from the same e-mail, after saying what is about t
 
 ## 2. Find the person
 
+The e-mail again, typed by hand and never inside a command. Copy this line alone and press Enter. Nothing shows. Then type the e-mail, by hand, and press Enter:
+
 ```
-docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT id, created_at FROM auth.users WHERE lower(email) = lower('pessoa@example.com') AND email_verified_at IS NOT NULL AND deleted_at IS NULL"
+read -r E_MAIL
+```
+
+Now this one, changing only `<postgres>`:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -v email="$E_MAIL" -U imobflix -d imobflix <<'SQL'
+SELECT id, created_at FROM auth.users WHERE lower(email) = lower(:'email') AND email_verified_at IS NOT NULL AND deleted_at IS NULL;
+SQL
 ```
 
 From here on use only the `id`.
@@ -151,6 +171,7 @@ An `ERROR` with `nothing changed` says everything that holds the data:
 | `the wait ends on …` | wait until that day |
 | `an event of the account was not delivered yet` | wait a few minutes and run it again; if it stays, follow the alert of the stuck queue |
 | `the account is suspended` | nothing is erased, and a `close` is refused too, until the suspension is lifted: `suspend-account.md`. Tell the person that the request was received and is waiting; ask for help on what to say of the reason |
+| `the person is in our team` | nothing is closed nor erased while they may open the area of the team: they are removed from it first, by `platform-team.sql`, and then the step runs again |
 | `a customer has an open request to be erased` | it is answered first: ask for help |
 | `a deal closed less than 5 years ago`, `a rental is in force or ended less than 5 years ago` | nothing is erased. The account stays closed, and somebody tells the person until when |
 

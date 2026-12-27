@@ -67,6 +67,12 @@ pub struct RecordCustomerRequestBody {
     /// Only for an erasure: every one of erased_rental_files.
     #[serde(default)]
     pub erased_rental_file_ids: Vec<Uuid>,
+    /// Only for an erasure: every one of leaving_units.
+    #[serde(default)]
+    pub leaving_unit_ids: Vec<Uuid>,
+    /// The reservation_ids of every line of leaving_units.
+    #[serde(default)]
+    pub leaving_reservation_ids: Vec<Uuid>,
 }
 
 #[derive(Serialize, ToSchema)]

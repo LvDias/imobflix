@@ -25,6 +25,7 @@ text_enum!(FinanceEntity {
     Asset = "asset",
     StatementImport = "statement_import",
     Commission = "commission",
+    RentalFee = "rental_fee",
 });
 
 #[derive(Clone, PartialEq)]

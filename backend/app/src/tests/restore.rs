@@ -263,6 +263,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
              UNION ALL SELECT 'spent ' || t::text FROM assistant.model_calls t \
              UNION ALL SELECT 'warned ' || t::text FROM assistant.spend_warnings t \
              UNION ALL SELECT 'dashboard ' || t::text FROM dashboards.dashboards t WHERE id <> id('db', 4) \
+             UNION ALL SELECT 'template ' || t::text FROM customers.contract_templates t WHERE id <> id('ct', 4) \
              UNION ALL SELECT 'conversation ' || t::text FROM assistant.conversations t WHERE id <> id('v', 4) \
              UNION ALL SELECT 'message ' || t::text FROM assistant.messages t WHERE conversation_id <> id('v', 4) \
              UNION ALL SELECT 'record ' || t::text FROM assistant.conversation_records t WHERE conversation_id <> id('v', 4) \
@@ -273,8 +274,15 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .unwrap()
     };
     let kept = chat(&restored).await;
-    assert_eq!(kept.len(), 19);
+    assert_eq!(kept.len(), 22);
     assert_eq!(kept, chat(&pool).await);
+    let of_a_lost_account =
+        "SELECT count(*) FROM customers.contract_templates WHERE id = id('ct', 4)";
+    let of_a_lost_account: i64 = sqlx::query_scalar(of_a_lost_account)
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(of_a_lost_account, 0);
     let conversations: Vec<bool> =
         sqlx::query_scalar("SELECT id IN (id('v', 2), id('v', 3)) FROM assistant.conversations")
             .fetch_all(&restored)
@@ -336,6 +344,23 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
             "new after 2 0 0 0",
         ]
     );
+    // The units too: nobody anonymized is back in one, and a lost deal leaves its reservation.
+    let units: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', u.number, u.sold_at IS NOT NULL, u.deleted_at IS NOT NULL, r.closed_as, \
+         r.deal_id = id('d', 3), (SELECT count(*) FROM properties.unit_history h WHERE h.unit_id = u.id)) \
+         FROM properties.units u JOIN properties.unit_reservations r ON r.unit_id = u.id ORDER BY u.number",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(units, ["101 f f 1", "102 t t sold t 1", "103 f f 0"]);
+    let linked: Vec<bool> = sqlx::query_scalar(
+        "SELECT unit_id IS NOT NULL FROM customers.deals WHERE id IN (id('d', 2), id('d', 3)) ORDER BY id = id('d', 3)",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(linked, [false, true]);
     let images: Vec<bool> = sqlx::query_scalar(
         "SELECT CASE batch_place WHEN 2 THEN development_id = id('dv', 1) \
          WHEN 3 THEN floor_plan_id = id('fp', 1) WHEN 5 THEN development_id = id('dv', 2) ELSE false END \
@@ -345,6 +370,13 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(images, [true; 3]);
+    let files: Vec<String> = sqlx::query_scalar(
+        "SELECT storage_key FROM properties.development_files ORDER BY storage_key",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(files, ["development-files/2", "development-files/3"]);
     let documents: Vec<String> =
         sqlx::query_scalar("SELECT storage_key FROM properties.documents ORDER BY storage_key")
             .fetch_all(&restored)
@@ -422,6 +454,41 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(left, 1);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_units_goes_on_and_lists_the_ones_that_were_lost(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+    }
+    run(
+        &restored,
+        "DROP TABLE properties.unit_history, properties.unit_reservations, properties.units, \
+         properties.development_files; \
+         ALTER TABLE customers.deals DROP COLUMN unit_id CASCADE",
+    )
+    .await;
+    let lists = run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let lost = lists.iter().filter(|row| {
+        row.try_get::<String, _>("lost")
+            .is_ok_and(|lost| lost == "unit of a development that was lost")
+    });
+    assert_eq!(lost.count(), 2);
+    let developments: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.developments")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(developments, 1);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
@@ -552,7 +619,9 @@ async fn a_version_without_developments_or_sides_goes_on_only_without_agencies(p
         "ALTER TABLE properties.properties DROP COLUMN belongs_to CASCADE, DROP COLUMN captor_member_id CASCADE; \
          DELETE FROM properties.photos WHERE property_id IS NULL; \
          ALTER TABLE properties.photos DROP COLUMN development_id CASCADE, DROP COLUMN floor_plan_id CASCADE; \
-         DROP TABLE properties.development_history, properties.price_list_changes, properties.price_list_prices, \
+         DROP TABLE properties.unit_history, properties.unit_reservations, properties.units, \
+         properties.development_files, properties.development_history, properties.price_list_changes, \
+         properties.price_list_prices, \
          properties.price_lists, properties.floor_plans, properties.developments, properties.developers, \
          properties.side_requests",
     )
@@ -792,6 +861,56 @@ async fn a_lost_contest_of_who_left_is_asked_again(pool: PgPool) {
     assert_eq!(confirmed, 0);
 }
 
+/// The same addresses as in the test of `Email` in `auth`: with another `email_normalized`, the person never signs in again.
+#[sqlx::test(migrations = false)]
+async fn the_guide_gives_a_locked_person_their_email_back_once(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    let start = GUIDE
+        .find("UPDATE auth.users\n   SET email = :'email'")
+        .unwrap();
+    let command = &GUIDE[start..start + GUIDE[start..].find("\nSQL").unwrap()];
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM auth.users ORDER BY id LIMIT 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let give = async |email: &str| {
+        let command = command
+            .replace("<id>", &id.to_string())
+            .replace(":'email'", &format!("'{}'", email.replace('\'', "''")));
+        run(&pool, &command).await.len()
+    };
+    for (email, normalized) in [
+        ("Ana.Silva+x@gmail.com", "anasilva@gmail.com"),
+        ("ANASILVA@GoogleMail.com", "anasilva@gmail.com"),
+        ("Ana.Silva+x@Example.com", "ana.silva+x@example.com"),
+        ("o'neil$(x)@example.com", "o'neil$(x)@example.com"),
+    ] {
+        lock(&pool).await;
+        for incomplete in ["", "ana", "ana@example"] {
+            assert_eq!(give(incomplete).await, 0, "{incomplete}");
+        }
+        assert_eq!(give(email).await, 1, "{email}");
+        let saved: (String, String) =
+            sqlx::query_as("SELECT email, email_normalized FROM auth.users WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(saved, (email.to_string(), normalized.to_string()));
+        assert_eq!(give("another@example.com").await, 0, "only a locked one");
+    }
+}
+
+/// The command of the guide that locks every login.
+async fn lock(pool: &PgPool) {
+    let start = GUIDE
+        .find("UPDATE auth.users\n   SET email = 'locked-'")
+        .unwrap();
+    let end = start + GUIDE[start..].find("\nCOMMIT;").unwrap();
+    run(pool, &GUIDE[start..end]).await;
+}
+
 #[test]
 fn both_guides_close_what_nobody_can_check_with_the_same_command() {
     let section = BACKUP.find("### Requests to erase and the chat").unwrap();
@@ -827,6 +946,152 @@ async fn a_version_that_would_open_a_suspended_account_is_refused(pool: PgPool) 
         1
     );
     run(&pool, lift).await;
+    run(&restored, &keep).await;
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// 1 is barred, 2 was checked by somebody who signed up since, and 3 left the team.
+const CRECI_CHECKS: &str = "INSERT INTO auth.creci_checks (user_id, full_name, professional_name, document_type, document, \
+     creci_number, creci_state, creci_type, decision, reason, source, decided_at, decided_by_user_id, check_again_on, barred_at, \
+     version, created_at, updated_at) VALUES \
+     (id('u', 1), 'Pessoa 1', 'Pessoa 1', 'cpf', '11111111111', '00001', 'GO', 'individual', 'suspended', 'reported', NULL, now(), \
+     id('u', 3), NULL, now(), 1, now(), now()), \
+     (id('u', 2), 'Pessoa 2', 'Pessoa 2', 'cpf', '22222222222', '00002', 'GO', 'individual', 'approved', NULL, 'council_search', now(), \
+     id('u', 8), current_date, NULL, 1, now(), now()); \
+     INSERT INTO auth.creci_check_events (id, user_id, team_user_id, event, creci_number, creci_state, session_id, occurred_at) \
+     VALUES (id('ce', 1), id('u', 1), id('u', 8), 'card_opened', '00001', 'GO', id('s', 8), now()); \
+     INSERT INTO auth.creci_case_views VALUES (id('cv', 1), id('u', 1), id('u', 8), 'case', id('s', 8), now()), \
+     (id('cv', 2), NULL, id('u', 8), 'search', id('s', 8), now()); \
+     INSERT INTO auth.platform_entries VALUES (id('pe', 1), id('u', 3), id('s', 3), now(), now() + interval '4 hours'); \
+     UPDATE auth.platform_members SET removed_at = now()";
+
+#[sqlx::test(migrations = false)]
+async fn going_back_gives_nobody_the_team_again_and_keeps_who_is_barred(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        let of_the_team = "INSERT INTO auth.platform_members VALUES (id('pm', 3), id('u', 3), id('t', 3), now(), NULL)";
+        run(database, of_the_team).await;
+    }
+    run(&pool, CRECI_CHECKS).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = async |database: &PgPool| -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT line FROM (SELECT 'member ' || t::text AS line FROM auth.platform_members t \
+             UNION ALL SELECT 'entry ' || t::text FROM auth.platform_entries t \
+             UNION ALL SELECT 'check ' || t::text FROM auth.creci_checks t \
+             UNION ALL SELECT 'view ' || t::text FROM auth.creci_case_views t \
+             UNION ALL SELECT 'event ' || t::text FROM auth.creci_check_events t) kept ORDER BY line",
+        )
+        .fetch_all(database)
+        .await
+        .unwrap()
+    };
+    let kept = rows(&restored).await;
+    assert_eq!(kept.len(), 7);
+    assert_eq!(kept, rows(&pool).await);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_that_would_forget_who_is_barred_is_refused(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = restored_database(&pool).await;
+    run(&restored, include_str!("restore/backup.sql")).await;
+    run(&pool, CRECI_CHECKS).await;
+    // What step 1 of the guide shows.
+    let (_, list) = GUIDE
+        .split_once("-d imobflix_before -c \"SELECT c.user_id, c.barred_at ")
+        .unwrap();
+    let (list, _) = list.split_once('"').unwrap();
+    let list = format!("SELECT array_agg(c.user_id = id('u', 2)) {list}");
+    let barred = async || -> Option<Vec<bool>> {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(list.clone()))
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    // First by our team, and then 2, who was approved and changed the number.
+    for change in [
+        "UPDATE auth.creci_checks SET decided_at = decided_at",
+        "DELETE FROM auth.creci_checks WHERE user_id = id('u', 1); \
+         INSERT INTO auth.broker_profiles (user_id, full_name, professional_name, document_type, document, creci_number, creci_state, \
+         creci_type, created_at, updated_at) VALUES (id('u', 2), 'Pessoa 2', 'Pessoa 2', 'cpf', '22222222222', '00003', 'GO', \
+         'individual', now(), now())",
+    ] {
+        run(&pool, change).await;
+        let refused = super::account_closure::run(&restored, keep.clone()).await;
+        let refused = refused.unwrap_err();
+        assert!(refused.contains("a CRECI is barred"), "{refused}");
+    }
+    assert_eq!(barred().await, Some(vec![true]));
+    let back = "UPDATE auth.broker_profiles SET creci_number = '00002' WHERE user_id = id('u', 2)";
+    run(&pool, back).await;
+    assert_eq!(barred().await, None);
+
+    // The way out of the guide, in the database put aside.
+    let forget = "DELETE FROM auth.creci_checks";
+    assert_eq!(
+        GUIDE
+            .matches(&format!(
+                "-d imobflix_before -v ON_ERROR_STOP=1 -c \"{forget}\""
+            ))
+            .count(),
+        1
+    );
+    run(&pool, forget).await;
+    run(&restored, &keep).await;
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// The site was on a version from before the checks, and the backup is from one that has them.
+#[sqlx::test(migrations = false)]
+async fn a_backup_with_checks_is_not_emptied_by_a_site_that_has_no_place_for_them(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+    }
+    run(&restored, CRECI_CHECKS).await;
+    run(
+        &pool,
+        "DROP TABLE auth.creci_check_events, auth.creci_checks",
+    )
+    .await;
+
+    let refused = super::account_closure::run(&restored, keep.clone()).await;
+    let refused = refused.unwrap_err();
+    assert!(refused.contains("the backup has CRECI checks"), "{refused}");
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM auth.creci_checks")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(kept, 2);
+
+    run(&restored, "DELETE FROM auth.creci_checks").await;
     run(&restored, &keep).await;
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
@@ -1803,6 +2068,85 @@ async fn a_restored_backup_brings_back_no_text_of_a_visit_erased_since(pool: PgP
         .map(|row| row.get("found"))
         .collect();
     assert_eq!(left, [" t ", "old t old"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// Without conditions, a proposal is copied as if it had been emptied: its state must not come along.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_keeps_one_accepted_proposal_after_another_was_accepted(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    let proposals = "INSERT INTO customers.activities \
+             (id, workspace_id, deal_id, kind, body, amount_cents, details, occurred_at, created_at, updated_at) \
+         SELECT id('v', n), id('a', 1), id('d', 1), 'proposal', body, 100, \
+             jsonb_build_object('proposal', jsonb_build_object('made_by', 'buyer', 'status', status)), now(), now(), now() \
+         FROM (VALUES (11, 'Entrada', 'accepted'), (12, NULL, 'open'), (13, NULL, 'open')) p (n, body, status)";
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, proposals).await;
+    }
+    let since = "UPDATE customers.activities SET details = jsonb_set(details, '{proposal,status}', '\"open\"') \
+             WHERE id = id('v', 11); \
+         UPDATE customers.activities SET details = jsonb_set(details, '{proposal,status}', '\"accepted\"') \
+             WHERE id = id('v', 12); \
+         UPDATE customers.activities SET deleted_at = now() WHERE id = id('v', 13)";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let left: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT details -> 'proposal' ->> 'status', deleted_at IS NOT NULL FROM customers.activities \
+         WHERE kind = 'proposal' ORDER BY array_position(ARRAY[id('v', 11), id('v', 12), id('v', 13)], id)",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    let expected = [("accepted", false), ("open", false), ("open", true)];
+    assert_eq!(
+        left,
+        expected.map(|(status, gone)| (status.to_owned(), gone))
+    );
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_restored_proposal_never_mixes_the_state_and_the_amount_of_two_days(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    let accepted = "INSERT INTO customers.activities \
+             (id, workspace_id, deal_id, kind, body, amount_cents, details, occurred_at, created_at, updated_at) \
+         SELECT id('v', n), id('a', 1), id('d', 1), 'proposal', body, 48000000, \
+             jsonb_build_object('proposal', jsonb_build_object('made_by', 'buyer', 'status', status)), now(), now(), now() \
+         FROM (VALUES (11, NULL, 'accepted'), (12, 'Entrada', 'open')) p (n, body, status)";
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, accepted).await;
+    }
+    let since = "UPDATE customers.activities SET amount_cents = 49000000, body = NULL, version = version + 1, \
+             details = jsonb_set(details, '{proposal,status}', '\"open\"') WHERE id IN (id('v', 11), id('v', 12))";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let left: Vec<(String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT details -> 'proposal' ->> 'status', amount_cents, body FROM customers.activities \
+         WHERE id IN (id('v', 11), id('v', 12)) ORDER BY details -> 'proposal' ->> 'status'",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    let expected = ["accepted", "open"].map(|status| (status.to_owned(), 48_000_000, None));
+    assert_eq!(left, expected);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

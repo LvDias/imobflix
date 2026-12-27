@@ -29,6 +29,7 @@ impl MoveEntryUseCase {
         actor: &Actor,
         request: MoveEntryRequest,
     ) -> Result<MoveEntryResponse, UseCaseError> {
+        actor.require_change()?;
         let mut place = self
             .desk
             .place(actor, request.book_id, request.entry_id)

@@ -24,7 +24,7 @@ struct EntryInstallmentDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change"
+    description = "amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan, commission or rental fee that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change"
 )]
 pub struct EntryDto {
     id: Uuid,

@@ -45,7 +45,7 @@ A new customer route needs a case in `every_customer_route_hides_the_customer_of
 | A person creates, moves or reopens a deal into a stage of kind `documentation` | `documentation` |
 | Closing the deal, or between two stages of that kind (today an account has only one) | nothing |
 | The author removes their proposal or turns it into something else | ends that fact |
-| Correcting a proposal that stays one, or anyone else editing or removing it | nothing |
+| Correcting a proposal that stays one, answering it or undoing the answer, or anyone else editing or removing it | nothing |
 | Taking the deal out of Documentação, or reopening into an open stage a deal closed from there | ends the `documentation` ones |
 | Perdido, or removing the deal | ends all |
 | Anonymizing that erases the deal | ends all, with nobody in `ended_by_member_id` |
@@ -355,8 +355,6 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **Known limit** [to confirm with the lawyer]: In a deal that stays, what the team wrote stays as it was: notes, calls, visits and proposals, the text of a follow-up, the description, the checklist, and a file with no customer named. It may mention a customer who left. Nobody can tell which text does, so nothing is hidden. The agency can edit or remove it.
 
 ## Before the copies of the agencies are erased by a term
-
-**Known limit:** the full restore of a property that left is proven with the routines in `property_originals_restored.rs`, except for three cases, which were only read in the code: the term running before the files that the guide lists are put back; a photo still on the way at the restore, which is only checked in the database (`restore/packages_after.sql`); and a decision `lost` or `by-hand` taken before the restore and used by the term after it.
 
 Before a version accepts `DEPARTURE_ORIGINALS_TERM_ENABLED` outside development: the list of what a closed deal requires, from the lawyer; Luan's yes to what nobody keeps; and the texts of the screens that say the term. Then, before turning it on, read how many customers would go at once, and what has no copy outside. It answers only numbers:
 

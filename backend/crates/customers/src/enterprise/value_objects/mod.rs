@@ -17,7 +17,8 @@ pub use fee::{Fee, FeePercentage};
 pub use missing::{MissingDealField, MissingPartyField};
 pub use options::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
-    LossReason, MaritalStatus, PartyRole, PropertyUse, RecordKind, SimpleStage, StageKind,
+    LossReason, MaritalStatus, PartyRole, PropertyUse, ProposalSide, ProposalStatus, RecordKind,
+    SimpleStage, StageKind, TemplateKind,
 };
 pub use ownership::{Origin, Ownership};
 pub use placement::Placement;

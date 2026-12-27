@@ -124,6 +124,7 @@ fn broker(found: CatalogueBroker) -> Option<Broker> {
 fn missing_item(item: MissingCatalogueItem) -> MissingItem {
     let item = match item {
         MissingCatalogueItem::ListedCreci => return MissingItem::ListedCreci,
+        MissingCatalogueItem::CreciCheck => return MissingItem::CreciCheck,
         MissingCatalogueItem::Profile(MissingBrokerItem::ProfessionalName) => {
             return MissingItem::ProfessionalName;
         }

@@ -27,6 +27,7 @@ impl PairEntriesUseCase {
         actor: &Actor,
         request: PairEntriesRequest,
     ) -> Result<PairEntriesResponse, UseCaseError> {
+        actor.require_change()?;
         let [one, other] = request.entries;
         self.desk.book_access.open(actor, one.book_id).await?;
         self.desk.book_access.open(actor, other.book_id).await?;

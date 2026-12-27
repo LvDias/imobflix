@@ -4,8 +4,8 @@ use ::sites::{
     Broker, BrokerCreci, BrokerDirectory, FormSettings, Highlights, KeyedPhoto, ListingAddress,
     ListingCard, ListingCounts, ListingDesk, ListingDraft, ListingFilter, ListingPage, ListingRow,
     ListingRowFilter, PortraitPreparer, PreparedImage, SaveFormSettings, SaveListing, ShownCounts,
-    ShownForm, SiteForm, SiteLead, SiteListing, SiteListings, SitePorts, SiteSwitches,
-    SitesContext,
+    ShownForm, SiteAccounts, SiteForm, SiteLead, SiteListing, SiteListings, SitePorts,
+    SiteSwitches, SitesContext,
 };
 use async_trait::async_trait;
 use shared_kernel::PageRequest;
@@ -200,7 +200,7 @@ fn context(
         storage: Arc::new(InMemoryStorage::default()),
         switches: SiteSwitches {
             is_enabled: true,
-            accounts: accounts.into_iter().collect(),
+            accounts: SiteAccounts::Only(accounts.into_iter().collect()),
             is_indexed: false,
         },
         of_panel: site_ports.clone(),

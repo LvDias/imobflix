@@ -11,9 +11,12 @@ export const useOwnProperty = (id: string) =>
     gcTime: 0,
   });
 
-// Only what the others see of it: the rest is private, and stays out of this cache.
+// Only what the others see of it, and how the check of the CRECI is: the rest is private, and stays out of this cache.
 export const useOwnBroker = () =>
   useQuery({
     queryKey: ["my-site", "profile"],
-    queryFn: async ({ signal }) => (await answer(api.GET("/api/profile", { signal }))).public,
+    queryFn: async ({ signal }) => {
+      const profile = await answer(api.GET("/api/profile", { signal }));
+      return { ...profile.public, check_state: profile.creci_check?.state };
+    },
   });

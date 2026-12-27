@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use shared_kernel::{Document, DocumentType, PageRequest, UseCaseError};
 use sqlx::PgPool;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::postgres_notice_repository::insert_notice;
@@ -12,10 +12,13 @@ use crate::application::repositories::traits::{
 };
 use crate::enterprise::entities::{
     ContactChange, LeftAccount, MarketingConsent, Notice, NoticeKind, OwnAccount, OwnContactChange,
-    OwnData, OwnRegistration, OwnRuleAcceptance, OwnSession, PREVIOUS_EMAIL_LIFETIME, Session,
-    TermsAcceptance,
+    OwnCreciCheck, OwnCreciCheckEvent, OwnData, OwnRegistration, OwnRuleAcceptance, OwnSession,
+    PREVIOUS_EMAIL_LIFETIME, Session, TermsAcceptance,
 };
-use crate::enterprise::value_objects::{ContactChannel, Device, Role, WorkspaceKind};
+use crate::enterprise::value_objects::{
+    ContactChannel, CreciCheckDecision, CreciCheckEventKind, CreciCheckReason, CreciCheckSource,
+    CreciType, Device, Role, WorkspaceKind,
+};
 
 pub struct PostgresOwnDataRepository {
     pool: PgPool,
@@ -156,6 +159,117 @@ impl PostgresOwnDataRepository {
         };
         Ok(rows.into_iter().map(session).collect())
     }
+
+    async fn creci_check(&self, user_id: Uuid) -> Result<Option<OwnCreciCheck>, UseCaseError> {
+        let row = sqlx::query_as::<_, CreciCheckRow>(
+            "SELECT full_name, professional_name, document_type, document, creci_number, creci_state, creci_type, \
+             asked_at, decision, reason, message, source, decided_at, check_again_on, barred_at \
+             FROM auth.creci_checks WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let events = sqlx::query_as::<_, CreciCheckEventRow>(
+            "SELECT event, creci_number, creci_state, reason, message, source, occurred_at \
+             FROM auth.creci_check_events WHERE user_id = $1 AND event <> 'card_shown' \
+             ORDER BY occurred_at DESC, id DESC",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect::<Result<Vec<OwnCreciCheckEvent>, UseCaseError>>()?;
+        Ok(Some(row.into_check(events)?))
+    }
+}
+
+fn creci_reason(stored: Option<String>) -> Result<Option<CreciCheckReason>, UseCaseError> {
+    stored
+        .map(|reason| CreciCheckReason::parse("reason", &reason))
+        .transpose()
+}
+
+fn creci_source(stored: Option<String>) -> Result<Option<CreciCheckSource>, UseCaseError> {
+    stored
+        .map(|source| CreciCheckSource::parse("source", &source))
+        .transpose()
+}
+
+#[derive(sqlx::FromRow)]
+struct CreciCheckRow {
+    full_name: String,
+    professional_name: String,
+    document_type: String,
+    document: String,
+    creci_number: String,
+    creci_state: String,
+    creci_type: String,
+    asked_at: Option<OffsetDateTime>,
+    decision: Option<String>,
+    reason: Option<String>,
+    message: Option<String>,
+    source: Option<String>,
+    decided_at: Option<OffsetDateTime>,
+    check_again_on: Option<Date>,
+    barred_at: Option<OffsetDateTime>,
+}
+
+impl CreciCheckRow {
+    fn into_check(self, events: Vec<OwnCreciCheckEvent>) -> Result<OwnCreciCheck, UseCaseError> {
+        let document_type = DocumentType::parse(&self.document_type)
+            .ok_or_else(|| UseCaseError::Internal("unknown document type".into()))?;
+        Ok(OwnCreciCheck {
+            full_name: self.full_name,
+            professional_name: self.professional_name,
+            document: Document::restore(document_type, self.document),
+            creci_number: self.creci_number,
+            creci_state: self.creci_state,
+            creci_type: CreciType::parse("type", &self.creci_type)?,
+            asked_at: self.asked_at,
+            decision: self
+                .decision
+                .map(|decision| CreciCheckDecision::parse("decision", &decision))
+                .transpose()?,
+            reason: creci_reason(self.reason)?,
+            message: self.message,
+            source: creci_source(self.source)?,
+            decided_at: self.decided_at,
+            check_again_on: self.check_again_on,
+            barred_at: self.barred_at,
+            events,
+        })
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct CreciCheckEventRow {
+    event: String,
+    creci_number: String,
+    creci_state: String,
+    reason: Option<String>,
+    message: Option<String>,
+    source: Option<String>,
+    occurred_at: OffsetDateTime,
+}
+
+impl TryFrom<CreciCheckEventRow> for OwnCreciCheckEvent {
+    type Error = UseCaseError;
+
+    fn try_from(row: CreciCheckEventRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            kind: CreciCheckEventKind::parse("event", &row.event)?,
+            creci_number: row.creci_number,
+            creci_state: row.creci_state,
+            reason: creci_reason(row.reason)?,
+            message: row.message,
+            source: creci_source(row.source)?,
+            occurred_at: row.occurred_at,
+        })
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -270,6 +384,7 @@ impl OwnDataRepository for PostgresOwnDataRepository {
             sessions: self.sessions(user_id, now).await?,
             events,
             dashboards: Vec::new(),
+            creci_check: self.creci_check(user_id).await?,
             of_other_modules: Vec::new(),
         }))
     }
@@ -375,7 +490,7 @@ mod tests {
         stays: &'static str,
     }
 
-    const DECIDED: [Decided; 22] = [
+    const DECIDED: [Decided; 27] = [
         // Written by whoever answers the request to leave, for a person who no longer signs in.
         Decided {
             table: "account_closures",
@@ -391,6 +506,22 @@ mod tests {
             table: "contact_changes",
             goes: "address channel created_at",
             stays: "address_normalized session_id user_id",
+        },
+        // The work of our team, and not a datum of the person: what it looked at of the card is in the next one.
+        Decided {
+            table: "creci_case_views",
+            goes: "",
+            stays: "id occurred_at session_id team_user_id user_id what",
+        },
+        Decided {
+            table: "creci_check_events",
+            goes: "creci_number creci_state event message occurred_at reason source",
+            stays: "consent_version id session_id team_user_id user_id",
+        },
+        Decided {
+            table: "creci_checks",
+            goes: "asked_at barred_at check_again_on creci_number creci_state creci_type decided_at decision document document_type full_name message professional_name reason source",
+            stays: "card_key card_workspace_id created_at decided_by_user_id updated_at user_id version",
         },
         Decided {
             table: "invitations",
@@ -416,6 +547,17 @@ mod tests {
             table: "person_events",
             goes: "channel event occurred_at",
             stays: "id session_id user_id",
+        },
+        // Of our own team, and never of a customer of ours.
+        Decided {
+            table: "platform_entries",
+            goes: "",
+            stays: "entered_at expires_at id session_id user_id",
+        },
+        Decided {
+            table: "platform_members",
+            goes: "",
+            stays: "added_at id removed_at two_factor_id user_id",
         },
         Decided {
             table: "previous_emails",

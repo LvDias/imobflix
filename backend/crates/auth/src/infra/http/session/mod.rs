@@ -75,11 +75,15 @@ struct SessionState {
     departures_enabled: bool,
     properties_enabled: bool,
     developments_enabled: bool,
+    development_units_enabled: bool,
     rental_months_enabled: bool,
+    rental_fees_enabled: bool,
     agency_properties_enabled: bool,
+    contract_templates_enabled: bool,
     visits_enabled: bool,
+    proposals_enabled: bool,
     only_own_account_inviters: Option<Vec<Uuid>>,
-    site_accounts: Arc<[Uuid]>,
+    site_accounts: Option<Arc<[Uuid]>>,
     catalogue_accounts: Arc<[Uuid]>,
 }
 
@@ -120,9 +124,13 @@ pub fn router(context: &AuthContext) -> Router {
         departures_enabled: context.config.departures_enabled,
         properties_enabled: context.config.properties_enabled,
         developments_enabled: context.developments_enabled(),
+        development_units_enabled: context.development_units_enabled(),
         rental_months_enabled: context.rental_months_enabled(),
+        rental_fees_enabled: context.rental_fees_enabled(),
         agency_properties_enabled: context.agency_properties_enabled(),
+        contract_templates_enabled: context.contract_templates_enabled(),
         visits_enabled: context.config.visits_enabled,
+        proposals_enabled: context.config.proposals_enabled,
         only_own_account_inviters: context.config.only_own_account_inviters(),
         site_accounts: context.site_accounts.clone(),
         catalogue_accounts: context.catalogue_accounts.clone(),
@@ -192,7 +200,7 @@ struct OwnWorkspaceDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false"
+    description = "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false. Also only then, and only while departures are on, agencies_to_leave has the agencies that the person may leave without accepting, neither theirs nor suspended, and own_account_name the name of their own individual account; both are left out when there is no agency to leave"
 )]
 struct PendingTermsDto {
     version: String,
@@ -201,16 +209,32 @@ struct PendingTermsDto {
     outdated: bool,
     active_workspace_id: Option<Uuid>,
     owns_an_account: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    agencies_to_leave: Vec<AgencyToLeaveDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    own_account_name: Option<String>,
 }
 
-impl From<PendingAcceptance> for PendingTermsDto {
-    fn from(pending: PendingAcceptance) -> Self {
+#[derive(Serialize, ToSchema)]
+struct AgencyToLeaveDto {
+    id: Uuid,
+    name: String,
+}
+
+impl PendingTermsDto {
+    fn new(pending: PendingAcceptance, departures_enabled: bool) -> Self {
+        let agencies = pending.agencies_to_leave.into_iter();
         Self {
             version: pending.terms.version,
             effective_on: pending.terms.effective_on.to_string(),
             outdated: pending.terms.is_outdated,
             active_workspace_id: pending.active_workspace_id,
             owns_an_account: pending.owns_an_account,
+            agencies_to_leave: agencies
+                .filter(|_| departures_enabled)
+                .map(|(id, name)| AgencyToLeaveDto { id, name })
+                .collect(),
+            own_account_name: pending.own_account_name.filter(|_| departures_enabled),
         }
     }
 }
@@ -244,8 +268,11 @@ struct CurrentUserDto {
     departures_enabled: bool,
     properties_enabled: bool,
     developments_enabled: bool,
+    development_units_enabled: bool,
     rental_months_enabled: bool,
+    rental_fees_enabled: bool,
     can_register_properties: bool,
+    contract_templates_enabled: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     own_account_invitations_closed: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -254,6 +281,8 @@ struct CurrentUserDto {
     catalogue_enabled: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     visits_enabled: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    proposals_enabled: bool,
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<OwnWorkspaceDto>,
@@ -283,12 +312,16 @@ impl CurrentUserDto {
             departures_enabled,
             properties_enabled,
             developments_enabled,
+            development_units_enabled: false,
             rental_months_enabled,
+            rental_fees_enabled: false,
             can_register_properties,
+            contract_templates_enabled: false,
             own_account_invitations_closed: false,
             site_enabled: false,
             catalogue_enabled: false,
             visits_enabled: false,
+            proposals_enabled: false,
             workspace: response.active.map(Into::into),
             workspaces: response
                 .memberships
@@ -301,7 +334,9 @@ impl CurrentUserDto {
                     is_suspended: membership.is_suspended,
                 })
                 .collect(),
-            pending_terms: response.pending_terms.map(Into::into),
+            pending_terms: response
+                .pending_terms
+                .map(|pending| PendingTermsDto::new(pending, departures_enabled)),
             terms_notice: response.terms_notice.map(Into::into),
         }
     }
@@ -502,7 +537,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -534,21 +569,28 @@ async fn get_current_user(
     };
     let response = state.get_current_user.handle(&user, request).await?;
     let active_id = response.active.as_ref().map(|member| member.workspace_id());
-    let is_let_in = |accounts: &[Uuid]| {
+    // None: every individual one.
+    let is_let_in = |accounts: Option<&[Uuid]>| {
         is_individual
             && has_properties
             && response.memberships.iter().any(|membership| {
                 let id = membership.member.workspace_id();
-                Some(id) == active_id && !membership.is_suspended && accounts.contains(&id)
+                Some(id) == active_id
+                    && !membership.is_suspended
+                    && accounts.is_none_or(|accounts| accounts.contains(&id))
             })
     };
-    let site_enabled = is_let_in(&state.site_accounts);
-    let catalogue_enabled = is_let_in(&state.catalogue_accounts);
+    let site_enabled = is_let_in(state.site_accounts.as_deref());
+    let catalogue_enabled = is_let_in(Some(&state.catalogue_accounts));
     let data = CurrentUserDto {
+        contract_templates_enabled: state.contract_templates_enabled,
         own_account_invitations_closed,
         site_enabled,
         catalogue_enabled,
+        development_units_enabled: state.development_units_enabled && is_individual,
+        rental_fees_enabled: state.rental_fees_enabled && is_individual,
         visits_enabled: state.visits_enabled,
+        proposals_enabled: state.proposals_enabled,
         ..CurrentUserDto::new(
             response,
             state.agency_creation_enabled,

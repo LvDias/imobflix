@@ -7,6 +7,7 @@ import { useRows } from "@/components/shared/record-rows";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { formatZipCode } from "@/components/shared/zip-code";
 import { Button } from "@/components/ui/button";
+import { revealField } from "@/features/customers/shared/api/contact-record";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { documentLocked, tooManyReveals, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { useDocumentLock, type DataBlock } from "@/features/customers/shared/api/use-ownership";
@@ -16,7 +17,7 @@ import type { Person } from "@/features/customers/shared/components/privacy-slot
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useLostDocuments } from "@/features/customers/shared/components/use-lost-documents";
 import { Value, Values } from "@/features/customers/shared/components/values";
-import { revealField, type Contact } from "../api/use-contacts";
+import type { Contact } from "../api/use-contacts";
 import { ChangedByOthers, changesOf } from "./changed-by-others";
 import { ContactTags } from "./contact-tags";
 import {

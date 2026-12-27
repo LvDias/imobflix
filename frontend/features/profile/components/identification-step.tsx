@@ -46,6 +46,7 @@ export function IdentificationStep(props: StepProps) {
       {...props}
       step="identification"
       form={form}
+      compared={["full_name", "professional_name", "document"]}
       change={({ full_name, professional_name, document_type, document }, version) => ({
         step: "identification",
         body: {

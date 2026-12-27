@@ -42,6 +42,7 @@ impl<D: CatalogData> RegisterRecordUseCase<D> {
         actor: &Actor,
         request: RegisterRecordRequest<D>,
     ) -> Result<RegisterRecordResponse<D>, UseCaseError> {
+        actor.require_change()?;
         let book = self.book_access.open(actor, request.book_id).await?;
         let workspace_id = actor.workspace_id();
         let catalog = self

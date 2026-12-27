@@ -104,7 +104,7 @@ function open(
   ending: Ending,
   stage = "fechado",
   permissions = everything,
-  { shown = card, properties = false, developments = false }: { shown?: typeof card; properties?: boolean; developments?: boolean } = {},
+  { shown = card, properties = false, developments = false, units = false }: { shown?: typeof card; properties?: boolean; developments?: boolean; units?: boolean } = {},
 ) {
   return renderSignedIn(
     <>
@@ -115,6 +115,11 @@ function open(
     "individual",
     properties,
     developments,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    units,
   );
 }
 
@@ -1518,6 +1523,54 @@ describe("the price of the floor plan, beside the value", () => {
     show(price, developments);
     await waitFor(() => expect(screen.getByLabelText("Honorários em reais")).toHaveValue("9.100,00"));
     expect(value()).not.toHaveAccessibleDescription();
+  });
+});
+
+describe("the unit of the deal", () => {
+  const warning = "Esta unidade está reservada para outro negócio.";
+  it.each([
+    ["another deal", null, true, true],
+    ["this deal", "own", true, false],
+    ["another deal, with the units turned off", null, false, false],
+  ])("reserved for %s: warns or not, and closes all the same", async (_, reservedFor, units, isTold) => {
+    const asked: string[] = [];
+    deal = {
+      ...ready,
+      fee: { typed: "amount_cents", amount_cents: 910_000, percentage: "2.6000" },
+      missing: { deal: [], contacts: [] },
+      linked_development: {
+        id: "empreendimento",
+        name: "Residencial Inventado",
+        developer_name: "Construtora Exemplo",
+        is_removed: false,
+        floor_plan: { id: "planta", name: "2 quartos", is_removed: false },
+        unit_id: "unidade",
+      },
+    };
+    server.use(
+      http.get("*/api/developments/:id/units/:unit", ({ request }) => {
+        asked.push(request.url);
+        return HttpResponse.json({
+          data: {
+            id: "unidade",
+            development_id: "empreendimento",
+            floor_plan_id: "planta",
+            version: 2,
+            number: "101",
+            situation: "reserved",
+            checked_on: "2026-12-20",
+            is_removed: false,
+            reservation: { ends_at: "2027-01-05T17:00:00Z", is_deal_open: true, deal_id: reservedFor && deal.id },
+          },
+        });
+      }),
+    );
+    open("close", "fechado", [...everything, "property:read"], { properties: true, developments: true, units });
+    if (isTold) expect(await screen.findByText(warning)).toBeInTheDocument();
+    await confirm();
+    expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
+    if (!isTold) expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    expect(asked.length > 0).toBe(units);
   });
 });
 

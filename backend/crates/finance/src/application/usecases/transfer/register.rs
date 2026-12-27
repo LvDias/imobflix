@@ -36,6 +36,7 @@ impl RegisterTransferUseCase {
         actor: &Actor,
         request: RegisterTransferRequest,
     ) -> Result<RegisterTransferResponse, UseCaseError> {
+        actor.require_change()?;
         let (sender, receiver) = (request.sender, request.receiver);
         self.desk.book_access.open(actor, sender.book_id).await?;
         self.desk.book_access.open(actor, receiver.book_id).await?;

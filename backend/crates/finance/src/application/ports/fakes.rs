@@ -7,7 +7,9 @@ use uuid::Uuid;
 
 use super::{
     ChargeMailer, ChargeNoticeEmail, DealDirectory, DealName, FinanceMember, FinanceMembers,
+    RentalFeeDirectory,
 };
+use crate::enterprise::entities::EarnedFee;
 
 #[derive(Default)]
 pub struct InMemoryChargeMailer {
@@ -95,6 +97,39 @@ impl DealDirectory for InMemoryDealDirectory {
                 can_open: sees_buyer,
                 ..name.clone()
             })
+            .collect())
+    }
+}
+
+/// By account, as the rentals are.
+#[derive(Default)]
+pub struct InMemoryRentalFees {
+    fees: Mutex<Vec<(Uuid, EarnedFee)>>,
+}
+
+impl InMemoryRentalFees {
+    pub fn set(&self, workspace_id: Uuid, fee: EarnedFee) {
+        let mut fees = self.fees.lock().unwrap();
+        fees.retain(|(_, known)| known.record_id != fee.record_id);
+        fees.push((workspace_id, fee));
+    }
+}
+
+#[async_trait]
+impl RentalFeeDirectory for InMemoryRentalFees {
+    async fn earned(
+        &self,
+        workspace_id: Uuid,
+        record_ids: &[Uuid],
+    ) -> Result<Vec<EarnedFee>, UseCaseError> {
+        let fees = self.fees.lock().unwrap();
+        let asked = |(owner, fee): &&(Uuid, EarnedFee)| {
+            *owner == workspace_id && record_ids.contains(&fee.record_id)
+        };
+        Ok(fees
+            .iter()
+            .filter(asked)
+            .map(|(_, fee)| fee.clone())
             .collect())
     }
 }

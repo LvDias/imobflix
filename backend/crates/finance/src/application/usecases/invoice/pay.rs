@@ -36,6 +36,7 @@ impl PayInvoiceUseCase {
         actor: &Actor,
         request: PayInvoiceRequest,
     ) -> Result<PayInvoiceResponse, UseCaseError> {
+        actor.require_change()?;
         let catalog = self.desk.catalog(actor, request.book_id).await?;
         let card = card_of(&catalog, request.card_id)?;
         let period = self

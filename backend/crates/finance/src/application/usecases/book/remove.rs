@@ -35,6 +35,7 @@ impl RemoveBookUseCase {
         actor: &Actor,
         request: RemoveBookRequest,
     ) -> Result<RemoveBookResponse, UseCaseError> {
+        actor.require_change()?;
         require_owner(actor)?;
         let book = self.book_access.open(actor, request.id).await?;
         let event = audit::deleted(actor, FinanceEntity::Book, book.id(), audit_fields(&book))?;

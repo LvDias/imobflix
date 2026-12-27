@@ -28,6 +28,7 @@ mod postgres_checklist_repository;
 mod postgres_closing_answer_repository;
 mod postgres_contact_document_repository;
 mod postgres_contact_repository;
+mod postgres_contract_template_repository;
 mod postgres_deal_query;
 mod postgres_deal_repository;
 mod postgres_departure_notice_repository;
@@ -57,6 +58,7 @@ mod postgres_stage_repository;
 mod postgres_waiting_term_repository;
 mod record_access;
 mod referrals;
+mod reserved_deals;
 mod scope;
 mod site_lead_notices;
 pub mod stages;
@@ -83,6 +85,7 @@ pub use postgres_closing_answer_repository::TheseManagers;
 pub use postgres_closing_answer_repository::{AccountManagers, PostgresClosingAnswerRepository};
 pub use postgres_contact_document_repository::PostgresContactDocumentRepository;
 pub use postgres_contact_repository::PostgresContactRepository;
+pub use postgres_contract_template_repository::PostgresContractTemplateRepository;
 pub use postgres_deal_query::PostgresDealQuery;
 pub use postgres_deal_repository::{PostgresDealRepository, PropertyLock};
 pub use postgres_departure_notice_repository::PostgresDepartureNoticeRepository;
@@ -111,6 +114,9 @@ pub use postgres_site_lead_repository::PostgresSiteLeadRepository;
 pub use postgres_stage_repository::PostgresStageRepository;
 pub use postgres_waiting_term_repository::PostgresWaitingTermRepository;
 pub use record_access::{LastAnonymized, RecordIds, RecordLock, lock_records, records_seen};
+pub use reserved_deals::{
+    has_open_deal, hold_reserved_deal, seen_deals, standing_of_reserved_deals,
+};
 pub use site_lead_notices::PostgresSiteLeadNoticeRepository;
 #[cfg(test)]
 pub use site_lead_notices::mark as mark_site_lead;

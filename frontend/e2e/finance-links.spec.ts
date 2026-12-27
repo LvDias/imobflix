@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
-import { expect, test } from "./test";
+import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -156,6 +156,26 @@ const commissions: Schemas["CommissionListResponse"] = {
   counts: { to_review: 0, issues: 0 },
 };
 
+const rentalFees: Schemas["RentalFeeListResponse"] = {
+  data: [
+    {
+      id: marketing,
+      status: "confirmed",
+      kind: "administration",
+      property_code: "IM-0042",
+      month: "2026-08",
+      happened_on: "2026-09-09",
+      amount: 25_000,
+      confirmed_amount: 25_000,
+      book: { id: "empresa", name: "Empresa Exemplo" },
+      entry_on: "2026-09-09",
+      reviewed_on: "2026-09-10",
+    },
+  ],
+  meta: { page: 1, per_page: 20, total: 1 },
+  counts: { to_review: 0, issues: 0 },
+};
+
 const open = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
 const links: {
@@ -219,6 +239,12 @@ const links: {
     link: "Ver lançamentos de Casa Exemplo",
     asked: { commission: marketing },
   },
+  {
+    from: "a fee of Taxas de aluguel",
+    address: "/financeiro/taxas-de-aluguel?ver=confirmadas&livro=pessoal&ano=2026&mes=12",
+    link: /^Ver lançamentos: Taxa de administração, IM-0042/,
+    asked: { year: "2026", month: "9" },
+  },
 ];
 
 for (const { from, address, link, before, row, asked } of links) {
@@ -236,6 +262,8 @@ for (const { from, address, link, before, row, asked } of links) {
       return route.fulfill({ json: { data: [entry], meta: { page: 1, per_page: 20, total: 1 }, totals } });
     });
     await page.route("**/api/finance/commissions?*", (route) => route.fulfill({ json: commissions }));
+    await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, rental_fees_enabled: true } } }));
+    await page.route("**/api/finance/rental-fees?*", (route) => route.fulfill({ json: rentalFees }));
     await page.goto(address);
     await before?.(page);
     const closed = row && page.getByRole("button", { name: row });

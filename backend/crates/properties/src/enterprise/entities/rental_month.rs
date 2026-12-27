@@ -713,6 +713,33 @@ impl MonthAccount {
         proportion(self.amounts.fee_cents, paid_cents.min(owed), owed)
     }
 
+    /// What each receipt earned of the fee. They add up to `earned_fee_cents`, and a new one never moves the others.
+    /// `movements` in the order they were recorded, with the receipt or, without one, what went back to the tenant.
+    pub fn fee_of_receipts(&self, movements: &[(Option<Uuid>, i64)]) -> Vec<(Uuid, i64)> {
+        let mut kept: Vec<(Uuid, i64)> = Vec::new();
+        // Something stays in it when the receipt that was returned was removed after another one came.
+        let mut returned = 0;
+        for (receipt, cents) in movements {
+            match receipt {
+                Some(id) => kept.push((*id, *cents)),
+                None => returned += cents,
+            }
+            for (_, left) in kept.iter_mut().rev() {
+                let taken = returned.min(*left);
+                *left -= taken;
+                returned -= taken;
+            }
+        }
+        let mut paid = 0;
+        kept.into_iter()
+            .map(|(id, cents)| {
+                let before = self.earned_fee_cents(paid);
+                paid += cents;
+                (id, self.earned_fee_cents(paid) - before)
+            })
+            .collect()
+    }
+
     /// Before what was deducted and transferred.
     fn for_the_landlord(&self, paid_cents: i64, late_charges_cents: i64) -> i64 {
         paid_cents.min(self.owed_cents()) + late_charges_cents - self.earned_fee_cents(paid_cents)

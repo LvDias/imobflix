@@ -4,8 +4,8 @@ export type StepKey = StepChange["step"];
 export type Step = { key: StepKey; slug: string; title: string };
 export type PublishingGap = { item: string; label: string; step: Step; field: string; note?: string };
 
-const identification: Step = { key: "identification", slug: "identificacao", title: "Identificação" };
-const creci: Step = { key: "creci", slug: "creci", title: "CRECI" };
+export const identification: Step = { key: "identification", slug: "identificacao", title: "Identificação" };
+export const creci: Step = { key: "creci", slug: "creci", title: "CRECI" };
 const contact: Step = { key: "contact", slug: "contato", title: "Contato e endereço" };
 const serviceArea: Step = { key: "service_area", slug: "atuacao", title: "Atuação" };
 const presentation: Step = { key: "presentation", slug: "apresentacao", title: "Apresentação" };
@@ -17,6 +17,12 @@ export const profilePath = "/configuracoes/perfil";
 export const internNote = "O CRECI de estagiário não permite anunciar em nome próprio.";
 export const inactiveNote = "Só um CRECI ativo permite publicar imóveis.";
 export const neededToPublish = "Necessário para publicar.";
+
+export const situations = [
+  { value: "active", label: "Ativo" },
+  { value: "suspended", label: "Suspenso" },
+  { value: "cancelled", label: "Cancelado" },
+];
 
 export const isInactive = (status?: string | null) => status === "suspended" || status === "cancelled";
 

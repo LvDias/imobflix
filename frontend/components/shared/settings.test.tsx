@@ -43,6 +43,15 @@ describe("SettingsList", () => {
     expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(hrefs);
   });
 
+  it.each([
+    [true, ["customer:manage"], 1],
+    [true, ["customer:read"], 0],
+    [false, ["customer:manage"], 0],
+  ])("with the templates turned on: %s, and %o, shows their row %i times", (hasContractTemplates, permissions, rows) => {
+    render(<SettingsList permissions={permissions} hasContractTemplates={hasContractTemplates} />);
+    expect(screen.queryAllByRole("link", { name: /^Modelos de contrato/ })).toHaveLength(rows);
+  });
+
   it("says how many profile items are missing", () => {
     const { rerender } = render(<SettingsList permissions={[]} />);
     expect(screen.getByText("Seus dados profissionais.")).toBeInTheDocument();

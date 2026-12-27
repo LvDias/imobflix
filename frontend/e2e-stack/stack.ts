@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect } from "@playwright/test";
+import { expect, type BrowserContext } from "@playwright/test";
 
 const port = Number(process.env.WEB_PORT ?? 3400);
 export const webUrl = `http://localhost:${port}`;
@@ -127,6 +127,22 @@ export const changeSuspension = (step: "suspend" | "lift", workspaceId: string) 
     { input: readFileSync("../docs/ops/suspend-account.sql"), stdio: ["pipe", "ignore", "pipe"] },
   );
 
+/** Runs the script of `platform-team.md` as the guide does, with what its step 3 finds. */
+export function changeTeam(step: "add" | "remove", email: string) {
+  const psql = (variables: string[], input: string) =>
+    execFileSync(
+      "docker",
+      ["exec", "-i", `${project}-postgres-1`, "psql", "-qtA", "-v", "ON_ERROR_STOP=1", ...variables.flatMap((variable) => ["-v", variable]),
+        "-U", "imobflix", "-d", "imobflix"],
+      { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
+    ).trim();
+  const [person, twoSteps] = psql([`email=${email}`],
+    "SELECT u.id, t.id FROM auth.users u LEFT JOIN auth.two_factors t ON t.user_id = u.id WHERE u.email = :'email';").split("|");
+  const told = psql([`step=${step}`, `person=${person}`, `two_steps=${step === "add" ? twoSteps : ""}`],
+    readFileSync("../docs/ops/platform-team.sql", "utf8"));
+  expect(told).toContain(`${step === "add" ? "added" : "removed"}|${person}|`);
+}
+
 /** An account whose owner is gone, which cannot happen: storing a lead of its site form there is an error of the server. */
 export const removeOwner = (workspaceId: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
@@ -166,13 +182,14 @@ export const withTerms = (versions: string, work: (apiUrl: string) => Promise<vo
     await work(apiUrl);
   });
 
+type ServerUrls = { apiUrl: string; siteUrl: string };
+
 /**
- * The public sites only for this account: a server reads the list when it starts, and the pages ask the API that their own
- * server knows. The two are not behind Caddy.
+ * One more API with these switches, which a server reads when it starts, and pages of its own, because they ask the API
+ * that their own server knows. The two are not behind Caddy.
  */
-export const withSite = (workspaceId: string, work: (urls: { apiUrl: string; siteUrl: string }) => Promise<void>) => {
-  const name = `sites-${randomUUID()}`;
-  const switches = ["-e", "BROKER_SITES_ENABLED=true", "-e", `BROKER_SITES_WORKSPACES=${workspaceId}`];
+const withServers = (switches: string[], work: (urls: ServerUrls) => Promise<void>) => {
+  const name = `servers-${randomUUID()}`;
   const addressOf = (id: string, port: number) =>
     `http://${new URL(webUrl).hostname}:${docker("port", id, `${port}/tcp`).trim().split(":").pop()}`;
   return withOneMoreApi([...switches, "--network-alias", name, "-p", "127.0.0.1::8080"], async (api) => {
@@ -191,6 +208,32 @@ export const withSite = (workspaceId: string, work: (urls: { apiUrl: string; sit
     }
   });
 };
+
+/** The public sites only for this account. */
+export const withSite = (workspaceId: string, work: (urls: ServerUrls) => Promise<void>) =>
+  withServers(["-e", "BROKER_SITES_ENABLED=true", "-e", `BROKER_SITES_WORKSPACES=${workspaceId}`], work);
+
+/** The check of the CRECI only for this account, and the area of the team. */
+export const withCreciReview = (workspaceId: string, work: (urls: ServerUrls) => Promise<void>) =>
+  withServers(["-e", "CRECI_REVIEW_ENABLED=true", "-e", `CRECI_REVIEW_WORKSPACES=${workspaceId}`], work);
+
+/** The two together, with the sites of every broker of the stack whom the team checked. Only this account asks for the check. */
+export const withCheckedSites = (workspaceId: string, work: (urls: ServerUrls) => Promise<void>) =>
+  withServers(
+    ["-e", "BROKER_SITES_ENABLED=true", "-e", "BROKER_SITES_WORKSPACES=*", "-e", "CRECI_REVIEW_ENABLED=true",
+      "-e", `CRECI_REVIEW_WORKSPACES=${workspaceId}`],
+    work,
+  );
+
+/**
+ * As behind Caddy, this browser sees one address, and it is that of the product: the API refuses what a page of any other
+ * sends.
+ */
+export const openAt = (context: BrowserContext, { apiUrl, siteUrl }: ServerUrls) =>
+  context.route(`${webUrl}/**`, (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    return route.continue({ url: new URL(pathname + search, pathname.startsWith("/api/") ? apiUrl : siteUrl).href });
+  });
 
 /** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
 export const routinesUntil = (holds: () => Promise<boolean>) =>

@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, clock};
 use sqlx::{PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::postgres_notice_repository::insert_notice;
 use super::postgres_person_event_repository::insert_person_event;
 use crate::application::repositories::traits::{NewPassword, PasswordRepository};
-use crate::enterprise::entities::PasswordRecovery;
+use crate::enterprise::entities::{PasswordRecovery, PersonEvent};
 
 pub struct PostgresPasswordRepository {
     pool: PgPool,
@@ -106,7 +106,16 @@ impl PasswordRepository for PostgresPasswordRepository {
         if user.is_none() {
             return Ok(false);
         }
-        replace_password(tx, new, Some(kept_session_id)).await?;
+        // Stamped with the login held: an entry in the area of the team written while this waited is from before it.
+        let event = PersonEvent {
+            occurred_at: clock::now(),
+            ..new.event.clone()
+        };
+        let new = NewPassword {
+            event: &event,
+            ..*new
+        };
+        replace_password(tx, &new, Some(kept_session_id)).await?;
         Ok(true)
     }
 
@@ -136,13 +145,11 @@ impl PasswordRepository for PostgresPasswordRepository {
 
 #[cfg(test)]
 mod tests {
-    use shared_kernel::clock;
-
     use super::*;
     use crate::application::repositories::traits::UserRepository;
-    use crate::enterprise::entities::{Notice, NoticeKind, PersonEvent};
+    use crate::enterprise::entities::{Notice, NoticeKind};
     use crate::infra::database::PostgresUserRepository;
-    use crate::test_support::{insert_user, person_event};
+    use crate::test_support::{insert_user, person_event, wait_for_a_blocked_query};
 
     async fn recovery(pool: &PgPool, user_id: Uuid, token_hash: &str) -> PasswordRecovery {
         let user = PostgresUserRepository::new(pool.clone())
@@ -218,6 +225,62 @@ mod tests {
         assert_eq!(hashes(&pool).await, ["new", "fake:senhalonga1!"]);
         let still_open = repository.find_recovering_user("bia", clock::now()).await;
         assert_eq!(still_open.unwrap(), Some(bia));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_change_that_waited_is_stamped_when_it_happens_and_changes_the_same(pool: PgPool) {
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let kept = Uuid::now_v7();
+        for session in [kept, Uuid::now_v7()] {
+            sqlx::query(
+                "INSERT INTO auth.sessions (id, user_id, mobile, created_at, last_used_at) \
+                 VALUES ($1, $2, false, now(), now())",
+            )
+            .bind(session)
+            .bind(ana)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM auth.users WHERE id = $1 FOR SHARE")
+            .bind(ana)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let notice = notice(ana);
+        let changing = tokio::spawn({
+            let repository = PostgresPasswordRepository::new(pool.clone());
+            let (notice, event) = (notice.clone(), person_event(ana));
+            async move {
+                let new = new_password(&notice, &event);
+                repository.change(&new, "fake:senhalonga1!", kept).await
+            }
+        });
+        wait_for_a_blocked_query(&pool).await;
+        let meanwhile = clock::now();
+        held.commit().await.unwrap();
+        assert!(changing.await.unwrap().unwrap());
+
+        let events: Vec<OffsetDateTime> =
+            sqlx::query_scalar("SELECT occurred_at FROM auth.person_events WHERE user_id = $1")
+                .bind(ana)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert!(matches!(events[..], [at] if at >= meanwhile));
+        assert_eq!(hashes(&pool).await, ["new"]);
+        let open: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM auth.sessions WHERE ended_at IS NULL")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(open, [kept]);
+        let told: Vec<OffsetDateTime> = sqlx::query_scalar("SELECT occurred_at FROM auth.notices")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(told, [notice.occurred_at]);
     }
 
     #[sqlx::test(migrations = "./migrations")]

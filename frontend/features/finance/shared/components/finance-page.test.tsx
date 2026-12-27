@@ -257,4 +257,19 @@ describe("FinanceNav", () => {
     await waitFor(() => expect(client.getQueryData(["current-user"])).toBeDefined());
     expect(await rest()).toContain("Comissões");
   });
+
+  it("shows Taxas de aluguel with what waits, only with the reviews on", async () => {
+    server.use(
+      http.get("*/api/finance/rental-fees", () =>
+        HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total: 2 }, counts: { to_review: 2, issues: 1 } }),
+      ),
+    );
+    open([company], "?livro=empresa");
+    await screen.findByText("Resultado empresa 12");
+    await waitFor(() => expect(client.getQueryData(["current-user"])).toBeDefined());
+    const off = await rest();
+    expect(off.join()).not.toContain("Taxas de aluguel");
+    act(() => void client.setQueryData<object>(["current-user"], (user) => user && { ...user, rental_fees_enabled: true }));
+    expect(await screen.findByRole("link", { name: /^Taxas de aluguel, 3 / })).toBeInTheDocument();
+  });
 });

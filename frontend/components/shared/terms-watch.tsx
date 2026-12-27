@@ -59,8 +59,8 @@ function AcceptLink() {
   return (
     <Button asChild variant="outline" className="mt-2 h-11 text-foreground md:h-9">
       <a href={termsPath()} target="_blank" rel="noopener">
-        Ver e aceitar
-        <span className="sr-only"> (abre em nova aba)</span>
+        Ver e aceitar{" "}
+        <span className="sr-only">(abre em nova aba)</span>
       </a>
     </Button>
   );

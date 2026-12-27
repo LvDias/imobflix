@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use shared_kernel::{Actor, Channel, PageMeta, PageRequest, UseCaseError};
 
-use super::require_change;
+use super::{has_answer, require_change};
 use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
 use crate::enterprise::entities::{ActivityContent, ActivityTarget, HistoryChange};
@@ -83,7 +83,8 @@ impl ListTimelineUseCase {
                     author: name(data.author_id),
                     assignee,
                     can_edit: matches!(data.content, ActivityContent::Record { .. })
-                        && require_change(actor, &item.activity).is_ok(),
+                        && require_change(actor, &item.activity).is_ok()
+                        && !has_answer(&item.activity),
                     item,
                 }
             })
@@ -128,6 +129,7 @@ mod tests {
             kind: RecordKind::Call,
             text: None,
             amount_cents: None,
+            proposal: None,
         };
         let change = ActivityContent::History {
             deal_id: Some(deal_id),

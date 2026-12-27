@@ -29,7 +29,7 @@ pub use application::usecases::site_listing::{
     ListingRowView, SiteListingUseCases, TemporaryImages,
 };
 pub use context::PropertiesContext;
-pub use enterprise::entities::{MonthSums, Photo, PhotoRecord, RentalMonth};
+pub use enterprise::entities::{DealStanding, MonthSums, Photo, PhotoRecord, RentalMonth};
 pub use enterprise::value_objects::{
     AreaUnit, BuildingUse, Category, FollowedStage, Guarantee, PhotoVersion, PriceKind,
     PropertyHold, PurposeHold, TaxPeriod,
@@ -56,17 +56,18 @@ pub use infra::database::ownership::{
     waiting_leave, would_waiting_leave,
 };
 pub use infra::database::{
-    DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, NamedCustomer,
-    OwnerLock, deal_copy, developer_names, development_copy, hold_development, hold_property,
-    hold_property_owners, linked_floor_plans, named_properties, overviewed_properties,
-    property_owners, refuse_own_properties,
+    DealCopy, DealReservation, DealUnit, DevelopmentCopy, FloorPlanCopy, HeldCustomer, LeftUnits,
+    LinkedUnit, ListedPrice, MemberLock, NamedCustomer, OwnerLock, RentalFee, RentalFeeKind,
+    ReservedDeals, deal_copy, developer_names, development_copy, hold_development, hold_property,
+    hold_property_owners, leave_units, linked_floor_plans, linked_unit, named_properties,
+    overviewed_properties, property_owners, refuse_own_properties, rental_fees, units_of_deals,
 };
 // Of the catalogue between brokers, whole: each side is written in its own files.
 pub use application::usecases::{catalogue_desk, catalogue_reader};
 pub use infra::database::{
     postgres_catalogue_desk_repository, postgres_catalogue_reader_repository,
 };
-pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};
+pub use infra::http::{ApiDoc, developments_router, rental_months_router, router, units_router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
 
 /// How many properties, for the dashboards. `pool` has the time limit and the connections of who asks.

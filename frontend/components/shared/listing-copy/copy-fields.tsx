@@ -153,8 +153,8 @@ export function CopyFields({
                     loading="lazy"
                     onError={() => onBroken(photo)}
                     className="aspect-4/3 w-full rounded-md bg-muted object-contain"
-                  />
-                  <span className="sr-only"> (abre em outra aba)</span>
+                  />{" "}
+                  <span className="sr-only">(abre em outra aba)</span>
                 </a>
               ) : photo.images[0] ? (
                 <p role="status">

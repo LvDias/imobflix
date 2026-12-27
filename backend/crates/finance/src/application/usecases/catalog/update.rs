@@ -46,6 +46,7 @@ impl<D: CatalogData> UpdateRecordUseCase<D> {
         actor: &Actor,
         request: UpdateRecordRequest<D>,
     ) -> Result<UpdateRecordResponse<D>, UseCaseError> {
+        actor.require_change()?;
         let book = self.book_access.open(actor, request.book_id).await?;
         let catalog = self
             .entry_repository

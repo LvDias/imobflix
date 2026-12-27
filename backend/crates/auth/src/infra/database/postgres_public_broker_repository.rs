@@ -1,8 +1,10 @@
 use shared_kernel::UseCaseError;
 use sqlx::PgPool;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::postgres_profile_repository::{document, stored_file};
+use crate::enterprise::entities::creci_check::CreciCheckAnswer;
 use crate::enterprise::entities::{
     Contact, Creci, Identification, Presentation, Profile, ProfileData, PublicBroker, Registration,
     ServiceArea, StoredFile,
@@ -40,6 +42,9 @@ struct BrokerRow {
     specialties: Vec<String>,
     presentation: Option<String>,
     languages: Vec<String>,
+    is_barred: bool,
+    approved_at: Option<OffsetDateTime>,
+    is_same: bool,
 }
 
 impl PostgresPublicBrokerRepository {
@@ -51,18 +56,22 @@ impl PostgresPublicBrokerRepository {
         Ok(self
             .profile(workspace_id)
             .await?
-            .map(|(user_id, profile)| PublicBroker::new(user_id, &profile)))
+            .map(|(user_id, profile, check)| PublicBroker::new(user_id, &profile, check)))
     }
 
     pub async fn photo(&self, workspace_id: Uuid) -> Result<Option<StoredFile>, UseCaseError> {
         Ok(self
             .profile(workspace_id)
             .await?
-            .and_then(|(_, profile)| profile.file(ProfileFile::Photo).cloned()))
+            .and_then(|(_, profile, _)| profile.file(ProfileFile::Photo).cloned()))
     }
 
-    /// Without the columns that no site needs, so the bank details are neither read nor opened.
-    async fn profile(&self, workspace_id: Uuid) -> Result<Option<(Uuid, Profile)>, UseCaseError> {
+    /// Without the columns that no site needs, so the bank details are neither read nor opened. The check comes in the
+    /// same query: a site costs one, open or closed. It says the same as `AuthContext::creci_check`.
+    async fn profile(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Option<(Uuid, Profile, CreciCheckAnswer)>, UseCaseError> {
         let row = sqlx::query_as::<_, BrokerRow>(
             "SELECT u.id AS user_id, u.name, w.holder_document_type, w.holder_document, \
              coalesce(p.identification_version, 0) AS identification_version, \
@@ -71,11 +80,17 @@ impl PostgresPublicBrokerRepository {
              p.zip_code, p.street, p.street_number, p.district, p.city, p.state, \
              coalesce(p.cities, '{}') AS cities, coalesce(p.neighborhoods, '{}') AS neighborhoods, \
              coalesce(p.specialties, '{}') AS specialties, p.presentation, \
-             coalesce(p.languages, '{}') AS languages \
+             coalesce(p.languages, '{}') AS languages, c.barred_at IS NOT NULL AS is_barred, \
+             CASE WHEN c.decision = 'approved' AND c.asked_at IS NULL THEN c.decided_at END AS approved_at, \
+             coalesce(p.identification_version > 0 AND \
+             (p.full_name, p.professional_name, p.document_type, p.document, p.creci_number, p.creci_state, p.creci_type) \
+             = (c.full_name, c.professional_name, c.document_type, c.document, c.creci_number, c.creci_state, c.creci_type), \
+             false) AS is_same \
              FROM auth.workspaces w \
              JOIN auth.members m ON m.workspace_id = w.id AND m.role = 'owner' AND m.deleted_at IS NULL \
              JOIN auth.users u ON u.id = m.user_id AND u.deleted_at IS NULL \
              LEFT JOIN auth.broker_profiles p ON p.user_id = u.id \
+             LEFT JOIN auth.creci_checks c ON c.user_id = u.id \
              WHERE w.id = $1 AND w.kind = 'individual' AND w.suspended_at IS NULL AND w.deleted_at IS NULL",
         )
         .bind(workspace_id)
@@ -125,7 +140,8 @@ impl PostgresPublicBrokerRepository {
                 versions: [row.identification_version, 0, 0, 0, 0, 0],
                 ..ProfileData::default()
             };
-            Ok((row.user_id, Profile::restore(registration, data)))
+            let check = CreciCheckAnswer::of(row.is_barred, row.approved_at, row.is_same);
+            Ok((row.user_id, Profile::restore(registration, data), check))
         })
         .transpose()
     }
@@ -212,6 +228,7 @@ mod tests {
                 languages: vec!["Português".into()],
                 photo_key: Some(format!("photos/{user}")),
                 missing: vec![],
+                creci_check: CreciCheckAnswer::NotChecked,
             };
             let found = context.public_broker(workspace).await.unwrap();
             assert_eq!(found, Some(expected));
@@ -262,6 +279,7 @@ mod tests {
             languages: _,
             photo_key: _,
             missing: _,
+            creci_check: _,
         } = broker;
         let PublicCreci {
             number: _,
@@ -455,5 +473,89 @@ mod tests {
         )
         .await;
         assert_eq!(context.public_broker(a).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_check_is_the_one_that_everybody_else_is_told(pool: PgPool) {
+        let (ana, a) = insert_broker(&pool, CPF_A, "62900000001").await;
+        insert_profile(&pool, ana, a, "Ana Imóveis").await;
+        let context = context(pool.clone());
+        let is = async |expected: &str, sql: &str| {
+            let of_site = context.public_broker(a).await.unwrap().unwrap();
+            let told = context.creci_check(ana).await.unwrap();
+            assert_eq!(of_site.creci_check, told, "{sql}");
+            assert!(format!("{told:?}").starts_with(expected), "{told:?}: {sql}");
+        };
+        is("NotChecked", "never asked").await;
+        for (sql, expected) in [
+            (
+                "INSERT INTO auth.creci_checks (user_id, full_name, professional_name, document_type, document, creci_number, \
+                 creci_state, creci_type, card_workspace_id, card_key, asked_at, version, created_at, updated_at) \
+                 SELECT user_id, full_name, professional_name, document_type, document, creci_number, creci_state, \
+                 creci_type, creci_card_workspace_id, creci_card_key, now(), 1, now(), now() \
+                 FROM auth.broker_profiles WHERE user_id = $1",
+                "NotChecked",
+            ),
+            (
+                "UPDATE auth.creci_checks SET asked_at = NULL, card_workspace_id = NULL, card_key = NULL, \
+                 decision = 'approved', source = 'council_search', decided_at = '2026-12-27 02:00Z', \
+                 decided_by_user_id = gen_random_uuid(), check_again_on = '2020-01-01' WHERE user_id = $1",
+                "Checked",
+            ),
+            (
+                "UPDATE auth.broker_profiles SET identification_version = 0 WHERE user_id = $1",
+                "Barred",
+            ),
+            (
+                "UPDATE auth.broker_profiles SET identification_version = 2 WHERE user_id = $1",
+                "Checked",
+            ),
+            (
+                "UPDATE auth.broker_profiles SET full_name = NULL WHERE user_id = $1",
+                "Barred",
+            ),
+            (
+                "UPDATE auth.broker_profiles SET full_name = 'Nome Completo' WHERE user_id = $1",
+                "Checked",
+            ),
+            (
+                "UPDATE auth.creci_checks SET decision = 'suspended', source = NULL, check_again_on = NULL, \
+                 reason = 'reported', barred_at = now() WHERE user_id = $1",
+                "Barred",
+            ),
+        ] {
+            change(&pool, sql, ana).await;
+            is(expected, sql).await;
+        }
+        for (column, other) in [
+            ("full_name", "Outro"),
+            ("professional_name", "Outro"),
+            ("document_type", "cnpj"),
+            ("document", "11144477735"),
+            ("creci_number", "012345"),
+            ("creci_state", "SP"),
+            ("creci_type", "secondary"),
+        ] {
+            let approve = "UPDATE auth.creci_checks SET decision = 'approved', source = 'council_search', \
+                 check_again_on = '2027-06-01', reason = NULL, barred_at = NULL WHERE user_id = $1";
+            change(&pool, approve, ana).await;
+            is("Checked", column).await;
+            let sql = format!(
+                "WITH before AS (SELECT {column} AS value FROM auth.broker_profiles WHERE user_id = $1) \
+                 UPDATE auth.broker_profiles SET {column} = $2 WHERE user_id = $1 RETURNING (SELECT value FROM before)"
+            );
+            let set = async |value: &str| -> String {
+                sqlx::query_scalar(sqlx::AssertSqlSafe(sql.clone()))
+                    .bind(ana)
+                    .bind(value)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+            };
+            let before = set(other).await;
+            is("Barred", column).await;
+            set(&before).await;
+            is("Checked", column).await;
+        }
     }
 }

@@ -35,6 +35,7 @@ import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/c
 import type { EndingFormProps } from "./ending-sheet";
 import { OwnerNotice } from "./owner-notice";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
+import { UnitNotice } from "./unit-notice";
 import { ChangedOnReturn, changedOnReturn, changedUnderTyping, UnreadOnReturn } from "./unread-on-return";
 import { changedElsewhere, hasEnded, useEnding } from "./use-ending";
 
@@ -379,6 +380,7 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
           </Alert>
         )}
       </div>
+      {loaded && <UnitNotice deal={loaded} />}
       {loaded && canRead && <OwnerNotice deal={loaded} onParties={onParties} onIncluded={() => afterRedraw(focusConfirm)} />}
       {unread && (
         <LoadFailure

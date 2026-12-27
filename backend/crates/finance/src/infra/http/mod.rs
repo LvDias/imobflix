@@ -14,12 +14,15 @@ mod position;
 #[cfg(test)]
 mod position_tests;
 mod reconciliation;
+mod rental_fee;
 mod report;
 mod reserve;
 mod statement_import;
 #[cfg(test)]
 mod tests;
 mod transfer;
+
+use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::Request;
@@ -29,6 +32,7 @@ use shared_kernel::{Actor, UseCaseError};
 use utoipa::OpenApi;
 
 use crate::application::book_access::ACCESS_PERMISSION;
+use crate::application::ports::RentalFeeDirectory;
 use crate::context::FinanceContext;
 
 pub struct ApiDoc;
@@ -45,6 +49,7 @@ impl OpenApi for ApiDoc {
         doc.merge(asset::ApiDoc::openapi());
         doc.merge(card_debt::ApiDoc::openapi());
         doc.merge(loan::ApiDoc::openapi());
+        doc.merge(rental_fee::ApiDoc::openapi());
         doc.merge(report::ApiDoc::openapi());
         doc.merge(reserve::ApiDoc::openapi());
         doc.merge(reconciliation::ApiDoc::openapi());
@@ -73,6 +78,14 @@ pub fn router(context: FinanceContext) -> Router {
             .merge(statement_import::router(&context))
             .merge(transfer::router(&context)),
     )
+}
+
+/// Apart from the other routes, because `RENTAL_FEES_ENABLED` turns it on alone.
+pub fn rental_fees_router(
+    context: &FinanceContext,
+    rentals: Arc<dyn RentalFeeDirectory>,
+) -> Router {
+    guarded(rental_fee::router(context, rentals))
 }
 
 fn guarded(areas: Router) -> Router {

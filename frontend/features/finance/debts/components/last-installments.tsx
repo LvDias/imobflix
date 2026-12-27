@@ -62,7 +62,7 @@ export function LastInstallments({
                 href={entryAt(bookId, date, entry_id)}
                 className="inline-flex min-h-11 items-center text-primary underline underline-offset-4"
               >
-                Ver lançamento<span className="sr-only"> da parcela {number}</span>
+                Ver lançamento{" "}<span className="sr-only">da parcela {number}</span>
               </Link>
             </div>
             {index === 0 && !held && (

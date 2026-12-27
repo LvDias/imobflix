@@ -47,9 +47,10 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
    - it is individual, not suspended, not closed, and its owner is still in it, with a login that is not closed;
    - the profile of its owner has "Nome profissional" and nothing in `missing_publishing_items`: so the CRECI is "Ativo" and is not of an intern (P 71) **[confirmar]**;
    - **the list lets it in** (criterion 38): the account is in `CATALOGUE_WORKSPACES` and the CRECI of its profile is the one of its item there. Until release 5 exists that is the proof, with the steps of S 50: our team looks at the public page of the council and does not open the card. **[Q5]**
+   - **the check of the CRECI does not bar it** (`creci-review.md`): our team neither suspended nor refused it, and the data is the one that was approved. Who was never checked is not barred. Who is barred reads the missing item `creci_check`;
    - it is not **blocked** (criterion 33).
 2. The same rule serves to offer and to look. Who offers nothing may look. **[Q4]**
-3. **Not taking part:** no link, no request from the screens, and every route answers 404. An account that is in the list, and whose CRECI is not the one of its item, or that lacks an item of the profile, or is blocked, keeps only `GET /api/catalogue/participation`, which says what is missing, and nothing of anybody.
+3. **Not taking part:** no link, no request from the screens, and every route answers 404. An account that is in the list, and whose CRECI is not the one of its item, or that lacks an item of the profile, or is barred by the check, or is blocked, keeps only `GET /api/catalogue/participation`, which says what is missing, and nothing of anybody.
 4. **First time:** the person gives the "WhatsApp para parceiros" and accepts the rules of the catalogue, in one step. Both are asked once; a new version of the rules asks again, and until an account accepts it, its offers are out for the others too. That ends no release and cancels no request. **[confirmar]** Text of the rules in `screens/catalogue-shared.md` **[confirmar]**.
     **Before `RULES_VERSION` 2, decide what happens to a chosen broker who did not accept it yet:** they come only as a number in "Quem vê", and saving keeps only the ones sent (criterion 13), so it would take them out and end their release, against this criterion.
 5. **Permissions:**
@@ -568,7 +569,7 @@ Beside the rules above, which are criteria too:
 
 | What | Part |
 |---|---|
-| **Condition of the switch.** Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction; a barred CRECI does not take part, and reads the missing item `creci_check` | C, with the check of the CRECI of release 5. **Pending:** until it is joined, a CRECI barred by our team still takes part, and nobody calls `raise_access_epoch` of `postgres_catalogue_broker_repository.rs`, whose `find` says where who is barred is told apart |
+| **Condition of the switch.** Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction; a barred CRECI does not take part, and reads the missing item `creci_check` | C, with the check of the CRECI of release 5. Who is barred is out: done. **Pending:** nobody calls `raise_access_epoch` of `postgres_catalogue_broker_repository.rs`. Until `PostgresPlatformCaseRepository::decide` calls it, in its transaction, an address released before opens again if our team approves that person again before the routine of criterion 29 ends it |
 | The consumer of the two events runs also with `CATALOGUE_ENABLED` off: a property is removed and erased all the same, and an event left there holds the erasure of its account | F, done in `dispatcher.rs` |
 | `BrokerDirectory::member_of` and `member_names`, over `auth.members`: the member that is not deleted, of this person in this account; and the names of all of them, also of who left, for `answered_by` | C |
 | `OfferDesk::properties_of_codes`, the property and the title of a request received, also after the offer was taken out; and `to_confirm`, how many offers wait after a plain restore | B1 |
@@ -580,7 +581,7 @@ Beside the rules above, which are criteria too:
 - "Conferir textos e fotos" is in `features/my-site`, and a feature never imports another. E1 moves that form to `components/shared/listing-copy/`, and both screens use it.
 - Everything goes in turned off, and the API refuses `CATALOGUE_ENABLED=true` outside `APP_ENV=development` until everything below is done:
     - part G, and part F with every test run;
-    - a CRECI barred by our team does not take part, and barring it raises `access_epoch`;
+    - barring a CRECI, by our team, raises `access_epoch`;
     - the texts of "For the legal review" read, and the † texts read by the owner;
     - `CATALOGUE_WORKSPACES` with a company written with its J: `GO-12345-J`.
 - **When the API starts,** one round of the routine of criterion 29 runs before any answer. If it fails, or takes more than 30 seconds, the API starts with the catalogue off, says so in the log, and only another start turns it on: the rest of the CRM does not wait for it.

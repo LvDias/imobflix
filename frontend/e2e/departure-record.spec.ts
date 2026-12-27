@@ -78,6 +78,7 @@ const items: Schemas["ErasureItemsDto"] = {
   ],
   erased_property_authorizations: [{ property_id: "imovel", code: "IM-0002", is_removed: false, has_left: false, count: 1, signed_files: 1, ids: ["autorizacao"] }],
   erased_rental_files: [],
+  leaving_units: [],
   kept_property_authorizations: [],
   kept_property_files: [],
   kept_property_photos: [],
@@ -288,6 +289,8 @@ for (const width of [320, 360, 1280]) {
           erased_property_ids: ["imovel"],
           erased_authorization_ids: ["autorizacao"],
           erased_rental_file_ids: [],
+          leaving_unit_ids: [],
+          leaving_reservation_ids: [],
         });
         await expect(row).toHaveCount(0);
       });
@@ -313,6 +316,8 @@ for (const width of [320, 360, 1280]) {
             erased_property_ids: ["imovel"],
             erased_authorization_ids: ["autorizacao"],
             erased_rental_file_ids: [],
+            leaving_unit_ids: [],
+            leaving_reservation_ids: [],
           });
           await expect(dialog).toHaveCount(0);
         }

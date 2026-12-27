@@ -23,6 +23,7 @@ import { FollowedDealsBlock } from "@/features/properties/home/components/follow
 import { FirstStepsProperties } from "@/features/properties/home/components/first-steps-properties";
 import { PropertyArrivalsBlock } from "@/features/properties/home/components/property-arrivals";
 import { PriceListNoticesBlock } from "@/features/properties/home/components/price-list-notices";
+import { ReservationNoticesBlock } from "@/features/properties/home/components/reservation-notices";
 import { RentalNoticesBlock } from "@/features/properties/home/components/rental-notices";
 import { PropertySearch } from "@/features/properties/search/components/property-search";
 import { FirstStepsProfile } from "@/features/profile/components/first-steps-profile";
@@ -45,6 +46,7 @@ const entries: HomeEntry[] = [
   { id: "off-site", permission: "workspace:write", block: <OffSiteBlock /> },
   { id: "rentals", permission: "property:read", block: <RentalNoticesBlock /> },
   { id: "price-lists", permission: "property:read", block: <PriceListNoticesBlock /> },
+  { id: "reservations", permission: "property:read", block: <ReservationNoticesBlock /> },
   { id: "followed-deals", permission: "property:read", block: <FollowedDealsBlock /> },
 ];
 

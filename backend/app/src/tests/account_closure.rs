@@ -224,7 +224,7 @@ async fn the_preview_and_a_step_cut_in_the_middle_change_nothing(pool: PgPool) {
     // Where that line is not whole, as with the line ends of Windows, neither command sends anything.
     let sent: Vec<&str> = GUIDE
         .lines()
-        .filter(|line| line.contains("docker exec -i"))
+        .filter(|line| line.contains("| docker exec -i"))
         .collect();
     assert_eq!(sent.len(), 2);
     for command in sent {
@@ -334,6 +334,13 @@ async fn each_reason_to_refuse_changes_nothing(pool: PgPool) {
             format!("UPDATE auth.workspaces SET suspended_at = now() WHERE id = '{account}'"),
             "UPDATE auth.workspaces SET suspended_at = NULL",
             "the account is suspended",
+        ),
+        (
+            format!(
+                "INSERT INTO auth.platform_members VALUES (gen_random_uuid(), '{person}', gen_random_uuid(), now(), NULL)"
+            ),
+            "UPDATE auth.platform_members SET removed_at = now()",
+            "the person is in our team",
         ),
     ] {
         change(&pool, &row).await;
@@ -650,6 +657,9 @@ const STAYS: &[&str] = &[
     "audit.records.actor_id",
     "auth.account_closures.member_ids",
     "auth.account_closures.user_id",
+    "auth.creci_case_views.team_user_id",
+    "auth.creci_check_events.team_user_id",
+    "auth.creci_checks.decided_by_user_id",
     "auth.invitations.invited_by",
     "auth.members.id",
     "auth.members.user_id",
@@ -709,6 +719,7 @@ const STAYS: &[&str] = &[
     "properties.authorizations.registered_by_member_id",
     "properties.catalogue_offers.offered_by_member_id",
     "properties.catalogue_offers.partners_confirmed_by_member_id",
+    "properties.development_files.sent_by_member_id",
     "properties.development_history.changed_by_member_id",
     "properties.developments.registered_by_member_id",
     "properties.developments.removed_by_member_id",
@@ -735,6 +746,10 @@ const STAYS: &[&str] = &[
     "properties.side_requests.captor_member_id",
     "properties.side_requests.requested_by_member_id",
     "properties.site_listings.checked_by_member_id",
+    "properties.unit_history.changed_by_member_id",
+    "properties.unit_reservations.reserved_by_member_id",
+    "properties.units.added_by_member_id",
+    "properties.units.removed_by_member_id",
     "sites.sites.user_id",
 ];
 
@@ -846,6 +861,17 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
     // First Ana: where an account has only one row, it is the one that has to stay without her name.
     fill(&pool, bia.workspace_id, &ana).await;
     fill(&pool, bia.workspace_id, &bia).await;
+    // Ana was of our team, and checked Bia.
+    change(
+        &pool,
+        &format!(
+            "UPDATE auth.creci_checks SET decided_by_user_id = '{0}' WHERE user_id = '{1}'; \
+             UPDATE auth.creci_check_events SET team_user_id = '{0}' WHERE user_id = '{1}'; \
+             UPDATE auth.creci_case_views SET team_user_id = '{0}' WHERE user_id = '{1}'",
+            ana.user_id, bia.user_id
+        ),
+    )
+    .await;
     let filled = whole_database(&pool).await;
     let refused = run(&pool, script("erase", &ana, ASKED)).await.unwrap_err();
     assert!(refused.contains("the account has a site"), "{refused}");
@@ -1020,6 +1046,12 @@ async fn each_reason_to_keep_the_data_erases_nothing(pool: PgPool) {
             "suspended_at = now()".into(),
             "suspended_at = NULL",
             "the account is suspended",
+        ),
+        (
+            "auth.platform_members",
+            "removed_at = NULL".into(),
+            "removed_at = now()",
+            "the person is in our team",
         ),
         (
             "kernel.outbox",

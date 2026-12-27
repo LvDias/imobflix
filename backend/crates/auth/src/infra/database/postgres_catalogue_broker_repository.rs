@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use shared_kernel::UseCaseError;
 use sqlx::{PgConnection, PgPool};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::postgres_profile_repository::{document, stored_file};
+use crate::enterprise::entities::creci_check::CreciCheckAnswer;
 use crate::enterprise::entities::{
     Contact, Creci, Identification, Profile, ProfileData, PublicBroker, Registration, ServiceArea,
 };
@@ -38,6 +40,9 @@ struct BrokerRow {
     city: Option<String>,
     state: Option<String>,
     cities: Vec<String>,
+    is_barred: bool,
+    approved_at: Option<OffsetDateTime>,
+    is_same: bool,
 }
 
 impl PostgresCatalogueBrokerRepository {
@@ -46,11 +51,8 @@ impl PostgresCatalogueBrokerRepository {
     }
 
     /// The owners of the individual accounts among these that are neither suspended nor closed, in one statement.
-    ///
-    /// Pending, with the check of the CRECI of `creci-review.md`: `auth.creci_checks` is read in this same statement, and
-    /// `CreciCheck::answer` decides. One question for each person would be some hundreds of them at each request. Who it
-    /// answers `Barred` for still comes from here: `catalogue_broker::missing` gives one more item, the `creci_check` of
-    /// the contract, so that the person reads what is missing and not a page that does not exist.
+    /// The check of the CRECI comes in it, as in `PostgresPublicBrokerRepository`: one question for each person would be
+    /// some hundreds of them at each request. Who is barred still comes, so that the person reads what is missing.
     pub async fn find(
         &self,
         workspace_ids: &[Uuid],
@@ -61,11 +63,17 @@ impl PostgresCatalogueBrokerRepository {
              p.professional_name, p.document_type, p.document, p.photo_workspace_id, p.photo_key, \
              p.creci_number, p.creci_state, p.creci_type, p.creci_status, \
              p.zip_code, p.street, p.street_number, p.district, p.city, p.state, \
-             coalesce(p.cities, '{}') AS cities \
+             coalesce(p.cities, '{}') AS cities, c.barred_at IS NOT NULL AS is_barred, \
+             CASE WHEN c.decision = 'approved' AND c.asked_at IS NULL THEN c.decided_at END AS approved_at, \
+             coalesce(p.identification_version > 0 AND \
+             (p.full_name, p.professional_name, p.document_type, p.document, p.creci_number, p.creci_state, p.creci_type) \
+             = (c.full_name, c.professional_name, c.document_type, c.document, c.creci_number, c.creci_state, c.creci_type), \
+             false) AS is_same \
              FROM auth.workspaces w \
              JOIN auth.members m ON m.workspace_id = w.id AND m.role = 'owner' AND m.deleted_at IS NULL \
              JOIN auth.users u ON u.id = m.user_id AND u.deleted_at IS NULL \
              LEFT JOIN auth.broker_profiles p ON p.user_id = u.id \
+             LEFT JOIN auth.creci_checks c ON c.user_id = u.id \
              WHERE w.id = ANY($1) AND w.kind = 'individual' AND w.suspended_at IS NULL AND w.deleted_at IS NULL",
         )
         .bind(workspace_ids)
@@ -111,7 +119,11 @@ impl PostgresCatalogueBrokerRepository {
                     ..ProfileData::default()
                 };
                 let profile = Profile::restore(registration, data);
-                Ok((row.workspace_id, PublicBroker::new(row.user_id, &profile)))
+                let check = CreciCheckAnswer::of(row.is_barred, row.approved_at, row.is_same);
+                Ok((
+                    row.workspace_id,
+                    PublicBroker::new(row.user_id, &profile, check),
+                ))
             })
             .collect()
     }
@@ -169,13 +181,10 @@ impl PostgresCatalogueBrokerRepository {
 
 /// Ends at once every address released to or by the account of this person (criterion 29), and nothing brings it back.
 ///
-/// Pending, with the check of the CRECI of `creci-review.md`: whoever stores a decision calls it, in the same
-/// transaction, when our team suspends, and when it refuses for a reason that writes `barred_at`. Never when the
-/// person changes the data by their own hand.
-#[allow(
-    dead_code,
-    reason = "the check of the CRECI, in another change, calls it"
-)]
+/// Pending: nobody calls it. `PostgresPlatformCaseRepository::decide` has to, in its transaction and after the check is
+/// saved, when our team suspends, and when it refuses for a reason that writes `barred_at`. Never when the person changes
+/// the data by their own hand.
+#[allow(dead_code, reason = "the decision of our team has yet to call it")]
 pub async fn raise_access_epoch(
     conn: &mut PgConnection,
     owner_user_id: Uuid,
@@ -195,7 +204,7 @@ mod tests {
     use std::ops::Range;
 
     use shared_kernel::clock;
-    use time::{Duration, OffsetDateTime};
+    use time::Duration;
 
     use super::*;
     use crate::application::usecases::catalogue_broker::{
@@ -287,7 +296,7 @@ mod tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn who_does_not_take_part_is_out_at_the_next_question(pool: PgPool) {
         use MissingBrokerItem::{ProfessionalName, Publishing};
-        use MissingCatalogueItem::{ListedCreci, Profile};
+        use MissingCatalogueItem::{CreciCheck, ListedCreci, Profile};
 
         let (_, a) = insert_broker(&pool, CPF_A, "62900000001", "12345").await;
         let context = context(pool.clone());
@@ -358,6 +367,28 @@ mod tests {
                 "UPDATE auth.broker_profiles SET creci_state = 'GO'",
                 Some(ListedCreci),
             ),
+            // Our team suspended them.
+            (
+                "INSERT INTO auth.creci_checks (user_id, full_name, professional_name, document_type, document, \
+                 creci_number, creci_state, creci_type, decision, reason, decided_at, decided_by_user_id, barred_at, \
+                 version, created_at, updated_at) \
+                 SELECT user_id, full_name, professional_name, document_type, document, creci_number, creci_state, \
+                 creci_type, 'suspended', 'reported', now(), gen_random_uuid(), now(), 1, now(), now() \
+                 FROM auth.broker_profiles",
+                "DELETE FROM auth.creci_checks",
+                Some(CreciCheck),
+            ),
+            // Approved with another name.
+            (
+                "INSERT INTO auth.creci_checks (user_id, full_name, professional_name, document_type, document, \
+                 creci_number, creci_state, creci_type, decision, source, check_again_on, decided_at, \
+                 decided_by_user_id, version, created_at, updated_at) \
+                 SELECT user_id, 'Outro Nome', professional_name, document_type, document, creci_number, creci_state, \
+                 creci_type, 'approved', 'council_search', current_date + 90, now(), gen_random_uuid(), 1, now(), now() \
+                 FROM auth.broker_profiles",
+                "UPDATE auth.creci_checks SET full_name = 'Nome Completo'",
+                Some(CreciCheck),
+            ),
         ] {
             assert_eq!(ids(&context, &list).await, [a], "before {close}");
             let whole = context.missing_for_the_catalogue(&list[0]).await.unwrap();
@@ -366,10 +397,11 @@ mod tests {
             assert_eq!(ids(&context, &list).await, [] as [Uuid; 0], "{close}");
             let told = context.missing_for_the_catalogue(&list[0]).await.unwrap();
             assert_eq!(told, missing.map(|item| vec![item]), "{close}");
-            // The site and the catalogue ask the same of the account and of the profile.
+            // The site and the catalogue ask the same of the account and of the profile. The check comes apart in a site.
             let public = context.public_broker(a).await.unwrap();
             let on_a_site = public.is_some_and(|broker| broker.missing.is_empty());
-            assert_eq!(on_a_site, missing == Some(ListedCreci), "{close}");
+            let is_whole = matches!(missing, Some(ListedCreci | CreciCheck));
+            assert_eq!(on_a_site, is_whole, "{close}");
             run(&pool, open).await;
         }
         assert_eq!(ids(&context, &list).await, [a]);

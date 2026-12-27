@@ -33,9 +33,12 @@ mod owner_notice_mailer;
 mod panics;
 mod passwords;
 mod personal_books;
+mod photo_cleaner;
 mod photo_space;
 mod property_members;
 mod property_owners;
+mod rental_fees;
+mod reserved_deals;
 mod routines;
 mod settings;
 mod shutdown;
@@ -73,6 +76,7 @@ use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
+use crate::photo_cleaner::PhotosWithoutMetadata;
 use crate::photo_space::OperatorAlert;
 use crate::property_members::properties_context;
 use crate::site_lead_mailer::EmailSiteLeadMailer;
@@ -200,7 +204,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.gateways.whatsapp,
         storage.clone(),
     )
-    .with_manager_guard(Arc::new(ManagersOfAccount));
+    .with_manager_guard(Arc::new(ManagersOfAccount))
+    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata::default()));
     let operator_alert = Arc::new(OperatorAlert {
         to: alert_email,
         email_gateway: email_gateway.clone(),
@@ -230,6 +235,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         is_enabled: auth.properties_enabled(),
         is_open_to_agencies: auth.agency_properties_enabled(),
         has_developments: auth.developments_enabled(),
+        has_units: auth.development_units_enabled(),
     });
     let customers = CustomersContext {
         property_directory: properties.clone(),
@@ -250,6 +256,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         departures: config.departures,
         referrals_enabled: config.referrals_enabled,
         visits_enabled: auth.visits_enabled(),
+        proposals_enabled: auth.proposals_enabled(),
         owner_notice_retention: config.owner_notice_retention,
     };
     routines::start(

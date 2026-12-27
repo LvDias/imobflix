@@ -2,7 +2,8 @@ use shared_kernel::Channel;
 
 use crate::enterprise::entities::PersonEventKind;
 use crate::enterprise::value_objects::{
-    AccountType, ContactChannel, CreciStatus, CreciType, PixKeyType, Role, WorkspaceKind,
+    AccountType, ContactChannel, CreciCheckDecision, CreciCheckEventKind, CreciCheckReason,
+    CreciCheckSource, CreciStatus, CreciType, PixKeyType, Role, WorkspaceKind,
 };
 
 /// The code that goes to the JSON and the words that go to the page.
@@ -44,6 +45,56 @@ pub fn creci_status(status: CreciStatus) -> Label {
         CreciStatus::Cancelled => "Cancelado",
     };
     (status.as_str(), shown)
+}
+
+pub fn creci_check_decision(decision: CreciCheckDecision) -> Label {
+    let shown = match decision {
+        CreciCheckDecision::Approved => "Conferido",
+        CreciCheckDecision::Refused => "Não conferido",
+        CreciCheckDecision::Suspended => "Conferência suspensa",
+    };
+    (decision.as_str(), shown)
+}
+
+pub fn creci_check_reason(reason: CreciCheckReason) -> Label {
+    let shown = match reason {
+        CreciCheckReason::CardUnreadable => {
+            "Não conseguimos ler a foto da carteira. Envie outra, sem cortes nem reflexo."
+        }
+        CreciCheckReason::RegistrationDiffers => {
+            "O número, o estado ou o tipo não são os que aparecem na carteira ou no conselho."
+        }
+        CreciCheckReason::NameDiffers => {
+            "O nome do perfil não é o que aparece na carteira ou no conselho."
+        }
+        CreciCheckReason::NotFound => "Não encontramos esta inscrição na consulta do conselho.",
+        CreciCheckReason::NotActive => "O conselho não mostra esta inscrição como ativa.",
+        CreciCheckReason::Reported => "Recebemos um aviso e precisamos conferir a sua inscrição.",
+        CreciCheckReason::Other => "Outro motivo",
+    };
+    (reason.as_str(), shown)
+}
+
+pub fn creci_check_source(source: CreciCheckSource) -> Label {
+    let shown = match source {
+        CreciCheckSource::Search => "Consulta no site do conselho",
+        CreciCheckSource::Certificate => "Certidão de regularidade",
+        CreciCheckSource::Contact => "Contato com o conselho",
+    };
+    (source.as_str(), shown)
+}
+
+pub fn creci_check_event(kind: CreciCheckEventKind) -> Label {
+    let shown = match kind {
+        CreciCheckEventKind::Asked => "Você pediu a conferência",
+        CreciCheckEventKind::CardOpened | CreciCheckEventKind::CardShown => {
+            "A equipe do Imobflix abriu a foto da sua carteira"
+        }
+        CreciCheckEventKind::Approved => "Conferido",
+        CreciCheckEventKind::Refused => "Não conferido",
+        CreciCheckEventKind::Suspended => "Conferência suspensa",
+    };
+    (kind.as_str(), shown)
 }
 
 pub fn account_type(account_type: AccountType) -> Label {

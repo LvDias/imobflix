@@ -2,16 +2,20 @@ use serde::{Deserialize, Serialize};
 use shared_kernel::UseCaseError;
 use sqlx::PgConnection;
 use sqlx::types::Json;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::stored;
 use crate::application::attempt::Attempt;
 use crate::enterprise::entities::{
-    Activity, ActivityContent, ActivityData, ActivityTarget, EntryFate, HistoryChange,
+    Activity, ActivityContent, ActivityData, ActivityTarget, EntryFate, HistoryChange, Proposal,
     RequestStatus,
 };
-use crate::enterprise::value_objects::{LossReason, Ownership, PartyRole, RecordKind, StageKind};
+use crate::enterprise::value_objects::{
+    LossReason, Ownership, PartyRole, ProposalSide, ProposalStatus, RecordKind, StageKind,
+};
+
+time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
 
 pub const COLUMNS: &str = "id, workspace_id, version, contact_id, deal_id, author_id, kind, body, amount_cents, details, occurred_at";
 
@@ -66,6 +70,43 @@ enum Details {
     Referral {
         referrer_ids: Vec<Uuid>,
     },
+    Proposal(ProposalDetails),
+    ProposalAnswer {
+        status: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proposal_id: Option<Uuid>,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ProposalDetails {
+    made_by: String,
+    #[serde(with = "iso_date::option")]
+    valid_until: Option<Date>,
+    status: String,
+    answers_id: Option<Uuid>,
+}
+
+impl From<&Proposal> for ProposalDetails {
+    fn from(proposal: &Proposal) -> Self {
+        Self {
+            made_by: proposal.made_by.as_str().into(),
+            valid_until: proposal.valid_until,
+            status: proposal.status.as_str().into(),
+            answers_id: proposal.answers_id,
+        }
+    }
+}
+
+impl ProposalDetails {
+    pub fn read(&self) -> Option<Proposal> {
+        Some(Proposal {
+            made_by: ProposalSide::parse(&self.made_by)?,
+            valid_until: self.valid_until,
+            status: ProposalStatus::parse(&self.status)?,
+            answers_id: self.answers_id,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -86,6 +127,7 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 kind,
                 text,
                 amount_cents,
+                proposal,
             } => {
                 let (contact_id, deal_id) = match *target {
                     ActivityTarget::Contact(id) => (Some(id), None),
@@ -97,7 +139,9 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                     deal_id,
                     body: text.as_deref(),
                     amount_cents: *amount_cents,
-                    details: None,
+                    details: proposal
+                        .as_ref()
+                        .map(|proposal| Details::Proposal(proposal.into())),
                 };
             }
             ActivityContent::History { deal_id, change } => (*deal_id, change),
@@ -264,6 +308,19 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 body: reason.as_deref(),
                 ..party("referral_removed", contact_id, referral(referrer_ids))
             },
+            HistoryChange::ProposalAnswered {
+                proposal_id,
+                status,
+                amount_cents,
+            } => Self {
+                kind: "proposal_answered",
+                amount_cents: *amount_cents,
+                details: status.map(|status| Details::ProposalAnswer {
+                    status: status.as_str().into(),
+                    proposal_id: *proposal_id,
+                }),
+                ..base
+            },
         }
     }
 }
@@ -285,6 +342,13 @@ impl PackagedEntry {
     pub fn new(data: &ActivityData, fate: EntryFate, is_by_the_broker: bool) -> Self {
         let columns = Columns::from(&data.content);
         let is_whole = fate != EntryFate::OnlyKindAndDate;
+        let mut details = columns.details.filter(|_| is_whole);
+        // An id of the agency: the copy has its own.
+        match &mut details {
+            Some(Details::Proposal(proposal)) => proposal.answers_id = None,
+            Some(Details::ProposalAnswer { proposal_id, .. }) => *proposal_id = None,
+            _ => {}
+        }
         Self {
             kind: columns.kind.into(),
             occurred_at: data.occurred_at,
@@ -295,7 +359,7 @@ impl PackagedEntry {
                 .filter(|_| fate == EntryFate::Goes)
                 .map(str::to_string),
             amount_cents: columns.amount_cents.filter(|_| is_whole),
-            details: columns.details.filter(|_| is_whole),
+            details,
         }
     }
 
@@ -332,6 +396,7 @@ impl TryFrom<ActivityRow> for Activity {
 }
 
 fn content(row: &ActivityRow) -> Option<ActivityContent> {
+    let details = row.details.as_ref().map(|details| &details.0);
     if let Some(kind) = RecordKind::parse(&row.kind) {
         let target = match row.deal_id {
             Some(deal_id) => ActivityTarget::Deal(deal_id),
@@ -342,9 +407,12 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
             kind,
             text: row.body.clone(),
             amount_cents: row.amount_cents,
+            proposal: match details {
+                Some(Details::Proposal(proposal)) => Some(proposal.read()?),
+                _ => None,
+            },
         });
     }
-    let details = row.details.as_ref().map(|details| &details.0);
     let change = match (row.kind.as_str(), details) {
         ("deal_created", None) => HistoryChange::DealCreated,
         ("stage_changed", Some(Details::Change { from, to, kinds })) => {
@@ -451,6 +519,22 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
                 reason: row.body.clone(),
             }
         }
+        (
+            "proposal_answered",
+            Some(Details::ProposalAnswer {
+                status,
+                proposal_id,
+            }),
+        ) => HistoryChange::ProposalAnswered {
+            proposal_id: *proposal_id,
+            status: Some(ProposalStatus::parse(status)?),
+            amount_cents: row.amount_cents,
+        },
+        ("proposal_answered", None) => HistoryChange::ProposalAnswered {
+            proposal_id: None,
+            status: None,
+            amount_cents: None,
+        },
         _ => return None,
     };
     let is_of_contact = matches!(
@@ -588,7 +672,7 @@ pub async fn update(
     let columns = Columns::from(&data.content);
     let updated = sqlx::query(
         "UPDATE customers.activities SET kind = $3, body = $4, amount_cents = $5, occurred_at = $6, \
-         version = $8, updated_at = now() \
+         version = $8, details = $9, updated_at = now() \
          WHERE workspace_id = $1 AND id = $2 AND version = $7 AND deleted_at IS NULL",
     )
     .bind(after.workspace_id())
@@ -599,12 +683,27 @@ pub async fn update(
     .bind(data.occurred_at)
     .bind(before.version())
     .bind(after.version())
+    .bind(columns.details.map(Json))
     .execute(conn)
-    .await?;
+    .await
+    .map_err(another_accepted)?;
     if updated.rows_affected() == 0 {
         return Err(UseCaseError::Conflict("activity".into()));
     }
     Ok(())
+}
+
+fn another_accepted(error: sqlx::Error) -> UseCaseError {
+    match &error {
+        sqlx::Error::Database(database)
+            if database.constraint() == Some("activities_accepted_proposal_unique") =>
+        {
+            UseCaseError::Refused(
+                "Este negócio já tem uma proposta aceita. Desfaça a resposta dela antes.".into(),
+            )
+        }
+        _ => error.into(),
+    }
 }
 
 #[cfg(test)]
@@ -675,12 +774,35 @@ mod tests {
                 form_name: "Contato".into(),
                 message: Some("Quero\nvisitar".into()),
             },
+            HistoryChange::ProposalAnswered {
+                proposal_id: Some(Uuid::now_v7()),
+                status: Some(ProposalStatus::Withdrawn),
+                amount_cents: Some(10),
+            },
+            HistoryChange::ProposalAnswered {
+                proposal_id: None,
+                status: None,
+                amount_cents: None,
+            },
         ];
+        let with_a_state = ActivityContent::Record {
+            target: ActivityTarget::Deal(deal_id),
+            kind: RecordKind::Proposal,
+            text: None,
+            amount_cents: Some(10),
+            proposal: Some(Proposal {
+                made_by: ProposalSide::Owner,
+                valid_until: Some(time::macros::date!(2099 - 01 - 10)),
+                status: ProposalStatus::Accepted,
+                answers_id: Some(user_id),
+            }),
+        };
         let records = RecordKind::ALL.iter().map(|kind| ActivityContent::Record {
             target: ActivityTarget::Deal(deal_id),
             kind: *kind,
             text: Some("Falamos\nhoje".into()),
             amount_cents: (*kind == RecordKind::Proposal).then_some(10),
+            proposal: None,
         });
         let contents = changes
             .into_iter()
@@ -715,7 +837,8 @@ mod tests {
                     change,
                 }),
             )
-            .chain(records);
+            .chain(records)
+            .chain([with_a_state]);
         let now = clock::now();
         let mut conn = pool.acquire().await.unwrap();
         let mut stored = Vec::new();
@@ -767,6 +890,7 @@ mod tests {
                 kind: RecordKind::Call,
                 text: None,
                 amount_cents: None,
+                proposal: None,
             },
         };
         let activity = Activity::new(workspace_id, data, now).unwrap();

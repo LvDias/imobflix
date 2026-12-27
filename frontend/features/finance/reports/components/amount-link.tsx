@@ -12,8 +12,8 @@ export function AmountLink({
     <Link href={href} className="inline-flex min-h-6 items-center underline-offset-4 hover:underline focus-visible:underline">
       <span>
         <span className="sr-only">
-          {label}, {part && `${part}, `}
-        </span>
+          {label},{part && ` ${part},`}
+        </span>{" "}
         <Money {...money} />
         <span className="sr-only">, {target}</span>
       </span>

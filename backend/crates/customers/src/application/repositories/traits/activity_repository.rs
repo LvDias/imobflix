@@ -10,6 +10,8 @@ use crate::enterprise::entities::{Activity, ActivityTarget};
 pub enum TimelineFilter {
     Records,
     History,
+    /// Only the ones with a state.
+    Proposals,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -17,6 +19,13 @@ pub struct TimelineItem {
     pub activity: Activity,
     pub contact_name: Option<String>,
     pub property_title: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+pub struct ProposalAnswer<'a> {
+    pub before: &'a Activity,
+    pub after: &'a Activity,
+    pub entry: &'a Activity,
 }
 
 #[async_trait]
@@ -56,6 +65,24 @@ pub trait ActivityRepository: Send + Sync {
         after: &Activity,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError>;
+
+    /// Whether this attempt already answered this proposal.
+    async fn has_answered(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+        proposal_id: Uuid,
+    ) -> Result<bool, UseCaseError>;
+
+    /// `entry` is the counter-offer or the line of the history: it and the new state are saved, or none. False when
+    /// the attempt already registered it, and then nothing is written.
+    async fn answer(
+        &self,
+        scope: Scope,
+        answer: ProposalAnswer<'_>,
+        attempt: Option<Attempt>,
+        events: &[OutboxEvent],
+    ) -> Result<bool, UseCaseError>;
 
     async fn remove(
         &self,

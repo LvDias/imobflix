@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { answer } from "@/features/customers/shared/api/answer";
 import { keptForReturn } from "@/components/shared/kept-for-return";
@@ -6,7 +6,9 @@ import { removedOrGone } from "@/components/shared/lost-write";
 import { joinPages, pages, readWhole, wholePage } from "@/features/customers/shared/api/pages";
 import type { SaveActivity } from "@/features/customers/shared/components/activity-sheet";
 import { api, ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
 
+type Schemas = components["schemas"];
 type Activity = Parameters<SaveActivity>[0];
 
 export function useTimeline(dealId: string, type: "record" | "history" | undefined) {
@@ -48,6 +50,25 @@ export function useLatestContacts(dealId: string) {
   });
 }
 
+// The ones with a state. Under the key of the timeline, for the same reason.
+export function useProposals(dealId: string) {
+  return useQuery({
+    ...keptForReturn,
+    queryKey: ["customers", "timeline", "deal", dealId, "proposals"],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET("/api/deals/{id}/timeline", {
+        params: { path: { id: dealId }, query: { per_page: wholePage, type: "proposal" } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      const rows = data.data.flatMap((entry) =>
+        entry.type === "record" && entry.proposal ? [{ ...entry, proposal: entry.proposal }] : [],
+      );
+      return { rows, hasMore: data.meta.total > data.data.length };
+    },
+  });
+}
+
 export function useTimelineWrites(dealId: string) {
   const queryClient = useQueryClient();
 
@@ -68,10 +89,12 @@ export function useTimelineWrites(dealId: string) {
   }
 
   return {
-    register: (body: Activity, action_id: string) =>
+    register: (body: Activity & { proposal?: Schemas["NewProposalBody"] }, action_id: string) =>
       saved(answer(api.POST("/api/activities", { body: { ...body, deal_id: dealId, action_id } }))),
-    update: (id: string, body: Activity & { version: number }) =>
+    update: (id: string, body: Activity & { version: number; proposal?: Schemas["ProposalChangeBody"] }) =>
       saved(answer(api.PUT("/api/activities/{id}", { params: { path: { id } }, body }))),
+    answerProposal: (id: string, body: Schemas["AnswerProposalBody"]) =>
+      saved(answer(api.POST("/api/activities/{id}/answer", { params: { path: { id } }, body }))),
     remove: (id: string) =>
       saved(
         removedOrGone(answer(api.DELETE("/api/activities/{id}", { params: { path: { id } } })), id, (signal) =>

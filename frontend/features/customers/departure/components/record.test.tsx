@@ -20,8 +20,8 @@ import { MyDeparturePage } from "./my-departure-page";
 import { MyDeparturesCard } from "./my-departures-card";
 import { MyDeparturesPage } from "./my-departures-page";
 
-const noItems: components["schemas"]["ErasureItemsDto"] = { properties: [], erased_property_authorizations: [], erased_rental_files: [], kept_property_authorizations: [], kept_property_files: [], kept_property_photos: [] };
-const noIds = { erased_property_ids: [], erased_authorization_ids: [], erased_rental_file_ids: [] };
+const noItems: components["schemas"]["ErasureItemsDto"] = { properties: [], erased_property_authorizations: [], erased_rental_files: [], leaving_units: [], kept_property_authorizations: [], kept_property_files: [], kept_property_photos: [] };
+const noIds = { erased_property_ids: [], erased_authorization_ids: [], erased_rental_file_ids: [], leaving_unit_ids: [], leaving_reservation_ids: [] };
 
 const admin = ["customer:read", "customer:write", "customer:manage", "member:write"];
 const mine: MyDeparture = {

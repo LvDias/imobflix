@@ -2,6 +2,7 @@
 
 use uuid::Uuid;
 
+use crate::enterprise::entities::creci_check::{CreciCheckAnswer, comparable_number};
 use crate::enterprise::entities::{MissingBrokerItem, PublicBroker, PublicCreci};
 use crate::enterprise::value_objects::RateLimit;
 
@@ -32,12 +33,8 @@ pub enum MissingCatalogueItem {
     Profile(MissingBrokerItem),
     /// The CRECI of the profile is not the one that our team looked at.
     ListedCreci,
-}
-
-/// The rule of the check of the CRECI, whose function of the same name takes the place of this one.
-pub fn comparable_number(number: &str) -> String {
-    let kept: String = number.chars().filter(|one| one.is_alphanumeric()).collect();
-    kept.trim_start_matches('0').to_uppercase()
+    /// Barred by our team, or changed after the check: out also of a list written by hand, and with the review off.
+    CreciCheck,
 }
 
 fn is_the_same(creci: &PublicCreci, state: &str, number: &str) -> bool {
@@ -55,10 +52,12 @@ pub fn missing(listed: &ListedBroker, broker: &PublicBroker) -> Vec<MissingCatal
         .creci
         .as_ref()
         .is_some_and(|creci| !is_the_same(creci, &listed.creci_state, &listed.creci_number));
+    let is_barred = broker.creci_check == CreciCheckAnswer::Barred;
     let of_the_profile = broker.missing.iter().copied();
     of_the_profile
         .map(MissingCatalogueItem::Profile)
         .chain(is_another.then_some(MissingCatalogueItem::ListedCreci))
+        .chain(is_barred.then_some(MissingCatalogueItem::CreciCheck))
         .collect()
 }
 
@@ -163,6 +162,7 @@ mod tests {
                 languages: Vec::new(),
                 photo_key: None,
                 missing: Vec::new(),
+                creci_check: CreciCheckAnswer::NotChecked,
             };
             let listed = |number: &str| ListedBroker {
                 workspace_id: company.workspace_id,
