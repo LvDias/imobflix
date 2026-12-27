@@ -43,6 +43,7 @@ While the photo of the card is being sent or removed, the button gives its place
 - Title: "Pedir a conferência do CRECI?"
 - "Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar nome, número, estado, tipo e situação com a consulta do conselho. Ela também vê a foto do seu perfil e parte do seu CPF ou CNPJ. Cada abertura da foto da carteira fica registrada, e você vê a data aqui." **[confirmar]**
 - "Cancelar", "Pedir conferência". Sending: "Pedindo…".
+- Until the answer, also for who leaves the step and comes back, the photo of the card and the button wait, and so does saving Identificação and CRECI: "Esperando o pedido…". A change saved meanwhile would take the request out of the queue without the question below.
 - Done: toast "Pedido enviado.", and the focus goes to the title of the card.
 
 | Answer | Text |

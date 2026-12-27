@@ -11,7 +11,7 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { TermsChanged, TermsRefusal } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
-import { useSaveStep, type Profile, type StepChange } from "../api/use-profile";
+import { useIsAskingCreciCheck, useSaveStep, type Profile, type StepChange } from "../api/use-profile";
 import { lossOf } from "./creci-check";
 import { LossQuestion, type HeldChange } from "./loss-question";
 import { StepLink, type OpenStep } from "./step-link";
@@ -55,6 +55,7 @@ export function StepForm<Values extends FieldValues>({
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
   const [version] = useState(() => savedStep(profile, step)?.version ?? 0);
   const { mutateAsync, isPending } = useSaveStep();
+  const waitsForRequest = useIsAskingCreciCheck() && compared.length > 0;
   const [failure, setFailure] = useState<Error>();
   // The conflict of the next try may come from the one whose answer was lost.
   const [maybeOwn, setMaybeOwn] = useState(false);
@@ -114,7 +115,10 @@ export function StepForm<Values extends FieldValues>({
         <TermsChanged dirty={isDirty} />
         <div className="flex flex-col gap-3 md:flex-row">
           <div className="md:w-52">
-            <SubmitButton pending={isPending} pendingLabel="Salvando…">
+            <SubmitButton
+              pending={isPending || waitsForRequest}
+              pendingLabel={isPending ? "Salvando…" : "Esperando o pedido…"}
+            >
               {saveLabel}
             </SubmitButton>
           </div>

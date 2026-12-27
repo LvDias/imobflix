@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
-import { useAskCreciCheck, useIsFileBusy, useRemoveFile, type Profile } from "../api/use-profile";
+import { useAskCreciCheck, useIsAskingCreciCheck, useIsFileBusy, useRemoveFile, type Profile } from "../api/use-profile";
 import { missingItems, onCheckDay, reasonText, type CreciCheck } from "./creci-check";
 import { lateRemovalFailure, removalFailure, useFollowedWrite } from "./photo-field";
 import { StaleVersion } from "./step-form";
@@ -82,6 +82,7 @@ export function CreciCheckCard({
     creci_version: savedStep(profile, "creci")?.version ?? 0,
   }));
   const request = useAskCreciCheck();
+  const isAsking = useIsAskingCreciCheck();
   const removal = useRemoveFile("creci-card");
   const followRemoval = useFollowedWrite("creci-card");
   const isPhotoBusy = useIsFileBusy("creci-card");
@@ -156,9 +157,9 @@ export function CreciCheckCard({
             <Button
               type="button"
               className="h-11 w-full aria-disabled:opacity-50 md:h-9 lg:w-auto"
-              aria-disabled={request.isPending}
+              aria-disabled={isAsking}
             >
-              {request.isPending ? "Pedindo…" : check.state === "not_asked" ? "Pedir conferência" : "Pedir de novo"}
+              {isAsking ? "Pedindo…" : check.state === "not_asked" ? "Pedir conferência" : "Pedir de novo"}
             </Button>
           }
           title="Pedir a conferência do CRECI?"

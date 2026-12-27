@@ -13,7 +13,14 @@ import { useProblemInSight } from "@/components/shared/scroll-to-problem";
 import { auditedNote, revealFailure } from "@/components/shared/sensitive-field";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
-import { useRefreshProfile, useRemoveFile, useReveal, useUploadFile, type FileKind } from "../api/use-profile";
+import {
+  useIsAskingCreciCheck,
+  useRefreshProfile,
+  useRemoveFile,
+  useReveal,
+  useUploadFile,
+  type FileKind,
+} from "../api/use-profile";
 import type { Loss } from "./creci-check";
 import { LossQuestion, type HeldChange } from "./loss-question";
 import { useOnScreen } from "./use-on-screen";
@@ -121,7 +128,9 @@ export function PhotoField({
   const follow = useFollowedWrite(kind);
   const chooseRef = useRef<HTMLButtonElement>(null);
   const [held, setHeld] = useState<HeldChange>();
-  const busy = upload.isPending || removal.isPending;
+  // The request is for the photo that was saved when the person asked.
+  const isAsking = useIsAskingCreciCheck() && kind === "creci-card";
+  const busy = upload.isPending || removal.isPending || isAsking;
   const problem =
     refused ?? (upload.error ? uploadFailure(upload.error) : removal.error && removalFailure(removal.error));
 

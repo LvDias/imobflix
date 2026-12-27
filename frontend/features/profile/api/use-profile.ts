@@ -108,8 +108,16 @@ export function useRemoveFile(kind: FileKind) {
   return useProfileWrite<void>(() => api.DELETE(`/api/profile/${kind}`), fileKey(kind));
 }
 
+const askKey = ["creci-check-request"];
+
+// Also when the person left the step and came back.
+export const useIsAskingCreciCheck = () => useIsMutating({ mutationKey: askKey }) > 0;
+
 export function useAskCreciCheck() {
-  return useProfileWrite((body: Schemas["CreciCheckRequestBody"]) => api.POST("/api/profile/creci-check-requests", { body }));
+  return useProfileWrite(
+    (body: Schemas["CreciCheckRequestBody"]) => api.POST("/api/profile/creci-check-requests", { body }),
+    askKey,
+  );
 }
 
 export async function reveal(field: RevealedField) {

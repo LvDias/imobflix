@@ -290,6 +290,34 @@ describe("asking", () => {
     expect(bodies).toEqual([{ identification_version: 1, creci_version: 2 }]);
   });
 
+  it("holds the photo, the button and saving until the answer, also after leaving the step and coming back", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { api, bodies } = answer(async (api) => {
+      await held;
+      api.profile = waiting;
+      return HttpResponse.json({ data: waiting });
+    });
+    const saving = () => screen.findByRole("button", { name: "Esperando o pedido…" });
+    await ask();
+    await userEvent.click(await saving());
+    await userEvent.click(screen.getByRole("link", { name: "Voltar" }));
+    await findStep(/Identificação/);
+    await userEvent.click(await saving());
+    await userEvent.click(screen.getByRole("link", { name: /^CRECI/ }));
+    expect(await screen.findByRole("button", { name: "Pedindo…" })).toHaveAttribute("aria-disabled", "true");
+    for (const name of ["Trocar foto", "Remover Foto da carteira"]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
+    }
+    await userEvent.click(await saving());
+    expect(api.bodies).toEqual([]);
+    release();
+    expect(await screen.findByText("Conferência pedida em 26/12/2026")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Salvar e/ })).toHaveAttribute("aria-disabled", "false");
+    expect(screen.getByRole("button", { name: "Trocar foto" })).toHaveAttribute("aria-disabled", "false");
+    expect(bodies).toHaveLength(1);
+  });
+
   it("leads to what the API says is missing", async () => {
     answer((api) => {
       api.profile = withCheck({ missing: ["creci_card"] });
