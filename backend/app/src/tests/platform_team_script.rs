@@ -8,7 +8,7 @@ const TEAM: &str = include_str!("../../../../docs/ops/platform-team.md");
 const CRECI: &str = include_str!("../../../../docs/ops/creci-check.md");
 
 /// As psql sends it, with the values of the command line in their places.
-fn with(sql: &str, values: &[(&str, &str)]) -> String {
+pub(super) fn with(sql: &str, values: &[(&str, &str)]) -> String {
     let mut sql = sql.to_string();
     for (name, value) in values {
         let place = format!(":'{name}'");
@@ -30,7 +30,7 @@ fn script(step: &str, person: Uuid, two_steps: &str) -> String {
 }
 
 /// The only block of the guide with this text, without the commands of psql.
-fn block(guide: &str, text: &str) -> String {
+pub(super) fn block(guide: &str, text: &str) -> String {
     let blocks = guide.split("<<'SQL'\n").skip(1).map(|rest| {
         let lines = rest.lines().take_while(|line| line.trim() != "SQL");
         let lines: Vec<&str> = lines
