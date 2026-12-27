@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{UseCaseError, clock};
 use time::{Date, OffsetDateTime, Time};
 
-use crate::application::gateways::{EmailGateway, EmailMessage};
+use crate::application::gateways::{EMAIL_QUOTA_OVER, EmailGateway, EmailMessage};
 use crate::application::ports::{AccountDay, DayAgenda};
 use crate::application::repositories::traits::{ClaimedMorningEmail, MorningEmailRepository};
 use crate::application::usecases::terms::TermsCheck;
@@ -30,6 +30,11 @@ impl SendMorningEmailUseCase {
         };
         match self.tell(&claimed, now).await {
             Ok(()) => self.morning_email_repository.finish(&claimed, now).await?,
+            Err(UseCaseError::ExternalService(detail)) if detail == EMAIL_QUOTA_OVER => {
+                let id = claimed.email_id;
+                tracing::warn!(%id, "the quota of the mail service is over, a morning e-mail was given up");
+                self.morning_email_repository.finish(&claimed, now).await?;
+            }
             Err(error) => {
                 let id = claimed.email_id;
                 tracing::warn!(%id, %error, "a morning e-mail was not sent, will retry");

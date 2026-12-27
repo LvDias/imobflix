@@ -3,7 +3,9 @@ mod context;
 mod enterprise;
 mod infra;
 
-pub use application::gateways::{EmailGateway, EmailMessage, SmsGateway, WhatsAppGateway};
+pub use application::gateways::{
+    EMAIL_QUOTA_OVER, EmailGateway, EmailMessage, SmsGateway, WhatsAppGateway,
+};
 pub use application::gateways::{
     InMemoryEmailGateway, InMemorySmsGateway, InMemoryWhatsAppGateway,
 };

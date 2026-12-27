@@ -1,5 +1,9 @@
 //! What a person reads in the morning, and what never leaves with it.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use async_trait::async_trait;
+use auth::{EMAIL_QUOTA_OVER, EmailGateway, EmailMessage};
 use time::{Date, OffsetDateTime};
 
 use super::customer_ownership::{agency, member_of, register};
@@ -72,6 +76,79 @@ impl Morning {
 }
 
 type Item = (Date, Option<&'static str>, bool);
+
+#[derive(Default)]
+struct NoQuota(AtomicUsize);
+
+#[async_trait]
+impl EmailGateway for NoQuota {
+    async fn send(&self, _message: &EmailMessage) -> Result<(), UseCaseError> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        Err(UseCaseError::ExternalService(EMAIL_QUOTA_OVER.into()))
+    }
+}
+
+/// Ana, with the choice on and a visit tomorrow.
+async fn with_a_day(pool: &PgPool) -> Morning {
+    let morning = Morning::new(pool).await;
+    let ana = Person::ana(pool).await;
+    let session = ana.sign_in(&morning.router).await;
+    let contact = register(&morning.router, &session, "Eva Reservada", None).await;
+    let member = member_of(pool, &ana).await;
+    let items = [(tomorrow(), Some("16:00"), true)];
+    morning.agenda(&session, member, contact, &items).await;
+    morning.turn_on(&session).await;
+    morning
+}
+
+fn sending_by(app: &PgPool, config: AuthConfig, emails: Arc<dyn EmailGateway>) -> AuthContext {
+    let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
+    let storage = Arc::new(InMemoryStorage::default());
+    AuthContext::new(app.clone(), config, emails, whatsapp, storage)
+}
+
+#[sqlx::test(migrations = false)]
+async fn nothing_goes_to_who_has_new_terms_to_accept(pool: PgPool) {
+    let mut morning = with_a_day(&pool).await;
+    let config = AuthConfig {
+        terms: TermsSchedule::parse("1.0@2026-01-01").unwrap(),
+        ..auth_config()
+    };
+    morning.context = sending_by(&morning.app, config, morning.emails.clone());
+
+    morning.run(at(10)).await;
+
+    assert!(morning.emails.sent().is_empty());
+    // The same day with the terms in force goes out: only they held it back.
+    sqlx::query("UPDATE auth.morning_emails SET done_at = NULL, next_attempt_at = $1")
+        .bind(at(10))
+        .execute(&pool)
+        .await
+        .unwrap();
+    morning.context = sending_by(&morning.app, auth_config(), morning.emails.clone());
+    morning.run(at(10)).await;
+    assert_eq!(morning.emails.sent().len(), 1);
+    morning.app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_quota_that_is_over_ends_the_day_after_one_attempt(pool: PgPool) {
+    let mut morning = with_a_day(&pool).await;
+    let emails = Arc::new(NoQuota::default());
+    morning.context = sending_by(&morning.app, auth_config(), emails.clone());
+
+    let ((), logs) = logs_of(async {
+        for hour in 10..15 {
+            morning.run(at(hour)).await;
+        }
+    })
+    .await;
+
+    assert_eq!(emails.0.load(Ordering::Relaxed), 1);
+    assert!(logs.contains("a morning e-mail was given up"), "{logs}");
+    assert!(!logs.contains('@'), "{logs}");
+    morning.app.close().await;
+}
 
 #[sqlx::test(migrations = false)]
 async fn one_email_says_how_many_and_when_in_each_account_and_names_nobody(pool: PgPool) {
