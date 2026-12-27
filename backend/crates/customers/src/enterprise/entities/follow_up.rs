@@ -6,6 +6,15 @@ use uuid::Uuid;
 
 use crate::enterprise::value_objects::text::{self, MIN_YEAR, TITLE};
 
+const NOTE: usize = 500;
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Visit {
+    /// The action keeps the place as text, so the visit still says it when the property is gone.
+    pub property_id: Option<Uuid>,
+    pub note: Option<String>,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct FollowUpData {
     pub contact_id: Uuid,
@@ -15,9 +24,14 @@ pub struct FollowUpData {
     pub action: String,
     pub due_on: Date,
     pub due_time: Option<Time>,
+    pub visit: Option<Visit>,
 }
 
 impl FollowUpData {
+    pub fn property_id(&self) -> Option<Uuid> {
+        self.visit.as_ref().and_then(|visit| visit.property_id)
+    }
+
     fn validated(self) -> Result<Self, UseCaseError> {
         if self.due_on.year() < MIN_YEAR {
             return Err(UseCaseError::validation(
@@ -31,7 +45,24 @@ impl FollowUpData {
             TITLE,
             "Escreva o que precisa ser feito.",
         )?;
-        Ok(Self { action, ..self })
+        if self.visit.is_some() && self.due_time.is_none() {
+            return Err(UseCaseError::validation(
+                "due_time",
+                "Informe o horário da visita.",
+            ));
+        }
+        let visit = self
+            .visit
+            .map(|visit| {
+                let note = text::paragraph("note", visit.note, NOTE)?;
+                Ok::<_, UseCaseError>(Visit { note, ..visit })
+            })
+            .transpose()?;
+        Ok(Self {
+            action,
+            visit,
+            ..self
+        })
     }
 }
 
@@ -134,6 +165,7 @@ mod tests {
             action: " Ligar ".into(),
             due_on,
             due_time,
+            visit: None,
         };
         FollowUp::new(Uuid::now_v7(), data)
     }
@@ -175,6 +207,38 @@ mod tests {
         }
         let error = follow_up(date!(1899 - 12 - 31), None).unwrap_err();
         assert_eq!(error.body().error.field.as_deref(), Some("due_on"));
+    }
+
+    #[test]
+    fn a_visit_has_an_hour_and_a_note_of_up_to_500_characters() {
+        let valid = follow_up(date!(2026 - 12 - 22), Some(time!(10:00))).unwrap();
+        let visit = |due_time, note: String| {
+            let note = Some(note);
+            valid.updated(FollowUpData {
+                due_time,
+                visit: Some(Visit {
+                    property_id: None,
+                    note,
+                }),
+                ..valid.data().clone()
+            })
+        };
+        let at = Some(time!(10:00));
+        for (due_time, note, field) in [
+            (None, "Chave".into(), "due_time"),
+            (at, "a".repeat(501), "note"),
+        ] {
+            let error = visit(due_time, note).unwrap_err();
+            assert_eq!(error.body().error.field.as_deref(), Some(field));
+        }
+        for (note, kept) in [
+            (" Chave\nna portaria ", Some("Chave\nna portaria")),
+            (" ", None),
+        ] {
+            let saved = visit(at, note.into()).unwrap();
+            let saved = saved.data().visit.clone().unwrap();
+            assert_eq!(saved.note.as_deref(), kept);
+        }
     }
 
     #[test]

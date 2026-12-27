@@ -8,7 +8,7 @@ use super::{ContactConsent, KeptByRental, LabelTag};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
-    RequestStatus,
+    ReferralState, RequestStatus,
 };
 use crate::enterprise::value_objects::{Ownership, retention};
 
@@ -484,6 +484,8 @@ pub struct ExportedFollowUp {
     pub due_on: Date,
     pub due_time: Option<Time>,
     pub completed_at: Option<OffsetDateTime>,
+    pub is_visit: bool,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -514,6 +516,19 @@ pub struct ExportedPreviousContact {
     pub replaced_at: OffsetDateTime,
 }
 
+/// Who referred is known to the account, and not named here.
+pub struct ExportedReferral {
+    pub recorded_at: OffsetDateTime,
+    pub note: Option<String>,
+    pub invalid_reason: Option<String>,
+}
+
+/// Without the name of who was referred.
+pub struct ExportedMadeReferral {
+    pub recorded_at: OffsetDateTime,
+    pub state: ReferralState,
+}
+
 pub struct ContactExport {
     pub previous_contacts: Vec<ExportedPreviousContact>,
     pub ownership_requests: Vec<ExportedOwnershipRequest>,
@@ -537,6 +552,8 @@ pub struct ContactExport {
     pub property_authorizations: Vec<Exported<ExportedAuthorization>>,
     pub rentals: Vec<Exported<ExportedRental>>,
     pub rental_transfers: Vec<Exported<ExportedRentalTransfer>>,
+    pub referral: Option<ExportedReferral>,
+    pub referrals_made: Vec<ExportedMadeReferral>,
 }
 
 pub struct RemovedContact {

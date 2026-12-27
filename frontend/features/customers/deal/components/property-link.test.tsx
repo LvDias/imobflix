@@ -50,7 +50,7 @@ let changes: Record<string, unknown>[];
 let owners: { contact_id: string | null; name: string }[];
 
 const permissions = ["customer:read", "customer:write", "deal:close", "property:read", "property:write"];
-const open = (enabled = true) =>
+const open = (enabled = true, visits = false) =>
   (openRowsWhenShown("Ver tudo"), renderSignedIn(
     <NuqsTestingAdapter hasMemory>
       <DealPage id={openDeal.id} property={slots} />
@@ -59,6 +59,9 @@ const open = (enabled = true) =>
     permissions,
     "individual",
     enabled,
+    false,
+    false,
+    visits,
   ));
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const section = (name: string) => screen.findByRole("region", { name });
@@ -521,4 +524,25 @@ it("shows nothing of it with properties turned off", async () => {
   open(false);
   await section("Imóvel e valores");
   expect(screen.queryByRole("button", { name: "Ligar a um imóvel" })).not.toBeInTheDocument();
+});
+
+describe("a visit of the deal", () => {
+  const schedule = async () => {
+    open(true, true);
+    await press("Marcar visita");
+    return screen.findByLabelText<HTMLInputElement>("Imóvel ou lugar");
+  };
+
+  it("starts with the property, with a title that fits", async () => {
+    deal = { ...deal, property_title: "ã".repeat(200), linked_property: linked };
+    expect(await schedule()).toHaveValue("ã".repeat(191));
+    expect(screen.getByText("Imóvel cadastrado: IM-0042")).toBeInTheDocument();
+  });
+
+  it("does not take the link of a property that is leaving with its broker", async () => {
+    deal = { ...deal, linked_property: { ...linked, is_leaving: true } };
+    expect(await schedule()).toHaveValue("Apartamento Exemplo");
+    expect(screen.queryByText("Imóvel cadastrado: IM-0042")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Escolher um imóvel cadastrado" })).toBeInTheDocument();
+  });
 });

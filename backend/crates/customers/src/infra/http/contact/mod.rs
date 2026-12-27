@@ -9,7 +9,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use shared_kernel::{Actor, ErrorBody, PageRequest, UseCaseError};
+use shared_kernel::{Actor, Channel, ErrorBody, PageRequest, UseCaseError};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
@@ -63,6 +63,14 @@ struct ContactState {
     reveal: Arc<RevealContactFieldUseCase>,
     search: Arc<SearchContactsUseCase>,
     update: Arc<UpdateContactUseCase>,
+    referrals: bool,
+}
+
+impl ContactState {
+    /// The chat does not read the referrals.
+    fn has_referrals(&self, actor: &Actor) -> bool {
+        self.referrals && actor.channel() == Channel::Web
+    }
 }
 
 pub fn router(context: &CustomersContext) -> Router {
@@ -87,6 +95,7 @@ pub fn router(context: &CustomersContext) -> Router {
         )),
         search: Arc::new(SearchContactsUseCase::new(contacts.clone())),
         update: Arc::new(UpdateContactUseCase::new(contacts)),
+        referrals: context.referrals_enabled,
     };
     Router::new()
         .route("/contacts", get(list_contacts).post(register_contact))
@@ -115,10 +124,10 @@ pub fn contact_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCase
     operation_id = "listContacts",
     params(ListContactsQuery),
     responses(
-        (status = 200, description = "By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet. A CPF or CNPJ goes to searchContacts", body = ContactListResponse),
+        (status = 200, description = "By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet; referrals=made, who referred a customer that the reader sees. A CPF or CNPJ goes to searchContacts", body = ContactListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 422, description = "Invalid query", body = ErrorBody),
+        (status = 422, description = "Invalid query. Field referrals: the referrals are off", body = ErrorBody),
     )
 )]
 async fn list_contacts(
@@ -127,6 +136,13 @@ async fn list_contacts(
     query: Result<Query<ListContactsQuery>, QueryRejection>,
 ) -> Result<Json<ContactListResponse>, UseCaseError> {
     let Query(query) = query?;
+    let has_referrals = state.has_referrals(&actor);
+    if query.referrals.is_some() && !has_referrals {
+        return Err(UseCaseError::validation(
+            "referrals",
+            "Este filtro não está disponível.",
+        ));
+    }
     let request = ListContactsRequest {
         page: PageRequest::new(query.page, query.per_page)?,
         text: query.text,
@@ -134,9 +150,11 @@ async fn list_contacts(
         label_id: query.label_id,
         source: query.source.map(Into::into),
         has_pending_arrival: query.arrival.is_some(),
+        has_made_referral: query.referrals.is_some(),
     };
     let response = state.list.handle(&actor, request).await?;
-    Ok(Json(ContactListResponse::new(response.data, response.meta)))
+    let contacts = ContactListResponse::new(response.data, response.meta);
+    Ok(Json(contacts.with_referrals(has_referrals)))
 }
 
 #[utoipa::path(
@@ -165,7 +183,9 @@ async fn register_contact(
         details: body.details()?,
     };
     let response = state.register.handle(&actor, request).await?;
-    Ok((StatusCode::CREATED, Json(response.data.into())))
+    let contact = ContactResponse::from(response.data);
+    let contact = contact.with_referrals(state.has_referrals(&actor));
+    Ok((StatusCode::CREATED, Json(contact)))
 }
 
 #[utoipa::path(
@@ -269,7 +289,9 @@ async fn get_contact(
     let id = contact_id(id)?;
     let response = state.get.handle(&actor, GetContactRequest { id }).await?;
     Ok(Json(
-        ContactResponse::from(response.data).with_hold(response.hold),
+        ContactResponse::from(response.data)
+            .with_hold(response.hold)
+            .with_referrals(state.has_referrals(&actor)),
     ))
 }
 
@@ -303,7 +325,9 @@ async fn update_contact(
         changes: body.changes()?,
     };
     let response = state.update.handle(&actor, request).await?;
-    Ok(Json(response.data.into()))
+    Ok(Json(
+        ContactResponse::from(response.data).with_referrals(state.has_referrals(&actor)),
+    ))
 }
 
 #[utoipa::path(

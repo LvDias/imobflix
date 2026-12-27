@@ -16,7 +16,7 @@ use crate::application::repositories::traits::{
 };
 use crate::application::scope::Scope;
 use crate::application::usecases::follow_up::{assignee_without_access, changed_elsewhere};
-use crate::enterprise::entities::{Activity, FollowUp, FollowUpData};
+use crate::enterprise::entities::{Activity, FollowUp, FollowUpData, Visit};
 
 /// `member` is the parameter with `scope.only_member()`. The number is of who the person may write to now: a
 /// customer still registered whose record they see, or who still takes part in this same deal.
@@ -25,7 +25,7 @@ fn select(scope: Scope, member: u8) -> String {
     let sees = sees_contact("c", member);
     format!(
         "SELECT t.id, t.workspace_id, t.contact_id, t.deal_id, t.assignee_id, t.action, \
-     t.due_on, t.due_time, t.completed_at, \
+     t.due_on, t.due_time, t.completed_at, t.is_visit, t.property_id, t.note, \
      (SELECT {name} FROM customers.contacts c \
       LEFT JOIN customers.deals d ON d.workspace_id = t.workspace_id AND d.id = t.deal_id \
       WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_name, \
@@ -65,6 +65,9 @@ struct FollowUpRow {
     due_on: Date,
     due_time: Option<Time>,
     completed_at: Option<OffsetDateTime>,
+    is_visit: bool,
+    property_id: Option<Uuid>,
+    note: Option<String>,
     contact_name: String,
     contact_whatsapp: Option<String>,
     property_title: Option<String>,
@@ -82,6 +85,10 @@ impl From<FollowUpRow> for FollowUpRecord {
             action: row.action,
             due_on: row.due_on,
             due_time: row.due_time,
+            visit: row.is_visit.then_some(Visit {
+                property_id: row.property_id,
+                note: row.note,
+            }),
         };
         Self {
             follow_up: FollowUp::restore(row.id, row.workspace_id, row.completed_at, data),
@@ -215,6 +222,10 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Foll
     }
 }
 
+fn note(data: &FollowUpData) -> Option<&String> {
+    data.visit.as_ref().and_then(|visit| visit.note.as_ref())
+}
+
 fn receiver(assignee: Option<Scope>) -> Option<Uuid> {
     assignee.and_then(|assignee| assignee.agency_member_id())
 }
@@ -290,8 +301,9 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         require_seen_by(&mut tx, assignee, data).await?;
         let inserted = sqlx::query(
             "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, \
-             action, due_on, due_time, action_id, action_user_id, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), now()) \
+             action, due_on, due_time, action_id, action_user_id, is_visit, property_id, note, \
+             created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now(), now()) \
              ON CONFLICT (workspace_id, action_id) DO NOTHING",
         )
         .bind(follow_up.id())
@@ -304,6 +316,9 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         .bind(data.due_time)
         .bind(attempt.map(|attempt| attempt.action_id))
         .bind(attempt.map(|attempt| attempt.user_id))
+        .bind(data.visit.is_some())
+        .bind(data.property_id())
+        .bind(note(data))
         .execute(&mut *tx)
         .await?;
         if let Some(attempt) = attempt.filter(|_| inserted.rows_affected() == 0) {
@@ -341,10 +356,11 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         }
         let updated = sqlx::query(
             "UPDATE customers.follow_ups SET contact_id = $3, deal_id = $4, assignee_id = $5, \
-             action = $6, due_on = $7, due_time = $8, updated_at = now() \
+             action = $6, due_on = $7, due_time = $8, property_id = $16, note = $17, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND completed_at IS NULL AND deleted_at IS NULL \
              AND contact_id = $9 AND deal_id IS NOT DISTINCT FROM $10 AND assignee_id IS NOT DISTINCT FROM $11 \
-             AND (NOT $12 OR (action = $13 AND due_on = $14 AND due_time IS NOT DISTINCT FROM $15))",
+             AND (NOT $12 OR (action = $13 AND due_on = $14 AND due_time IS NOT DISTINCT FROM $15 \
+             AND property_id IS NOT DISTINCT FROM $18 AND note IS NOT DISTINCT FROM $19))",
         )
         .bind(workspace_id)
         .bind(after.id())
@@ -361,6 +377,10 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         .bind(&old.action)
         .bind(old.due_on)
         .bind(old.due_time)
+        .bind(new.property_id())
+        .bind(note(new))
+        .bind(old.property_id())
+        .bind(note(old))
         .execute(&mut *tx)
         .await?;
         if is_compared && updated.rows_affected() == 0 {
@@ -398,13 +418,21 @@ impl FollowUpRepository for PostgresFollowUpRepository {
                 error => error,
             })?;
         }
+        // The result of a visit says its place, day and hour: they are still the ones that were read.
         let updated = sqlx::query(
             "UPDATE customers.follow_ups SET completed_at = $3, updated_at = $3 \
-             WHERE workspace_id = $1 AND id = $2 AND completed_at IS NULL AND deleted_at IS NULL",
+             WHERE workspace_id = $1 AND id = $2 AND completed_at IS NULL AND deleted_at IS NULL \
+             AND (NOT is_visit OR (action = $4 AND due_on = $5 AND due_time IS NOT DISTINCT FROM $6 \
+             AND contact_id = $7 AND deal_id IS NOT DISTINCT FROM $8))",
         )
         .bind(workspace_id)
         .bind(completed.id())
         .bind(completed.completed_at())
+        .bind(&data.action)
+        .bind(data.due_on)
+        .bind(data.due_time)
+        .bind(data.contact_id)
+        .bind(data.deal_id)
         .execute(&mut *tx)
         .await?;
         require_one(updated)?;

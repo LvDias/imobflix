@@ -38,7 +38,7 @@ export type HistoryChange =
   | { kind: "ownership_requested"; to: Ownership }
   | { kind: "ownership_answered"; to: Ownership; status: RequestStatus }
   | { kind: "contact_edited" | "deal_edited"; fields: string[] }
-  | { kind: "contact_merged" | "contact_assigned" };
+  | { kind: "contact_merged" | "contact_assigned" | "referral_changed" | "referral_removed" };
 
 export const reais = (cents: number) => `R$ ${formatMoney(cents)}`;
 const optionalReais = (cents: number | null) => (cents === null ? "Não informado" : reais(cents));
@@ -79,6 +79,10 @@ export function historyText(change: HistoryChange) {
       return contactMerged;
     case "contact_assigned":
       return contactAssigned;
+    case "referral_changed":
+      return "Quem indicou este cliente mudou";
+    case "referral_removed":
+      return "Indicação removida";
     case "deal_edited":
       return dealEdited(change.fields);
   }

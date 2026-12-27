@@ -602,6 +602,7 @@ mod tests {
             _: Uuid,
             _: i64,
             _: bool,
+            _: Option<Date>,
         ) -> Result<(), UseCaseError> {
             unreachable!()
         }

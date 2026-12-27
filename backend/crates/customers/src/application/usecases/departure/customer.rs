@@ -34,12 +34,14 @@ pub struct GetDepartureCustomerResponse {
     pub stays: Vec<(DepartureItem, StayReason)>,
     pub has_mixed_deal: bool,
     pub agency_copy_days: Option<i64>,
+    pub has_referrals: bool,
 }
 
 pub struct GetDepartureCustomerUseCase {
     departure_repository: Arc<dyn DepartureRepository>,
     members: Arc<dyn MemberDirectory>,
     agency_copy_days: Option<i64>,
+    has_referrals: bool,
 }
 
 impl GetDepartureCustomerUseCase {
@@ -47,11 +49,13 @@ impl GetDepartureCustomerUseCase {
         departure_repository: Arc<dyn DepartureRepository>,
         members: Arc<dyn MemberDirectory>,
         agency_copy_days: Option<i64>,
+        has_referrals: bool,
     ) -> Self {
         Self {
             departure_repository,
             members,
             agency_copy_days,
+            has_referrals,
         }
     }
 
@@ -70,6 +74,7 @@ impl GetDepartureCustomerUseCase {
         let mut response = GetDepartureCustomerResponse {
             has_mixed_deal: detail.has_mixed_deal,
             agency_copy_days: self.agency_copy_days,
+            has_referrals: self.has_referrals,
             ..Default::default()
         };
         for block in detail.blocks {

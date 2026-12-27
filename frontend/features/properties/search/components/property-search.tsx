@@ -24,7 +24,7 @@ function resultText(total: number) {
   return counted(total, "imóvel encontrado.", "imóveis encontrados.");
 }
 
-export function PropertySearch({ onPick, ...props }: SearchProps<Picked>) {
+export function PropertySearch({ onPick, takesRent = false, ...props }: SearchProps<Picked> & { takesRent?: boolean }) {
   return (
     <SearchBox
       {...props}
@@ -36,12 +36,20 @@ export function PropertySearch({ onPick, ...props }: SearchProps<Picked>) {
       queryKey={propertiesKey}
       find={(text, signal) => findProperties(text, maxResults, signal)}
     >
-      {(property) => <Row property={property} onPick={onPick} />}
+      {(property) => <Row property={property} takesRent={takesRent} onPick={onPick} />}
     </SearchBox>
   );
 }
 
-function Row({ property, onPick }: { property: PropertySummary; onPick: (property: Picked) => void }) {
+function Row({
+  property,
+  takesRent,
+  onPick,
+}: {
+  property: PropertySummary;
+  takesRent: boolean;
+  onPick: (property: Picked) => void;
+}) {
   const { category, code, district, id, listing, purpose, sale_price_cents, status, title } = property;
   const content = (
     <>
@@ -53,7 +61,7 @@ function Row({ property, onPick }: { property: PropertySummary; onPick: (propert
       <StatusBadge status={statuses[status]} />
     </>
   );
-  if (!hasSale(purpose)) {
+  if (!takesRent && !hasSale(purpose)) {
     return (
       <div className={resultClass}>
         {content}

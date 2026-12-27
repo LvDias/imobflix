@@ -43,6 +43,8 @@ import { useFinalWrite } from "./use-final-write";
 import { useFreshOnReturn } from "./use-fresh-on-return";
 
 const oppositeSides = "Os dois estão no mesmo negócio, um comprando e outro vendendo. Ajuste os participantes antes de unir.";
+const joinsReferrals =
+  "Se os dois tiverem quem os indicou, fica a indicação válida mais antiga. Se um indicou o outro, essa indicação é apagada.";
 const notThere = () => new ApiError(new Response(null, { status: 404 }));
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 const countDeals = (deals: number) => (deals === 1 ? "1 negócio" : `${deals} negócios`);
@@ -323,6 +325,7 @@ function ResultStep({
             </p>
             <Result rows={mergeRows(choice.kept.contact, choice.discarded.contact, query.data?.different)} />
             <p>Negócios, {readsProperties && "imóveis, "}linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
+            {choice.kept.contact.has_referrals && <p>{joinsReferrals}</p>}
             {lost && (
               <p className="wrap-anywhere">
                 <strong className="font-semibold">{lost.who}</strong> {lost.keeps}
@@ -365,7 +368,13 @@ function ResultStep({
                 </AlertDialogTitle>
                 <AlertDialogDescription className="wrap-anywhere">
                   <Verdict {...asked} detailed /> deixa de existir como cadastro separado.{" "}
-                  {[lostAccess(asked, members.data)?.who, "Não dá para desfazer."].filter(Boolean).join(" ")}
+                  {[
+                    lostAccess(asked, members.data)?.who,
+                    asked.kept.contact.has_referrals && joinsReferrals,
+                    "Não dá para desfazer.",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

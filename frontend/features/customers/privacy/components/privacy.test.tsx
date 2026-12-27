@@ -250,6 +250,20 @@ describe("merging", () => {
     expect(sent).toEqual([]);
   });
 
+  it.each([
+    [true, "says before and in the question what happens to the referrals"],
+    [false, "says nothing of referrals while they are off"],
+  ])("with referrals %s, %s", async (has_referrals) => {
+    people = { [bia.id]: { ...bia, has_referrals }, [beatriz.id]: { ...beatriz, has_referrals } };
+    open();
+    await toResult();
+    const text = "Se um indicou o outro, essa indicação é apagada.";
+    const says = (element: HTMLElement) => element.textContent?.includes(text);
+    expect(says(screen.getByRole("region", { name: "Resultado" }))).toBe(has_referrals);
+    await press("Unir cadastros");
+    expect(says(await screen.findByRole("alertdialog"))).toBe(has_referrals);
+  });
+
   it("shows who stays, sends the versions that were shown and reloads the page", async () => {
     const members = vi.fn();
     server.use(http.get("*/api/members", () => void members()));
@@ -633,7 +647,7 @@ describe("exporting", () => {
 
   it("says after the download that the files of a rental are only listed, with the area off", async () => {
     const rentals = [{ property_code: "IM-0001", has_ending_reason: false, has_adjustment_index: false, is_removed: false }];
-    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals: 0, rentals } })));
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { activities: [], files_of_removed_deals: 0, rentals } })));
     open();
     await press("Exportar dados");
     await press("Baixar arquivo");
@@ -644,7 +658,7 @@ describe("exporting", () => {
 
   it("downloads a file without the name, revokes it and keeps nothing in the cache", async () => {
     const timer = vi.spyOn(globalThis, "setTimeout");
-    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { contact: "529.982.247-25" } })));
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { contact: "529.982.247-25", activities: [] } })));
     const { client } = open();
     await press("Exportar dados");
     await press("Baixar arquivo");
@@ -663,12 +677,145 @@ describe("exporting", () => {
     [1, "1 arquivo de negócio removido não pode ser aberto aqui. Fale com o suporte."],
     [3, "3 arquivos de negócios removidos não podem ser abertos aqui. Fale com o suporte."],
   ])("says that %i files of removed deals cannot be opened", async (files_of_removed_deals, text) => {
-    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals } })));
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { activities: [], files_of_removed_deals } })));
     open();
     await press("Exportar dados");
     await press("Baixar arquivo");
     const notice = await screen.findByText(text);
     expect(notice.closest("[tabindex]")).toHaveFocus();
+  });
+
+  it("says after the download that the person was referred, and to answer who asks", async () => {
+    const referral = { recorded_at: "2026-12-10T13:30:00Z", note: null, invalid_reason: null };
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { activities: [], files_of_removed_deals: 0, referral } })));
+    open();
+    await press("Exportar dados");
+    expect(screen.queryByText(/chegou por indicação/)).not.toBeInTheDocument();
+    await press("Baixar arquivo");
+    const notice = await screen.findByText(/^Esta pessoa chegou por indicação\. .+ Se ela perguntar quem foi, responda\.$/);
+    expect(notice.closest("[tabindex='-1']")).toHaveFocus();
+  });
+
+  const note = "Prima da Rosa Exemplo.";
+  const history = (kind: string, text: string | null) => ({ kind, text, occurred_at: "2026-12-11T13:30:00Z", is_removed: false });
+  const wrongName = history("referral_changed", "Disse Rosa,\nera Bento.");
+  it.each([
+    [
+      "the note and the reason",
+      { note, invalid_reason: null },
+      [wrongName],
+      "leva a observação e o motivo da troca como foram escritos. Leia os dois antes de entregar: eles podem trazer o nome dessa pessoa.",
+      ["Observação", "Motivo da troca"],
+      [note, "Disse Rosa,\nera Bento."],
+    ],
+    [
+      "only the note",
+      { note, invalid_reason: null },
+      [history("referral_changed", null), history("note", "Outra conversa.")],
+      "leva a observação como foi escrita. Leia antes de entregar: ela pode trazer o nome dessa pessoa.",
+      ["Observação"],
+      [note],
+    ],
+    [
+      "only the reason, of a referral that was removed",
+      undefined,
+      [history("referral_removed", "Engano.")],
+      "leva o motivo da remoção como foi escrito. Leia antes de entregar: ele pode trazer o nome dessa pessoa.",
+      ["Motivo da remoção"],
+      ["Engano."],
+    ],
+    [
+      "every one of many",
+      { note, invalid_reason: "Já era cliente." },
+      [wrongName, history("referral_changed", "Era Caio.")],
+      "leva a observação, o motivo de não valer e os motivos das trocas como foram escritos. Leia todos antes de entregar: eles podem trazer o nome dessa pessoa.",
+      ["Observação", "Por que não vale", "Motivo da troca", "Motivo da troca"],
+      [note, "Já era cliente.", "Disse Rosa,\nera Bento.", "Era Caio."],
+    ],
+  ])("shows what the file says about who referred: %s", async (_, typed, activities, text, labels, texts) => {
+    const referral = typed && { recorded_at: "2026-12-10T13:30:00Z", ...typed };
+    const data = { files_of_removed_deals: 0, referral, activities };
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data })));
+    open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    const warning = await screen.findByText(`O arquivo não diz quem indicou, mas ${text}`);
+    const notice = warning.closest<HTMLElement>("[role=note]")!;
+    expect(within(notice).getAllByRole("term").map((term) => term.textContent)).toEqual(labels);
+    expect(within(notice).getAllByRole("definition").map((definition) => definition.textContent)).toEqual(texts);
+    expect(warning.closest("[tabindex='-1']")).toHaveFocus();
+  });
+
+  describe("with something to read first", () => {
+    const data = { files_of_removed_deals: 1, referral: { recorded_at: "2026-12-10T13:30:00Z", note, invalid_reason: null }, activities: [] };
+    let asked: number;
+    beforeEach(() => {
+      asked = 0;
+      server.use(
+        http.post("*/api/contacts/:id/exports", () => {
+          asked += 1;
+          return HttpResponse.json({ data });
+        }),
+      );
+    });
+    const prepare = async () => {
+      await press("Exportar dados");
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+      await press("Baixar arquivo");
+      await screen.findByText(note);
+    };
+
+    it("saves the file only on the second press, without asking for it again", async () => {
+      open();
+      await prepare();
+      expect(screen.queryByRole("button", { name: "Baixar arquivo" })).not.toBeInTheDocument();
+      expect(blobs).toEqual([]);
+      expect(screen.queryByText("Arquivo baixado.")).not.toBeInTheDocument();
+      await press("Baixar mesmo assim");
+      expect(JSON.parse(await blobs[0].text())).toEqual(data);
+      expect([blobs.length, click.mock.calls.length, asked]).toEqual([1, 1, 1]);
+      const after = await screen.findByText(/^1 arquivo de negócio removido/);
+      expect(after.closest("[tabindex='-1']")).toHaveFocus();
+      expect(screen.getByText(note)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Baixar arquivo" })).toBeEnabled();
+    });
+
+    it("delivers nothing when it is closed, and starts over the next time", async () => {
+      open();
+      await prepare();
+      await press("Cancelar");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Exportar dados" })).toHaveFocus());
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+      expect([blobs.length, click.mock.calls.length]).toEqual([0, 0]);
+      await prepare();
+      expect([blobs.length, asked]).toEqual([0, 2]);
+    });
+
+    it("lets go of the file when the page is left with the sheet open", async () => {
+      const place = (mode: "visible" | "hidden") => (
+        <Activity mode={mode}>
+          <Actions />
+        </Activity>
+      );
+      const { rerender } = renderSignedIn(place("visible"), owner);
+      await prepare();
+      rerender(place("hidden"));
+      rerender(place("visible"));
+      expect(await screen.findByRole("button", { name: "Baixar arquivo" })).toBeEnabled();
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+      expect(blobs).toEqual([]);
+    });
+  });
+
+  it("has nothing to read when nothing was typed about who referred", async () => {
+    const referral = { recorded_at: "2026-12-10T13:30:00Z", note: null, invalid_reason: null };
+    const data = { files_of_removed_deals: 0, referral, activities: [history("referral_changed", null), history("note", "Outra conversa.")] };
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data })));
+    open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    expect(await screen.findByText(/^Esta pessoa chegou por indicação/)).toBeInTheDocument();
+    expect(screen.queryByText(/^O arquivo não diz quem indicou/)).not.toBeInTheDocument();
   });
 
   it("says in which rentals a text was left out of the file, and nothing when there is none", async () => {
@@ -685,7 +832,7 @@ describe("exporting", () => {
       rental("IM-0061", false, false),
     ];
     server.use(
-      http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals: 1, rentals } })),
+      http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { activities: [], files_of_removed_deals: 1, rentals } })),
     );
     open();
     await press("Exportar dados");

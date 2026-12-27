@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { adjustedRent, oneYearAfter, parseAdjustment } from "./rent-adjustment";
+import { parseAdjustment } from "@/components/shared/percentage";
+import { adjustedRent, oneYearAfter } from "./rent-adjustment";
 
 it.each([
   ["4,82", 250_000, 262_050],

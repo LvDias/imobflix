@@ -41,7 +41,7 @@ pub use infra::database::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, NamedCustomer,
     OwnerLock, RentalFee, RentalFeeKind, deal_copy, developer_names, development_copy,
     hold_development, hold_property, hold_property_owners, linked_floor_plans, named_properties,
-    property_owners, refuse_own_properties, rental_fees,
+    overviewed_properties, property_owners, refuse_own_properties, rental_fees,
 };
 pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};

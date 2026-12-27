@@ -708,6 +708,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReferral"];
+        put: operations["saveReferral"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/referral/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeReferral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/referral/validity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setReferralValidity"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/referrals-made": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMadeReferrals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/restoration": {
         parameters: {
             query?: never;
@@ -6109,10 +6173,12 @@ export interface components {
             /** Format: uuid */
             subcategory?: string | null;
         };
-        /** @description Both optional: with neither, nothing is recorded; a text without kind is a note */
+        /** @description All optional: without kind and text, nothing is recorded; a text without kind is a note. visit_outcome is only of a visit: with it kind is not read, text goes up to 500 characters, and the timeline gets a visit when it happened, or else a note. seen is as in updateFollowUp */
         CompleteFollowUpBody: {
             kind?: components["schemas"]["RecordKindDto"] | null;
+            seen?: components["schemas"]["SeenFollowUpBody"] | null;
             text?: string | null;
+            visit_outcome?: components["schemas"]["VisitOutcomeDto"] | null;
         };
         ConfirmChannelBody: {
             /** @example 123456 */
@@ -6275,6 +6341,8 @@ export interface components {
             external_reference?: string | null;
             /** Format: date */
             first_contact_on: string;
+            /** @description Only when true, from getContact, registerContact and updateContact: the referrals are on, and getReferral answers. */
+            has_referrals?: boolean;
             hold?: components["schemas"]["ContactHoldDto"] | null;
             /** Format: uuid */
             id: string;
@@ -6318,6 +6386,9 @@ export interface components {
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
             properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
             property_authorizations?: components["schemas"]["ExportedDto_ExportedAuthorizationDto"][];
+            referral?: components["schemas"]["ExportedReferralDto"] | null;
+            /** @description The customers that the person referred, without their names. */
+            referrals_made?: components["schemas"]["ExportedMadeReferralDto"][];
             /** @description Every transfer of a rent made to the person, also of a rental that they left. */
             rental_transfers?: components["schemas"]["ExportedDto_ExportedRentalTransferDto"][];
             rentals?: components["schemas"]["ExportedDto_ExportedRentalDto"][];
@@ -6335,6 +6406,8 @@ export interface components {
         };
         ContactListResponse: {
             data: components["schemas"]["ContactSummaryDto"][];
+            /** @description Only from listContacts and only when true: the filter referrals is on. */
+            has_referrals?: boolean;
             meta: components["schemas"]["PageMeta"];
         };
         ContactMatchDto: {
@@ -6640,6 +6713,7 @@ export interface components {
             rental_fees_enabled: boolean;
             rental_months_enabled: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
+            visits_enabled?: boolean;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
             workspaces?: components["schemas"]["OwnWorkspaceDto"][];
         };
@@ -7110,6 +7184,8 @@ export interface components {
             agency_copy_days?: number | null;
             goes: components["schemas"]["GoingItemDto"][];
             has_mixed_deal: boolean;
+            /** @description Only when true, as in the preview. */
+            has_referrals?: boolean;
             stays: components["schemas"]["StayingItemDto"][];
         };
         /** @description closed_deals stay in the agency, and the person keeps these two facts. The first 20: closed_deals_total counts all */
@@ -7139,7 +7215,7 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now */
+        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until: the last day the documents of the customers that go now wait for this person to have an individual account. Null when they have one, while nothing erases them, and always about someone else. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now */
         DeparturePreviewDto: {
             /** Format: int64 */
             agency_copy_days?: number | null;
@@ -7149,6 +7225,8 @@ export interface components {
             /** Format: date */
             documents_kept_until?: string | null;
             goes: components["schemas"]["DepartureAmountDto"];
+            /** @description Only when true: the referrals are on, and the page says when who referred a customer goes. It never says that one has a referral. */
+            has_referrals?: boolean;
             held: components["schemas"]["DepartureAmountDto"];
             held_customers: components["schemas"]["HeldCustomerDto"][];
             held_customers_total: number;
@@ -7809,6 +7887,8 @@ export interface components {
             due_on: string;
             /** @example 14:30 */
             due_time?: string | null;
+            is_visit: boolean;
+            note?: string | null;
         } & {
             is_removed: boolean;
         };
@@ -7974,6 +8054,11 @@ export interface components {
             /** Format: int32 */
             transfer_day?: number | null;
         };
+        ExportedMadeReferralDto: {
+            /** Format: date-time */
+            recorded_at: string;
+            state: components["schemas"]["ReferralStateDto"];
+        };
         ExportedOwnerClosingDto: {
             /** Format: date */
             closed_on: string;
@@ -8004,6 +8089,12 @@ export interface components {
             caption?: string | null;
             /** Format: date-time */
             sent_at: string;
+        };
+        ExportedReferralDto: {
+            invalid_reason?: string | null;
+            note?: string | null;
+            /** Format: date-time */
+            recorded_at: string;
         };
         ExportedRentAdjustmentDto: {
             /** Format: int64 */
@@ -8151,7 +8242,7 @@ export interface components {
             /** @example 82.5 */
             total_area?: string | null;
         };
-        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
+        /** @description The whole follow-up: an omitted due_time or deal_id is erased, and an omitted visit is kept, without its property when action changes. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
         FollowUpBody: {
             action: string;
             /** Format: uuid */
@@ -8165,6 +8256,7 @@ export interface components {
             /** @example 14:30 */
             due_time?: string | null;
             seen?: components["schemas"]["SeenFollowUpBody"] | null;
+            visit?: components["schemas"]["VisitBody"] | null;
         };
         /** @description whatsapp is null when the person may not write to this customer any more, and the answer does not say why */
         FollowUpContactDto: {
@@ -8174,7 +8266,7 @@ export interface components {
             name: string;
             whatsapp?: string | null;
         };
-        /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal */
+        /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal. visit comes only for a visit, also of one scheduled before visits were turned off */
         FollowUpDto: {
             action: string;
             assignee?: components["schemas"]["FollowUpPersonDto"] | null;
@@ -8186,6 +8278,7 @@ export interface components {
             due_time?: string | null;
             /** Format: uuid */
             id: string;
+            visit?: components["schemas"]["VisitDto"] | null;
         };
         FollowUpListResponse: {
             data: components["schemas"]["FollowUpDto"][];
@@ -8565,6 +8658,8 @@ export interface components {
             code: string;
             /** Format: uuid */
             id: string;
+            /** @description Only when true: it waits to leave with its broker, and nothing new takes it. */
+            is_leaving?: boolean;
             is_removed: boolean;
             /** @description The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any. */
             lacks_owner_in_deal?: boolean | null;
@@ -8655,6 +8750,26 @@ export interface components {
         };
         /** @enum {string} */
         LossReasonDto: "price" | "credit_denied" | "bought_elsewhere" | "gave_up" | "no_answer" | "other";
+        MadeReferralDto: {
+            /**
+             * Format: uuid
+             * @description Of the customer who was referred.
+             */
+            contact_id: string;
+            name: string;
+            /** Format: date-time */
+            recorded_at: string;
+            state: components["schemas"]["ReferralStateDto"];
+        };
+        MadeReferralListResponse: {
+            data: components["schemas"]["MadeReferralDto"][];
+            meta: components["schemas"]["PageMeta"];
+            /**
+             * Format: int64
+             * @description Of every page, with the state succeeded.
+             */
+            succeeded: number;
+        };
         /** @enum {string} */
         MaritalStatusDto: "single" | "married" | "stable_union" | "divorced" | "separated" | "widowed";
         MarkOwnerNoticesSeenBody: {
@@ -10665,6 +10780,46 @@ export interface components {
         RecoveryCodesResponseBody: {
             data: components["schemas"]["RecoveryCodesDto"];
         };
+        ReferralDetailsDto: {
+            /** @description Only while the state is invalid. Null too when who referred was anonymized. */
+            invalid_reason?: string | null;
+            /** @description In progress for more than 12 months. */
+            is_old: boolean;
+            note?: string | null;
+            /** Format: date-time */
+            recorded_at: string;
+            /** @description Null when that person is not in the account any more. */
+            recorded_by?: string | null;
+            referrer: components["schemas"]["ReferrerDto"];
+            /**
+             * Format: date
+             * @description The day the customer was registered, when it was before the one of the referral.
+             */
+            registered_on?: string | null;
+            state: components["schemas"]["ReferralStateDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description details is null when the reader does not see the record of who referred: only that there is a referral, which that reader cannot change */
+        ReferralDto: {
+            details?: components["schemas"]["ReferralDetailsDto"] | null;
+        };
+        ReferralResponse: {
+            data?: components["schemas"]["ReferralDto"] | null;
+        };
+        /**
+         * @description Worked out from the deals of the customer that the reader sees, except invalid, which somebody marked. A deal closed before the referral was recorded does not count
+         * @enum {string}
+         */
+        ReferralStateDto: "received" | "in_progress" | "succeeded" | "not_advanced" | "invalid";
+        ReferrerDto: {
+            /**
+             * Format: uuid
+             * @description Null when the record does not open any more: removed, anonymized or gone with a broker. The note does not change then.
+             */
+            id?: string | null;
+            name: string;
+        };
         RegisterAccountBody: {
             bank?: string | null;
             last_digits?: string | null;
@@ -10852,6 +11007,7 @@ export interface components {
             due_on: string;
             /** @example 14:30 */
             due_time?: string | null;
+            visit?: components["schemas"]["VisitBody"] | null;
         };
         RegisterLabelBody: {
             color: components["schemas"]["LabelColorDto"];
@@ -11001,6 +11157,11 @@ export interface components {
             confirms_deal_leaves?: boolean | null;
             /** @description hold.property_leaves of the page. Without it, when a property does leave, 422 and nothing changes. */
             confirms_property_leaves?: boolean | null;
+            /** Format: int64 */
+            version: number;
+        };
+        RemoveReferralBody: {
+            reason: string;
             /** Format: int64 */
             version: number;
         };
@@ -11383,6 +11544,18 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
+        SaveReferralBody: {
+            note?: string | null;
+            /** @description Required to change who referred. It is erased with the note. */
+            reason?: string | null;
+            /** Format: uuid */
+            referrer_id: string;
+            /**
+             * Format: int64
+             * @description Of the referral on the screen. Null when there was none.
+             */
+            version?: number | null;
+        };
         SavedDealDto: {
             /** Format: uuid */
             id: string;
@@ -11435,7 +11608,7 @@ export interface components {
             data: components["schemas"]["SecurityEventDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins */
+        /** @description The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. An omitted visit is not compared. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins */
         SeenFollowUpBody: {
             action: string;
             /** Format: uuid */
@@ -11448,6 +11621,7 @@ export interface components {
             due_on: string;
             /** @example 14:30 */
             due_time?: string | null;
+            visit?: components["schemas"]["VisitBody"] | null;
         };
         /** @description expected_amount is the one the person saw, in cents: if it is no longer the same, nothing is saved. The installment takes the amount, the date and the account of the line */
         SeenInstallmentBody: {
@@ -11516,6 +11690,13 @@ export interface components {
         };
         SetPropertyStatusBody: {
             status: components["schemas"]["PropertyStatusDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        SetReferralValidityBody: {
+            is_valid: boolean;
+            /** @description Required to mark as not valid. */
+            reason?: string | null;
             /** Format: int64 */
             version: number;
         };
@@ -11939,6 +12120,12 @@ export interface components {
             fields: string[];
             /** @enum {string} */
             kind: "deal_edited";
+        } | {
+            /** @enum {string} */
+            kind: "referral_changed";
+        } | {
+            /** @enum {string} */
+            kind: "referral_removed";
         };
         TimelineContentDto: {
             /** Format: int64 */
@@ -12402,6 +12589,21 @@ export interface components {
             /** Format: int64 */
             rental_version: number;
         };
+        /** @description Makes of the follow-up a visit, whose place is the text of action, as in Visita: Casa no Bueno. A visit has a due_time. property_id is of a property of the account that the person sees. 422 on visit to turn a follow-up into a visit and, while visits are turned off, to schedule one */
+        VisitBody: {
+            note?: string | null;
+            /** Format: uuid */
+            property_id?: string | null;
+        };
+        /** @description property_code is null when the property was removed or the person does not see it, and the answer does not say why: then there is no link to it */
+        VisitDto: {
+            note?: string | null;
+            property_code?: string | null;
+            /** Format: uuid */
+            property_id?: string | null;
+        };
+        /** @enum {string} */
+        VisitOutcomeDto: "happened" | "missed" | "cancelled";
         /** @description What still waits for the agency in the departures of the whole account. Seeing the notices does not change it, and neither do unseen and the page. */
         WaitingInDeparturesDto: {
             /**
@@ -14164,6 +14366,7 @@ export interface operations {
                 label_id?: string;
                 source?: components["schemas"]["LeadSourceDto"];
                 arrival?: "pending";
+                referrals?: "made";
             };
             header?: never;
             path?: never;
@@ -14171,7 +14374,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet. A CPF or CNPJ goes to searchContacts */
+            /** @description By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet; referrals=made, who referred a customer that the reader sees. A CPF or CNPJ goes to searchContacts */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -14198,7 +14401,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid query */
+            /** @description Invalid query. Field referrals: the referrals are off */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -15688,6 +15891,323 @@ export interface operations {
             };
             /** @description Not found, or a contact of the agency */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who referred the customer. data is null when nobody was recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    saveReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveReferralBody"];
+            };
+        };
+        responses: {
+            /** @description Records, changes who referred, or changes the note. The date is of the server, and a change keeps it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: somebody saved it first; refused: the reader does not see who referred, the same whoever they are */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field referrer_id: a customer that this person does not see, or the customer itself; reason: missing to change who referred */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveReferralBody"];
+            };
+        };
+        responses: {
+            /** @description Removed. The history of the customer keeps who and when */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As in saveReferral */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field reason: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setReferralValidity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetReferralValidityBody"];
+            };
+        };
+        responses: {
+            /** @description Marked as not valid, or valid again, which forgets the reason */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As in saveReferral */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field reason: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listMadeReferrals: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customers that this one referred and that the reader sees, the newest first. meta.total is how many were sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MadeReferralListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26638,7 +27158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid action, due_on, due_time, assignee_id, contact_id or deal_id */
+            /** @description Invalid action, due_on, due_time, assignee_id, contact_id, deal_id, property_id or note, or a visit that is not allowed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26709,7 +27229,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid action, due_on, due_time, assignee_id, contact_id or deal_id */
+            /** @description Invalid action, due_on, due_time, assignee_id, contact_id, deal_id, property_id or note, or a visit that is not allowed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26829,7 +27349,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Already completed */
+            /** @description conflict: already completed; refused, with the message to show: it is no longer as in seen */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26838,7 +27358,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid kind or text */
+            /** @description Invalid kind, text or visit_outcome, also of what is not a visit or, when it happened, of a day to come */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27791,7 +28311,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;

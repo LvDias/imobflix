@@ -45,6 +45,7 @@ const address = {
   }),
   origem: parseAsOption(sourceLabels),
   chegada: parseAsStringLiteral(["pendentes"]),
+  indicou: parseAsStringLiteral(["1"]),
   pagina: parseAsInteger.withDefault(1),
   novo: parseAsStringLiteral(["1"]),
 };
@@ -57,8 +58,9 @@ function toIdentity(text: string): IdentityQuery | undefined {
 
 export function ContactsPage() {
   const router = useRouter();
-  const [{ busca, perfil, etiqueta, origem, chegada, pagina, novo }, setAddress] = useQueryStates(address);
+  const [{ busca, perfil, etiqueta, origem, chegada, indicou, pagina, novo }, setAddress] = useQueryStates(address);
   const [hiddenSearch, setHiddenSearch] = useState("");
+  const [hasReferrals, setHasReferrals] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const canSeeDocuments = useCanSeeDocuments();
   const inAgency = useIsInAgency();
@@ -87,13 +89,18 @@ export function ContactsPage() {
       label_id: label ?? undefined,
       source: origem ?? undefined,
       arrival: chegada ? "pending" : undefined,
+      referrals: indicou ? "made" : undefined,
     },
     identity,
     page,
     keepInMemory: !hiddenSearch,
     enabled: !refused,
   });
-  const chosen = [perfil, label, origem, chegada].filter(Boolean).length;
+  // Only the list tells it, not the search by CPF or CNPJ.
+  if (query.data && !identity && !query.isPlaceholderData && Boolean(query.data.has_referrals) !== hasReferrals) {
+    setHasReferrals(!hasReferrals);
+  }
+  const chosen = [perfil, label, origem, chegada, hasReferrals && indicou].filter(Boolean).length;
   const filtered = search !== "" || chosen > 0;
   // The empty answer of the earlier filters says nothing about these.
   const awaited = query.isPlaceholderData && query.data?.meta.total === 0;
@@ -110,7 +117,15 @@ export function ContactsPage() {
 
   function clear() {
     setHiddenSearch("");
-    void setAddress({ busca: null, perfil: null, etiqueta: null, origem: null, chegada: null, pagina: null });
+    void setAddress({
+      busca: null,
+      perfil: null,
+      etiqueta: null,
+      origem: null,
+      chegada: null,
+      indicou: null,
+      pagina: null,
+    });
     searchRef.current?.focus();
   }
 
@@ -176,6 +191,22 @@ export function ContactsPage() {
           </NativeSelect>
         )}
       </FormField>
+      {hasReferrals && (
+        <FormField label="Indicações">
+          {(control) => (
+            <NativeSelect
+              {...control}
+              value={indicou ?? ""}
+              onChange={(event) =>
+                void setAddress({ indicou: address.indicou.parse(event.target.value), pagina: null })
+              }
+            >
+              <NativeSelectOption value="">Todos</NativeSelectOption>
+              <NativeSelectOption value="1">Quem indicou alguém</NativeSelectOption>
+            </NativeSelect>
+          )}
+        </FormField>
+      )}
     </>
   );
 
@@ -218,8 +249,13 @@ export function ContactsPage() {
         }
       />
       <div className="space-y-2">
-        <div className="grid items-end gap-3 lg:grid-cols-3 xl:grid-cols-[2fr_1fr_1fr_1fr]">
-          <div className="lg:col-span-3 xl:col-span-1">
+        <div
+          className={cn(
+            "grid items-end gap-3",
+            hasReferrals ? "lg:grid-cols-4" : "lg:grid-cols-3 xl:grid-cols-[2fr_1fr_1fr_1fr]",
+          )}
+        >
+          <div className={hasReferrals ? "lg:col-span-4" : "lg:col-span-3 xl:col-span-1"}>
             <SearchField
               ref={searchRef}
               label={
@@ -265,7 +301,7 @@ export function ContactsPage() {
         </div>
       )}
       <ResultMessage
-        scope={`${search} ${perfil} ${label} ${origem} ${chegada}`}
+        scope={`${search} ${perfil} ${label} ${origem} ${chegada} ${indicou}`}
         text={
           total === undefined || query.isPlaceholderData || refused || filtering
             ? undefined
@@ -399,7 +435,7 @@ export function ContactsPage() {
             variant="outline"
             className="h-11"
             onClick={() => {
-              void setAddress({ perfil: null, etiqueta: null, origem: null, chegada: null, pagina: null });
+              void setAddress({ perfil: null, etiqueta: null, origem: null, chegada: null, indicou: null, pagina: null });
               setFiltering(false);
             }}
           >

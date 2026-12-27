@@ -1,5 +1,5 @@
 import { brandName } from "../brand";
-import { isList, type Card, type Result, type SourceValue, type Unit } from "./panel";
+import { isList, type Card, type Column, type Result, type SourceValue, type Unit } from "./panel";
 
 // A spreadsheet runs a cell that starts with one of these, also after spaces, and quotes do not stop it. An apostrophe
 // does. The wide ones are the same signs of an Asian keyboard.
@@ -28,9 +28,27 @@ function ofResult(result: Extract<Result, { state: "ready" }>) {
   return hundredths(String(units)) + (unit === "percent" ? "%" : "");
 }
 
+type Heading = Pick<Column, "name" | "unit">;
+
+const linesOf = (columns: Heading[], rows: SourceValue[][]) => [
+  columns.map(({ name }) => text(name)),
+  ...rows.map((row) => columns.map(({ unit }, index) => cell(row[index] ?? null, unit))),
+];
+
+// The notes go after an empty line, out of the table. The file may be opened by who never saw the screen.
+function fileOf(lines: string[][], notes: string[]) {
+  const all = notes.length ? [...lines, [], ...notes.map((note) => [text(note)])] : lines;
+  return `\ufeff${all.map((line) => line.join(";")).join("\r\n")}\r\n`;
+}
+
 /**
- * The file of one card, as Excel in Portuguese opens it: `;` between cells, comma in the decimals, and the mark that keeps
- * the accents. `result` is what `calculate` gave to a card with a formula. Undefined while there is nothing to save:
+ * The file of a table, as Excel in Portuguese opens it: `;` between cells, comma in the decimals, and the mark that keeps
+ * the accents. Money is in cents.
+ */
+export const csvOfRows = (columns: Heading[], rows: SourceValue[][], notes: string[]) => fileOf(linesOf(columns, rows), notes);
+
+/**
+ * The file of one card. `result` is what `calculate` gave to a card with a formula. Undefined while there is nothing to save:
  * loading, failed, without access, or only columns that say who a person is, which never leave. `said` is what the screen
  * says of the card, as its period: it goes at the end, before what the file says of itself.
  */
@@ -43,8 +61,7 @@ export function csvOf(card: Card, result?: Result, said: string[] = []): string 
   if ("unit" in read && isList(read)) {
     const kept = read.columns.flatMap((column, index) => (column.isPerson ? [] : [{ ...column, index }]));
     if (!kept.length) return undefined;
-    lines.push(kept.map(({ name }) => text(name)));
-    for (const row of read.rows) lines.push(kept.map(({ unit, index }) => cell(row[index] ?? null, unit)));
+    lines.push(...linesOf(kept, read.rows.map((row) => kept.map(({ index }) => row[index] ?? null))));
     if (!read.isWhole) {
       notes.push(`Este arquivo tem só as primeiras ${read.rows.length.toLocaleString("pt-BR")} linhas do cartão.`);
     }
@@ -53,9 +70,7 @@ export function csvOf(card: Card, result?: Result, said: string[] = []): string 
     lines.push([text("Cartão"), text("Valor")], [text(card.title), value]);
   }
   if (read.isPartial) notes.push("Este cartão não cobre todos os livros.");
-  // After an empty line, out of the table. The file may be opened by who never saw the card.
-  if (notes.length) lines.push([], ...notes.map((note) => [text(note)]));
-  return `\ufeff${lines.map((line) => line.join(";")).join("\r\n")}\r\n`;
+  return fileOf(lines, notes);
 }
 
 /** From the title, with what any system accepts in a file name. */

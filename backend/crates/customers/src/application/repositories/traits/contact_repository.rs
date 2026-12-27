@@ -136,6 +136,8 @@ pub struct ContactFilter {
     pub source: Option<LeadSource>,
     /// Arrived from an agency, and the broker still has something to do about it.
     pub has_pending_arrival: bool,
+    /// Referred somebody that the reader sees.
+    pub has_made_referral: bool,
 }
 
 #[async_trait]
