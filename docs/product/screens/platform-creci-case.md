@@ -69,7 +69,7 @@ After any of them: toast "Conferência aprovada.", "Pedido recusado." or "Confer
 | Own request | the data, without card and without decision: "É o seu CRECI. Outra pessoa da equipe precisa conferir." |
 | 409 in "Aprovar" and "Recusar": decided by another person, the data changed, or another person was checked with this number since the page was read. "Suspender" never has it | in the sheet, what was written stays: "Este pedido mudou enquanto você conferia. Recarregue para ver como está." and "Recarregar" |
 | 422 | on the field; without a field, on top of the sheet |
-| No answer, 5xx | "Não deu para confirmar se a decisão foi salva. Recarregue antes de repetir." and "Recarregar". Until then the sheet does not send |
+| No answer, 5xx | "Não deu para confirmar se a decisão foi salva. Recarregue antes de repetir." and "Recarregar". Until then no sheet of this case sends, also after closing and opening it |
 | "Recarregar" | closes the sheet and reads the case again. The reason and the message come back when the same sheet is opened; the four confirmations do not |
 | Entry ended | `platform-entry.md` |
 

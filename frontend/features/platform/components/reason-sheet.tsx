@@ -47,10 +47,10 @@ export function ReasonSheet({ children, ...props }: Props & { children: React.Re
   );
 }
 
-function ReasonForm({ kind, check, onSaved, onReload }: Props) {
+function ReasonForm({ kind, check, ...answers }: Props) {
   const { draft, setDraft } = useArea();
   const { submit: submitLabel, pending, done } = texts[kind];
-  const { failure, isStopped, send } = useDecision(done, { onSaved, onReload });
+  const { failure, isStopped, send } = useDecision(done, answers);
   const userId = check.user_id;
   const written = draft?.userId === userId && draft.kind === kind ? draft : undefined;
   const form = useForm({

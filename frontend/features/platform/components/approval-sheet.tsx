@@ -38,9 +38,9 @@ export function ApprovalSheet({
   );
 }
 
-function ApprovalForm({ check, onSaved, onReload }: SheetProps) {
+function ApprovalForm({ check, ...answers }: SheetProps) {
   const hasCard = check.state === "waiting";
-  const { failure, isStopped, send } = useDecision("Conferência aprovada.", { onSaved, onReload });
+  const { failure, isStopped, send } = useDecision("Conferência aprovada.", answers);
   const form = useForm({
     resolver: zodResolver(approvalSchema),
     defaultValues: {

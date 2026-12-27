@@ -302,11 +302,25 @@ describe("approving", () => {
     await userEvent.click(form.getByRole("button", { name: "Aprovar conferência" }));
     expect(await form.findByText("Não deu para confirmar se a decisão foi salva. Recarregue antes de repetir.")).toBeVisible();
     expect(form.getByRole("button", { name: "Aprovar conferência" })).toBeDisabled();
-    await userEvent.click(form.getByRole("button", { name: "Recarregar" }));
+
+    // Closed and opened again, in this sheet or in the other, it still waits for the reading.
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Recusar");
+    expect((await sheet("Recusar")).getByRole("button", { name: "Recusar pedido" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Aprovar");
+    const again = await sheet("Aprovar");
+    expect(again.getByText("Não deu para confirmar se a decisão foi salva. Recarregue antes de repetir.")).toBeVisible();
+    expect(again.getByRole("button", { name: "Aprovar conferência" })).toBeDisabled();
+    await userEvent.click(again.getByRole("button", { name: "Recarregar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await press("Aprovar");
     // The confirmations are of what was seen before.
     expect((await sheet("Aprovar")).queryAllByRole("checkbox", { checked: true })).toEqual([]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Aprovar conferência" })).toBeEnabled());
     expect(sent).toHaveLength(1);
   });
 

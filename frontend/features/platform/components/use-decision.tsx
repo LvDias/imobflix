@@ -13,7 +13,10 @@ import type { SheetProps } from "./decision";
 const mustReload = (error: Error) => hasStatus(error, 409) || isUnconfirmed(error);
 
 /** Sends a decision once. After a lost answer, or a case that changed, only reading it again lets another be sent. */
-export function useDecision(done: string, { onSaved, onReload }: Pick<SheetProps, "onSaved" | "onReload">) {
+export function useDecision(
+  done: string,
+  { onSaved, onReload, doubt, onDoubt }: Pick<SheetProps, "onSaved" | "onReload" | "doubt" | "onDoubt">,
+) {
   const { ask } = useArea();
   const late = useLateFailure(decisionLost);
   const placeOf = useSheetPlace();
@@ -27,8 +30,10 @@ export function useDecision(done: string, { onSaved, onReload }: Pick<SheetProps
     try {
       await ask(request);
     } catch (error) {
-      if (!(error instanceof Error) || isOfTheArea(error) || late(error)) return;
-      if (!showFieldFailure(form, error)) setFailure(error);
+      if (!(error instanceof Error) || isOfTheArea(error)) return;
+      const isLate = late(error);
+      if (mustReload(error)) onDoubt(error);
+      else if (!isLate && !showFieldFailure(form, error)) setFailure(error);
       return;
     }
     late.answered();
@@ -36,10 +41,11 @@ export function useDecision(done: string, { onSaved, onReload }: Pick<SheetProps
     onSaved(placeOf() === "shown");
   }
 
+  const shown = doubt ?? failure;
   return {
     send,
-    isStopped: Boolean(failure && mustReload(failure)),
-    failure: failure && <DecisionFailure error={failure} onReload={onReload} />,
+    isStopped: Boolean(doubt),
+    failure: shown && <DecisionFailure error={shown} onReload={onReload} />,
   };
 }
 

@@ -16,6 +16,9 @@ export type SheetProps = {
   onOpenChange: (open: boolean) => void;
   onSaved: (isInSight: boolean) => void;
   onReload: () => void;
+  /** Why nothing may be sent until the case is read again. It outlives the sheet, which may be closed and opened. */
+  doubt?: Error;
+  onDoubt: (error: Error) => void;
 };
 
 export function Decision({
@@ -39,6 +42,8 @@ export function Decision({
     draft?.userId === check.user_id && draft.reopens ? draft.kind : undefined,
   );
 
+  const [doubt, setDoubt] = useState<Error>();
+
   const propsOf = (kind: Kind): SheetProps => ({
     check,
     open: sheet === kind,
@@ -57,8 +62,10 @@ export function Decision({
     onReload: () => {
       if (draft) setDraft({ ...draft, reopens: false });
       setSheet(undefined);
-      void onReload();
+      void onReload().then(() => setDoubt(undefined));
     },
+    doubt,
+    onDoubt: setDoubt,
   });
 
   return (
