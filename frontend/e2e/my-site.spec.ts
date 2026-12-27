@@ -92,7 +92,11 @@ async function serve(page: Page, { site: more, permissions, site_enabled = true,
     is_active: site.has_active_form,
     consent_text: site.has_active_form ? "Autorizo Ana Exemplo a falar comigo. Contato: ana@exemplo.com." : null,
   };
-  let rows = site.listings.chosen > 0 ? chosen : [];
+  let listings = site.listings.chosen > 0 ? [...chosen, ...others] : others;
+  const texts = new Map<string, Partial<Draft>>();
+  const elsewhere = (of: string, more: Partial<Listing>) => {
+    listings = listings.map((each) => (each.property_id === of ? { ...each, ...more, version: each.version + 1 } : each));
+  };
   const asked: string[] = [];
   await page.route("**/api/me", (route) =>
     route.fulfill({
@@ -132,27 +136,52 @@ async function serve(page: Page, { site: more, permissions, site_enabled = true,
     const path = pathname.replace("/api/site", "");
     asked.push(`${request.method()} ${path}`);
     const say = (data: Site | typeof form | Listing | Draft | Schemas["SiteAddressAvailabilityDto"]) => route.fulfill({ json: { data } });
-    const asRow = [...chosen, ...others].find(({ property_id }) => path.endsWith(property_id)) ?? row(1);
+    const refuse = (status: number, code: string, message: string, field: string | null = null) =>
+      route.fulfill({ status, json: { error: { code, field, message } } });
+    const stale = () => refuse(409, "conflict", "Mudou em outro lugar.");
+    const rowOf = () => listings.find(({ property_id }) => path.endsWith(property_id))!;
     if (request.method() === "DELETE") {
-      rows = rows.filter(({ property_id }) => !path.endsWith(property_id));
-      return say({ ...asRow, is_chosen: false, is_shown: false, highlight_position: null, holds: ["not_checked"], version: asRow.version + 1 });
+      const { property_id, version } = rowOf();
+      if (Number(searchParams.get("version")) !== version) return stale();
+      elsewhere(property_id, { is_chosen: false, is_shown: false, highlight_position: null, holds: ["not_checked"] });
+      return say(rowOf());
     }
     if (request.method() === "PUT") {
       const body = request.postDataJSON();
       if (path === "/form") {
+        if (body.version !== form.version) return stale();
         const { consent_text, is_active, policy_url } = body;
         form = { consent_text, is_active, policy_url, notice: null, consent_version: 1, version: form.version + 1 };
         site = { ...site, has_active_form: body.is_active };
         return say(form);
       }
       if (path === "/highlights") {
-        rows = rows.map((each) => {
+        listings = listings.map((each) => {
           const place = body.property_ids.indexOf(each.property_id);
           return { ...each, highlight_position: place < 0 ? null : place + 1 };
         });
         return route.fulfill({ status: 204 });
       }
-      if (path.startsWith("/listings/")) return say({ ...asRow, is_chosen: true, is_shown: true, holds: [], version: asRow.version + 1 });
+      if (path.startsWith("/listings/")) {
+        const change: Schemas["SaveMySiteListingBody"] = body;
+        const { holds, new_photos, property_id, purposes, version } = rowOf();
+        if (change.version !== version || change.source_hash !== draftOf(rowOf()).source_hash) return stale();
+        const phone = [change.title, change.description].join(" ").match(/\(\d{2}\) \d{5}-\d{4}/)?.[0];
+        if (phone && !change.accepts_findings) {
+          return refuse(422, "validation_error", `Os textos parecem ter: telefone “${phone}”. Confira antes de salvar.`, "accepts_findings");
+        }
+        const left = holds.filter((hold) => hold !== "not_checked");
+        texts.set(property_id, { site_title: change.title, site_description: change.description });
+        elsewhere(property_id, {
+          is_chosen: true,
+          is_shown: left.length === 0 && purposes.some((purpose) => purpose.holds.length === 0),
+          holds: left,
+          has_changed_text: false,
+          new_photos: change.keeps_new_photos ? new_photos : 0,
+        });
+        return say(rowOf());
+      }
+      if (body.version !== site.version) return stale();
       const change: Partial<Site> = {
         "": { accent: body.accent, headline: body.headline, whatsapp: body.whatsapp?.replace("+", "") ?? null },
         "/address": { address: body.address, suggested_address: null },
@@ -164,9 +193,9 @@ async function serve(page: Page, { site: more, permissions, site_enabled = true,
     }
     if (path === "/form") return say(form);
     if (path === "/address-availability") return say({ is_available: true });
-    if (path.startsWith("/listings/")) return say(draftOf(asRow));
+    if (path.startsWith("/listings/")) return say({ ...draftOf(rowOf()), ...texts.get(rowOf().property_id) });
     if (path === "/listings") {
-      let data = searchParams.get("is_chosen") === "false" ? others : rows;
+      let data = listings.filter(({ is_chosen }) => is_chosen === (searchParams.get("is_chosen") !== "false"));
       if (searchParams.get("only_ready") === "true") data = data.filter(({ purposes }) => purposes[0].holds.length === 0);
       if (searchParams.get("has_hold") === "true") data = data.filter(({ holds, purposes }) => holds.length > 0 || purposes.some((each) => each.holds.length > 0));
       return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
@@ -174,7 +203,7 @@ async function serve(page: Page, { site: more, permissions, site_enabled = true,
     return say(site);
   });
   await page.route(/\/api\/properties\/0193e0a0-0000-7000-8000-e\d+$/, (route) => route.fulfill({ json: { data: property } }));
-  return asked;
+  return { asked, elsewhere };
 }
 
 const others = [
@@ -184,6 +213,7 @@ const others = [
 
 const draftOf = (listing: Listing): Draft => ({
   ...listing,
+  source_hash: "lido",
   automatic_title: listing.title,
   site_title: null,
   site_description: "Apartamento claro, com sol da manhã.",
@@ -332,10 +362,56 @@ test("a property taken off gives the focus to the next one", async ({ page }) =>
   await serve(page);
   await open(page, "/meu-site#imoveis-no-site", 360);
   await button(page, "Mais ações de IM-0002").press("Enter");
-  await main(page).getByRole("listitem").filter({ hasText: "2 fotos novas" }).getByRole("button", { name: "Tirar do site" }).press("Enter");
+  await button(page, "Tirar do site IM-0002").press("Enter");
   await expect(page.getByText("Imóvel fora do site.")).toBeVisible();
   await expect(page.getByText(late)).toBeVisible();
   await expect(main(page).getByRole("listitem").filter({ hasText: "O texto do imóvel mudou" })).toBeFocused();
+});
+
+test("“Desfazer” brings the property back to its place, still telling of the new photos", async ({ page }) => {
+  const { asked } = await serve(page);
+  await open(page, "/meu-site#imoveis-no-site", 360);
+  await button(page, "Mais ações de IM-0002").press("Enter");
+  await button(page, "Tirar do site IM-0002").press("Enter");
+  await expect(page.getByText("Imóvel fora do site.")).toBeVisible();
+  await expect(button(page, "Mais ações de IM-0002")).toHaveCount(0);
+  await page.getByRole("button", { name: "Desfazer" }).press("Enter");
+  await expect(page.getByText("Imóvel de volta ao site.")).toBeVisible();
+  await expect(main(page).getByRole("listitem").filter({ hasText: "2 fotos novas" })).toBeVisible();
+  await expect(button(page, "Antes: IM-0002")).toHaveAttribute("aria-disabled", "true");
+  await expect(button(page, "Depois: IM-0002")).toBeVisible();
+  const writes = asked.filter((each) => !each.startsWith("GET"));
+  expect(writes).toEqual([`DELETE /listings/${id(2)}`, `PUT /listings/${id(2)}`, "PUT /highlights"]);
+});
+
+test("a check is refused over another device, and for what looks like a phone, before it goes to the list", async ({ page }) => {
+  const { elsewhere } = await serve(page);
+  await open(page, "/meu-site#imoveis-no-site", 360);
+  await expect(main(page).getByText("Falta conferir", { exact: true })).toBeVisible();
+  await button(page, "Mais ações de IM-0001").press("Enter");
+  await button(page, "Conferir textos e fotos IM-0001").press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Conferir textos e fotos" });
+  const mark = sheet.getByRole("checkbox", { name: /^Conferi os textos e as fotos/ });
+  const save = sheet.getByRole("button", { name: "Salvar" });
+  await expect(sheet.getByText("182,5 m²")).toBeVisible();
+  await mark.press("Space");
+  elsewhere(id(1), {});
+  await save.press("Enter");
+  await expect(sheet.getByText(/Estes dados foram alterados em outro lugar/)).toBeVisible();
+  await sheet.getByRole("button", { name: "Recarregar" }).press("Enter");
+  await expect(mark).not.toBeChecked();
+  await expect(sheet.getByText("182,5 m²")).toBeVisible();
+
+  await sheet.getByLabel("Descrição no site").fill("Ligue (62) 99999-0000.");
+  await mark.press("Space");
+  await save.press("Enter");
+  await expect(sheet.getByText("Os textos parecem ter: telefone “(62) 99999-0000”. Confira antes de salvar.")).toBeVisible();
+  await expectAccessible(page, 360);
+  await mark.press("Space");
+  await save.press("Enter");
+  await expect(page.getByText("Textos e fotos salvos.")).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await expect(main(page).getByText("Falta conferir", { exact: true })).toHaveCount(0);
 });
 
 test("the highlights change place with the keyboard, and the focus stays in the row", async ({ page }) => {
@@ -414,7 +490,7 @@ for (const [who, more] of [
   ["an account without the site", { site_enabled: undefined }],
 ] as const) {
   test(`for ${who} it is a page that does not exist, and nothing is asked`, async ({ page }) => {
-    const asked = await serve(page, { ...more, permissions: "permissions" in more ? [...more.permissions] : undefined });
+    const { asked } = await serve(page, { ...more, permissions: "permissions" in more ? [...more.permissions] : undefined });
     if (who.startsWith("an account")) {
       await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, properties_enabled: true } } }));
     }

@@ -263,7 +263,8 @@ properties.site_listings
   property_id UUID PK · workspace_id · code_number
   title TEXT ≤200 NULL (null: automatic) · description TEXT ≤5000
   highlight_position SMALLINT 1..6 NULL, unique in the account
-  is_chosen BOOLEAN · is_checked BOOLEAN · checked_at · checked_by_member_id · source_text_hash BYTEA
+  is_chosen BOOLEAN · is_checked BOOLEAN · checked_at · checked_by_member_id · seen_photo_ids UUID[]
+  source_text_hash BYTEA
   category · sale_price_cents · accepts_financing · accepts_exchange
   condominium_fee_cents · property_tax_cents · property_tax_period
   private_area · total_area · bedrooms · suites · bathrooms · parking_spaces
@@ -287,7 +288,8 @@ customers.site_lead_notices
 
 - `changed_at` moves only when something public changes. It is the `lastmod` of the sitemap.
 - `source_text_hash` is of the internal description at the check: it only tells that it changed.
-- `checked_at` also tells which photos are new. A property that only comes back, by "Desfazer", keeps the one of before (`keeps_new_photos`).
+- The draft of the check has `source_hash`, of the description, the city and the district of the property that were read. It is not stored: saving sends it back, and another one now is 409. `version` alone says nothing of a property that was never chosen, nor of the internal description.
+- `seen_photo_ids` has the photos that the person could see at the check, chosen or not: any other one that is ready is new, also one that was still being prepared, or that was sent while the check was open. A property that only comes back, by "Desfazer", keeps the ones of before (`keeps_new_photos`).
 - Three migrations, one for each module, all `20261230100000`. The one of `customers` begins with `SET LOCAL lock_timeout = '3s';`. **Only additions:** the previous version of the API goes on reading everything.
 - **Refresh of the copy:** one function of `properties`, called by the only repository method that changes these columns, in its transaction. Statuses changed by a rental, a departure or an erasure need no refresh: the gate reads the property.
 - Locks: the listing is always taken after its property, and nothing is locked after it. ADR 0004 gets one line.
@@ -505,7 +507,8 @@ Each one is already in the text above or in the screens. Reversible, and waiting
 - The order of the highlights reads every property chosen, 100 at a time. When that fails, the screen says so and offers to try again.
 - "Ligar imóvel", in a deal, searches the whole text of the interest: with "(o anúncio já tinha mudado)" it may find nothing. The link of the code may open an empty list, when the property was removed.
 - The consent keeps the WhatsApp that was put in it. Changing the number later does not change it.
-- "Conferir textos e fotos" does not repeat the text of the site beside the one of the property: it is in the field above. The type of the property appears only inside the automatic title.
+- "Conferir textos e fotos" does not repeat the text of the site beside the one of the property: it is in the field above.
+- The specification keeps the name of the condominium out of the site, but the description starts from the internal one, which may have it. Neither the search for findings nor the mark of who checks speaks of it: whoever reads the text takes it out.
 - Whoever leaves the first time at step 4 comes back to the page, not to the step.
 - With text at 200%, the longest problem of the address may take a third line and push what is below.
 

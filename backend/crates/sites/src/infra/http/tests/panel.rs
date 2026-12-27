@@ -75,7 +75,7 @@ async fn who_may_not_take_care_of_the_account_changes_and_reads_nothing() {
     let body = json!({
         "version": 1, "headline": null, "accent": "blue", "whatsapp": null, "address": "outro",
         "is_on": false, "is_used": false, "is_active": false, "consent_text": "x", "policy_url": null,
-        "title": null, "description": null, "photos": [], "is_checked": true, "property_ids": [],
+        "source_hash": "x", "title": null, "description": null, "photos": [], "is_checked": true, "property_ids": [],
     });
     // The ones that refuse a field of another route.
     let body_of = |path: &str| match path {
@@ -390,7 +390,7 @@ async fn a_text_that_waits_for_the_broker_never_reaches_the_public() {
         ),
     ] {
         let mut listing = json!({
-            "version": 0, "title": null, "description": null, "photos": [], "is_checked": true
+            "version": 0, "source_hash": "x", "title": null, "description": null, "photos": [], "is_checked": true
         });
         listing[field] = value;
         let path = format!("/site/listings/{}", Uuid::now_v7());
@@ -486,7 +486,7 @@ async fn the_properties_of_the_panel_go_to_their_port() {
     let id = Uuid::now_v7();
     let one = format!("/site/listings/{id}");
     let listing = json!({
-        "version": 0, "title": null, "description": null, "photos": [], "is_checked": true
+        "version": 0, "source_hash": "x", "title": null, "description": null, "photos": [], "is_checked": true
     });
     let empty = scene.as_ana("GET", "/site/listings", json!({})).await;
     assert_eq!(empty.json()["meta"]["per_page"], 20);

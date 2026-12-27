@@ -77,7 +77,7 @@ pub fn public(table: &str) -> String {
 
 /// Called by who changes these columns, in the same transaction and with the property locked. Without a change that
 /// the public sees, nothing is written. A place that was typed again is a text that nobody checked: the property leaves
-/// the site until it is, and a form that was open does not check it.
+/// the site until it is. A form that was open does not check it, neither of a property that has no row yet: `source_hash`.
 pub async fn refresh(
     conn: &mut PgConnection,
     workspace_id: Uuid,

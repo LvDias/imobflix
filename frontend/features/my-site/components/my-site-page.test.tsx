@@ -34,6 +34,7 @@ describe("the first time", () => {
 
     expect(await screen.findByRole("heading", { name: "Aparência" })).toHaveFocus();
     await userEvent.click(screen.getByRole("radio", { name: "Azul" }));
+    expect(screen.getByRole("img", { name: "Foto para o site" })).toHaveAttribute("src", broker.photo_url);
     await userEvent.click(screen.getByRole("radio", { name: /^Usar no site/ }));
     await next();
 
@@ -102,6 +103,22 @@ describe("the first time", () => {
     await next();
     expect(await screen.findByText("Este endereço acabou de ser escolhido por outra pessoa. Tente outro.")).toBeInTheDocument();
     expect(address).toHaveFocus();
+  });
+
+  it("says that another address is one of the changes of the year, on the way back to the first step", async () => {
+    const { sent } = serveSite({ site: newSite, form: newForm });
+    open();
+    const limit = /Você pode mudar até 5 vezes por ano\./;
+    await screen.findByRole("textbox", { name: /Endereço do site/ });
+    expect(screen.queryByText(limit)).not.toBeInTheDocument();
+    await next();
+    await screen.findByRole("heading", { name: "Aparência" });
+    await click("Voltar");
+    expect(await screen.findByText(limit)).toBeInTheDocument();
+    // The same address goes on without being sent again.
+    await next();
+    await screen.findByRole("heading", { name: "Aparência" });
+    expect(sent.map(({ what }) => what)).toEqual(["/address"]);
   });
 
   it("asks for one way to be reached, and with the form off leaves no text to finish", async () => {
@@ -343,6 +360,20 @@ describe("the page after it", () => {
     expect(await screen.findByText(/5 vezes nos últimos 12 meses\. Vai poder mudar de novo em 05\/03\/2027\./)).toBeInTheDocument();
   });
 
+  it("closes the sheet after the last change, and says the limit only when it is opened again", async () => {
+    serveSite({ site: { ...readySite, address_changes_left: 1 } });
+    open();
+    await click(/^Endereço/);
+    await click("Alterar Endereço");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar endereço" }));
+    await userEvent.type(sheet.getByRole("textbox", { name: /Endereço do site/ }), "-2");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("Dados salvos.")).toBeInTheDocument();
+    await click("Alterar Endereço");
+    expect(await screen.findByText(/Você já mudou o endereço 5 vezes/)).toBeInTheDocument();
+  });
+
   it("says the limit of changes when another device took the last one", async () => {
     serveSite();
     const limit = "Você já mudou o endereço 5 vezes nos últimos 12 meses. Vai poder mudar de novo em 05/03/2027.";
@@ -361,9 +392,12 @@ describe("the page after it", () => {
   });
 
   it("offers the new photo of the profile", async () => {
-    const { sent } = serveSite({ site: { ...readySite, portrait: { images: [], is_outdated: true } } });
+    const old = { url: "/api/site/preview/portrait/160", width: 160, height: 160 };
+    const { sent } = serveSite({ site: { ...readySite, portrait: { images: [old], is_outdated: true } } });
     open();
     await click(/Aparência/);
+    expect(screen.getByRole("img", { name: "Sua foto no site" })).toHaveAttribute("src", old.url);
+    expect(screen.getByRole("img", { name: "Foto nova do seu perfil" })).toHaveAttribute("src", broker.photo_url);
     expect(screen.getByText(/Depois da troca, quem já abriu o site pode ver a anterior por até 1 hora\./)).toBeInTheDocument();
     await click("Usar a nova");
     await waitFor(() => expect(screen.queryByText(/A foto do seu perfil mudou/)).not.toBeInTheDocument());

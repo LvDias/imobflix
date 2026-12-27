@@ -270,6 +270,7 @@ impl ListingDesk for DeskOfSites {
                     caption: shown.caption,
                 })
                 .collect(),
+            source_hash: found.draft.source_hash,
         })
     }
 
@@ -278,6 +279,7 @@ impl ListingDesk for DeskOfSites {
         let request = properties::SaveSiteListingRequest {
             property_id: listing.property_id,
             version: listing.version,
+            source_hash: listing.source_hash,
             title: listing.title,
             description: listing.description,
             photos: photos
@@ -288,6 +290,7 @@ impl ListingDesk for DeskOfSites {
                 .collect(),
             is_checked: listing.is_checked,
             accepts_findings: listing.accepts_findings,
+            seen_photo_ids: listing.seen_photo_ids,
             keeps_new_photos: listing.keeps_new_photos,
         };
         let view = self.0.save.handle(actor, request).await?;

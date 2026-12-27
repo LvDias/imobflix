@@ -15,5 +15,5 @@ VALUES (id('s', 9), id('a', 99), id('u', 9), true, 'blue', now(), 1, now(), now(
 INSERT INTO sites.templates VALUES (id('t', 9), id('a', 99), 'Perdido', '{"format": 1, "accent": "blue"}', 1, now(), now());
 INSERT INTO sites.addresses VALUES ('endereco-nove', id('s', 9), id('a', 99), true, now());
 INSERT INTO properties.site_listings (property_id, workspace_id, code_number, is_chosen, is_checked, checked_at,
-    checked_by_member_id, source_text_hash, category, guarantees, state, city, district, published_at, changed_at, version)
-VALUES (id('i', 5), id('a', 1), 5, true, true, now(), id('m', 1), sha256('old'), 'house', '{}', 'GO', 'Cidade', 'Bairro', now(), now(), 1);
+    checked_by_member_id, seen_photo_ids, source_text_hash, category, guarantees, state, city, district, published_at, changed_at, version)
+VALUES (id('i', 5), id('a', 1), 5, true, true, now(), id('m', 1), '{}', sha256('old'), 'house', '{}', 'GO', 'Cidade', 'Bairro', now(), now(), 1);

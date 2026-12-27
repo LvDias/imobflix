@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet } from "@/components/shared/form-sheet";
@@ -52,6 +53,14 @@ export function ListingsSection({
     }
   }
 
+  const router = useRouter();
+  function showSheet(isOpen: boolean) {
+    control.sheet.onOpenChange(isOpen);
+    // The same property may be asked for again: only an address that changes opens its sheet.
+    // Not when a save ends after the person left for another page.
+    if (!isOpen && checking && window.location.pathname === "/meu-site") router.replace("/meu-site", { scroll: false });
+  }
+
   function open(opener: HTMLElement, ids?: string[]) {
     setTask({ ids, done: 0 });
     control.show(opener);
@@ -95,7 +104,7 @@ export function ListingsSection({
 
   const id = task.ids?.[task.done];
   const next = () => {
-    if (task.done + 1 === (task.ids?.length ?? 0)) return control.sheet.onOpenChange(false);
+    if (task.done + 1 === (task.ids?.length ?? 0)) return showSheet(false);
     setTask({ ...task, done: task.done + 1 });
     setTimeout(() => titleRef.current?.focus());
   };
@@ -146,7 +155,7 @@ export function ListingsSection({
           );
         }}
       </RecordBlock>
-      <FormSheet title={id ? "Conferir textos e fotos" : "Escolher imóveis"} roomy titleRef={titleRef} startsAtTitle={Boolean(id)} {...control.sheet}>
+      <FormSheet title={id ? "Conferir textos e fotos" : "Escolher imóveis"} roomy titleRef={titleRef} startsAtTitle={Boolean(id)} {...control.sheet} onOpenChange={showSheet}>
         {id && task.ids ? (
           <div key={id} className="space-y-6">
             {task.ids.length > 1 && (

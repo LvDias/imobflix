@@ -21,6 +21,8 @@ const refusalOf = (error: unknown) =>
 export function AddressForm({ site, ...place }: FormPlace & { site: MySite }) {
   const { changeAddress } = useSiteWrites();
   const [version] = useState(site.version);
+  // Also in the first time, on the way back: another address there is already one of the 5 changes.
+  const [isChange] = useState(Boolean(site.address));
   const [free, setFree] = useState<string>();
   const last = useRef<string>(undefined);
   const form = useForm<z.input<typeof addressSchema>, unknown, z.output<typeof addressSchema>>({
@@ -63,6 +65,7 @@ export function AddressForm({ site, ...place }: FormPlace & { site: MySite }) {
         return true;
       }}
     >
+      {isChange && <p className="text-sm">O endereço antigo vai levar ao novo. Você pode mudar até 5 vezes por ano.</p>}
       {/* The answer comes when the field is left: its two lines are there before it, and nothing else moves. */}
       <div className="space-y-2">
         <FormField

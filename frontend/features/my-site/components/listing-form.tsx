@@ -13,7 +13,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { Money } from "@/components/shared/money-text";
-import { guaranteeLabels } from "@/components/shared/property-text";
+import { categoryLabels, guaranteeLabels } from "@/components/shared/property-text";
 import { RecordBlock } from "@/components/shared/record-block";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -21,10 +21,11 @@ import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
-import { useListedProperty, useListingDraft, useSiteWrites, type ListingDraft } from "../api/use-my-site";
+import { photosLast, useListedProperty, useListingDraft, useSiteWrites, type ListingDraft } from "../api/use-my-site";
 import { listingSchema } from "../schemas/site";
 import { photoLate } from "./words";
 
+const notRead = "Os dados do imóvel ainda não apareceram. Espere, ou tente de novo acima, antes de salvar.";
 const unconfirmed = "Não deu para confirmar se o imóvel foi para o site. Confira na lista antes de repetir.";
 
 export function ListingForm({
@@ -38,6 +39,7 @@ export function ListingForm({
 }) {
   const { reloadDraft } = useSiteWrites();
   const query = useListingDraft(id);
+  const { dataUpdatedAt } = query;
   const [turn, setTurn] = useState(0);
   return (
     <RecordBlock query={query} headingRef={titleRef} what="este imóvel">
@@ -46,6 +48,10 @@ export function ListingForm({
           key={turn}
           draft={draft}
           onSaved={onSaved}
+          // After the computer slept. A photo that fails with a new address is not asked for again and again.
+          onPhotoError={() => {
+            if (Date.now() - dataUpdatedAt > photosLast) void query.refetch({ cancelRefetch: false });
+          }}
           onReload={async () => {
             await reloadDraft(id);
             setTurn((last) => last + 1);
@@ -61,13 +67,33 @@ type Checked = z.output<typeof listingSchema>;
 const textsOf = ({ description, photos, title }: Checked) =>
   JSON.stringify([title, description, photos.map(({ caption, is_chosen }) => is_chosen && caption)]);
 
-function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved: () => void; onReload: () => Promise<unknown> }) {
+function DraftForm({
+  draft: current,
+  onSaved,
+  onReload,
+  onPhotoError,
+}: {
+  draft: ListingDraft;
+  onSaved: () => void;
+  onReload: () => Promise<unknown>;
+  onPhotoError: () => void;
+}) {
   const { saveListing } = useSiteWrites();
-  const { code, has_changed_text, is_chosen: isOnSite, new_photos, photos, property_id: id, version } = draft;
+  // As it was opened: read again under the form, a newer version would go with the texts of the one before.
+  const [draft] = useState(current);
+  const newest = new Map(current.photos.map(({ images, photo_id }) => [photo_id, images]));
+  // Only the addresses of the photos are of the last reading.
+  const photos = draft.photos.map((photo) => ({
+    ...photo,
+    images: photo.images.length > 0 ? (newest.get(photo.photo_id) ?? photo.images) : [],
+  }));
+  const { code, has_changed_text, is_chosen: isOnSite, new_photos, property_id: id, source_hash, version } = draft;
   const [failure, setFailure] = useState<Error>();
   // What the server found in these texts. With another text it looks again.
   const [found, setFound] = useState<{ texts: string; message: string }>();
   const [isCompared, setCompared] = useState(false);
+  const isCopiedRead = useListedProperty(id).data !== undefined;
+  const [isEarly, setEarly] = useState(false);
   const ref = useRef<HTMLFormElement>(null);
   const saidLate = useLateFailure(unconfirmed, { recordId: id });
   const form = useForm<z.input<typeof listingSchema>, unknown, Checked>({
@@ -90,9 +116,13 @@ function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved:
 
   async function save(values: Checked) {
     setFailure(undefined);
+    // Who saves says that everything the public will see was read.
+    setEarly(!isCopiedRead);
+    if (!isCopiedRead) return;
     const texts = textsOf(values);
     try {
       await saveListing(id, version, {
+        source_hash,
         title: values.title || null,
         description: values.description || null,
         photos: values.photos
@@ -100,6 +130,8 @@ function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved:
           .map(({ caption, photo_id }) => ({ photo_id, caption: caption || null })),
         is_checked: values.is_checked,
         accepts_findings: found?.texts === texts,
+        // One without an image was not offered: it is told when it is ready.
+        seen_photo_ids: photos.filter(({ images }) => images.length > 0).map(({ photo_id }) => photo_id),
       });
     } catch (error) {
       if (saidLate(error)) return;
@@ -134,7 +166,7 @@ function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved:
         <p className="font-semibold wrap-anywhere">
           {draft.title}, {code}
         </p>
-        <p>O público vê só o que está aqui.</p>
+        <p>O público vê só o que está aqui e o dia em que o imóvel entrou no site.</p>
       </div>
       <Copied id={id} />
       <FormField label="Título no site" help={`Sem título próprio, aparece: ${draft.automatic_title}.`} error={errors.title?.message}>
@@ -164,7 +196,7 @@ function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved:
         {photos.length === 0 && <p className="text-sm">Este imóvel ainda não tem foto.</p>}
         {photos.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            Tire fotos com pessoas, placas, documentos ou o número do imóvel. {photoLate}
+            Tire fotos com pessoas, placas, documentos ou o número do imóvel. Abra a foto para ver no tamanho do site. {photoLate}
           </p>
         )}
         {new_photos > 0 && (
@@ -182,9 +214,25 @@ function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved:
           {photos.map(({ images, photo_id }, index) => (
             <li key={photo_id} className="min-w-0 space-y-2 rounded-lg border p-3 text-sm">
               {images[0] ? (
-                // The browser asks the storage directly: the image cache of Next would keep a copy.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={images[0].url} alt={`Foto ${index + 1} de ${photos.length}`} loading="lazy" className="aspect-4/3 w-full rounded-md bg-muted object-contain" />
+                <a
+                  href={images.at(-1)?.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  {/* The browser asks the storage directly: the image cache of Next would keep a copy. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={images[0].url}
+                    srcSet={images.map(({ url, width }) => `${url} ${width}w`).join(", ")}
+                    sizes="(min-width: 640px) 24rem, 100vw"
+                    alt={`Foto ${index + 1} de ${photos.length}`}
+                    loading="lazy"
+                    onError={onPhotoError}
+                    className="aspect-4/3 w-full rounded-md bg-muted object-contain"
+                  />
+                  <span className="sr-only"> (abre em outra aba)</span>
+                </a>
               ) : (
                 <p>A foto {index + 1} ainda está sendo preparada, ou não deu para preparar.</p>
               )}
@@ -213,6 +261,11 @@ function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved:
             <p className="wrap-anywhere">{found.message}</p>
             <p>Se estiver certo, marque de novo que você conferiu e salve.</p>
           </FormAlert>
+        </div>
+      )}
+      {isEarly && !isCopiedRead && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{notRead}</FormAlert>
         </div>
       )}
       <Controller
@@ -283,6 +336,8 @@ function Copied({ id }: { id: string }) {
           return (
             <FilledValues
               rows={[
+                { label: "Tipo", value: categoryLabels[property.category] },
+                property.status === "reserved" && { label: "Situação", value: "Reservado" },
                 purpose !== "rent" && { label: "Preço de venda", value: money(property.sale_price_cents) },
                 purpose !== "rent" && { label: "Aceita financiamento", value: yes(property.accepts_financing) },
                 purpose !== "rent" && { label: "Aceita permuta", value: yes(property.accepts_exchange) },

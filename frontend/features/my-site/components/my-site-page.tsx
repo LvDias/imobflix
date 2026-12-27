@@ -219,7 +219,8 @@ function SettingSheet({
 }
 
 function NewAddress({ site, ...place }: FormPlace & { site: MySite }) {
-  const { address_changes_left: left, next_address_change_on: next } = site;
+  // As it was opened: the fifth change is saved before the sheet closes, and does not say that it was refused.
+  const [{ address_changes_left: left, next_address_change_on: next }] = useState(site);
   if (left === 0) {
     return (
       <p className="text-sm">
@@ -227,12 +228,7 @@ function NewAddress({ site, ...place }: FormPlace & { site: MySite }) {
       </p>
     );
   }
-  return (
-    <>
-      <p className="text-sm">O endereço antigo vai levar ao novo. Você pode mudar até 5 vezes por ano.</p>
-      <AddressForm {...place} site={site} />
-    </>
-  );
+  return <AddressForm {...place} site={site} />;
 }
 
 function portraitFailure(error: Error) {
@@ -281,6 +277,9 @@ function Look({ site, broker }: { site: MySite; broker: Broker }) {
             A foto do seu perfil mudou. O site ainda mostra a anterior. Depois da troca, quem já abriu o site pode ver a anterior por até
             1 hora.
           </p>
+          {/* The browser asks the storage directly: the image cache of Next would keep a copy. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={broker.photo_url} alt="Foto nova do seu perfil" className="size-20 rounded-md object-cover" />
           <Button variant="outline" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isPending} onClick={() => void takeNew()}>
             {isPending ? "Trocando…" : "Usar a nova"}
           </Button>

@@ -224,15 +224,24 @@ fn the_address_of_a_property_has_no_accents_and_ends_with_the_code() {
 
 #[test]
 fn a_saved_listing_has_to_say_its_title_and_description_even_when_empty() {
-    let whole = json!({ "version": 0, "title": null, "description": null, "photos": [], "is_checked": true });
+    let whole = json!({
+        "version": 0, "source_hash": "x", "title": null, "description": null, "photos": [], "is_checked": true
+    });
     let id = Uuid::now_v7();
     let body: SaveMySiteListingBody = serde_json::from_value(whole.clone()).unwrap();
     let request = body.request(id);
     assert_eq!((request.property_id, request.title), (id, None));
     assert!(request.is_checked && !request.accepts_findings);
-    assert!(!request.keeps_new_photos);
+    assert!(!request.keeps_new_photos && request.seen_photo_ids.is_empty());
 
-    for field in ["version", "title", "description", "photos", "is_checked"] {
+    for field in [
+        "version",
+        "source_hash",
+        "title",
+        "description",
+        "photos",
+        "is_checked",
+    ] {
         let mut without = whole.clone();
         without.as_object_mut().unwrap().remove(field);
         assert!(

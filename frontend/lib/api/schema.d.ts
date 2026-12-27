@@ -9285,6 +9285,8 @@ export interface components {
             site_description?: string | null;
             /** @description Null: automatic_title is shown. */
             site_title?: string | null;
+            /** @description Of the texts and the place of the property that were read here. Saving sends it back. */
+            source_hash: string;
         };
         MySiteListingPageResponse: {
             data: components["schemas"]["MySiteListingRowDto"][];
@@ -11787,6 +11789,10 @@ export interface components {
             /** @description It only comes back as it was: the photos that came after the last check go on being new. */
             keeps_new_photos?: boolean;
             photos: components["schemas"]["ChosenSitePhotoBody"][];
+            /** @description The photos that were shown to be chosen, also the ones left out. Any other one is told as new when it is ready. */
+            seen_photo_ids?: string[];
+            /** @description The one that was read with the texts. The property changed after it: conflict. */
+            source_hash: string;
             title: string | null;
             /** Format: int64 */
             version: number;
@@ -37939,7 +37945,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first. refused, with the message to show: the site already has 200 properties */
+            /** @description conflict: someone else saved it first, or the property changed after it was read. refused, with the message to show: the site already has 200 properties */
             409: {
                 headers: {
                     [name: string]: unknown;
