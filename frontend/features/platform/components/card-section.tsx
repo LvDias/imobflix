@@ -70,7 +70,7 @@ export function CardSection({
       tabIndex={focuses ? -1 : undefined}
       src={address}
       alt={`Carteira enviada por ${check.full_name}`}
-      className={cn("rounded-md border", className)}
+      className={cn("rounded-md border print:hidden", className)}
       onLoad={onSeen}
       onError={() => {
         drop();

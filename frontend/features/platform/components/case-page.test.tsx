@@ -182,8 +182,10 @@ describe("the card", () => {
     check.has_photo = true;
     server.use(http.get(`${path}/photo`, () => (isInside ? webp() : entryEnded())));
     open();
-    expect(await screen.findByRole("img", { name: "Foto do perfil de Ana Exemplo" })).toBeVisible();
+    const profilePhoto = await screen.findByRole("img", { name: "Foto do perfil de Ana Exemplo" });
+    expect(profilePhoto).toBeVisible();
     await openCard();
+    for (const photo of [profilePhoto, card()]) expect(photo).toHaveClass("print:hidden");
     isInside = false;
     server.use(decides("refusal", entryEnded));
     await press("Recusar");

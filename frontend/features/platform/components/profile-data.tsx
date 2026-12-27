@@ -89,7 +89,7 @@ function ProfilePhoto({ userId, name }: { userId: string; name: string }) {
     <img
       src={address}
       alt={`Foto do perfil de ${name}`}
-      className="size-40 rounded-md border object-cover"
+      className="size-40 rounded-md border object-cover print:hidden"
       onError={() => setHasFailed(true)}
     />
   );

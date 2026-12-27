@@ -23,7 +23,7 @@ When checking again, or in a case found by the search, "Carteira" does not exist
 
 - Closed: "A foto só aparece quando você abrir. A abertura fica registrada, e {nome} vê a data." Button "Abrir a foto da carteira". Loading: "Abrindo…".
 - Open: the photo, at most as wide as the page, with "Ampliar" (in a `Dialog`, scrolling both ways) and "Fechar a foto". `alt`: "Carteira enviada por {nome}". From `lg`, beside the data of the profile, to compare without scrolling.
-- It is an image in memory, out of the cache of the readings: closing it, leaving, going to another page of the area or losing the entry drops it, and opening again is another record. The same goes for the profile photo, without the record.
+- It is an image in memory, out of the cache of the readings: closing it, leaving, going to another page of the area or losing the entry drops it, and opening again is another record. The same goes for the profile photo, without the record. Neither goes to a printed page.
 - Failure after the record (502): "A foto não abriu, e a tentativa ficou registrada. Tente de novo." No answer, or another 5xx: "A foto não abriu, e a tentativa pode ter ficado registrada. Verifique sua conexão e tente de novo." 409: the sentence and the button of the decision, below. 429: "Muitas fotos abertas em pouco tempo. Tente de novo em {N} minutos."
 - An image that cannot be read (422 on `card`): "Esta foto não abre. Você pode recusar com 'Não conseguimos ler a foto da carteira'."
 
