@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { columns, fitted, leastOf, nearest, pack } from "./arrange";
-import { catalog, cardOf, chartsOf, withChart } from "./catalog";
+import { catalog, cardOf, chartsOf, monthsUntil, withChart } from "./catalog";
 
 const small = { width: 3, height: 4 };
 const chart = { width: 6, height: 8 };
@@ -64,4 +64,11 @@ it("makes every card, drawn in any way, no smaller than what is not cut", () => 
       expect(card.height).toBeGreaterThanOrEqual(least.height);
       expect(Math.max(card.width, card.height)).toBeLessThanOrEqual(12);
     }
+});
+
+it("offers the months until the one of today, across the years, whatever the day", () => {
+  const months = monthsUntil("2026-03-31");
+  expect(months.slice(0, 4)).toEqual(["2026-03", "2026-02", "2026-01", "2025-12"]);
+  expect(months[12]).toBe("2025-03");
+  expect(months).toHaveLength(36);
 });

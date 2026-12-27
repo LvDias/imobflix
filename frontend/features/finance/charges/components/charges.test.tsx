@@ -158,6 +158,17 @@ function open(page: React.ReactNode, search = "?livro=empresa") {
 
 const openPage = () => open(<ChargesPage />);
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+// The main button of a step waits for a moment, against a double press.
+const pressReady = async (name: string) => {
+  await waitFor(() => expect(screen.getByRole("button", { name })).toBeEnabled());
+  await press(name);
+};
+const fillBill = async () => {
+  await type("Cobrança", "Internet");
+  await type("Valor de referência em reais", "100");
+  await userEvent.selectOptions(screen.getByLabelText("Categoria"), "Escritório");
+  await press("Continuar");
+};
 const confirm = async (name: string) =>
   userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name }));
 const type = async (label: string | RegExp, value: string) => {
@@ -255,20 +266,22 @@ describe("the charge form", () => {
     await type("Cobrança", "Anuidade do CRECI");
     expect(screen.getByLabelText("Responsável")).toHaveValue("ana");
     await type("Valor de referência em reais", "1234,5");
-    await userEvent.click(screen.getByRole("radio", { name: "Anual" }));
-    await userEvent.selectOptions(screen.getByLabelText("Mês"), "Janeiro");
-    await type("Dia do vencimento", "31");
-    expect(screen.getByText("Nos meses mais curtos, vale o último dia.")).toBeInTheDocument();
-    await type("Dia do aviso", "20");
-    expect(screen.getByText("Próximo vencimento: 31/01/2027. Aviso a partir de 20/01/2027.")).toBeInTheDocument();
     const category = screen.getByLabelText("Categoria");
     expect(within(category).queryByRole("option", { name: "Vendas diretas" })).not.toBeInTheDocument();
     await userEvent.selectOptions(category, "Escritório");
     await userEvent.selectOptions(screen.getByLabelText("Subcategoria (opcional)"), "Sala comercial");
     await userEvent.selectOptions(category, "Marketing");
     expect(screen.getByLabelText("Subcategoria (opcional)")).toHaveValue("");
+    await press("Continuar");
+    await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: "Vencimento e aviso" })).toHaveFocus());
+    await userEvent.click(screen.getByRole("radio", { name: "Anual" }));
+    await userEvent.selectOptions(screen.getByLabelText("Mês"), "Janeiro");
+    await type("Dia do vencimento", "31");
+    expect(screen.getByText("Nos meses mais curtos, vale o último dia.")).toBeInTheDocument();
+    await type("Dia do aviso", "20");
+    expect(screen.getByText("Próximo vencimento: 31/01/2027. Aviso a partir de 20/01/2027.")).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Forma"), "Cartão de crédito");
-    await press("Salvar");
+    await pressReady("Salvar");
     expect(await screen.findByText("Preencha este campo.")).toBeInTheDocument();
     expect(sent).toEqual([]);
     await userEvent.selectOptions(screen.getByLabelText("Cartão"), "Cartão Azul");
@@ -299,15 +312,19 @@ describe("the charge form", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("shows every missing field at once, the month and the card included", async () => {
+  it("shows every missing field of a step at once, the month and the card included", async () => {
     openPage();
     await screen.findByText("Aluguel");
     await press("Nova cobrança");
+    await press("Continuar");
+    expect(await screen.findAllByText("Preencha este campo.")).toHaveLength(3);
+    await waitFor(() => expect(screen.getByLabelText("Cobrança")).toHaveFocus());
+    await fillBill();
     await userEvent.click(await screen.findByRole("radio", { name: "Anual" }));
     await openDetails();
     await userEvent.selectOptions(screen.getByLabelText("Forma"), "Cartão de crédito");
-    await press("Salvar");
-    expect(await screen.findAllByText("Preencha este campo.")).toHaveLength(7);
+    await pressReady("Salvar");
+    expect(await screen.findAllByText("Preencha este campo.")).toHaveLength(4);
     expect(screen.getByLabelText("Mês")).toBeInvalid();
     expect(screen.getByLabelText("Cartão")).toBeInvalid();
   });
@@ -316,6 +333,7 @@ describe("the charge form", () => {
     openPage();
     await screen.findByText("Aluguel");
     await press("Nova cobrança");
+    await fillBill();
     const notice = screen.getByLabelText("Dia do aviso");
     expect(notice).toHaveAccessibleDescription("A partir deste dia, ela aparece no Início.");
     await type("Dia do vencimento", "3");

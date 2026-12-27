@@ -196,6 +196,7 @@ test("the captor writes the owner, the authorization and the rental, the owner o
     const form = dialog(page, "Registrar autorização");
     for (const { name } of [owner, second]) await form.getByRole("checkbox", { name }).check();
     await form.getByLabel("A quem foi dada").fill("Imobiliária Inventada");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("radio", { name: "Venda e locação" }).click();
     await form.getByLabel("Início").fill(businessDate());
     await form.getByRole("radio", { name: "Prazo indeterminado" }).click();

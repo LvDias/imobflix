@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useFormState, useWatch } from "react-hook-form";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
+import { useFormSteps } from "@/components/shared/form-steps";
 import { formatMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { OptionSelect } from "@/components/shared/option-select";
@@ -17,6 +18,11 @@ import { removeLoan, saveLoan, type Loan } from "../api/debts";
 import { dueDaysFrom, loanSchema } from "../schemas/debts";
 import { LastInstallments } from "./last-installments";
 import { RateField } from "./rate-field";
+
+const fieldsOfSteps = [
+  ["name", "installment", "monthly_rate"],
+  ["total_installments", "paid_installments", "next_due_on", "due_day"],
+] as const;
 
 export function LoanForm({
   bookId,
@@ -45,33 +51,19 @@ export function LoanForm({
       monthly_rate: opened?.monthly_rate?.replace(".", ",") ?? "",
     },
   });
+  const steps = useFormSteps(form, fieldsOfSteps);
   const { isDirty } = useFormState({ control: form.control });
   const dueDays = dueDaysFrom(useWatch({ control: form.control, name: "next_due_on" }));
-  return (
-    <RecordForm
-      form={form}
-      recordId={opened?.id}
-      onSave={(fields) => saveLoan(bookId, opened, fields, actionId(fields))}
-      done="Empréstimo salvo."
-      removal={
-        opened && {
-          label: "Excluir empréstimo",
-          title: "Excluir o empréstimo?",
-          description:
-            "Ele sai do total e do patrimônio. Se houver parcelas registradas aqui, é preciso desfazer cada uma antes, e os gastos delas também são excluídos.",
-          confirmLabel: "Excluir empréstimo",
-          done: "Empréstimo excluído.",
-          run: () => removeLoan(bookId, opened),
-        }
-      }
-      blockedBy={isOutdated ? outdatedId : undefined}
-      headingRef={headingRef}
-      onClose={onClose}
-    >
+  const main = (
+    <>
       <TextField form={form} name="name" label="Nome" />
       <FormField label="Valor da parcela em reais" error={form.formState.errors.installment?.message}>
         {(control) => <MoneyField {...control} {...form.register("installment")} />}
       </FormField>
+    </>
+  );
+  const installments = (
+    <>
       <div className="grid grid-cols-2 items-start gap-4 large-text:grid-cols-1">
         <TextField form={form} name="total_installments" label="Total de parcelas" numeric />
         <TextField form={form} name="paid_installments" label="Parcelas já pagas" numeric />
@@ -105,18 +97,66 @@ export function LoanForm({
           )}
         />
       )}
-      <RateField form={form} name="monthly_rate" label="Taxa de juros ao mês (%) (opcional)" />
+    </>
+  );
+  const rate = <RateField form={form} name="monthly_rate" label="Taxa de juros ao mês (%) (opcional)" />;
+
+  return (
+    <RecordForm
+      form={form}
+      recordId={opened?.id}
+      onSave={(fields) => saveLoan(bookId, opened, fields, actionId(fields))}
+      done="Empréstimo salvo."
+      removal={
+        opened && {
+          label: "Excluir empréstimo",
+          title: "Excluir o empréstimo?",
+          description:
+            "Ele sai do total e do patrimônio. Se houver parcelas registradas aqui, é preciso desfazer cada uma antes, e os gastos delas também são excluídos.",
+          confirmLabel: "Excluir empréstimo",
+          done: "Empréstimo excluído.",
+          run: () => removeLoan(bookId, opened),
+        }
+      }
+      steps={
+        opened
+          ? undefined
+          : {
+              control: steps,
+              items: [
+                {
+                  title: "O empréstimo",
+                  content: (
+                    <>
+                      {main}
+                      {rate}
+                    </>
+                  ),
+                },
+                { title: "Parcelas e vencimento", content: installments },
+              ],
+            }
+      }
+      blockedBy={isOutdated ? outdatedId : undefined}
+      headingRef={headingRef}
+      onClose={onClose}
+    >
       {opened && (
-        <LastInstallments
-          bookId={bookId}
-          loan={opened}
-          unsaved={isDirty}
-          outdatedId={outdatedId}
-          onOutdated={() => setOutdated(true)}
-          onClose={onClose}
-        />
+        <>
+          {main}
+          {installments}
+          {rate}
+          <LastInstallments
+            bookId={bookId}
+            loan={opened}
+            unsaved={isDirty}
+            outdatedId={outdatedId}
+            onOutdated={() => setOutdated(true)}
+            onClose={onClose}
+          />
+          <ExternalReference text={opened.external_reference} />
+        </>
       )}
-      <ExternalReference text={opened?.external_reference} />
     </RecordForm>
   );
 }

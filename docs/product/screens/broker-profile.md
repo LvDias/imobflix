@@ -52,6 +52,8 @@ Above the form, only with `creci_check` in the answer of the API, the card "Conf
 | "Site" | Priv | `type="url"`; adds `https://` when missing |
 | "Redes sociais" | Priv | repeatable: network + address |
 
+The address, which publishing asks for, is in view. "Outros telefones, site e redes sociais (opcional)" † is one closed row that says what is in it, or "Nada ainda"; it is open from the start when any of them is filled, and opens by itself when one is refused.
+
 **4. Atuação (`atuacao`)**
 
 | Field | Visibility | Notes |

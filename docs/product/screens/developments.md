@@ -68,7 +68,9 @@ Under the button: "O resto você completa depois." Success: the new record, focu
 
 ## 3. Record (`/imoveis/empreendimentos/{id}`)
 
-Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Arquivos", "Dados do empreendimento", "Localização", "Descrição", "Anotações internas", "Negócios", "Histórico", "Remover empreendimento". One column at every width, because the plans need the room; "Ir para" as in the property.
+Order: header, "Falta preencher", "Plantas e preços", "Unidades" (when on), then the closed rows, then "Remover empreendimento". One column at every width, because the plans need the room; "Ir para" as in the property.
+
+**What is offered to a customer every day is in view; the rest is in closed rows,** as in the property (`properties.md`, "Layout"), with "Abrir tudo" and "Fechar tudo", in two groups: "O empreendimento" † ("Imagens", "Arquivos", "Dados do empreendimento", "Localização", "Descrição") and "Acompanhamento" † ("Anotações internas", "Negócios", "Histórico"). Closed, a row says what it has: "12 imagens", "2 arquivos" †, the main category, "Setor Bueno, Goiânia", "Preenchida", "Preenchidas", "2 em andamento", "Última mudança em 20/12/2026", or "Nada ainda"; what did not load or needs somebody comes first, with its mark. "Ir para" and the item "Imagens" of "Falta preencher" open the row they lead to; the other items and the notices open their sheet.
 
 **Header:** "← Empreendimentos"; name; "Construtora Exemplo · Setor Bueno, Goiânia"; "Em obras · Entrega em 12/2028"; the lowest price; "Criar negócio" (without a floor plan).
 
@@ -83,8 +85,8 @@ The expired price list is said once, in "Plantas e preços", beside the buttons 
 
 | Section | Fields and texts |
 |---|---|
-| **"Dados do empreendimento"** | name, developer, category; "Obra" (radios, with "Não informada"); "Entrega prevista": month and year, "Informe o mês e o ano, como 12/2028."; "Registro de incorporação ou do loteamento", help "É o número no Registro de Imóveis. A construtora informa."; "Diferenciais" (three inputs, "Exemplo: piscina aquecida") |
-| **"Localização"** | as in the property, without "Bloco", "Unidade" and "Condomínio" |
+| **"Dados do empreendimento"** | name, developer, category; "Obra" (radios, with "Não informada"); "Entrega prevista": month and year, "Informe o mês e o ano, como 12/2028."; "Registro de incorporação ou do loteamento", help "É o número no Registro de Imóveis. A construtora informa."; "Diferenciais (opcional)" † (three inputs, "Exemplo: piscina aquecida"), in a closed row that says what is in it, open when there is any or when one is refused |
+| **"Localização"** | as in the property, without "Bloco", "Unidade" and "Condomínio"; "Pontos de referência (opcional)" † in a closed row, as "Diferenciais" |
 | **"Descrição"** | as in the property |
 | **"Anotações internas"** | as in the property, with "Não escreva sobre clientes aqui: isto não é apagado quando um cliente é anonimizado." |
 

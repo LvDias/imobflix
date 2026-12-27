@@ -314,6 +314,12 @@ for (const width of [360, 1280]) {
     await page.keyboard.type("GO");
     await expect(sheet.getByLabel("Estado do CRECI")).toHaveValue("GO");
     await page.keyboard.press("Tab");
+    await expect(sheet.getByRole("button", { name: "Continuar" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(sheet.getByRole("heading", { level: 3, name: "A parte do parceiro" })).toBeFocused();
+    await expect(sheet.getByRole("button", { name: "Salvar parceiro" })).toBeEnabled();
+    await expectAccessible(page, width);
+    await page.keyboard.press("Tab");
     await expect(sheet.getByRole("radio", { name: "Porcentagem" })).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect(sheet.getByRole("radio", { name: "Valor em reais" })).toBeChecked();

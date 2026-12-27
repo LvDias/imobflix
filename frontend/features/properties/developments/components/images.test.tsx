@@ -44,7 +44,10 @@ function open(development: Partial<Development> = {}, permissions = broker) {
     true,
   );
 }
-const section = () => screen.findByRole("region", { name: "Imagens" });
+async function section() {
+  await userEvent.click(await screen.findByRole("button", { name: "Abrir tudo" }));
+  return screen.findByRole("region", { name: "Imagens" });
+}
 async function openPlan() {
   await screen.findByRole("heading", { level: 3, name: twoBedrooms.name });
   // Who only reads has the images in sight.
@@ -110,7 +113,7 @@ it("shows the images of the development, and moves, describes and removes them",
 it("goes from what is missing to the button that adds the images", async () => {
   images = [];
   open({ missing: ["photos"] });
-  const area = await section();
+  const area = await screen.findByRole("region", { name: "Imagens" });
   expect(await within(area).findByText("Nenhuma imagem.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: /Falta 1 dado/ }));
   const missing = screen.getByRole("region", { name: "Falta preencher" });

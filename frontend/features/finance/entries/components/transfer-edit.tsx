@@ -8,7 +8,9 @@ import { formatMoney } from "@/components/shared/money";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import type { EntryGroup } from "../../shared/amounts";
+import { useCatalog } from "../../shared/api/use-catalog";
 import { BlockSkeleton } from "../../shared/components/finance-block";
+import { Folded } from "../../shared/components/folded";
 import { RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { TextField } from "../../shared/components/text-field";
@@ -58,6 +60,11 @@ const sidesOf = (transfer: Transfer) =>
     const side = transfer[part];
     return side ? [{ part, side }] : [];
   });
+
+type Named = { id: string; name: string };
+
+const fieldsOf = (part: Part) =>
+  [`${part}_description`, `${part}_category`, `${part}_subcategory`, `${part}_account`] as const;
 
 const partInput = ({ book, entry }: TransferSide): PartInput => ({
   book: book.id,
@@ -121,6 +128,7 @@ function TransferEditForm({ loaded, headingRef, onClose }: Props & { loaded: Tra
   const sides = sidesOf(transfer);
   const names = namesOf(transfer);
   const isPersonalMoney = Boolean(transfer.expense);
+  const hasAccount = (part: Part, entry: TransferSide["entry"]) => !entry.card && (!isPersonalMoney || part === "sender");
   const { entry: main } = transfer.receiver;
   const differs = sides.some(({ side: { entry } }) => entry.date !== main.date || (!entry.card && entry.status !== main.status));
 
@@ -184,24 +192,31 @@ function TransferEditForm({ loaded, headingRef, onClose }: Props & { loaded: Tra
         error={form.formState.errors.status?.message}
       />
       {sides.map(({ part, side: { book, entry } }) => (
-        <div key={part} className="space-y-6 border-t pt-6">
-          {separate && (
-            <TextField form={form} name={`${part}_description`} label={`Descrição em ${names[part]}`} />
-          )}
-          <SideFields
+        <div key={part} className="space-y-3">
+          <Folded
             form={form}
-            part={part}
-            bookId={book.id}
-            groups={groupsOf(part, isPersonalMoney)}
-            categoryLabel={`Categoria em ${names[part]}`}
-            accountLabel={
-              entry.card || (isPersonalMoney && part !== "sender")
-                ? undefined
-                : `Conta bancária em ${names[part]} (opcional)`
-            }
-            withSubcategory
-            current={entry}
-          />
+            names={fieldsOf(part)}
+            label={() => (
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                <span className="block font-semibold">Em {names[part]}</span>{" "}
+                <FilledSide form={form} part={part} side={{ book, entry }} hasAccount={hasAccount(part, entry)} />
+              </span>
+            )}
+          >
+            {separate && (
+              <TextField form={form} name={`${part}_description`} label={`Descrição em ${names[part]}`} />
+            )}
+            <SideFields
+              form={form}
+              part={part}
+              bookId={book.id}
+              groups={groupsOf(part, isPersonalMoney)}
+              categoryLabel={`Categoria em ${names[part]}`}
+              accountLabel={hasAccount(part, entry) ? `Conta bancária em ${names[part]} (opcional)` : undefined}
+              withSubcategory
+              current={entry}
+            />
+          </Folded>
           {entry.card && (
             <p className="text-sm">
               Pago com o cartão {entry.card.name}. Fica aguardando até você registrar o pagamento da fatura.
@@ -211,6 +226,37 @@ function TransferEditForm({ loaded, headingRef, onClose }: Props & { loaded: Tra
       ))}
       {isPersonalMoney && <NoteField form={form} />}
     </RecordForm>
+  );
+}
+
+// What the closed row of a side holds, before the categories arrive too.
+function FilledSide({
+  form,
+  part,
+  side: { book, entry },
+  hasAccount,
+}: {
+  form: TransferFormReturn;
+  part: Part;
+  side: TransferSide;
+  hasAccount: boolean;
+}) {
+  const { data: catalog } = useCatalog(book.id);
+  const [description, category, subcategory, account] = useWatch({ control: form.control, name: fieldsOf(part) });
+  const separate = useWatch({ control: form.control, name: "separate" });
+  const nameIn = (records: Named[] | undefined, chosen: string, current: Named | null | undefined) =>
+    records?.find(({ id }) => id === chosen)?.name ?? (current?.id === chosen ? current.name : undefined);
+  return (
+    <span className="block text-muted-foreground">
+      {[
+        separate && description,
+        nameIn(catalog?.categories, category, entry.category) ?? "Sem categoria",
+        nameIn(catalog?.subcategories, subcategory, entry.subcategory),
+        hasAccount && (nameIn(catalog?.accounts, account, entry.account) ?? "Sem conta"),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </span>
   );
 }
 

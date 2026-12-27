@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
-import { expectInReach, expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expectInPlace, middleSizes } from "./middle-sizes";
 import { openAll } from "./record-rows";
 import { expect, owner, test } from "./test";
@@ -379,6 +379,8 @@ async function serve(
 async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
   await page.setViewportSize({ width, height: 800 });
   await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  // A new rent starts in the month of today, and the answers of here have the last days of 2026.
+  await page.clock.setFixedTime(new Date("2026-12-22T15:00:00Z"));
   await page.goto(path);
 }
 const address = "/imoveis/imovel?locacao=locacao&mes=2026-11";
@@ -934,6 +936,8 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       element.querySelector("[data-description]")!.textContent =
         "“Pedir para apagar dados” não foi feito. A resposta chegou depois que você fechou ou saiu da página. É de um cliente que você abriu antes. Veja qual em “Abrir ficha”.";
     });
+    await expect(notice).toBeInViewport({ ratio: 0.99 });
+    await settled(page);
     const content = notice.locator("[data-content]");
     expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     const [box, bar, text, button] = await Promise.all([notice, menu(page), content, close].map(async (part) => (await part.boundingBox())!));

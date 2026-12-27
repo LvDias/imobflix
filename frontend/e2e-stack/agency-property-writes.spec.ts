@@ -107,10 +107,12 @@ test("a broker registers a property of the agency with its owner, photo, authori
     const form = dialog(page, "Registrar autorização");
     await expect(form.getByRole("checkbox", { name: owner.name })).toBeChecked();
     await form.getByLabel("A quem foi dada").fill("Imobiliária Inventada");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("radio", { name: "Venda e locação" }).click();
     await form.getByLabel("Início").fill(businessDate());
     await form.getByRole("radio", { name: "Prazo indeterminado" }).click();
     await form.getByRole("radio", { name: "Não", exact: true }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await choose(page, form.getByRole("button", { name: /^Arquivo assinado \(opcional\)/ }), signed);
     await expect(form.getByText(`${signed.name} (3 MB)`)).toBeVisible();
     await save(page, "Registrar autorização", "Autorização registrada.");

@@ -130,12 +130,35 @@ describe("lists", () => {
   it("focuses a new phone and goes back to the button after removing it", async () => {
     serve(newProfile);
     renderPage("?etapa=contato");
-    const add = await screen.findByRole("button", { name: "Adicionar telefone" });
+    const more = await screen.findByRole("button", { name: "Outros telefones, site e redes sociais (opcional)" });
+    expect(more).toHaveAccessibleDescription("Nada ainda");
+    await userEvent.click(more);
+    const add = screen.getByRole("button", { name: "Adicionar telefone" });
     await userEvent.click(add);
     expect(screen.getByLabelText("Telefone 1 com DDD")).toHaveFocus();
     await userEvent.click(screen.getByRole("button", { name: "Remover o telefone 1" }));
     expect(screen.queryByLabelText("Telefone 1 com DDD")).not.toBeInTheDocument();
     expect(add).toHaveFocus();
+  });
+
+  it("opens the row of the site by itself when what was typed there is wrong", async () => {
+    const api = serve(newProfile);
+    renderPage("?etapa=contato");
+    const more = await screen.findByRole("button", { name: "Outros telefones, site e redes sociais (opcional)" });
+    await userEvent.click(more);
+    await userEvent.type(screen.getByRole("textbox", { name: "Site" }), "semponto");
+    await userEvent.click(more);
+    expect(more).toHaveAccessibleDescription("semponto");
+    await userEvent.click(more);
+    await userEvent.click(screen.getByRole("button", { name: "Adicionar rede social" }));
+    await userEvent.type(screen.getByLabelText("Endereço do perfil"), "anaexemplo");
+    await userEvent.click(more);
+    expect(more).toHaveAccessibleDescription("semponto · anaexemplo");
+    await save();
+    expect(await screen.findByRole("textbox", { name: "Site" })).toBeInvalid();
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Site" })).toHaveFocus());
+    expect(api.bodies).toEqual([]);
   });
 });
 
