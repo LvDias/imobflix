@@ -364,6 +364,49 @@ async fn each_place_shows_the_property_and_leaves_it_by_itself(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_save_that_read_no_text_keeps_the_last_check_and_what_is_new_since_then(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (id, _, _) = scene.offered().await;
+    let news = async || {
+        let draft = scene.desk.get_draft.handle(&scene.ana, id).await;
+        let row = draft.unwrap().copy.row;
+        (row.has_changed_text, row.new_photos)
+    };
+    let check = "SELECT concat_ws(' ', checked_at, checked_by_member_id, encode(source_text_hash, 'hex')) \
+         FROM properties.site_listings WHERE property_id = $1";
+    assert_eq!(news().await, (false, 0));
+    // Somebody else made the last check.
+    scene
+        .run(
+            "UPDATE properties.site_listings SET checked_by_member_id = gen_random_uuid() WHERE property_id = $1",
+            id,
+        )
+        .await;
+    let first = scene.request(id, false, everyone()).await.copy.photos;
+    scene
+        .change(id, json!({ "description": "Outro texto de dentro." }))
+        .await;
+    scene.photo(id).await;
+    assert_eq!(news().await, (true, 1));
+
+    let checked: String = scene.one(check, id).await;
+    for audience in [chosen(&[Uuid::now_v7()]), everyone()] {
+        let mut request = scene.request(id, false, audience).await;
+        request.copy.keeps_new_photos = true;
+        request.copy.photos.clone_from(&first);
+        scene.desk.save.handle(&scene.ana, request).await.unwrap();
+        assert_eq!(scene.one::<String>(check, id).await, checked);
+        assert_eq!(news().await, (true, 1));
+    }
+
+    let mut request = scene.request(id, false, everyone()).await;
+    request.copy.photos = first;
+    scene.desk.save.handle(&scene.ana, request).await.unwrap();
+    assert_ne!(scene.one::<String>(check, id).await, checked);
+    assert_eq!(news().await, (false, 0));
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_second_tab_is_refused_by_every_write_of_the_offer(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let (id, given) = scene.property().await;

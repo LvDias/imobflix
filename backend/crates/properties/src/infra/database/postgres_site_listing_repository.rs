@@ -363,7 +363,9 @@ const PANEL: &str = "p.id AS property_id, p.code_number, l.title, p.category, p.
      rent.last_day AS rent_last_day, l.highlight_position, \
      coalesce(l.source_text_hash <> sha256(convert_to(coalesce(p.description, ''), 'UTF8')), false) \
        AS has_changed_text, \
-     (SELECT count(*) FROM properties.photos ph WHERE thing.is_chosen AND ph.workspace_id = p.workspace_id \
+     (SELECT count(*) FROM properties.photos ph WHERE (thing.is_chosen OR EXISTS (SELECT 1 \
+         FROM properties.catalogue_offers o WHERE o.workspace_id = p.workspace_id AND o.property_id = p.id)) \
+       AND ph.workspace_id = p.workspace_id \
        AND ph.property_id = p.id AND ph.status = 'ready' AND ph.created_at > l.checked_at \
        AND NOT EXISTS (SELECT 1 FROM properties.site_listing_photos sp WHERE sp.photo_id = ph.id)) \
        AS new_photos, \
@@ -561,8 +563,8 @@ pub(super) async fn write_copy(
          description = excluded.description, is_chosen = excluded.is_chosen, is_checked = true, \
          highlight_position = CASE WHEN excluded.is_chosen THEN l.highlight_position END, \
          checked_at = CASE WHEN $6 THEN l.checked_at ELSE excluded.checked_at END, \
-         checked_by_member_id = excluded.checked_by_member_id, \
-         source_text_hash = excluded.source_text_hash, \
+         checked_by_member_id = CASE WHEN $6 THEN l.checked_by_member_id ELSE excluded.checked_by_member_id END, \
+         source_text_hash = CASE WHEN $6 THEN l.source_text_hash ELSE excluded.source_text_hash END, \
          published_at = CASE WHEN l.is_chosen THEN l.published_at ELSE excluded.published_at END, \
          changed_at = CASE WHEN l.is_chosen AND l.title IS NOT DISTINCT FROM excluded.title \
            AND l.description IS NOT DISTINCT FROM excluded.description \

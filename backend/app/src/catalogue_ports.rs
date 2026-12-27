@@ -340,6 +340,8 @@ impl OfferDesk for DeskOfProperties {
                 })
                 .collect(),
             has_askers: found.has_askers,
+            has_changed_text: found.copy.row.has_changed_text,
+            new_photos: found.copy.row.new_photos,
         })
     }
 

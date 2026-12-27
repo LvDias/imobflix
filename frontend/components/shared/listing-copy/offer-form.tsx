@@ -11,10 +11,10 @@ import { RecordBlock } from "@/components/shared/record-block";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
-import { CopyFields, type CheckedProperty } from "./copy-fields";
+import { CopyFields } from "./copy-fields";
 import { copyToSave, copyValues, textsOf, type Finding } from "./copy-schema";
-import { blockOf, type DeskDraft, type DeskRow } from "./holds";
-import { AudienceFields, PartnersFields, PlacesFields } from "./offer-fields";
+import { blockOf, holdWords, type DeskDraft, type DeskRow } from "./holds";
+import { AudienceFields, NoAuthorization, PartnersFields, PlacesFields } from "./offer-fields";
 import { OfferReview, type Preview } from "./offer-review";
 import { crecisOf, offerSchema, type CheckedOffer, type OfferValues } from "./offer-schema";
 import { useDeskDraft, useDeskWrites } from "./use-desk";
@@ -27,41 +27,43 @@ type Props = {
   isOffering?: boolean;
   // Only one of its blocks, without the texts.
   only?: Part;
-  // What the site knows of the texts since the last check.
-  changes?: Pick<CheckedProperty, "has_changed_text" | "new_photos">;
 };
 
 const unconfirmed = "Não deu para confirmar se o imóvel foi para o catálogo. Confira na lista antes de repetir.";
 
 const partSaved = { readers: "Quem vê foi salvo.", partners: "Autorização confirmada." };
 
+const isWithoutAuthorization = (hold: DeskDraft["holds"][number]) => hold === "no_authorization" || hold === "authorization_without_file";
+
 // The steps of `docs/product/screens/catalogue-offer.md`: one decision in each, and one request at the end.
 export function OfferForm({
   id,
   titleRef,
-  onReload,
   ...props
 }: Props & {
   id: string;
   titleRef: React.RefObject<HTMLElement | null>;
-  onReload?: () => Promise<unknown>;
 }) {
   const { reloadDraft } = useDeskWrites();
   const query = useDeskDraft(id);
   const [turn, setTurn] = useState(0);
   return (
     <RecordBlock query={query} headingRef={titleRef} what="este imóvel">
-      {(draft) => (
-        <DraftForm
-          key={turn}
-          {...props}
-          draft={draft}
-          onReload={async () => {
-            await Promise.all([reloadDraft(id), onReload?.()]);
-            setTurn((last) => last + 1);
-          }}
-        />
-      )}
+      {(draft) => {
+        const ended = props.only === "partners" && draft.holds.find(isWithoutAuthorization);
+        if (ended) return <NoAuthorization reason={holdWords[ended].reason} propertyId={id} />;
+        return (
+          <DraftForm
+            key={turn}
+            {...props}
+            draft={draft}
+            onReload={async () => {
+              await reloadDraft(id);
+              setTurn((last) => last + 1);
+            }}
+          />
+        );
+      }}
     </RecordBlock>
   );
 }
@@ -77,6 +79,7 @@ function startOf(draft: DeskDraft, { hasSite, isOffering, part }: { hasSite: boo
     is_in_catalogue: Boolean(audience) || ((isNew || isOffering) && !blockOf(draft)),
     audience: audience ?? "everyone",
     readers,
+    creci: "",
     confirms_partners: false,
   };
 }
@@ -96,13 +99,12 @@ function DraftForm({
   Preview,
   isOffering = false,
   only,
-  changes,
 }: Props & { draft: DeskDraft; onReload: () => Promise<unknown> }) {
   const { save: saveOffer } = useDeskWrites();
   const { audience: wasSeenBy, holds, is_on_site: wasOnSite, property_id: id, version } = draft;
   // A save says that the texts were checked, so while they wait for it nobody saves without seeing them.
   const part = holds.includes("not_checked") ? undefined : only;
-  const hasAuthorization = !holds.includes("no_authorization") && !holds.includes("authorization_without_file");
+  const hasAuthorization = !holds.some(isWithoutAuthorization);
   // Taking somebody off the list never waits for the authorization.
   const asksPartners = part !== "readers" && (!wasSeenBy || (hasAuthorization && holds.includes("partners_not_confirmed")));
   const hasSite = useCurrentUser().data?.site_enabled === true;
@@ -119,24 +121,27 @@ function DraftForm({
   const [isInCatalogue, isOnSite] = useWatch({ control, name: ["is_in_catalogue", "is_on_site"] });
 
   type Step = FormStep & { fields: Path<OfferValues>[] };
-  const readers: Step = { title: "Quem vê no catálogo", fields: ["audience", "readers"], content: <AudienceFields draft={draft} /> };
+  const readers: Step = { title: "Quem vê no catálogo", fields: ["audience", "readers", "creci"], content: <AudienceFields draft={draft} /> };
+  // Confirming would save "chosen" with nobody, so the list comes first.
+  const hasNobody = wasSeenBy === "chosen" && draft.readers.length === 0;
   const partners: Step = {
     title: "Autorização do proprietário",
     fields: ["confirms_partners"],
-    content: <PartnersFields draft={draft} />,
+    content: <PartnersFields draft={draft} isAlone={part === "partners" && !hasNobody} />,
   };
   const whole: Step[] = [
     {
       title: "Textos e fotos",
       fields: ["title", "description", "photos", "is_checked"],
       content: (
-        <CopyFields property={{ ...draft, ...changes }} serves="both" isOnSite={wasOnSite} found={found} />
+        <CopyFields property={draft} serves="both" isOnSite={wasOnSite} found={found} />
       ),
     },
     { title: "Onde aparece", fields: ["is_on_site", "is_in_catalogue"], content: <PlacesFields draft={draft} /> },
     ...(isInCatalogue ? [readers, ...(asksPartners ? [partners] : [])] : []),
   ];
-  const chosen = part ? [{ readers, partners }[part]] : whole;
+  const ofPart = { readers: [readers], partners: hasNobody ? [readers, partners] : [partners] };
+  const chosen = part ? ofPart[part] : whole;
   const hasReview = !part && isInCatalogue;
   const steps = useFormSteps(form, [...chosen.map(({ fields }) => fields), ...(hasReview ? [[]] : [])]);
   const isReviewing = hasReview && steps.current === chosen.length;
@@ -170,7 +175,12 @@ function DraftForm({
         form.setError("is_checked", { message: "Confira o aviso acima e marque de novo." });
         return steps.showProblem();
       }
-      if (showFieldFailure(form, error, { is_on_site: "is_in_catalogue" })) steps.showProblem();
+      const formNames = { is_on_site: "is_in_catalogue" };
+      const refused = error instanceof ApiError ? error.detail?.field : undefined;
+      const field = refused === "is_on_site" ? formNames[refused] : refused;
+      // One of a block that is not open would be refused in silence.
+      const isHere = chosen.some(({ fields }) => fields.some((name) => name === field));
+      if (isHere && showFieldFailure(form, error, formNames)) steps.showProblem();
       else if (error instanceof Error) setFailure(error);
       return;
     }
@@ -184,13 +194,15 @@ function DraftForm({
   const goesToCatalogue = isInCatalogue && !wasSeenBy;
   const goesToSite = isOnSite && !wasOnSite;
   const saveLabel =
-    goesToCatalogue && goesToSite
-      ? "Salvar e publicar"
-      : goesToCatalogue
-        ? "Pôr no catálogo"
-        : goesToSite
-          ? "Salvar e pôr no site"
-          : "Salvar";
+    part === "partners"
+      ? "Confirmar"
+      : goesToCatalogue && goesToSite
+        ? "Salvar e publicar"
+        : goesToCatalogue
+          ? "Pôr no catálogo"
+          : goesToSite
+            ? "Salvar e pôr no site"
+            : "Salvar";
 
   return (
     <FormProvider {...form}>
@@ -214,7 +226,7 @@ function DraftForm({
           <>
             {chosen[0].content}
             <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
-              {part === "partners" ? "Confirmar" : "Salvar"}
+              {saveLabel}
             </FormSheetFooter>
           </>
         ) : (

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
@@ -120,13 +121,7 @@ export function AudienceFields({ draft }: { draft: DeskDraft }) {
       {audience === "chosen" && (
         <>
           <ReadersList />
-          {draft.absent_readers > 0 && (
-            <p className="text-sm">
-              {draft.absent_readers === 1
-                ? "1 corretor que você escolheu não participa do catálogo agora. Ao salvar, ele sai da lista."
-                : `${draft.absent_readers} corretores que você escolheu não participam do catálogo agora. Ao salvar, eles saem da lista.`}
-            </p>
-          )}
+          <AbsentReaders count={draft.absent_readers} />
         </>
       )}
       {draft.has_askers && somebodyLeaves && (
@@ -136,7 +131,37 @@ export function AudienceFields({ draft }: { draft: DeskDraft }) {
   );
 }
 
-export function PartnersFields({ draft: { audience, authorization_ends_on: day, property_id } }: { draft: DeskDraft }) {
+function AbsentReaders({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <p className="text-sm">
+      {count === 1
+        ? "1 corretor que você escolheu não participa do catálogo agora. Ao salvar, ele sai da lista."
+        : `${count} corretores que você escolheu não participam do catálogo agora. Ao salvar, eles saem da lista.`}
+    </p>
+  );
+}
+
+// In place of "Confirmar", when there is nothing in force to confirm.
+export function NoAuthorization({ reason, propertyId }: { reason: string; propertyId: string }) {
+  return (
+    <div className="space-y-3 text-sm">
+      <p>Não dá para confirmar agora: {reason}.</p>
+      <Button asChild variant="outline" className="h-11 md:h-9">
+        <Link href={`/imoveis/${propertyId}#autorizacao`}>Abrir autorização</Link>
+      </Button>
+    </div>
+  );
+}
+
+export function PartnersFields({
+  draft: { absent_readers, audience, authorization_ends_on: day, property_id },
+  // Without the block that shows who sees it.
+  isAlone,
+}: {
+  draft: DeskDraft;
+  isAlone: boolean;
+}) {
   const { control } = useFormContext<OfferValues>();
   return (
     <>
@@ -150,6 +175,7 @@ export function PartnersFields({ draft: { audience, authorization_ends_on: day, 
           </a>
         </Button>
         {audience && <p>Os endereços liberados com a autorização anterior foram encerrados. Quem precisar pede de novo.</p>}
+        {isAlone && audience === "chosen" && <AbsentReaders count={absent_readers} />}
       </div>
       <Controller
         control={control}

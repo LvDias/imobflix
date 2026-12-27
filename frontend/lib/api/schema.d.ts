@@ -6420,6 +6420,13 @@ export interface components {
             copy_title?: string | null;
             /** @description Somebody asked for the address: who leaves the list loses it. */
             has_askers: boolean;
+            /** @description The text of the property changed after the one of the copy was checked. */
+            has_changed_text: boolean;
+            /**
+             * Format: int32
+             * @description Added after the last check, and out of the copy.
+             */
+            new_photos: number;
             /** @description In the order of the property. */
             photos: components["schemas"]["CatalogueDeskPhotoDto"][];
             property_description?: string | null;

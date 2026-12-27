@@ -39075,7 +39075,9 @@
               "photos",
               "readers",
               "absent_readers",
-              "has_askers"
+              "has_askers",
+              "has_changed_text",
+              "new_photos"
             ],
             "properties": {
               "absent_readers": {
@@ -39103,6 +39105,16 @@
               "has_askers": {
                 "type": "boolean",
                 "description": "Somebody asked for the address: who leaves the list loses it."
+              },
+              "has_changed_text": {
+                "type": "boolean",
+                "description": "The text of the property changed after the one of the copy was checked."
+              },
+              "new_photos": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Added after the last check, and out of the copy.",
+                "minimum": 0
               },
               "photos": {
                 "type": "array",

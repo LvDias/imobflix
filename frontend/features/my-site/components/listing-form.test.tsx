@@ -14,7 +14,7 @@ import {
 import { flat } from "@/features/properties/shared/test-support";
 import { server } from "@/test/server";
 import { ListingForm } from "./listing-form";
-import { draft } from "./test-support";
+import { draft, listing } from "./test-support";
 
 const Preview = () => <p>Prévia</p>;
 
@@ -34,8 +34,8 @@ let asked: string[];
 beforeEach(() => {
   asked = [];
   server.events.on("request:start", ({ request }) => void asked.push(new URL(request.url).pathname));
-  serveDesk({ opened: deskDraft({ audience: null, offer_id: null, is_shown: false, is_on_site: true, holds: ["partners_not_confirmed"] }) });
-  server.use(http.get("*/api/site/listings/:id", () => HttpResponse.json({ data: draft({ new_photos: 2 }) })));
+  serveDesk({ opened: deskDraft({ new_photos: 2, audience: null, offer_id: null, is_shown: false, is_on_site: true, holds: ["partners_not_confirmed"] }) });
+  server.use(http.get("*/api/site/listings/:id", () => HttpResponse.json({ data: draft() })));
 });
 afterEach(() => server.events.removeAllListeners("request:start"));
 
@@ -49,11 +49,42 @@ it("is the form of the site, without a request to the catalogue, while that is o
   expect(catalogueRequests()).toEqual([]);
 });
 
+it("sends what it always sent, while the catalogue is off", async () => {
+  const sent: unknown[] = [];
+  server.use(
+    http.put("*/api/site/listings/:id", async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json({ data: listing() });
+    }),
+  );
+  renderAs(<Form />, { catalogue_enabled: false, site_enabled: true });
+  await userEvent.click(await screen.findByRole("checkbox", { name: checkLabel }));
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent).toEqual([
+    {
+      version: 3,
+      title: null,
+      description: "Sol da manhã.",
+      photos: draft().photos.map(({ caption, photo_id }) => ({ caption, photo_id })),
+      is_checked: true,
+      accepts_findings: false,
+    },
+  ]);
+  expect(catalogueRequests()).toEqual([]);
+});
+
+it("never reads the catalogue, which is audited, for a property only for rent", async () => {
+  server.use(http.get("*/api/properties/:id", () => HttpResponse.json({ data: { ...flat, purpose: "rent" } })));
+  renderAs(<Form />, { site_enabled: true });
+  expect(await screen.findByRole("textbox", { name: "Título no site" })).toBeInTheDocument();
+  expect(catalogueRequests()).toEqual([]);
+});
+
 it("keeps out of the catalogue one that is only on the site, until somebody marks it", async () => {
   renderAs(<Form />, { site_enabled: true });
   await userEvent.click(await screen.findByRole("checkbox", { name: checkLabel }));
-  // What the site knows of the last check is still told.
-  expect(screen.getByText(/2 fotos novas não estão no site\./)).toBeInTheDocument();
+  expect(screen.getByText(/2 fotos novas ainda não aparecem para os outros\./)).toBeInTheDocument();
   await nextStep(screen, "Onde aparece");
   expect(screen.getByRole("checkbox", { name: "No meu site" })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: "No catálogo" })).not.toBeChecked();
