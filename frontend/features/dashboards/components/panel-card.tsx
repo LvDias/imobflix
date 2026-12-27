@@ -66,7 +66,7 @@ export function PanelCardBox({
   const hasFile = !tools && (card.kind === "formula" ? result?.state === "ready" : card.kind === "numbers" && !isReading && numbers?.state === "ok");
   // Written at the click, from what is on the screen, and kept nowhere.
   function download() {
-    const said = [...(credit ? creditCardNotes(credit, card) : []), period && `Período: ${period}.`, settled && "Só o efetivado.", (credit ? ownBook : book) && `Livro: ${ownBook}`, numbers?.counted && countedText[numbers.counted]].filter(
+    const said = [...(credit ? creditCardNotes(credit, card) : []), period && `Período: ${period}.`, settled && "Só o efetivado.", (credit ? ownBook : book) && `Livro: ${ownBook}`, numbers?.counted && countedText(card, numbers.counted)].filter(
       (note) => typeof note === "string",
     );
     const file = csvOf(engineCards([card], numbers && [numbers])[0], result, said);
@@ -139,7 +139,14 @@ const longNumber = (cents: number, card?: Card) => card && card.width < 4 && Mat
 const beside = "max-md:ml-auto max-md:max-w-full";
 
 // Of an individual account there is nothing to tell apart.
-const countedText = { account: undefined, agency: "Todos os imóveis da imobiliária.", captured: "Só os imóveis em que você é o captador." };
+const everyOne = { account: undefined, agency: "Todos os imóveis da imobiliária.", captured: "Só os imóveis em que você é o captador." };
+// Only by status every one counts.
+const onOffer = {
+  account: "Só os disponíveis e os reservados.",
+  agency: "Os disponíveis e os reservados de toda a imobiliária.",
+  captured: "Só os disponíveis e os reservados em que você é o captador.",
+};
+const countedText = ({ group_by }: Card, counted: NonNullable<Numbers["counted"]>) => (group_by === "status" ? everyOne : onOffer)[counted];
 
 function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers; isBrief: boolean }) {
   if (numbers?.state === "no_access") return <Unread icon={Lock}>{card.source === "credit_card" ? creditCardGone : noAccess}</Unread>;
@@ -156,7 +163,7 @@ function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers
         <p className="text-xs text-muted-foreground">Fora desta conta: {numbers.undated} sem o dia da perda.</p>
       )}
       {!numbers.is_whole && rows && <p className="text-xs text-muted-foreground">Só as primeiras {rows.length.toLocaleString("pt-BR")} linhas.</p>}
-      {numbers.counted && countedText[numbers.counted] && <p className="text-xs text-muted-foreground">{countedText[numbers.counted]}</p>}
+      {numbers.counted && countedText(card, numbers.counted) && <p className="text-xs text-muted-foreground">{countedText(card, numbers.counted)}</p>}
       {!numbers.covers_everything && <p className="text-xs text-muted-foreground">{partial}</p>}
     </>
   );

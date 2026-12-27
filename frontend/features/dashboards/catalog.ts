@@ -29,6 +29,8 @@ export type Offer = Entry & { creditCard?: { id: string; name: string } };
 const [first, second, third, fourth] = [1, 2, 3, 4].map((place) => `var(--chart-${place})`);
 const finance = { area: "Financeiro", source: "finance_results" } as const;
 const lost = { area: "Negócios", source: "lost_deals", measures: ["count"], chart: "bar", colors: [second], empty: "Nenhum negócio perdido" } satisfies Partial<Entry>;
+const open = { area: "Negócios", source: "open_deals", colors: [third], empty: "Nenhum negócio aberto" } satisfies Partial<Entry>;
+const forSale = { area: "Imóveis", source: "properties", measures: ["count"], colors: [third], empty: "Nenhum imóvel disponível ou reservado" } satisfies Partial<Entry>;
 const rental = { area: "Aluguéis do mês", source: "rental_month", shows: "number", chart: "number", colors: [], empty: "" } satisfies Partial<Entry>;
 
 const credit = { area: "Cartão de crédito", source: "credit_card", shows: "number", chart: "number", colors: [], empty: "" } satisfies Partial<Entry>;
@@ -38,16 +40,24 @@ export const catalog: Entry[] = [
   { ...finance, title: "Receitas", about: "O que entrou.", measures: ["income"], shows: "series", chart: "number", colors: [first], empty: "Nada recebido" },
   { ...finance, title: "Gastos", about: "O que saiu.", measures: ["expense"], shows: "series", chart: "number", colors: [second], empty: "Nenhum gasto efetivado" },
   { ...finance, title: "Resultado", about: "Receitas menos gastos.", measures: ["result"], shows: "series", chart: "number", colors: [fourth], empty: "Nada efetivado" },
+  { ...finance, title: "Saldo do período", about: "Tudo o que entrou menos tudo o que saiu, também investimentos, aportes e retiradas.", measures: ["balance"], shows: "series", chart: "number", colors: [fourth], empty: "Nada efetivado" },
   { ...finance, title: "Receitas e gastos por mês", about: "Lado a lado, mês a mês.", measures: ["income", "expense"], shows: "month", chart: "bar", colors: [first, second], empty: "Nada efetivado" },
   { ...finance, title: "Gastos por categoria", about: "Para onde vai o dinheiro.", measures: ["expense"], shows: "category", chart: "donut", colors: [second], empty: "Nenhum gasto efetivado" },
   { ...finance, title: "Receitas por categoria", about: "De onde vem o dinheiro.", measures: ["income"], shows: "category", chart: "bar", colors: [first], empty: "Nada recebido" },
   { area: "Negócios", title: "Negócios abertos por etapa", about: "O funil de agora.", source: "open_deals", measures: ["count"], shows: "stage", chart: "bar", colors: [third], empty: "Nenhum negócio aberto" },
+  { ...open, title: "Negócios abertos", about: "Quantos estão em andamento.", measures: ["count"], shows: "number", chart: "number" },
+  { ...open, title: "Valor em negociação", about: "Quanto somam os negócios abertos que já têm valor.", measures: ["value"], shows: "number", chart: "number" },
+  { ...open, title: "Valor em negociação por etapa", about: "Onde está o dinheiro do funil.", measures: ["value"], shows: "stage", chart: "bar" },
   { area: "Negócios", title: "Negócios fechados", about: "Quantos fecharam.", source: "closed_deals", measures: ["count"], shows: "series", chart: "number", colors: [third], empty: "Nenhum negócio fechado" },
+  { area: "Negócios", title: "Valor fechado", about: "Quanto somam os negócios que fecharam, e não a sua comissão.", source: "closed_deals", measures: ["value"], shows: "series", chart: "number", colors: [third], empty: "Nenhum negócio fechado" },
   { ...lost, title: "Perdidos por motivo", about: "Por que os negócios não fecharam.", shows: "reason" },
   { ...lost, title: "Perdidos por mês", about: "Quando os negócios se perderam.", shows: "month" },
+  { ...lost, title: "Valor perdido por motivo", about: "Quanto valiam os negócios que não fecharam.", measures: ["value"], shows: "reason" },
   { area: "Clientes", title: "Clientes por origem", about: "De onde eles vêm. Cada cliente conta uma vez, pela origem do cadastro.", source: "customers", measures: ["count"], shows: "origin", chart: "donut", colors: [fourth], empty: "Nenhum cliente cadastrado" },
   { area: "Clientes", title: "Clientes novos", about: "Quantos foram cadastrados.", source: "customers", measures: ["count"], shows: "series", chart: "number", colors: [fourth], empty: "Nenhum cliente cadastrado" },
   { area: "Imóveis", title: "Imóveis por situação", about: "A carteira de agora.", source: "properties", measures: ["count"], shows: "status", chart: "bar", colors: [third], empty: "Nenhum imóvel cadastrado" },
+  { ...forSale, title: "Imóveis por finalidade", about: "Para venda ou locação, só os disponíveis e os reservados.", shows: "purpose", chart: "donut" },
+  { ...forSale, title: "Imóveis por tipo", about: "Casa, apartamento e outros, só os disponíveis e os reservados.", shows: "property_category", chart: "bar" },
   { ...rental, title: "Aluguéis a receber", about: "O que os inquilinos ainda vão pagar.", measures: ["to_receive"] },
   { ...rental, title: "Aluguéis em atraso", about: "O que já venceu e não foi pago.", measures: ["late"] },
   { ...rental, title: "A repassar", about: "O que falta passar aos proprietários.", measures: ["to_transfer"] },

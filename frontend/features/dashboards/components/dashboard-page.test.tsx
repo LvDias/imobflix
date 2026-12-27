@@ -758,6 +758,41 @@ describe("the editing", () => {
     else expect(file).not.toMatch(/imobiliária|captador/);
   });
 
+  it.each([
+    ["account", "Só os disponíveis e os reservados."],
+    ["agency", "Os disponíveis e os reservados de toda a imobiliária."],
+    ["captured", "Só os disponíveis e os reservados em que você é o captador."],
+  ] as const)("says that by type only the ones on offer are counted: %s", async (counted, text) => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Imóveis por tipo", width: 6, height: 8, chart: "bar", source: "properties", measures: ["count"], group_by: "property_category" }])];
+    answers = [{ ...ok, id: "a", unit: "count", group_label: "Tipo", columns: [column("Quantidade", 2)], rows: [part("Casa", 2)], counted }];
+    open();
+    await waitFor(async () => expect(await card("Imóveis por tipo")).toHaveTextContent(new RegExp(`Casa2${text.replace(".", "\\.")}$`)));
+  });
+
+  it("puts the money of the deals beside how many they are, and saves what the server takes", async () => {
+    me.properties_enabled = true;
+    permissions = [...permissions, "property:read"];
+    await edit();
+    const names = ["Saldo do período", "Negócios abertos", "Valor em negociação", "Valor em negociação por etapa", "Valor fechado", "Valor perdido por motivo", "Imóveis por finalidade", "Imóveis por tipo"];
+    for (const name of names) {
+      await press("Pôr cartão");
+      await press(`Pôr: ${name}`);
+      await waitFor(async () => expect(await card(name)).toHaveFocus());
+    }
+    await press("Pronto");
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].body.cards.slice(8).map(({ source, measures, group_by, chart, period }) => [source, measures?.[0], group_by, chart, period])).toEqual([
+      ["finance_results", "balance", undefined, "number", "this_month"],
+      ["open_deals", "count", undefined, "number", undefined],
+      ["open_deals", "value", undefined, "number", undefined],
+      ["open_deals", "value", "stage", "bar", undefined],
+      ["closed_deals", "value", undefined, "number", "this_month"],
+      ["lost_deals", "value", "reason", "bar", undefined],
+      ["properties", "count", "purpose", "donut", undefined],
+      ["properties", "count", "property_category", "bar", undefined],
+    ]);
+  });
+
   describe("the formula", () => {
     const field = () => screen.getByRole("combobox", { name: "Fórmula" });
     const shown = () => within(screen.getByRole("region", { name: "Como vai ficar" })).getByRole("status");

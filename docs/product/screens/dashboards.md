@@ -26,6 +26,14 @@ The numbers of the work of a person on one page. Who never assembled one gets th
 
 - **Without any number** †, only in the ready panel: when everything was read and all of it is zero, also in the month before, and there is no credit card, one text takes the place of the cards. "Ainda não há números para mostrar." † "O painel se preenche sozinho com os seus lançamentos e negócios. Do Financeiro, só conta o que já foi efetivado." † It names only the areas that the person opens. "Novo negócio" is for who may write, and "Novo lançamento" opens the book; without a book it is "Abrir Financeiro". With more than one book: "Ainda não há números para mostrar neste livro." †, because another one may have them. A panel that the person arranged is shown as it is. **Limit:** in a new year, who used the last one and has nothing yet in this one, nor in December, reads the same text.
 
+## Money of the deals, balance and properties
+
+More cards in "Pôr cartão", all of them from numbers that the server already gave, so without a switch. None is in the ready panel.
+
+- **"Negócios abertos"** †, a number; **"Valor em negociação"** †, a number, and **"Valor em negociação por etapa"** †; **"Valor fechado"** †, also by month; and **"Valor perdido por motivo"** †. The value is the one of the deal, and never the commission. A deal without a value is left out of the sum, and only deals without a value are "Ainda sem valor".
+- **"Saldo do período"** †, also by month: the "Saldo do mês" of Resumo, with only what was settled. "Resultado" leaves out investments, redemptions, contributions and withdrawals.
+- **"Imóveis por finalidade"** † and **"Imóveis por tipo"** †: only the available and the reserved, as the list opens, and the card says so: "Só os disponíveis e os reservados." †, "Os disponíveis e os reservados de toda a imobiliária." † or "Só os disponíveis e os reservados em que você é o captador." †
+
 ## Credit card
 
 Two cards, each of **one** credit card. The panel says "cartão" of what is on it, so this area and these titles always say of what.
