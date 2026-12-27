@@ -17,6 +17,39 @@ pub struct Account {
     pub creci: &'static str,
 }
 
+/// Of section 9: Ana offers, Bruno and Eva are chosen, Caio is in the catalogue, and Duda is out of the list.
+pub struct Five {
+    pub ana: Account,
+    pub bruno: Account,
+    pub caio: Account,
+    pub duda: Account,
+    pub eva: Account,
+}
+
+pub const LIST: &str = "/api/catalogue/offers?state=GO&city=goiania";
+
+/// Everything that the other side receives.
+pub async fn raw(
+    router: &Router,
+    account: &Account,
+    (method, uri): (&str, &str),
+    body: &Value,
+) -> (u16, axum::http::HeaderMap, Vec<u8>) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header("sec-fetch-site", "same-origin")
+        .header("cookie", &account.session)
+        .extension(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 443))))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = router.clone().oneshot(request).await.unwrap();
+    let (parts, body) = response.into_parts();
+    let bytes = to_bytes(body, usize::MAX).await.unwrap();
+    (parts.status.as_u16(), parts.headers, bytes.to_vec())
+}
+
 pub struct Scene {
     /// The owner of the tables.
     pub pool: PgPool,
@@ -137,6 +170,111 @@ impl Scene {
         [ana, bruno]
     }
 
+    pub async fn five(&mut self) -> Five {
+        let [ana, bruno] = self.ana_and_bruno().await;
+        let pool = self.pool.clone();
+        let caio = Person::insert(
+            &pool,
+            "caio@example.com",
+            "+5562900000003",
+            "39053344705",
+            "owner",
+        );
+        let caio = (caio.await, "Caio Inventado", "30003");
+        let duda = Person::insert(
+            &pool,
+            "duda@example.com",
+            "+5562900000004",
+            "15350946056",
+            "owner",
+        );
+        let duda = (duda.await, "Duda Inventada", "40004");
+        let eva = Person::insert(
+            &pool,
+            "eva@example.com",
+            "+5562900000005",
+            "12345678909",
+            "owner",
+        );
+        let eva = (eva.await, "Eva Inventada", "50005");
+        let mut others = Vec::new();
+        for (person, name, creci) in [caio, duda, eva] {
+            let account = self
+                .listed(person, name, (creci, creci), "individual")
+                .await;
+            self.accept(&account).await;
+            others.push(account);
+        }
+        let Ok([caio, duda, eva]) = <[Account; 3]>::try_from(others) else {
+            unreachable!("three were made");
+        };
+        self.switches.accounts.remove(&duda.person.workspace_id);
+        Five {
+            ana,
+            bruno,
+            caio,
+            duda,
+            eva,
+        }
+    }
+
+    pub async fn version(&self, owner: &Account, property_id: Uuid) -> i64 {
+        let uri = format!("/api/properties/{property_id}");
+        let (status, stored) = get_as(&self.router(), &owner.session, &uri).await;
+        assert_eq!(status, 200, "{stored}");
+        stored["data"]["version"].as_i64().unwrap()
+    }
+
+    pub async fn change(&self, owner: &Account, property_id: Uuid, mut change: Value) {
+        change["version"] = json!(self.version(owner, property_id).await);
+        let uri = format!("/api/properties/{property_id}");
+        let (status, saved) = call(&self.router(), &owner.session, "PATCH", &uri, change).await;
+        assert_eq!(status, 200, "{saved}");
+    }
+
+    /// The day and the minute of everybody start again.
+    pub async fn forget_the_limits(&self) {
+        self.run("DELETE FROM auth.rate_limits").await;
+    }
+
+    pub async fn forget_the_requests(&self) {
+        self.run("DELETE FROM catalogue.address_openings; DELETE FROM catalogue.address_requests")
+            .await;
+    }
+
+    /// The address of the cover, as this account reads it.
+    pub async fn cover(&self, reader: &Account, offer_id: Uuid) -> String {
+        let uri = format!("/api/catalogue/offers/{offer_id}");
+        let (status, page) = get_as(&self.router(), &reader.session, &uri).await;
+        assert_eq!(status, 200, "{page}");
+        let url = &page["data"]["cover"]["images"][0]["url"];
+        url.as_str().unwrap().into()
+    }
+
+    /// In the list, the total, the options, the page and the photo: all of them say the same. For the only offer shown.
+    pub async fn sees(&self, reader: &Account, offer_id: Uuid, cover: &str) -> bool {
+        self.forget_the_limits().await;
+        let router = self.router();
+        let (status, list) = get_as(&router, &reader.session, LIST).await;
+        assert_eq!(status, 200, "{list}");
+        let places = "/api/catalogue/places";
+        let (_, places) = get_as(&router, &reader.session, places).await;
+        let page = format!("/api/catalogue/offers/{offer_id}");
+        let (page, _) = get_as(&router, &reader.session, &page).await;
+        let (photo, _) = get_as(&router, &reader.session, cover).await;
+        assert!([200, 404].contains(&page.as_u16()), "{page}");
+        let items = list["data"].as_array().unwrap();
+        let found = [
+            items.iter().any(|item| item["id"] == json!(offer_id)),
+            list["meta"]["total"] == 1,
+            places["data"]["cities"] != json!([]),
+            page == 200,
+            photo == 200,
+        ];
+        assert!(found.iter().all(|one| *one == found[0]), "{found:?}");
+        found[0]
+    }
+
     /// For sale, with a ready photo and a signed authorization.
     pub async fn property(&self, owner: &Account, change: Value) -> Uuid {
         let mut body = property_body();
@@ -182,17 +320,26 @@ impl Scene {
         readers: Option<Value>,
     ) -> (u16, Value) {
         let uri = format!("/api/catalogue/desk/{property_id}");
-        let router = self.router();
-        let (status, draft) = get_as(&router, &owner.session, &uri).await;
+        let body = self.save_body(owner, property_id, readers).await;
+        call(&self.router(), &owner.session, "PUT", &uri, body).await
+    }
+
+    pub async fn save_body(
+        &self,
+        owner: &Account,
+        property_id: Uuid,
+        readers: Option<Value>,
+    ) -> Value {
+        let uri = format!("/api/catalogue/desk/{property_id}");
+        let (status, draft) = get_as(&self.router(), &owner.session, &uri).await;
         assert_eq!(status, 200, "{draft}");
         let draft = &draft["data"];
         let photos = draft["photos"].as_array().unwrap().iter();
         let photos = photos.map(|photo| json!({ "photo_id": photo["photo_id"], "caption": null }));
-        let body = json!({ "version": draft["version"], "title": "Apartamento claro", "description": null,
+        json!({ "version": draft["version"], "title": "Apartamento claro", "description": null,
             "photos": photos.collect::<Vec<_>>(), "is_checked": true, "is_on_site": false, "is_in_catalogue": true,
             "audience": if readers.is_some() { "chosen" } else { "everyone" },
-            "readers": readers.unwrap_or_else(|| json!([])), "confirms_partners": true });
-        call(&router, &owner.session, "PUT", &uri, body).await
+            "readers": readers.unwrap_or_else(|| json!([])), "confirms_partners": true })
     }
 
     pub async fn offer(&self, owner: &Account, change: Value, readers: Option<Value>) -> Offered {
