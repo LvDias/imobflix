@@ -210,10 +210,10 @@ fn only_these_functions_take_the_reader() {
             "crates/catalogue/src/application/usecases/desk/mod.rs: readers refuse_own with_creci",
             "crates/catalogue/src/application/usecases/request/mod.rs: captors sent_one sent",
             "crates/catalogue/src/application/usecases/request/reading.rs: latest",
-            "crates/properties/src/application/repositories/traits/catalogue_reader_repository.rs: places page offer stored_photo captor_of address",
+            "crates/properties/src/application/repositories/traits/catalogue_reader_repository.rs: places page offer stored_photo captor_of captors_of address",
             "crates/properties/src/application/usecases/catalogue_reader/mod.rs: photo",
             "crates/properties/src/infra/database/postgres_catalogue_desk_repository.rs: open_access",
-            "crates/properties/src/infra/database/postgres_catalogue_reader_repository.rs: places page offer stored_photo captor_of address",
+            "crates/properties/src/infra/database/postgres_catalogue_reader_repository.rs: places page offer stored_photo captor_of captors_of address",
         ]
     );
 }

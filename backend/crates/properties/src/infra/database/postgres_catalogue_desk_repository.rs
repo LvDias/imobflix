@@ -705,7 +705,7 @@ pub struct AccessNumber {
     pub epoch: i64,
     /// Of the last time that it went up.
     pub cause: Option<Cause>,
-    /// The authorization confirmed was the one in force on every day since the one asked about.
+    /// The authorization confirmed was the one that counted on every day since the one asked about, in force or not.
     pub had_authorization: bool,
 }
 
