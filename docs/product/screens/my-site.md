@@ -113,7 +113,7 @@ More than one reason: the first in this order, and "e mais 1" opens them all. In
 - **"O texto do imóvel mudou depois que você conferiu o do site.":** the one of the property under "No imóvel", and the one of the site in its field above, with "Usar o do imóvel" and "Manter o do site".
 - **"2 fotos novas não estão no site.":** + "Conferir".
 
-**In the record of the property** the row "Site" † says "No site" or the reason, with "Abrir em Meu site". In "Localização", of one that is on the site, before saving: "Ao salvar o bairro ou a cidade, este imóvel sai do site até alguém conferir os textos e as fotos de novo." After it, "Este imóvel saiu do site, porque o bairro ou a cidade mudou. Ele volta quando os textos e as fotos forem conferidos." + "Conferir textos e fotos" (`/meu-site?conferir={id}`), or "Quem pode conferir: {nomes}." for whoever may not.
+**In the record of the property** the row "Site" † says "No site" or the reason, with "Abrir em Meu site". In "Localização", of one that is on the site, before saving: "Ao salvar o bairro ou a cidade, este imóvel sai do site até alguém conferir os textos e as fotos de novo." After it, "Este imóvel saiu do site, porque o bairro ou a cidade mudou. Ele volta quando os textos e as fotos forem conferidos." + "Conferir textos e fotos" (`/meu-site?conferir={id}`, which leaves the address when the sheet closes, so that the same link opens it again), or "Quem pode conferir: {nomes}." for whoever may not.
 
 ## 4. Preview (`/meu-site/previa`)
 

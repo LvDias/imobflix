@@ -4,7 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { staleVersion } from "@/components/shared/messages";
 import { flat } from "@/features/properties/shared/test-support";
 import type { components } from "@/lib/api/schema";
@@ -12,6 +12,9 @@ import { server } from "@/test/server";
 import { useMySite } from "../api/use-my-site";
 import { ListingsSection } from "./listings-section";
 import { draft, listing, page, refuse, renderPanel, serveSite, takenOff } from "./test-support";
+
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 
 type Listing = components["schemas"]["MySiteListingRowDto"];
 type Draft = components["schemas"]["MySiteListingDto"];
@@ -68,6 +71,7 @@ function open({ chosen = [], others, checking }: { chosen?: Listing[]; others?: 
 }
 
 beforeEach(() => {
+  replace.mockClear();
   sent = [];
   given = draft();
 });
@@ -203,7 +207,9 @@ describe("checking the texts", () => {
   });
 });
 
-it("opens the check of each property that the address asks for", async () => {
+it("opens the check of each property that the address asks for, also the same one again", async () => {
+  window.history.replaceState(null, "", "/meu-site");
+  onTestFinished(() => window.history.replaceState(null, "", "/"));
   const { client, rerender } = open({ chosen: [listing(), house], checking: listing().property_id });
   const seen: string[] = [];
   server.use(
@@ -215,13 +221,22 @@ it("opens the check of each property that the address asks for", async () => {
   await screen.findByRole("dialog", { name: "Conferir textos e fotos" });
   await userEvent.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  rerender(
-    <QueryClientProvider client={client}>
-      <Section checking={house.property_id} />
-    </QueryClientProvider>,
-  );
+  // Without it, the same property, asked for again, would be the address that is already there.
+  expect(replace).toHaveBeenCalledExactlyOnceWith("/meu-site", { scroll: false });
+  const go = (checking?: string) =>
+    rerender(
+      <QueryClientProvider client={client}>
+        <Section checking={checking} />
+      </QueryClientProvider>,
+    );
+  go();
+  go(listing().property_id);
+  await screen.findByRole("dialog", { name: "Conferir textos e fotos" });
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  go(house.property_id);
   expect(await screen.findByRole("dialog", { name: "Conferir textos e fotos" })).toBeInTheDocument();
-  await waitFor(() => expect(seen).toEqual(["f1", "f2"]));
+  await waitFor(() => expect(seen).toEqual(["f1", "f1", "f2"]));
 });
 
 it("does not send a photo without an image, and shows the refusal of the photos", async () => {
