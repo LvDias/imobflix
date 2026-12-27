@@ -50,7 +50,8 @@ Newest first; ties by `id`. The timeline of a contact has what is about it and e
 | Answer | When |
 |---|---|
 | 422 on `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id` | follow-up. `action` is one line, 1 to **200** characters |
-| 422 on `kind`, `text` | completing |
+| 422 on `property_id`, `note`, `due_time`, `action` | visit, below |
+| 422 on `kind`, `text`, `visit_outcome` | completing |
 | 422 on `contact_id`, `deal_id`, `kind`, `occurred_at`, `text`, `amount_cents` | activity. `text` up to 2,000 |
 | 403 | changing a record of someone else without `customer:manage` |
 | 404 | the record, contact or deal of the address is not in this workspace or was removed; an automatic entry cannot be changed |
@@ -58,13 +59,24 @@ Newest first; ties by `id`. The timeline of a contact has what is about it and e
 
 `seen` in `PUT /follow-ups/{id}` has the same six fields, as the answer had them when the person started to edit: `assignee_id`, `contact_id` and `deal_id` are the `id` of `assignee`, `contact` and `deal`, null when those are. When the follow-up is no longer so, 409 `refused` with the message to show, and nothing is saved; the same save sent again answers 200. It is optional: without it, the last save wins.
 
+## Visits
+
+A visit (`../product/visits.md`) is a follow-up with `visit` (`property_id`, `note`), behind `VISITS_ENABLED`. Everything above holds for it.
+
+- The place is in `action`, as `Visita: {lugar}`, so that whoever reads only the text says it too. `due_time` is required.
+- `visit` in `POST` makes one, and nothing changes the kind later. `PUT` without `visit` keeps the property and the note, for a page from before; a `seen` without `visit` does not compare them.
+- `property_id` is checked only when it changes: it has to be a property the person sees, neither removed, erased nor leaving. Any other answers the same 422.
+- `property_code` comes null when the property was removed or the person does not see it. The text stays.
+- `complete` takes `visit_outcome` (`happened`, `missed`, `cancelled`), a `text` up to 500, and `seen`, with the 409 `refused` of `PUT`. The place, the day and the hour go into the text of the timeline; only `happened` is of the kind `visit`.
+- Switched off, `visit` and `visit_outcome` are refused with 422 and no answer has `visit`. Nothing is erased.
+
 An id inside a body that is not in this workspace is always 422 on its field, never 404, so that 404 and 409 `conflict` mean "Este follow-up já foi concluído ou removido". The contact must take part in the deal, checked when either of them changes. `due_time` is `HH:MM`.
 
 ## Rules for other areas
 
 - Both leave the screens with what they are about: with the deal when they have one, otherwise with the contact. The rows stay, and `targets::LIVE` is the condition.
 - `targets::hold` locks the contact and then the deal, and gives the 422 above.
-- The audit keeps ids, kind, dates and amount, and only says that `text` or `action` changed. C8 erases `activities.body` and `follow_ups.action`.
+- The audit keeps ids, kind, dates and amount, and only says that `text` or `action` changed. C8 erases `activities.body`, `follow_ups.action` and `follow_ups.note`.
 - A completed follow-up with no result leaves no entry in the timeline, but counts as movement of the deal (`completed_at`).
 
 ## Known limits

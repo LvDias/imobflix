@@ -54,7 +54,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `lead_submissions` | follows the lead | consents | `page_url` erased; date, form and text version stay as proof |
 | `lead_forms`, `lead_form_consents` | no | text accepted | belong to the broker |
 | `activities` | moves | of the person, and of the deals with nobody else | `body` erased, same rule |
-| `follow_ups` | moves | of the person | `action` erased; open ones removed |
+| `follow_ups` | moves | of the person, with the `note` of a visit and without its property | `action` and `note` erased; open ones removed |
 | `contact_documents` and the object in the bucket | moves | list, without the content | of the person, and of the deals with nobody else: name erased, row removed, object deleted after the commit. If that fails, the 6-hour cleanup deletes it |
 | `contact_labels` | moves, without repeating | names | deleted |
 | `deal_parties` | moves; the strongest role stays | role of the person | stays, pointing to `Pessoa removida` |

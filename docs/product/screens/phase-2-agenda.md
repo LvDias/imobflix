@@ -41,20 +41,20 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 `../visits.md`. The same item and the same sheets, with these differences. Every text here is new and waits for Luan.
 
-- **Item:** the mark `MapPin` "Visita", the place as the title, and the note below the date. "Concluir" is read as "Dizer como foi: Visita: {lugar}". A property that the reader can open has the link "Ver imóvel".
+- **Item:** the mark `MapPin` "Visita", the place as the title, and the note at the end. The names of the buttons for who hears them are the ones of a follow-up, "Concluir: Visita: {lugar}". A property that the reader can open has the link "Ver imóvel IM-0042".
 - **"Marcar visita"** beside "Novo follow-up", here, in the customer and in the deal. The sheet is called "Marcar visita" or "Editar visita":
 
 | Field | Notes |
 |---|---|
-| "Cliente", "Negócio (opcional)" | as in a follow-up; first, because a visit starts from who is going |
-| "Imóvel ou lugar" | required: "Escolha um imóvel ou escreva o lugar da visita." With access to properties, the button "Escolher um imóvel cadastrado" opens the search below the field; choosing fills the field and shows "Imóvel cadastrado: IM-0042" with "Tirar o vínculo". Typing over it takes the link away. In a deal, it starts with the property of the deal |
+| "Imóvel ou lugar" | required: "Escolha um imóvel ou escreva o lugar da visita." With access to properties, the button "Escolher um imóvel cadastrado" opens the search below the field; choosing fills the field and shows "Imóvel cadastrado: IM-0042" with "Tirar o vínculo", or "O imóvel ligado não está mais disponível." Typing over it takes the link away. In a deal, it starts with the property of the deal |
 | "Data", "Horário" | both required. "Informe o horário da visita." |
-| "Responsável" | as in a follow-up |
+| "Responsável", "Cliente", "Negócio (opcional)" | as in a follow-up |
 | "Observação (opcional)" | up to 500 characters. "Por exemplo: pegar a chave na portaria." |
 
-  Toasts "Visita marcada.", and "Visita marcada para 26/12/2026." for a later day. Without an answer, the texts of the follow-up.
+  Under the day and the hour: "Esta data já passou. A visita vai aparecer como atrasada." and "Este horário já passou. A visita fica em Hoje." Toasts "Visita salva.", and "Visita salva para 26/12/2026." for a later day. Without an answer, or already completed elsewhere, the texts of the follow-up.
+- **With visits on,** the form of a follow-up loses the help "Em uma visita, escreva qual é o imóvel.".
 - **Editing** has "Cancelar visita" in the place of "Remover follow-up". It opens "Como foi a visita?" with "Foi cancelada" chosen. What was typed in the edit is not saved.
-- **"Como foi a visita?":** radios "Aconteceu", "Não aconteceu", "Foi cancelada", none chosen ("Diga o que aconteceu com a visita."); "Conte em poucas palavras (opcional)"; "Criar o próximo follow-up". Saves with "Salvar resultado". Toast "Resultado da visita salvo.". The next follow-up is a plain one, with an empty text.
+- **"Como foi a visita?":** "O que aconteceu?", radios "Aconteceu", "Não aconteceu", "Foi cancelada", none chosen ("Diga o que aconteceu com a visita."); "Conte em poucas palavras (opcional)"; "Criar o próximo follow-up". Saves with "Salvar resultado". Toast "Resultado da visita salvo.", and without an answer "Não deu para confirmar se o resultado da visita foi salvo. … toque de novo em Salvar resultado…". The next follow-up is a plain one, with an empty text.
 - **In the timeline:** "Aconteceu. Visita: {lugar}, 22/12/2026 às 10:00." and, below, what was typed.
 
 ## Agenda (`/agenda`)
