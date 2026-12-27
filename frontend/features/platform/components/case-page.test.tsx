@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import type { CreciCase } from "../api/use-checks";
 import { CasePage } from "./case-page";
@@ -54,6 +54,8 @@ beforeEach(() => {
     }),
   );
 });
+
+afterEach(() => void vi.useRealTimers());
 
 const open = () => renderArea(<CasePage id={ana.user_id} />);
 const card = () => screen.queryByRole("img", { name: "Carteira enviada por Ana Exemplo" });
@@ -361,6 +363,24 @@ describe("refusing and suspending", () => {
     await userEvent.click(form.getByRole("button", { name: "Suspender conferência" }));
     await waitFor(() => expect(sent).toEqual([{ reason: "other", message: "A inscrição é de outra pessoa." }]));
     expect(await screen.findByText("Conferência suspensa.")).toBeVisible();
+  });
+
+  it("brings back the text that was being written when the clock ended the entry", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    open();
+    await press("Recusar");
+    let form = await sheet("Recusar");
+    await userEvent.click(form.getByRole("radio", { name: "Outro motivo" }));
+    await userEvent.type(form.getByLabelText("Explique para o corretor"), "Falta a frente da carteira.");
+    isInside = false;
+    vi.setSystemTime(Date.now() + 4 * 3_600_000 + 1_000);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText("Sua entrada terminou. Confirme que é você para continuar.")).toBeVisible();
+    expect(document.body).not.toHaveTextContent("Ana Exemplo");
+    await enter();
+    form = await sheet("Recusar");
+    expect(form.getByLabelText("Explique para o corretor")).toHaveValue("Falta a frente da carteira.");
+    expect(sent).toEqual([]);
   });
 
   it("brings the text back after a case that changed", async () => {

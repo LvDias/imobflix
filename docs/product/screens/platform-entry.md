@@ -51,7 +51,7 @@ A person of the team may have no account: this layout does not send to "Escolha 
 
 ## The entry ends while a page is open
 
-At the hour of `entered_until` the page asks again, without waiting for a touch, and also when the person comes back to the tab. No answer then counts as the end. That, or a 403 `platform_entry_required`, takes the data off the screen, card included, and shows the form in the same address: "Sua entrada terminou. Confirme que é você para continuar." After it, the page is read again. A reason or a message being written in a decision stays in memory and comes back, in its sheet; the four confirmations and the photo do not.
+Every 30 seconds, and when the person comes back to the tab, the page compares the clock with `entered_until`, because a timer does not count while the device sleeps. Once past it, the page asks again, without waiting for a touch. No answer in 10 seconds counts as the end. That, or a 403 `platform_entry_required`, takes the data off the screen, card included, and shows the form in the same address: "Sua entrada terminou. Confirme que é você para continuar." After it, the page is read again. A reason or a message being written in a decision stays in memory and comes back, in its sheet; the four confirmations and the photo do not.
 
 **Another tab signs out, or somebody else signs in there:** the page becomes empty at once and is loaded again, for whoever is signed in now. Going back to a page that the browser kept does the same.
 

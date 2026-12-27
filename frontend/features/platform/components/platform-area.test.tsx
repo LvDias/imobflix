@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
 import { closed, enter, entered, fail, inHours, notOfTheTeam, press, readsEntry, renderArea, signedIn } from "./test-support";
@@ -155,6 +155,40 @@ it.each([
   expect(await screen.findByText("Sua entrada terminou. Confirme que é você para continuar.")).toBeVisible();
   expect(shown()).not.toBeInTheDocument();
   await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ["creci-checks"] })).toEqual([]));
+});
+
+describe.each([
+  ["the API says that it is over", () => ok(closed)],
+  ["nobody answers", () => fail(500)],
+])("after the device slept past the end, when %s", (_name, after) => {
+  async function sleep() {
+    const until = inHours(4);
+    let isOver = false;
+    server.use(readsEntry(() => (isOver ? after() : ok({ has_two_factor: true, entered_until: until }))));
+    renderArea(page);
+    await waitFor(() => expect(shown()).toBeVisible());
+    isOver = true;
+    // The clock moves, and no timer with it.
+    vi.setSystemTime(Date.now() + 4 * 3_600_000 + 1_000);
+  }
+  const hasEnded = async () => {
+    expect(await screen.findByText("Sua entrada terminou. Confirme que é você para continuar.")).toBeVisible();
+    expect(shown()).not.toBeInTheDocument();
+  };
+
+  it("ends as soon as the person comes back to the tab", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await sleep();
+    fireEvent(document, new Event("visibilitychange"));
+    await hasEnded();
+  });
+
+  it("ends in 30 seconds with the tab in sight", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await sleep();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    await hasEnded();
+  });
 });
 
 it("leaves nothing in the document that the browser may keep to go back to", async () => {

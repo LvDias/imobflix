@@ -56,7 +56,7 @@ export function PlatformArea({ children }: { children: React.ReactNode }) {
     [queryClient],
   );
 
-  const { data: entry, error, dataUpdatedAt, isFetching, refetch } = useQuery({
+  const { data: entry, error, isFetching, refetch } = useQuery({
     queryKey: entryKey,
     networkMode: "always",
     queryFn: async ({ signal }) => (await ask(() => readEntry(signal))).data,
@@ -67,13 +67,27 @@ export function PlatformArea({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!enteredUntil) return;
-    const timer = setTimeout(async () => {
-      const { data, isError } = await refetch();
-      if (isError && data) queryClient.setQueryData<Entry>(entryKey, { ...data, entered_until: null });
-      // The clock of this device may be ahead: the API says whether it is over, and not more than twice a minute.
-    }, Math.max(new Date(enteredUntil).getTime() - Date.now(), 30_000));
-    return () => clearTimeout(timer);
-  }, [enteredUntil, dataUpdatedAt, refetch, queryClient]);
+    const end = new Date(enteredUntil).getTime();
+    let isAsking = false;
+    let isOver = false;
+    // The hour is compared, and not waited for: a timer does not count while the device sleeps.
+    const check = async () => {
+      if (isAsking || Date.now() < end) return;
+      isAsking = true;
+      // The clock of this device may be ahead: the API says whether it is over. No answer is the end.
+      const answer = await ask(() => readEntry(AbortSignal.timeout(10_000))).catch(() => undefined);
+      isAsking = false;
+      if (isOver) return;
+      queryClient.setQueryData<Entry>(entryKey, (last) => answer?.data ?? (last && { ...last, entered_until: null }));
+    };
+    const timer = setInterval(check, 30_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      isOver = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [enteredUntil, ask, queryClient]);
 
   useEffect(() => {
     if (!enteredUntil) queryClient.removeQueries({ queryKey: checksKey });
