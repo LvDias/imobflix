@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { focusNext, useAfterRedraw } from "@/components/shared/focus-next";
 import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
+import { LoadFailure } from "@/components/shared/load-failure";
 import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { maxHighlights, useHighlights, useSiteWrites } from "../api/use-my-site";
@@ -13,7 +14,7 @@ export type HighlightOrder = ReturnType<typeof useHighlightOrder>;
 const doubt = "site-highlights";
 
 export function useHighlightOrder(enabled: boolean) {
-  const { data = [], isSuccess } = useHighlights(enabled);
+  const { data = [], isError, isFetching, isSuccess, refetch } = useHighlights(enabled);
   const { highlight } = useSiteWrites();
   const [isSending, setSending] = useState(false);
   const [said, setSaid] = useState("");
@@ -38,6 +39,9 @@ export function useHighlightOrder(enabled: boolean) {
   return {
     rows: enabled ? data : [],
     isReady: isSuccess && !isSending,
+    hasFailed: isError,
+    isReading: isFetching,
+    reload: () => void refetch(),
     said,
     isFull: ids.length >= maxHighlights,
     has: (id: string) => ids.includes(id),
@@ -45,6 +49,29 @@ export function useHighlightOrder(enabled: boolean) {
     drop: (id: string) => save(without(id), "Imóvel fora dos destaques."),
     move: (id: string, to: number) => save(without(id).toSpliced(to, 0, id), `Destaque movido para a posição ${to + 1} de ${ids.length}.`),
   };
+}
+
+// Without all of them, a new order would take out the ones that are missing.
+export function HighlightsFailure({
+  order: { hasFailed, isReading, reload },
+  placeRef,
+}: {
+  order: HighlightOrder;
+  // Where the focus waits: the button leaves with the failure.
+  placeRef: React.RefObject<HTMLElement | null>;
+}) {
+  if (!hasFailed) return null;
+  return (
+    <LoadFailure
+      retrying={isReading}
+      onRetry={() => {
+        placeRef.current?.focus();
+        reload();
+      }}
+    >
+      Não foi possível carregar os destaques.
+    </LoadFailure>
+  );
 }
 
 const action = "h-auto min-h-11 whitespace-normal aria-disabled:opacity-50 md:min-h-9";
@@ -68,6 +95,7 @@ export function Highlights({ order, headingRef }: { order: HighlightOrder; headi
       {rows.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold">Em destaque ({rows.length} de 6)</h3>
+          <HighlightsFailure order={order} placeRef={headingRef} />
           <ol className="divide-y rounded-lg border text-sm">
             {rows.map(({ code, property_id: id, title }, index) => (
               <li key={id} data-highlight={id} tabIndex={-1} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">

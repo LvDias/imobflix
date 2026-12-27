@@ -8,7 +8,7 @@ import { Money } from "@/components/shared/money-text";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import type { Listing } from "../api/use-my-site";
-import type { HighlightOrder } from "./highlights";
+import { HighlightsFailure, type HighlightOrder } from "./highlights";
 import { siteLink } from "./site-address";
 import { endingSoon, reasonsOf, statusOf, type Reason } from "./words";
 
@@ -94,7 +94,7 @@ export function ListingRow({
       {/* Only hidden: the focus comes back to what opened the sheet. */}
       <div id={id} hidden={!isOpen} className="flex flex-wrap gap-2">
         {check("Conferir textos e fotos")}
-        {(isHighlighted || !order.isFull) && (
+        {!order.hasFailed && (isHighlighted || !order.isFull) && (
           <Button
             variant="outline"
             className={action}
@@ -118,7 +118,8 @@ export function ListingRow({
         <Button variant="outline" className={action} aria-disabled={isRemoving} onClick={() => void remove()}>
           {isRemoving ? "Tirando…" : "Tirar do site"}
         </Button>
-        {!isHighlighted && order.isFull && <p className="w-full">Você já tem 6 em destaque. Tire um antes.</p>}
+        <HighlightsFailure order={order} placeRef={rowRef} />
+        {!order.hasFailed && !isHighlighted && order.isFull && <p className="w-full">Você já tem 6 em destaque. Tire um antes.</p>}
       </div>
     </li>
   );

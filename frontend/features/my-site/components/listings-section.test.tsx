@@ -296,6 +296,24 @@ describe("a property on the site", () => {
     expect(screen.getByRole("button", { name: "Antes: IM-0042" })).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("says why nothing can be highlighted when the highlights do not load", async () => {
+    open({ chosen: [listing()] });
+    let isDown = true;
+    // Only the reading of all of them asks for 100.
+    server.use(
+      http.get("*/api/site/listings", ({ request }) =>
+        isDown && new URL(request.url).searchParams.get("per_page") === "100" ? refuse(500) : undefined,
+      ),
+    );
+    await click("Mais ações de IM-0042");
+    expect(await screen.findByText("Não foi possível carregar os destaques.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pôr em destaque" })).not.toBeInTheDocument();
+    isDown = false;
+    await click("Tentar novamente");
+    await click("Pôr em destaque");
+    await waitFor(() => expect(sent).toEqual([{ what: "highlights", body: ["f1"] }]));
+  });
+
   it("takes no seventh highlight", async () => {
     const chosen = [1, 2, 3, 4, 5, 6, 7].map((place) =>
       listing({ property_id: `0193e0a0-0000-7000-8000-0000000000a${place}`, code: `IM-000${place}`, highlight_position: place < 7 ? place : null }),
