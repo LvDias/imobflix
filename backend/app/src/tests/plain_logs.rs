@@ -274,7 +274,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"chat="on""#,
                 "person_events_kept_days=all",
                 r#"broker_sites="on" broker_sites_accounts=1 broker_sites_indexed="on""#,
-                r#"catalogue="on" catalogue_accounts=1"#,
+                r#"catalogue="after its first round" catalogue_accounts=1"#,
             ],
         ),
     ] {

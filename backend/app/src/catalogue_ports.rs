@@ -434,7 +434,7 @@ same_options!(asked_category: Category => properties::Category {
 same_options!(shown_unit: properties::AreaUnit => AreaUnit { SquareMeter, Hectare });
 same_options!(shown_period: properties::TaxPeriod => TaxPeriod { Monthly, Yearly });
 same_options!(asked_sort: OfferSort => OfferedSort { Newest, PriceAsc, PriceDesc, AreaDesc });
-same_options!(shown_cause: Cause => EpochCause { AuthorizationOrOwner, Address, Audience });
+same_options!(shown_cause: Cause => EpochCause { AuthorizationOrOwner, Address, Audience, OfferClosed });
 same_options!(hold_of_reader: OfferedHold => OfferHold {
     Restored, Sold, Rented, OffMarket, NoAuthorization, AuthorizationWithoutFile,
     PartnersNotConfirmed, NoPrice, NoPhoto, NotChecked, Held,

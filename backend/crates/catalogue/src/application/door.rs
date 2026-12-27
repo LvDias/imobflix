@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use shared_kernel::{Actor, UseCaseError};
+use uuid::Uuid;
 
 use super::ports::{Broker, BrokerDirectory, CatalogueReader};
 use super::repositories::traits::{BlockRepository, ParticipantRepository};
@@ -64,27 +65,29 @@ impl CatalogueDoor {
     /// what is read. It ends no release: the routine of criterion 29 asks `taking_part`, which does not look at the rules.
     /// `permission` is asked only of who takes part: for the others, the catalogue does not exist.
     pub async fn enter(&self, actor: &Actor, permission: &str) -> Result<Entered, UseCaseError> {
-        let workspace_id = actor.workspace_id();
+        let entered = self.entered(actor.workspace_id()).await?;
+        let entered = entered.ok_or_else(not_found)?;
+        actor.require(permission)?;
+        Ok(entered)
+    }
+
+    /// Without a person: for the copy of their own data, which shows no more than the screen.
+    pub async fn entered(&self, workspace_id: Uuid) -> Result<Option<Entered>, UseCaseError> {
         let mut brokers = self.taking_part().await?;
         let ids: Vec<_> = brokers.iter().map(|broker| broker.workspace_id).collect();
         let accepted = self.participants.accepted(&ids, RULES_VERSION).await?;
         brokers.retain(|broker| accepted.contains(&broker.workspace_id));
         let captors: Vec<_> = brokers.iter().map(|broker| broker.workspace_id).collect();
-        if !captors.contains(&workspace_id) {
-            return Err(not_found());
-        }
-        actor.require(permission)?;
-        Ok(Entered {
+        Ok(captors.contains(&workspace_id).then(|| Entered {
             reader: CatalogueReader::new(workspace_id, captors),
             brokers,
-        })
+        }))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use shared_kernel::Channel;
-    use uuid::Uuid;
 
     use super::*;
     use crate::application::fakes::InMemoryCatalogue;

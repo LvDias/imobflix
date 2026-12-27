@@ -52,6 +52,7 @@ impl OfferEndedConsumer {
                     "authorization_or_owner" => EndCause::AuthorizationOrOwner,
                     "address" => EndCause::Address,
                     "audience" => EndCause::Audience,
+                    "offer_closed" => EndCause::OfferClosed,
                     _ => return Err(invalid()),
                 };
                 Ending::Reader {

@@ -3,6 +3,7 @@ use shared_kernel::{OutboxEvent, PROPERTY_OFFER_CLOSED, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgConnection};
 use uuid::Uuid;
 
+use super::catalogue_epoch::{Cause, raise_offers};
 use crate::enterprise::value_objects::PhotoOwner;
 
 /// Of the columns of a property, what the site may show. A new column of it stays out until it is in one of these two
@@ -157,12 +158,9 @@ pub async fn remove(
     .bind(property_id)
     .execute(&mut *conn)
     .await?;
-    outbox::publish(conn, &offer_closed(workspace_id, offer_id)).await
-}
-
-fn offer_closed(workspace_id: Uuid, offer_id: Uuid) -> OutboxEvent {
-    let payload = json!({ "offer_id": offer_id });
-    OutboxEvent::new(workspace_id, PROPERTY_OFFER_CLOSED, payload)
+    // By the numbers, and not by the event of an offer that closed: that one, late, would end what was asked after it is
+    // shown again with the same id.
+    raise_offers(conn, workspace_id, &[offer_id], None, Cause::OfferClosed).await
 }
 
 /// The properties and their copies are already locked. The event ends what was asked and released by these offers.
@@ -181,7 +179,10 @@ pub async fn close_offers(
     .await?;
     let events: Vec<OutboxEvent> = closed
         .into_iter()
-        .map(|offer_id| offer_closed(workspace_id, offer_id))
+        .map(|offer_id| {
+            let payload = json!({ "offer_id": offer_id });
+            OutboxEvent::new(workspace_id, PROPERTY_OFFER_CLOSED, payload)
+        })
         .collect();
     outbox::publish_all(conn, &events).await
 }

@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
+
 use shared_kernel::{UseCaseError, clock};
 use sqlx::{AssertSqlSafe, FromRow, PgPool, Row};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::super::http::door;
+use super::super::http::request::requests as address_requests;
 use super::postgres_request_repository::COLUMNS;
 use crate::application::ports::Broker;
 use crate::context::CatalogueContext;
@@ -37,7 +39,7 @@ pub struct OwnRequest {
     /// It asked. Otherwise, it answered.
     pub is_asker: bool,
     pub property_code: i32,
-    /// Professional name and CRECI. `None` for a captor who does not take part now.
+    /// Professional name and CRECI. `None` for a captor whom the list of the person does not name now.
     pub other_side: Option<String>,
     /// Of who asked, only for the captor and while the request is live.
     pub asker_whatsapp: Option<String>,
@@ -85,22 +87,42 @@ async fn requests(
     );
     let rows = sqlx::query(AssertSqlSafe(sql)).bind(member_ids);
     let rows = rows.fetch_all(pool).await?;
-    if rows.is_empty() {
-        return Ok(Vec::new());
+    // Of the accounts of the person, the offers that each one asked about.
+    let mut asked: BTreeMap<Uuid, Vec<Uuid>> = BTreeMap::new();
+    for row in &rows {
+        let asker: Option<Uuid> = row.try_get("asked_by_member_id")?;
+        let account: Option<Uuid> = row.try_get("asker_workspace_id")?;
+        if let (Some(account), true) = (account, asker.is_some_and(|id| member_ids.contains(&id))) {
+            asked
+                .entry(account)
+                .or_default()
+                .push(row.try_get("offer_id")?);
+        }
     }
-    let brokers = door(&context.as_if_on()).taking_part().await?;
+    let list = address_requests(context);
+    let mut captors = BTreeMap::new();
+    for (account, offer_ids) in &asked {
+        let named = list.captors_named_to(*account, offer_ids).await?;
+        captors.extend(
+            named
+                .into_iter()
+                .map(|(offer_id, captor)| ((*account, offer_id), captor)),
+        );
+    }
     let mut requests = Vec::new();
     for row in &rows {
         let asker: Option<Uuid> = row.try_get("asked_by_member_id")?;
         let owner_agreed_version: Option<i16> = row.try_get("owner_agreed_version")?;
         let request = AddressRequest::from_row(row)?.at(clock::now());
+        let captor = request.asker_workspace_id;
+        let captor = captor.and_then(|account| captors.get(&(account, request.offer_id)));
         // A person with two accounts may be on both sides.
         for (member_id, is_asker) in [(asker, true), (request.answered_by_member_id, false)] {
             if let Some(member_id) = member_id.filter(|id| member_ids.contains(id)) {
                 let owner_agreed_version = owner_agreed_version.filter(|_| !is_asker);
                 requests.push(OwnRequest {
                     owner_agreed_version,
-                    ..of_side(&request, member_id, is_asker, &brokers)
+                    ..of_side(&request, member_id, is_asker, captor)
                 });
             }
         }
@@ -112,11 +134,10 @@ fn of_side(
     request: &AddressRequest,
     member_id: Uuid,
     is_asker: bool,
-    brokers: &[Broker],
+    captor: Option<&Broker>,
 ) -> OwnRequest {
     let captor = || {
-        let mut brokers = brokers.iter();
-        let captor = brokers.find(|one| one.workspace_id == request.captor_workspace_id)?;
+        let captor = captor?;
         let creci = &captor.creci;
         let creci = creci_written(creci.state(), creci.number(), captor.is_company);
         Some(format!("{} · CRECI {creci}", captor.professional_name))

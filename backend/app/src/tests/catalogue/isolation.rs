@@ -91,6 +91,48 @@ async fn a_property_removed_with_the_catalogue_off_ends_its_requests(pool: PgPoo
     scene.app.close().await;
 }
 
+/// Criterion 34: the offer keeps its id, so what is told of the removal may arrive after a new release.
+#[sqlx::test(migrations = false)]
+async fn a_late_event_of_a_held_offer_does_not_end_what_was_asked_after_it(pool: PgPool) {
+    let mut scene = Scene::new(&pool).await;
+    let [ana, bruno] = scene.ana_and_bruno().await;
+    let offer = scene.offer(&ana, json!({}), None).await;
+    let before = scene.released(&ana, &bruno, offer.offer_id).await;
+    let hold = "UPDATE properties.catalogue_offers SET held_at = now()";
+    scene.run(hold).await;
+    let uri = format!("/api/properties/{}", offer.property_id);
+    let router = scene.router();
+    let version = async || {
+        let (_, stored) = get_as(&router, &ana.session, &uri).await;
+        stored["data"]["version"].clone()
+    };
+    let removing = format!("{uri}?version={}", version().await);
+    let removed = call(&router, &ana.session, "DELETE", &removing, json!({})).await;
+    assert!((200..300).contains(&removed.0), "{}", removed.1);
+    let removed = "SELECT version FROM properties.properties WHERE deleted_at IS NOT NULL";
+    let removed: i64 = sqlx::query_scalar(removed).fetch_one(&pool).await.unwrap();
+    let (body, back) = (json!({ "version": removed }), format!("{uri}/restoration"));
+    let restored = call(&router, &ana.session, "POST", &back, body).await;
+    assert!((200..300).contains(&restored.0), "{}", restored.1);
+    let let_go = "UPDATE properties.catalogue_offers SET held_at = NULL";
+    scene.run(let_go).await;
+    let (status, saved) = scene.save(&ana, offer.property_id, None).await;
+    assert_eq!(status, 200, "{saved}");
+    assert_eq!(saved["data"]["offer_id"], json!(offer.offer_id), "{saved}");
+    assert_eq!(saved["data"]["is_shown"], true, "{saved}");
+
+    assert_eq!(scene.open(&bruno, &before).await.0, 404);
+    let after = scene.released(&ana, &bruno, offer.offer_id).await;
+    dispatch_all(&scene.app).await;
+    assert_eq!(
+        scene.state_of(&before).await,
+        ended("ended", "offer_closed")
+    );
+    assert_eq!(scene.state_of(&after).await, ("released".into(), None));
+    assert_eq!(scene.open(&bruno, &after).await.0, 200);
+    scene.app.close().await;
+}
+
 /// Criterion 13, from the search to the saving and back.
 #[sqlx::test(migrations = false)]
 async fn a_company_and_a_person_with_one_number_are_never_taken_for_each_other(pool: PgPool) {
