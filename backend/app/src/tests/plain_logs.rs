@@ -335,6 +335,7 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_came(pool: 
                 &roomy(),
                 false,
                 &SiteSwitches::default(),
+                &CatalogueSwitches::default(),
                 &server,
             )
         })
