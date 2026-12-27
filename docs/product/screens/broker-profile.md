@@ -41,7 +41,7 @@ Marks: **P** needed to publish. Visibility: Pub / Priv. Public: the brief's list
 | "Imobiliária" | Priv | |
 | "Cargo" | Priv | |
 
-Above the form, only with `creci_check` in the answer of the API, the card "Conferência do CRECI": `creci-check.md`. With it null (switch off, or an account out of the list) this step, the summary and the texts are the ones of today.
+Above the form, only with `creci_check` in the answer of the API, the card "Conferência do CRECI": `creci-check.md`. With it null (switch off, or no account of the person in the list) this step, the summary and the texts are the ones of today.
 
 **3. Contato e endereço (`contato`)**
 
