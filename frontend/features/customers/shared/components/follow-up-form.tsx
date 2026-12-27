@@ -92,7 +92,7 @@ export function FollowUpForm({
   // The deal already says its property.
   const { canRead: readsProperties } = usePropertyAccess();
   const { data: user } = useCurrentUser();
-  const mayBeVisit = readsProperties && !fixed?.deal && !user?.visits_enabled;
+  const mayBeVisit = readsProperties && !fixed?.deal && !start.visit && !user?.visits_enabled;
   const isVisit = Boolean(start.visit);
   const place = placeOf(start.action ?? "");
   const text = isVisit ? place : start.action;

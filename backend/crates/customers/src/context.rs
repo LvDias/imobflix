@@ -27,6 +27,6 @@ pub struct CustomersContext {
     pub departures: DepartureSwitches,
     /// Who referred a customer: docs/product/referral-and-reviews.md, R1a.
     pub referrals_enabled: bool,
-    /// `VISITS_ENABLED`: off, a visit is shown as the follow-up it is, and none is scheduled.
+    /// `VISITS_ENABLED`: off, no new visit is scheduled.
     pub visits_enabled: bool,
 }

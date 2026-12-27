@@ -126,6 +126,8 @@ describe("visits", () => {
     await press("Editar: Visita: Casa Exemplo");
     await screen.findByRole("dialog", { name: "Editar visita" });
     expect(screen.getByLabelText("Horário")).toHaveValue("14:00");
+    // Not the help of a plain follow-up, which asks for the property of a visit.
+    expect(screen.getByLabelText("Imóvel ou lugar")).toHaveAccessibleDescription("");
     expect(screen.getByRole("button", { name: "Cancelar visita" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remover follow-up" })).not.toBeInTheDocument();
   });
