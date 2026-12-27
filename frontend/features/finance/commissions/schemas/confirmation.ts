@@ -7,8 +7,8 @@ import type { Confirmation } from "../api/commissions";
 
 export const readTimes = (text: string) => readInstallments(text, 1);
 
-const always = () => true;
-const entryDateSchema = dateSchema.refine((date) => !isValidDate(date) || Number(date.slice(0, 4)) <= lastYear, invalidDate);
+export const always = () => true;
+export const entryDateSchema = dateSchema.refine((date) => !isValidDate(date) || Number(date.slice(0, 4)) <= lastYear, invalidDate);
 
 export const confirmationSchema = z
   .object({

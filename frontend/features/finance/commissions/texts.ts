@@ -1,6 +1,6 @@
 import { formatMoney } from "@/components/shared/money";
 import { shownDate } from "../shared/periods";
-import type { Commission, Confirmation, SimilarIncome } from "./api/commissions";
+import type { Commission, Confirmation, Partner, SimilarIncome } from "./api/commissions";
 
 const namesOf = ({ deal }: Commission) => [deal.property_title, deal.buyer_name].filter(Boolean);
 
@@ -28,6 +28,19 @@ export function receivedText({ entries: { settled_count, pending_count } }: Comm
 // A tax, a split or a changed installment. What still waits is not a difference: "1 de 3 recebidas" says it.
 export const cameDifferent = ({ amount, entries: { pending, received, settled_count } }: Commission) =>
   typeof amount === "number" && settled_count > 0 && received + pending !== amount;
+
+export function passingText({ status, date }: Partner) {
+  if (status === "settled") return `Repassado em ${shownDate(date)}`;
+  return status === "pending" ? `A repassar, previsto para ${shownDate(date)}` : "Repasse cancelado";
+}
+
+export const removalOfPartner = {
+  label: "Tirar parceiro",
+  title: "Tirar o parceiro desta comissão?",
+  description: "O gasto do repasse sai do livro, e o nome e o CRECI do parceiro são apagados.",
+  confirmLabel: "Tirar parceiro",
+  done: "Parceiro retirado.",
+};
 
 export const confirmed = "Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.";
 

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError};
+use shared_kernel::{Actor, Channel, PageMeta, PageRequest, UseCaseError};
 
 use super::require_change;
 use crate::application::ports::MemberDirectory;
@@ -53,9 +53,11 @@ impl ListTimelineUseCase {
             filter,
             page,
         } = request;
+        // The chat does not read the referrals.
+        let with_referrals = actor.channel() == Channel::Web;
         let (items, total) = self
             .activity_repository
-            .timeline(actor.into(), target, filter, page)
+            .timeline(actor.into(), target, filter, with_referrals, page)
             .await?;
         let members = self.members.list(actor.workspace_id()).await?;
         let name = |user_id| {

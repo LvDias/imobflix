@@ -238,6 +238,36 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         ("GET", c, at(c, contact), none.clone()),
         (
             "GET",
+            "/api/contacts/{id}/referral",
+            at("/api/contacts/{id}/referral", contact),
+            none.clone(),
+        ),
+        (
+            "PUT",
+            "/api/contacts/{id}/referral",
+            at("/api/contacts/{id}/referral", contact),
+            json!({ "referrer_id": own }),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/referral/remove",
+            at("/api/contacts/{id}/referral/remove", contact),
+            json!({ "reason": "x", "version": 1 }),
+        ),
+        (
+            "PUT",
+            "/api/contacts/{id}/referral/validity",
+            at("/api/contacts/{id}/referral/validity", contact),
+            json!({ "is_valid": true, "version": 1 }),
+        ),
+        (
+            "GET",
+            "/api/contacts/{id}/referrals-made",
+            at("/api/contacts/{id}/referrals-made", contact),
+            none.clone(),
+        ),
+        (
+            "GET",
             "/api/contacts/{id}/arrival",
             at("/api/contacts/{id}/arrival", contact),
             none.clone(),
@@ -998,6 +1028,7 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
             assert!(
                 shown["data"] != json!([])
                     || route.ends_with("/consents")
+                    || route.ends_with("/referrals-made")
                     || uri.contains("?deal_id="),
                 "{role} {route} is empty"
             );

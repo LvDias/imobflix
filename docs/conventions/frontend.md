@@ -7,7 +7,7 @@
 - Leaving a field never moves the page: the button under the mouse would slip away and the click would be lost. Reserve the line of a text that appears on blur; test with `clickLeavingTheField` of `e2e/click-leaving-the-field.ts`.
 - A page that Next hides takes the focus from its field, and `register` would then save it as empty. `useQuietHiddenFields`, in `Providers`, keeps that blur from every form: a form needs nothing of its own, and nothing may count on a blur to save what was typed.
 - Every screen has loading, empty and error states. WCAG 2.2 AA. Works at 360 px.
-- The API is same-origin under `/api`; never store tokens in `localStorage`.
+- The API is same-origin under `/api`; never store tokens in `localStorage`. A browser may block it, and then even reading it throws: every use is inside a `try`, and the page works without it. The same for `BroadcastChannel`, with `openChannel`. With all storage blocked the site does not work: Chromium then refuses `navigator.locks` too, which the refresh of the session needs.
 - The brand name lives in one place (`lib/brand.ts`).
 
 ## Focus

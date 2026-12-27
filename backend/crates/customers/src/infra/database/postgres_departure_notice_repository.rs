@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, clock};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::owned_properties::{OwnedProperties, has_properties_that_wait};
+use super::postgres_waiting_term_repository::waiting_of;
 use crate::application::repositories::traits::{DepartureNoticeRepository, Untold};
+use crate::enterprise::entities::WaitingTerm;
 
 pub struct PostgresDepartureNoticeRepository {
     pool: PgPool,
@@ -49,6 +51,33 @@ impl DepartureNoticeRepository for PostgresDepartureNoticeRepository {
             });
         }
         Ok(untold)
+    }
+
+    async fn terms_of(&self, user_id: Uuid) -> Result<Vec<WaitingTerm>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        // Before the packages: who is copied in between counts twice, and never none.
+        let not_copied: Vec<OffsetDateTime> = sqlx::query_scalar(
+            "SELECT l.left_at FROM customers.departures d \
+             JOIN customers.departure_contacts l ON l.departure_id = d.id \
+             JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+             WHERE d.user_id = $1 AND l.left_at IS NOT NULL AND c.anonymized_at IS NULL \
+             AND NOT EXISTS (SELECT FROM customers.departure_packages k \
+             WHERE k.departure_id = l.departure_id AND k.contact_id = l.contact_id)",
+        )
+        .bind(user_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let departures: Vec<(Uuid, Uuid)> =
+            sqlx::query_as("SELECT workspace_id, id FROM customers.departures WHERE user_id = $1")
+                .bind(user_id)
+                .fetch_all(&mut *conn)
+                .await?;
+        let copied = waiting_of(&mut conn, self.properties.as_ref(), Some(&departures)).await?;
+        let not_copied = not_copied.into_iter().map(clock::business_date);
+        Ok(not_copied
+            .map(WaitingTerm::since)
+            .chain(copied.into_iter().map(|waiting| waiting.term))
+            .collect())
     }
 
     async fn claim(&self, user_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError> {

@@ -14,4 +14,5 @@ text_enum!(CommissionStatus {
 text_enum!(CommissionIssue {
     Received = "received",
     Transfer = "transfer",
+    PassedOn = "passed_on",
 });

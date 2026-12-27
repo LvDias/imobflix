@@ -355,6 +355,9 @@ struct LinkedPropertyDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_removed: bool,
+    /// Only when true: it waits to leave with its broker, and nothing new takes it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    is_leaving: bool,
     /// The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any.
     lacks_owner_in_deal: Option<bool>,
     /// Only in an agency: the name of who captured the property, when they do not see this deal and follow its stage. Null when nobody does.
@@ -374,6 +377,7 @@ impl LinkedPropertyDto {
             id: property.id,
             code: property.code,
             is_removed: property.is_removed,
+            is_leaving: property.is_leaving,
             captor_follows,
         }
     }

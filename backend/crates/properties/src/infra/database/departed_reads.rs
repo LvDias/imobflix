@@ -29,7 +29,7 @@ const DECIDED: [(&str, &[Decision]); 27] = [
         "deal_copies.rs",
         &[
             ("deal_copy", 2, HIDES),
-            ("named_properties", 1, HIDES),
+            ("named", 1, HIDES),
             ("hold_property", 1, REFUSES),
             ("property_owners", 1, HIDES),
             (

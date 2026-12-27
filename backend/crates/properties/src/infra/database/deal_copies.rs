@@ -97,7 +97,25 @@ pub async fn named_properties(
     actor: &Actor,
     ids: &[Uuid],
 ) -> Result<Vec<(Uuid, String, String, bool)>, UseCaseError> {
-    let seen = Scope::from(actor).seen(Access::Everything);
+    named(pool, actor, ids, Access::Everything).await
+}
+
+/// The same, also of the ones that `actor` sees only in the overview, as `deal_copy` finds them.
+pub async fn overviewed_properties(
+    pool: &PgPool,
+    actor: &Actor,
+    ids: &[Uuid],
+) -> Result<Vec<(Uuid, String, String, bool)>, UseCaseError> {
+    named(pool, actor, ids, Access::Overview).await
+}
+
+async fn named(
+    pool: &PgPool,
+    actor: &Actor,
+    ids: &[Uuid],
+    access: Access,
+) -> Result<Vec<(Uuid, String, String, bool)>, UseCaseError> {
+    let seen = Scope::from(actor).seen(access);
     let sql = format!(
         "SELECT id, code_number, title, deleted_at IS NOT NULL FROM properties.properties p \
          WHERE workspace_id = $1 AND id = ANY ($2) AND {}",

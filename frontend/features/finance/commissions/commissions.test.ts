@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { equalParts, sumOfParts, sumText } from "./parts";
 import { confirmationSchema, differenceOf, type ConfirmationInput } from "./schemas/confirmation";
+import { partnerSchema, readShare, type PartnerInput } from "./schemas/partner";
 import { shownPercentage } from "./texts";
 
 const input = (more: Partial<ConfirmationInput> = {}): ConfirmationInput => ({
@@ -79,6 +80,65 @@ describe("what is sent", () => {
       ["parts.1.date", "Preencha este campo."],
       ["parts.1.amount", "Informe um valor maior que zero."],
     ]);
+  });
+});
+
+describe("the share of a partner", () => {
+  const typed = (more: Partial<PartnerInput> = {}): PartnerInput => ({
+    name: " Parceira Exemplo ",
+    creci: "12.345-F",
+    creci_state: "GO",
+    typed: "percentage",
+    percentage: "33,3333",
+    amount: "",
+    category: "pessoas",
+    date: "2026-12-22",
+    ...more,
+  });
+  const problems = (more: Partial<PartnerInput>, commission = 1_000_000) =>
+    partnerSchema(commission).safeParse(typed(more)).error?.issues.map(({ path, message }) => [path.join("."), message]);
+
+  it.each([
+    ["40", 1_000_000, 400_000],
+    ["33,3333", 1_000_000, 333_333],
+    ["50", 333, 167],
+    ["100", 99_999_999_999, 99_999_999_999],
+    ["0,0001", 99_999_999_999, 100_000],
+  ])("%s%% of %i cents is %i, as in the API", (percentage, commission, cents) => {
+    expect(readShare({ typed: "percentage", percentage, amount: "" }, commission)).toEqual({ cents });
+  });
+
+  it("sends only the one that was chosen", () => {
+    const rest = { name: "Parceira Exemplo", creci: "12.345-F", creci_state: "GO", category: "pessoas", date: "2026-12-22" };
+    expect(partnerSchema(1_000_000).parse(typed({ amount: "9,99" }))).toEqual({ ...rest, percentage: "33.3333" });
+    expect(partnerSchema(1_000_000).parse(typed({ typed: "amount", percentage: "x", amount: "10.000,00" }))).toEqual({
+      ...rest,
+      amount: 1_000_000,
+    });
+  });
+
+  it("refuses what the API refuses, on the field", () => {
+    expect(problems({ name: " ", creci: "", creci_state: "", percentage: "", category: "" })).toEqual(
+      expect.arrayContaining([
+        ["name", "Preencha este campo."],
+        ["creci", "Preencha este campo."],
+        ["creci_state", "Escolha o estado do CRECI."],
+        ["percentage", "Preencha este campo."],
+        ["category", "Escolha uma categoria."],
+      ]),
+    );
+    expect(problems({ creci: "sem número" })).toEqual([
+      ["creci", "Número do CRECI inválido. Digite como está na carteira do parceiro."],
+    ]);
+    expect(problems({ percentage: "33.3" })).toEqual([["percentage", "Use até 4 casas decimais, como 33,3333."]]);
+    for (const percentage of ["0", "100,0001"]) {
+      expect(problems({ percentage })).toEqual([["percentage", "Informe uma porcentagem acima de 0 e até 100."]]);
+    }
+    expect(problems({ percentage: "0,1" }, 100)).toEqual([["percentage", "Esta porcentagem dá menos de um centavo."]]);
+    expect(problems({ typed: "amount", amount: "10.000,01" })).toEqual([
+      ["amount", "A parte do parceiro não pode passar do valor da comissão."],
+    ]);
+    expect(problems({ typed: "amount", amount: "0" })).toEqual([["amount", "Informe um valor maior que zero."]]);
   });
 });
 

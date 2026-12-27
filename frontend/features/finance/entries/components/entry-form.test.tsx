@@ -111,6 +111,21 @@ describe("quick entry", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("saves once and closes where the browser blocks localStorage, without an account to suggest", async () => {
+    const blocked = (key: string) => {
+      if (key.startsWith("finance:")) throw new DOMException("Denied", "SecurityError");
+      return null;
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    openEntries(newEntry);
+    await fillQuick();
+    await press("Salvar");
+    expect(await screen.findByText("Lançamento salvo.")).toBeInTheDocument();
+    expect(scene.sent).toHaveLength(1);
+    expect(scene.sent[0].body).toMatchObject({ account: null });
+  });
+
   it("repeats the action id after a failure and gives another for the next entry", async () => {
     openEntries(newEntry);
     await fillQuick();
@@ -481,6 +496,19 @@ describe("moving an entry to another invoice", () => {
 
 describe("entries that another action controls", () => {
   const paid = { payment_method: "credit_card", card: { id: card, name: "Cartão Azul" }, is_linked: true } as const;
+
+  it.each([
+    ["pending", "confirmadas", "Se ela não estiver em Confirmadas, procure em Pendências."],
+    ["cancelled", "encerradas", "Este repasse foi cancelado porque o negócio foi reaberto. Para tirar o parceiro, abra a comissão."],
+  ] as const)("sends who opens the share of a partner, %s, to the commission in %s", async (status, list, text) => {
+    scene.entries = [entryOf("a", { origin: "commission_share", is_linked: true, status })];
+    openEntries();
+    await press("Lançamento a");
+    const link = await screen.findByRole("link", { name: "abra a comissão" });
+    expect(new URL(link.getAttribute("href")!, "http://site").searchParams.get("ver")).toBe(list);
+    expect(link.closest("p")).toHaveTextContent(text);
+    expect(screen.queryByLabelText("Valor em reais")).not.toBeInTheDocument();
+  });
 
   it("changes only category, subcategory and note, and keeps the rest as it was", async () => {
     scene.entries = [entryOf("a", { origin: "charge", is_linked: true, group: "contribution", category: { id: contributions, name: "Aportes dos sócios" } })];

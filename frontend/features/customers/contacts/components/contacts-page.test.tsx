@@ -415,6 +415,50 @@ describe("new customer", () => {
   });
 });
 
+describe("who referred someone", () => {
+  const serve = (isOn: boolean) =>
+    server.use(
+      http.get("*/api/contacts", ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        asked.push(params);
+        if (params.has("referrals") && !isOn) return refuse(422, "Este filtro não está disponível.", "referrals");
+        const data = [summary("bia", "Bia Inventada")];
+        const meta = { page: 1, per_page: 20, total: 1 };
+        return HttpResponse.json(isOn ? { data, meta, has_referrals: true } : { data, meta });
+      }),
+    );
+
+  it("filters by it, also from the address, and clears it", async () => {
+    serve(true);
+    open("?indicou=1");
+    const filter = await screen.findByRole("combobox", { name: "Indicações" });
+    expect(filter).toHaveDisplayValue("Quem indicou alguém");
+    expect(asked[0].get("referrals")).toBe("made");
+    expect(screen.getByRole("button", { name: "Filtros (1)" })).toBeInTheDocument();
+    await userEvent.selectOptions(filter, "Todos");
+    await waitFor(() => expect(asked.at(-1)?.has("referrals")).toBe(false));
+    await userEvent.selectOptions(filter, "Quem indicou alguém");
+    await waitFor(() => expect(asked.at(-1)?.get("referrals")).toBe("made"));
+  });
+
+  it("stays while a CPF is searched, which does not use the filters", async () => {
+    serve(true);
+    open();
+    await screen.findByRole("combobox", { name: "Indicações" });
+    await userEvent.type(search(), "529.982.247-25");
+    expect(await screen.findAllByText("Caio Exemplo")).not.toHaveLength(0);
+    expect(screen.getByRole("combobox", { name: "Indicações" })).toBeInTheDocument();
+  });
+
+  it("does not offer it while the referrals are off, and an old address still shows the list", async () => {
+    serve(false);
+    open("?indicou=1");
+    expect(await screen.findAllByText("Bia Inventada")).not.toHaveLength(0);
+    expect(screen.queryByRole("combobox", { name: "Indicações" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filtros" })).toBeInTheDocument();
+  });
+});
+
 describe("Clientes que chegaram", () => {
   it("lists only them, with the mark, and goes back to everybody", async () => {
     open("?chegada=pendentes");

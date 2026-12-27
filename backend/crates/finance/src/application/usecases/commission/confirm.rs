@@ -6,13 +6,11 @@ use super::{CommissionDesk, CommissionDetails};
 use crate::application::action::Action;
 use crate::application::entry_batch::EntryBatch;
 use crate::enterprise::entities::{
-    AWAITED_COMMISSION_DAYS, Commission, Entry, EntryData, InstallmentPart, SimilarIncome,
+    AWAITED_COMMISSION_DAYS, Entry, EntryData, InstallmentPart, SimilarIncome,
 };
 use crate::enterprise::value_objects::{
     Amount, BookKind, EntryGroup, EntryOrigin, EntryStatus, Frequency, Month, PaymentMethod,
 };
-
-const TITLE_MAX: usize = 150;
 
 #[derive(Clone)]
 pub enum Installments {
@@ -90,7 +88,7 @@ impl ConfirmCommissionUseCase {
             .await?;
         let data = EntryData {
             date: parts[0].date,
-            description: self.description(actor, &before).await,
+            description: self.desk.description(actor, &before, "Comissão").await,
             category_id: request.category_id,
             subcategory_id: None,
             payment_method: PaymentMethod::Other,
@@ -150,25 +148,6 @@ impl ConfirmCommissionUseCase {
             )
             .await?;
         Ok(SimilarIncome::find(parts, &entries))
-    }
-
-    async fn description(&self, actor: &Actor, commission: &Commission) -> String {
-        let deal = &commission.record().deal;
-        let mut names = self.desk.deal_names(actor, &[deal.deal_id]).await;
-        let title = names
-            .remove(&deal.deal_id)
-            .and_then(|name| name.property_title);
-        match title {
-            Some(title) => {
-                let title: String = title.chars().take(TITLE_MAX).collect();
-                format!("Comissão: {title}")
-            }
-            None => {
-                let (year, month, day) = deal.closed_on.to_calendar_date();
-                let month = u8::from(month);
-                format!("Comissão do negócio fechado em {day:02}/{month:02}/{year}")
-            }
-        }
     }
 }
 

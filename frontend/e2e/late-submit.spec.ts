@@ -60,6 +60,7 @@ const withdrawal = {
 };
 const commission = {
   id: uuid("e2"),
+  version: 1,
   status: "to_review",
   deal: { id: uuid("d1"), property_title: "Apartamento 1", buyer_name: "Cliente Exemplo" },
   closed_on: "2026-12-20",
