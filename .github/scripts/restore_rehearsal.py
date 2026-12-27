@@ -109,7 +109,8 @@ NOT_NEEDED = {
         "DELETE FROM properties.authorizations",
     ],
     (AFTER, OPEN): [],
-    (AFTER, HAS_NO_PLACE): [],
+    # For when the API does not enter by itself.
+    (AFTER, HAS_NO_PLACE): ["docker logs --tail 50"],
     (SUSPENSION, FIND_IT): [],
     (SUSPENSION, SEE_IT): [],
     (SUSPENSION, SUSPEND): [],
@@ -165,7 +166,7 @@ USED = {
     (DEPLOY, CHECK): ["AS rewrites_audit"],
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
     (AFTER, HAS_NO_PLACE): ["SELECT id, suspended_at", "SET suspended_at = NULL", "imobflix_app NOLOGIN", "imobflix_app LOGIN",
-                            "SELECT rolcanlogin"],
+                            "SELECT rolcanlogin", "{{.State.Health.Status}}"],
     (SUSPENSION, FIND_IT): ["FROM auth.users"],
     (SUSPENSION, SEE_IT): ["ROLLBACK;"],
     (SUSPENSION, SUSPEND): ["echo APPLIED"],
@@ -2007,6 +2008,9 @@ def go_back_to_before_the_column(terminal, held, copy):
         deploying.kill()
         sys.exit("the Deploy did not end after the API could enter")
     print(f"the first Deploy {'ended in an error: pressed again' if ended else 'went on by itself'}", flush=True)
+    # Docker waits up to a minute between two starts, with the container `unhealthy`, and a Deploy in that time ends at once.
+    expect_later(lambda: terminal.run(AFTER, HAS_NO_PLACE, "{{.State.Health.Status}}").strip(), "healthy", "the API enters by itself",
+                 seconds=300)
     # It is also what presses Deploy again.
     open_again(terminal, SimpleNamespace(ana=held.caio))
     held.expect_shut("after going back to before the column")
@@ -2029,9 +2033,9 @@ def restore_with_an_account_suspended(terminal, held, copy):
     throw_away_the_database_of_before(terminal, PLAIN, RESTORE)
 
 
-def expect_later(read, wanted, what):
-    """For what a Deploy does: up to two minutes."""
-    for _ in range(120):
+def expect_later(read, wanted, what, seconds=120):
+    """For what a Deploy does."""
+    for _ in range(seconds):
         if read() == wanted:
             break
         time.sleep(1)
