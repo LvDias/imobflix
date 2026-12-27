@@ -233,6 +233,15 @@ async fn the_packages_of_the_properties_give_up_on_a_busy_table(pool: PgPool) {
     gives_up_on(&pool, "properties", migrator, version, tables, created).await;
 }
 
+/// The history comes after the new table, which was already created when it stops.
+#[sqlx::test(migrations = false)]
+async fn who_referred_a_property_gives_up_on_a_busy_table(pool: PgPool) {
+    let migrator = properties_migrator();
+    let version = 20261231230000;
+    let tables = "properties.history";
+    gives_up_on(&pool, "properties", migrator, version, tables, "referrals").await;
+}
+
 /// It adds keys to `customers.departures`.
 const SETTLEMENTS: i64 = 20261226100700;
 
