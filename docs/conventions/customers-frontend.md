@@ -18,6 +18,9 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 | `ActivitySheet` | `onSave`. "Registrar contato", and editing with `saved` |
 | `FollowUpProvider` | `source` with every call (`reload` returns the promise of the refetch, and the sheet closes after it), and `fixed` when the page is of a customer or a deal |
 | `useFollowUpSource` | nothing: the `source` of `FollowUpProvider` over the API of C1–C3, the same for the record, the card and the agenda. After a write it waits only for the lists whose key starts with `followUpsKey`, and refreshes the rest of `["customers"]` in the background |
+| `contactKey`, `readContact`, `revealField` (`shared/api/contact-record.ts`) | nothing: the record of a customer, and the audited reading of the CPF, the CNPJ or the RG |
+| `readTemplate`, `fieldGroups` (`shared/schemas/template-fields.ts`) | the fields of the contract templates. A new one goes there and in `deal/components/fill-template.ts`. The text is read once: what fills a field is never read again |
+| `PrintCopy` (`deal/components`) | what goes to paper in place of the page, while it is mounted. The rule is in `app/globals.css` |
 | `useStages`, `useLabels`, `searchContacts`, `findMatches` (`shared/api`) | nothing: the calls of C1, C2 and C5 |
 | `FollowUpItem`, `NewFollowUpButton` | used under the provider. `handOver` adds "Passar para…", only for the list "Sem responsável" |
 | `DocumentUpload` | `upload({ file, kind }, { onProgress, signal })`: use `sendWithProgress(onProgress)` and pass `signal`. Reload the list when it settles, also after a cancel: the file may have arrived. "De quem é?" goes in `children` |
@@ -69,6 +72,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 `features/customers/deal`: `/negocios/{id}`.
 
 - **Sections:** `DealSheet` with a `DealForm`. Each one sends only its own fields and the version read when the sheet opened. A 409 `refused` closes the sheet, reloads the deal and shows why.
+- **"Propostas":** `ProposalsSection`, only with `proposals_enabled`. It is the only place that changes a proposal with a state: the timeline shows it without buttons. One without a state goes on in the timeline as before. The words of both are in `proposal-text.ts`.
 - **Focus:** `useSheet(headingRef)`, of `shared`, returns it to the button that opened the sheet, or to the heading when the button is gone. `landOn` sends it somewhere else.
 - **Writes with no form** (move, remove a person, remove the deal) report failures with `useFailureReport`.
 - **Closing, losing, reopening:** `app/` passes the same `EndingSheet` to `DealPage`; here `deal` is the whole `DealDto`.
@@ -122,5 +126,5 @@ Behavior: `product/screens/properties.md`, sections 3 and 5. Nothing of it is dr
 
 ## To confirm when the routes exist
 
-The values of `documentKindLabels` (C4), `reasons` of a match (C1), and the field names of a 422 of follow-ups and activities (C3): `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id`, and `property_id`, `note` and `visit_outcome` of a visit; `kind`, `occurred_at`, `amount_cents`, `text`.
+The values of `documentKindLabels` (C4), `reasons` of a match (C1), and the field names of a 422 of follow-ups and activities (C3): `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id`, and `property_id`, `note` and `visit_outcome` of a visit; `kind`, `occurred_at`, `amount_cents`, `text`, and `valid_until` of a proposal.
 - **The month of a rental (P4c1)** is in `properties/`: `schemas/month.ts` has the only types of its screens, with names of the screen and not of the API. The components (`month-details`, `month-forms`, `month-rentals`) take ready data and functions that save; whoever connects them writes one function from the answer of the API into those types. Nothing here adds up an amount.

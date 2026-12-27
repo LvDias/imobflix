@@ -1,6 +1,7 @@
 use std::io;
 use std::sync::LazyLock;
 
+use ::sites::SiteSwitches;
 use shared_kernel::{AUDIT_RECORDED, PROPERTY_CAPTOR_TOLD};
 use tracing::Dispatch;
 use tracing::instrument::WithSubscriber;
@@ -28,7 +29,7 @@ impl io::Write for LogBuffer {
 }
 
 /// What production writes, and one line more at the end of each request.
-async fn logs_of<T>(work: impl Future<Output = T>) -> (T, String) {
+pub(super) async fn logs_of<T>(work: impl Future<Output = T>) -> (T, String) {
     LazyLock::force(&SECOND_DISPATCH);
     let buffer = LogBuffer::default();
     let writer = buffer.clone();
@@ -120,13 +121,15 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
     // A text where each consumer expects an id: the reader of the JSON would repeat it.
     let payload = json!({
         "actor_id": PERSON, "deal_id": PERSON, "closing_id": PERSON, "member_id": PERSON,
-        "property_id": PERSON, "kind": PERSON, "name": PERSON,
+        "property_id": PERSON, "record_id": PERSON, "rental_id": PERSON, "kind": PERSON, "name": PERSON,
     });
     let types = [
         AUDIT_RECORDED,
         DEAL_CLOSED,
         DEAL_REOPENED,
         PROPERTY_CAPTOR_TOLD,
+        RENTAL_FEE_CHANGED,
+        RENTAL_FEE_RECORDED,
     ];
     let mut conn = pool.acquire().await.unwrap();
     for event_type in types {
@@ -168,6 +171,11 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
 #[tokio::test]
 async fn the_start_says_what_counts_and_nothing_secret() {
     let line = async |auth: AuthConfig, departures, has_referrals, has_chat| {
+        let sites = SiteSwitches {
+            is_enabled: has_chat,
+            accounts: [Uuid::now_v7()].into(),
+            is_indexed: true,
+        };
         let (_, logs) = logs_of(async {
             settings::log(
                 &auth,
@@ -176,6 +184,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 None,
                 &roomy(),
                 has_chat,
+                &sites,
                 &settings::Server::default(),
             )
         })
@@ -202,6 +211,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         sign_up_open: false,
         terms: TermsSchedule::parse("1.0@2027-01-15").unwrap(),
         properties_enabled: false,
+        contract_templates_enabled: false,
         agency_properties_enabled: true,
         account_balances_enabled: false,
         ..config()
@@ -240,11 +250,12 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         packages: true,
         ..DepartureSwitches::default()
     };
-    let with_visits = AuthConfig {
+    let with_both = AuthConfig {
         visits_enabled: true,
+        proposals_enabled: true,
         ..config()
     };
-    let on = line(with_visits, packages, false, true).await;
+    let on = line(with_both, packages, false, true).await;
     for (logs, parts) in [
         (
             &off,
@@ -254,13 +265,17 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#" properties="off""#,
                 r#"developments="off""#,
                 r#"rental_months="off""#,
+                r#"rental_fees="off""#,
                 r#"agency_properties="off""#,
+                r#"contract_templates="off""#,
                 r#"departure_packages="off""#,
                 r#"referrals="on""#,
                 r#"visits="off""#,
                 r#"account_balances="off""#,
+                r#"proposals="off""#,
                 "owner_notices_kept_days=all",
                 r#"chat="off""#,
+                r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off""#,
             ],
         ),
         (
@@ -271,12 +286,16 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#" properties="on""#,
                 r#"developments="on""#,
                 r#"rental_months="on""#,
+                r#"rental_fees="on""#,
+                r#"contract_templates="on""#,
                 r#"departure_packages="on""#,
                 r#"referrals="off""#,
                 r#"visits="on""#,
                 r#"account_balances="on""#,
+                r#"proposals="on""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",
+                r#"broker_sites="on" broker_sites_accounts=1 broker_sites_indexed="on""#,
                 "owner_notices_kept_days=all",
             ],
         ),
@@ -339,6 +358,7 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_came(pool: 
                 None,
                 &roomy(),
                 false,
+                &SiteSwitches::default(),
                 &server,
             )
         })

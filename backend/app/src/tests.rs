@@ -17,7 +17,8 @@ use finance::{FinanceContext, FinanceMembers};
 use serde_json::{Value, json};
 use shared_kernel::{
     Actor, AuditAction, AuditChanges, AuditEntry, Channel, ClientIp, DEAL_CLOSED, DEAL_REOPENED,
-    Encryption, InMemoryStorage, OutboxEvent, UseCaseError, WORKSPACE_CREATED, clock, outbox,
+    Encryption, InMemoryStorage, OutboxEvent, RENTAL_FEE_CHANGED, RENTAL_FEE_RECORDED,
+    UseCaseError, WORKSPACE_CREATED, clock, outbox,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -55,9 +56,11 @@ mod captor_notices;
 mod cleanup;
 mod closing_owners;
 mod commissions;
+mod contract_templates;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod customer_proposals;
 mod customer_referrals;
 mod customer_visits;
 mod dashboard_numbers;
@@ -78,10 +81,13 @@ mod property_owners;
 mod property_rental_months;
 mod property_rentals;
 mod property_side_requests;
+mod rental_fees;
 mod rental_money;
 mod restore;
 mod restore_owners;
 mod site_forms;
+mod site_ports;
+mod sites;
 mod stuck_queue;
 mod suspended_accounts;
 mod terms;
@@ -258,10 +264,10 @@ fn router_with_limits(
         .try_init();
     let customers = customers_context(&pool, &auth);
     http::router(
-        pool,
+        pool.clone(),
         auth,
         customers,
-        assistant_on(),
+        sites::configured(&pool, []),
         roomy(),
         upload_limits,
         body_limits,
@@ -314,6 +320,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         departures: DepartureSwitches::default(),
         referrals_enabled: true,
         visits_enabled: auth.visits_enabled(),
+        proposals_enabled: auth.proposals_enabled(),
         owner_notice_retention: None,
     }
 }
@@ -352,9 +359,12 @@ fn auth_config() -> AuthConfig {
         properties_enabled: true,
         developments_enabled: true,
         rental_months_enabled: true,
+        rental_fees_enabled: true,
         agency_properties_enabled: false,
+        contract_templates_enabled: true,
         visits_enabled: false,
         account_balances_enabled: true,
+        proposals_enabled: false,
         person_event_retention: None,
     }
 }
@@ -511,7 +521,7 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 19] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 20] = [
     "/api/me/requests-to-answer",
     "/api/departures",
     "/api/me/data-copy",
@@ -531,14 +541,19 @@ const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 19] = [
     "/api/password",
     "/api/two-factor",
     "/api/public/lead-forms",
+    "/api/public/site",
 ];
+
+fn contract() -> Value {
+    serde_json::to_value(http::ApiDoc::openapi()).unwrap()
+}
 
 async fn answers_of_every_account_route(
     router: &Router,
     session: &str,
     shown: Option<Uuid>,
 ) -> Vec<(String, u16, Value)> {
-    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    let doc = contract();
     let mut answers = Vec::new();
     for (path, operations) in doc["paths"].as_object().unwrap() {
         if path == "/api/me"
@@ -789,6 +804,8 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/checklist/{item_id}",
         "/api/labels",
         "/api/labels/{id}",
+        "/api/contract-templates",
+        "/api/contract-templates/{id}",
         "/api/lead-forms",
         "/api/lead-forms/{id}",
         "/api/lead-forms/{id}/key",
@@ -1663,6 +1680,12 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE assistant.spend_warnings SET warned_at = now()",
         "DELETE FROM assistant.spend_warnings",
         "UPDATE dashboards.dashboards SET member_id = id",
+        "DELETE FROM sites.sites",
+        "DELETE FROM sites.addresses",
+        "UPDATE sites.addresses SET site_id = workspace_id",
+        "INSERT INTO sites.retired_addresses VALUES ('x', now())",
+        "DELETE FROM sites.retired_addresses",
+        "TRUNCATE sites.templates",
         "UPDATE dashboards.dashboards SET workspace_id = id",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
@@ -1712,7 +1735,8 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
          AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
          AND (has_table_privilege('imobflix_app', oid, 'INSERT') \
-         OR oid IN ('billing.plans'::regclass, 'customers.erased_accounts'::regclass)))",
+         OR oid IN ('billing.plans'::regclass, 'customers.erased_accounts'::regclass, \
+         'sites.retired_addresses'::regclass)))",
     )
     .fetch_all(&app)
     .await
@@ -2236,6 +2260,7 @@ async fn a_card_goes_through_the_board_and_its_texts_reach_neither_outbox_nor_au
         ("?assignee=nobody", 0),
         ("?source=none", 0),
         ("?stopped=true&sort=longest_stopped", 0),
+        ("?new_leads=true&sort=longest_waiting", 0),
         ("?sort=highest_value&per_page=1", 1),
     ] {
         let (status, list) = api("GET", &format!("/api/deals{query}"), json!({})).await;

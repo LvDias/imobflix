@@ -17,6 +17,8 @@ export const owner: components["schemas"]["CurrentUserDto"] = {
   can_register_properties: false,
   developments_enabled: false,
   rental_months_enabled: false,
+  rental_fees_enabled: false,
+  contract_templates_enabled: false,
   workspaces: [
     { id: "0193e0a0-0000-7000-8000-000000000002", name: "Conta Teste", kind: "individual", role: "owner", is_suspended: false },
   ],

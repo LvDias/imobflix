@@ -30,7 +30,7 @@ pub use price_list::{
 };
 pub use property::{
     Listing, Missing, NOT_REMOVED_NOW, PriceChange, Property, PropertyData, PropertyRecord,
-    RENTAL_IN_FORCE, property_code,
+    RENTAL_IN_FORCE, automatic_title, property_code,
 };
 pub use rental::{
     Adjustment, AdjustmentForm, Ending, EndingForm, Management, NOT_THE_OWNER, NewRent, Rental,

@@ -631,13 +631,16 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
 
 const ofThePerson = /^\/api\/(departures|health|me|marketing-consent|opened-invitation|profile|sessions|sign-ups|terms|two-factor)(\/|$)/;
 
+/** In the contract and not served yet. Whoever serves them takes this out: `/api/site` is of the account, and `/api/public` of nobody. */
+const ofTheSite = /^\/api\/(site|public\/(sites|site-photos|site-portraits))(\/|$)/;
+
 /** Every reading of an account in the contract, with the records of the given one in the address. */
 function readings({ ids, book, personal }: Account) {
   const [year, month] = today.split("-").map(Number);
   const query = `year=${year}&month=${month}&view=to_review&per_page=100&company_book=${book}&personal_book=${personal}`;
   const missing: string[] = [];
   const found = Object.entries(openapi.paths).flatMap(([template, methods]) => {
-    if (!("get" in methods) || ofThePerson.test(template)) return [];
+    if (!("get" in methods) || ofThePerson.test(template) || ofTheSite.test(template)) return [];
     // The entry of the account was not paid with a card, so it has no invoice.
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
     const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts)
@@ -764,6 +767,19 @@ function writesWith(other: Account, active: Account): [string, string, object, n
     ["POST", `${books}/charges`, { ...charge, category: other.categories.expense }, 422, "category"],
   ];
 }
+
+test("the site of a broker is in the contract and answers as a route that does not exist", async ({ context }) => {
+  await signUpOwner(context, "Ana");
+  const unknown = await call(context, "GET", "/nope");
+  expect(unknown.status).toBe(404);
+  const templates = Object.entries(openapi.paths).flatMap(([template, methods]) => ("get" in methods && ofTheSite.test(template) ? [template] : []));
+  expect(templates).toHaveLength(17);
+  for (const template of templates) {
+    const path = template.replace("/api", "").replace("{width}", "320").replace("{code}", "IM-0042").replace("{address}", "ana-exemplo")
+      .replace(/\{[^}]*\}/, randomUUID());
+    expect(await call(context, "GET", path), template).toEqual(unknown);
+  }
+});
 
 test("nothing of one account shows or changes in another of the same person", async ({ page, context }) => {
   test.setTimeout(240_000);

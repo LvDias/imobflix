@@ -12,6 +12,7 @@ use super::postgres_rental_repository::has_rental_in_force;
 use super::postgres_side_request_repository::cancel_open;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
 use super::seen_by::{bind_seen, seen as seen_by};
+use super::site_listing_copy;
 use super::write_door::{WriteDoor, lock_in_agency, lock_property};
 use crate::application::repositories::traits::{
     AddressMatch, ArrivalToReview, AuthorizationFilter, CapturedProperty, HistoryEvent,
@@ -230,18 +231,30 @@ pub(super) async fn insert_event(
     Ok(())
 }
 
-/// The one that counts is the one of `situations`: the last to start of the ones that started.
-const AUTHORIZED: &str = "EXISTS (SELECT 1 FROM (VALUES ('sale'), ('rent')) AS kind (name) \
-     LEFT JOIN LATERAL (SELECT a.id, a.ends_on, a.ended_on FROM properties.authorizations a \
-     WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id \
-     AND a.purpose IN (kind.name, 'sale_and_rent') AND a.starts_on <= $14 \
-     ORDER BY a.starts_on DESC, a.created_at DESC, a.id DESC LIMIT 1) current ON true \
-     WHERE p.purpose IN (kind.name, 'sale_and_rent') AND ($3::text IS NULL OR kind.name = $3) \
-     AND CASE $13 \
-     WHEN 'in_force' THEN current.id IS NOT NULL \
-     AND coalesce(current.ended_on, current.ends_on, $14) >= $14 \
-     WHEN 'expiring' THEN current.ended_on IS NULL AND current.ends_on <= $15 \
-     ELSE current.id IS NULL OR current.ended_on < $14 END)";
+/// The one that counts is the one of `situations`: the last to start of the ones that started. Of the property `p`, for
+/// the `kind` of price.
+pub(super) fn current_authorization(kind: &str, today: &str) -> String {
+    format!(
+        "SELECT a.id, a.ends_on, a.ended_on, a.storage_key FROM properties.authorizations a \
+         WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id \
+         AND a.purpose IN ({kind}, 'sale_and_rent') AND a.starts_on <= {today} \
+         ORDER BY a.starts_on DESC, a.created_at DESC, a.id DESC LIMIT 1"
+    )
+}
+
+fn authorized() -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM (VALUES ('sale'), ('rent')) AS kind (name) \
+         LEFT JOIN LATERAL ({}) current ON true \
+         WHERE p.purpose IN (kind.name, 'sale_and_rent') AND ($3::text IS NULL OR kind.name = $3) \
+         AND CASE $13 \
+         WHEN 'in_force' THEN current.id IS NOT NULL \
+         AND coalesce(current.ended_on, current.ends_on, $14) >= $14 \
+         WHEN 'expiring' THEN current.ended_on IS NULL AND current.ends_on <= $15 \
+         ELSE current.id IS NULL OR current.ended_on < $14 END)",
+        current_authorization("kind.name", "$14")
+    )
+}
 
 fn authorization_filter(filter: AuthorizationFilter) -> &'static str {
     match filter {
@@ -326,7 +339,7 @@ fn filtered() -> String {
          AND ($10::bigint IS NULL OR {PRICE} >= $10) \
          AND ($11::bigint IS NULL OR {PRICE} <= $11) \
          AND ($12::smallint IS NULL OR p.bedrooms >= $12) \
-         AND ($13::text IS NULL OR {AUTHORIZED}) \
+         AND ($13::text IS NULL OR {}) \
          AND NOT ($16 AND p.anonymized_at IS NOT NULL) \
          AND ($19::text IS NULL OR p.belongs_to = $19) \
          AND p.captor_member_id = ALL ($20::uuid[]) \
@@ -334,6 +347,7 @@ fn filtered() -> String {
          AND NOT ($22 AND p.captor_member_id IS NOT NULL) \
          AND (NOT $23 OR p.id IN (SELECT a.property_id FROM properties.arrivals a \
               WHERE a.workspace_id = $1 AND a.reviewed_at IS NULL)) AND {}",
+        authorized(),
         all_repeated(17),
         seen_by("p", 17)
     )
@@ -549,7 +563,9 @@ impl PropertyRepository for PostgresPropertyRepository {
         if change.kind == HistoryKind::Removed {
             let member_id = Some(change.member_id);
             cancel_open(&mut tx, after.workspace_id, &[after.id], member_id).await?;
+            site_listing_copy::erase(&mut tx, after.workspace_id, &[after.id]).await?;
         }
+        site_listing_copy::refresh(&mut tx, after.workspace_id, after.id).await?;
         let (before, after) = (&change.before, &change.after);
         record_event(&mut tx, change.kind, before, after, change.member_id).await?;
         let prices = before.data().price_changes(after.data());

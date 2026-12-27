@@ -73,6 +73,11 @@ const TREATED: &[(&str, &str)] = &[
         "contacts",
         "anonymized_at assignee_member_id birth_date city complement contact_type created_at deleted_at district document document_type email external_reference first_contact_on id legal_basis marital_status merged_into_id name name_key notes owner_member_id ownership ownership_reviewed_as_repeated ownership_reviewed_at profession profiles rg rg_issuer source state street street_number transferred_at updated_at version whatsapp workspace_id zip_code",
     ),
+    // Texts of the account, linked to no customer.
+    (
+        "contract_templates",
+        "action_id created_at deleted_at id kind name text updated_at version workspace_id",
+    ),
     ("deal_assignees", "deal_id position user_id workspace_id"),
     (
         "deal_checklist_items",
@@ -186,7 +191,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "lead_forms",
-        "consent_version created_at id intent is_active name public_key sites updated_at version workspace_id",
+        "consent_version created_at id intent is_active is_broker_site name public_key sites updated_at version workspace_id",
     ),
     (
         "lead_submissions",
@@ -211,6 +216,10 @@ const TREATED: &[(&str, &str)] = &[
     (
         "referrals",
         "contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
+    ),
+    (
+        "site_lead_notices",
+        "last_sent_at waiting_since workspace_id",
     ),
     (
         "stages",
@@ -864,6 +873,7 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
                 kind: RecordKind::Call,
                 text: text.map(Into::into),
                 amount_cents: None,
+                proposal: None,
             },
         };
         let saved =
@@ -1479,6 +1489,7 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
             kind: RecordKind::Note,
             text: Some("Segredo".into()),
             amount_cents: None,
+            proposal: None,
         },
     };
     let comment = Activity::new(workspace_id, comment, clock::now()).unwrap();

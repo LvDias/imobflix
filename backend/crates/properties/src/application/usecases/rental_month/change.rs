@@ -21,11 +21,12 @@ pub struct ChangeMonthRequest {
 /// Everything that is recorded, removed or changed in one month.
 pub struct ChangeMonthUseCase {
     desk: MonthDesk,
+    sends_fees: bool,
 }
 
 impl ChangeMonthUseCase {
-    pub fn new(desk: MonthDesk) -> Self {
-        Self { desk }
+    pub fn new(desk: MonthDesk, sends_fees: bool) -> Self {
+        Self { desk, sends_fees }
     }
 
     pub async fn handle(
@@ -52,6 +53,7 @@ impl ChangeMonthUseCase {
             change: request.change,
             member_id: desk.rental_desk.property_desk.member_id(actor).await?,
             audit: rental_event(actor, AuditAction::Updated, &found.rental, changes)?,
+            sends_fees: self.sends_fees,
         };
         desk.month_repository.change_month(update).await
     }

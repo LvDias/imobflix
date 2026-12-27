@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, UseCaseError};
 use uuid::Uuid;
 
-use super::{author_member_id, require_change};
+use super::{author_member_id, refuse_answered, require_change};
 use crate::application::audit::activity_event;
 use crate::application::repositories::traits::ActivityRepository;
 use crate::enterprise::entities::Activity;
@@ -40,6 +40,7 @@ impl RemoveActivityUseCase {
             .await?
             .ok_or(UseCaseError::NotFound("activity"))?;
         require_change(actor, &data)?;
+        refuse_answered(&data)?;
         let event = activity_event(actor, AuditAction::Deleted, Some(&data), &data)?;
         self.activity_repository
             .remove(actor.into(), author_member_id(actor, &data), &data, &event)

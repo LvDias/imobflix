@@ -16,7 +16,7 @@ services:
     container_name: !reset null
     image: imobflix-api:e2e
     environment:
-      TRUSTED_PROXIES: 10.231.78.10/32
+      TRUSTED_PROXIES: 10.231.78.10/32,10.231.78.12/32
       AGENCY_CREATION_ENABLED: "false"
       # Not even one exported in the terminal: without it the chat does not exist.
       ANTHROPIC_API_KEY: ""
@@ -26,12 +26,17 @@ services:
       SIGN_UP_OPEN: "true"
       PROPERTIES_ENABLED: "true"
       DEVELOPMENTS_ENABLED: "true"
+      CONTRACT_TEMPLATES_ENABLED: "true"
       REFERRALS_ENABLED: "true"
       VISITS_ENABLED: "true"
       ACCOUNT_BALANCES_ENABLED: "true"
+      PROPOSALS_ENABLED: "true"
   web:
     container_name: !reset null
     image: imobflix-web:e2e
+    networks:
+      default:
+        ipv4_address: 10.231.78.12
   caddy:
     container_name: !reset null
     networks:

@@ -10,7 +10,7 @@ services:
     networks: !override
       default: {}
     environment:
-      TRUSTED_PROXIES: 10.231.78.10/32
+      TRUSTED_PROXIES: 10.231.78.10/32,10.231.78.12/32
       AGENCY_CREATION_ENABLED: "true"
       SIGN_UP_OPEN: "false"
       PROPERTIES_ENABLED: "false"

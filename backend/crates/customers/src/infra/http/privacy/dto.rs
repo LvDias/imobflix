@@ -17,7 +17,7 @@ use crate::application::usecases::privacy::list_removed::ListRemovedContactsResp
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
 use crate::application::usecases::privacy::preview_restoration::PreviewRestorationResponse;
 use crate::enterprise::entities::{Contact, DealEnding, ErasureTarget};
-use crate::infra::http::activity::dto::DealLinkDto;
+use crate::infra::http::activity::dto::{DealLinkDto, ProposalDto};
 use crate::infra::http::contact::dto::{ContactDocumentTypeDto, LabelTagDto, RevealableFieldDto};
 use crate::infra::http::contact_document::dto::ContactDocumentDto;
 use crate::infra::http::lead::LeadDto;
@@ -709,6 +709,8 @@ struct ExportedActivityDto {
     occurred_at: OffsetDateTime,
     text: Option<String>,
     amount_cents: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proposal: Option<ProposalDto>,
 }
 
 impl From<ExportedActivity> for ExportedActivityDto {
@@ -719,6 +721,7 @@ impl From<ExportedActivity> for ExportedActivityDto {
             occurred_at: activity.occurred_at,
             text: activity.text,
             amount_cents: activity.amount_cents,
+            proposal: activity.proposal.map(Into::into),
         }
     }
 }

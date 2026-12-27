@@ -7,6 +7,8 @@ pub const BOOK_USES: &[&str] = &[
      WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL)",
     "SELECT EXISTS (SELECT 1 FROM finance.commissions \
      WHERE workspace_id = $1 AND book_id = $2 AND status = 'issue')",
+    "SELECT EXISTS (SELECT 1 FROM finance.rental_fees \
+     WHERE workspace_id = $1 AND book_id = $2 AND status = 'issue')",
     "SELECT EXISTS (SELECT 1 FROM finance.recurring_charges \
      WHERE workspace_id = $1 AND book_id = $2)",
     "SELECT EXISTS (SELECT 1 FROM finance.card_debts \

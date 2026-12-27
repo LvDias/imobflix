@@ -16,6 +16,7 @@
 | `contact_labels`, `deal_labels` | C5 | C1, C2 |
 | `deal_checklist_items` | C5 | C2 ("3/7") |
 | `contact_documents` | C4 | C1 (criterion 10) |
+| `contract_templates` | the templates of contracts | only their own routes (`product/contract-templates.md`) |
 | `lead_forms`, `lead_form_consents`, `lead_submissions` | C7 | C1 (consents of a contact), C8 |
 
 - C8 (merge, export, anonymize) touches every table. **A new table or column fails a test of `PostgresPrivacyRepository` until it is treated there and in the list of `customers-privacy.md`.**
@@ -119,6 +120,9 @@ These functions take a connection, so that an area composes them in its own tran
 - **An entry from the site is not movement** (`LAST_MOVEMENT` has no `site_form`): nobody is notified of a lead (A12), so a stopped card must stay in "parados" until someone acts.
 - Texts typed by a visitor, and `page_url`, are plain text. Never turn them into HTML or links.
 - **Abuse:** the key is in the page, so a script outside the browser can forge `Origin` and spend the 200 submissions of the day. The way out is a new key, or turning the form off.
+- **The form of the site that we host** is one more row, `lead_forms.is_broker_site`, at most one for each account. It has no route here: `sites` has them, and reaches it by `customers::broker_form`. Every query of the routes above leaves it out, so a new one has to as well. It uses the same `ReceiveSiteLeadUseCase`, limits and proof of consent; its only site is `WEB_URL`, which may be `http` in development. **Its notice is another text,** `BROKER_SITE_NOTICE`, because it stores no campaign: each form numbers its own.
+  - **Interest:** the server finds the property and writes `property_of_interest`: "IM-0042 · {title} (para alugar)" or "(para comprar)", and "IM-0042 (o anúncio já tinha mudado)" when it is not on the site any more. The visitor gets the same answer. To buy, a new card is linked to the property with its copy, as "Novo negócio" does; to rent, never, because a deal is only of sale. An open deal that is joined keeps its link and value. When the property changes between the reading and the lock it is read again, up to 3 times, and then the card enters without the link: a lead is never lost because of a property.
+  - **E-mail:** the transaction of the lead marks `customers.site_lead_notices`, and `send_site_leads` sends at most one in 15 minutes, without anything of the visitor. `last_sent_at` is the last **attempt**, so one that fails goes again 15 minutes later. `waiting_since` after it is a lead that no e-mail told.
 - **For C8:** anonymizing erases `lead_submissions.page_url` and the `body` of `site_form` activities besides the fields of `leads`. The acceptance (date, form, text version) stays as proof. It hangs on the lead, so it follows the lead when contacts are merged.
 
 ## People
@@ -127,7 +131,7 @@ These functions take a connection, so that an area composes them in its own tran
 
 ## Reading deals
 
-- `DealQuery` gives the board, the list and the open card. `GET /api/deals` also takes `contact_id` (deals of a contact; each line then has `contact_role`, the role of that contact in it, one per deal by the primary key of `deal_parties`) and `stopped=true&sort=longest_stopped` (Início).
+- `DealQuery` gives the board, the list and the open card. `GET /api/deals` also takes `contact_id` (deals of a contact; each line then has `contact_role`, the role of that contact in it, one per deal by the primary key of `deal_parties`) and `stopped=true&sort=longest_stopped` (Início). `new_leads=true&sort=longest_waiting` is who wrote through a form and has no answer, with `waiting_since` and `waiting_name`, the name of who wrote then: what ends it is in "New leads" of `product/screens/phase-2-agenda.md`, and is decided only in `UNANSWERED` (`postgres_deal_query.rs`).
 - **Late** and **stopped** are decided only in `DealCard`. Next action: the open follow-up with the earliest `due_on`, then `due_time` (without a time goes last), then `id`. It is late from the next day on, with or without a time. What keeps a deal moving: the five kinds of record, `stage_changed`, `deal_reopened` and completed follow-ups. Changes of value, people or parties do not. The number of days is `CustomersContext::deal_stopped_after_days`.
 - A person in charge who left stays in the table and is not shown; a deal with only such people is in the filter `assignee=nobody`.
 - Dates of the API use `iso_date` and `sent_date` of `infra/http/options.rs`: without them `time` writes a list of numbers.
@@ -148,6 +152,8 @@ The module `properties` has two more, for the same dashboards:
 - **Only properties that the person sees whole count.** In an agency the list shows a broker also the ones of the team, so the number may be lower than the total of the list. `counted` says which ones are in it: all of an individual account, all of the agency, or the ones that the person captures. Who sees none whole, as the assistant of an agency, gets 403 and not zero.
 - `rental_month_numbers(pool)`: the same sums as `GET /properties/rental-months/summary`, from the same use case. It asks the same permissions, and an agency gets 404.
 - Neither goes through the routes, so whoever calls them checks `PROPERTIES_ENABLED` and `RENTAL_MONTHS_ENABLED`.
+
+For the finance, `rental_fees(pool, workspace_id, record_ids)` says what records of the months earned for the broker, and nothing of the rent or of anybody. It checks no permission (`finance-commissions.md`).
 
 ## Adding an area
 

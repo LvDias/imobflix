@@ -10,6 +10,7 @@ mod invoice_repository;
 mod loan_payment_repository;
 mod net_worth_repository;
 mod position_repository;
+mod rental_fee_repository;
 mod report_repository;
 mod reserve_repository;
 mod statement_import_repository;
@@ -30,6 +31,7 @@ pub use invoice_repository::{BilledDay, InvoiceRepository};
 pub use loan_payment_repository::{LoanChange, LoanPaymentChange, LoanPaymentRepository};
 pub use net_worth_repository::NetWorthRepository;
 pub use position_repository::PositionRepository;
+pub use rental_fee_repository::{RentalFeeChange, RentalFeeRepository, RentalFeeSource};
 pub use report_repository::ReportRepository;
 pub use reserve_repository::ReserveRepository;
 pub use statement_import_repository::{

@@ -3,10 +3,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use shared_kernel::{Encryption, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
+use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
+use super::activities::ProposalDetails;
 use super::contacts::{LEFT_BEHIND, STILL_STORED, Strength};
 use super::departure::refuse_held;
 use super::departure_package::request::kept_by_rental;
@@ -80,6 +82,7 @@ struct ActivityRow {
     occurred_at: OffsetDateTime,
     body: Option<String>,
     amount_cents: Option<i64>,
+    proposal: Option<Json<ProposalDetails>>,
     is_removed: bool,
 }
 
@@ -452,6 +455,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let body = referrals::exported_body(5);
         let activities: Vec<ActivityRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT t.kind, t.deal_id, t.occurred_at, {body} AS body, t.amount_cents, \
+             CASE WHEN t.kind = 'proposal' THEN t.details -> 'proposal' END AS proposal, \
              t.deleted_at IS NOT NULL OR NOT {LIVE} AS is_removed FROM customers.activities t \
              WHERE t.workspace_id = $1 AND (t.contact_id = $2 OR t.deal_id = ANY ($3)) \
              AND {sees} ORDER BY t.occurred_at, t.id"
@@ -547,6 +551,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                         occurred_at: row.occurred_at,
                         text: row.body,
                         amount_cents: row.amount_cents,
+                        proposal: row.proposal.and_then(|proposal| proposal.0.read()),
                     },
                     is_removed: row.is_removed,
                 })

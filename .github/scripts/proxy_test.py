@@ -18,7 +18,7 @@ from http.client import HTTPConnection
 COMPOSE, CADDYFILE = "deploy/compose.prod.yml", "deploy/Caddyfile"
 LOST = "/api/lost"
 SECRET = "Pessoa-Inventada"
-received = []
+received, visitors = [], []
 
 
 def docker(*args, stderr=subprocess.PIPE):
@@ -39,6 +39,7 @@ def answer(connection):
             headers[name.lower()] = value.strip()
         sent.read(int(headers.get("content-length", 0)))
         received.append((line, headers.get("connection")))
+        visitors.append(headers.get("x-forwarded-for"))
         if LOST in line:
             return
         connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
@@ -52,10 +53,10 @@ def serve(listener):
         threading.Thread(target=answer, args=(connection,), daemon=True).start()
 
 
-def ask(port, method, path):
+def ask(port, method, path, headers=None):
     connection = HTTPConnection("127.0.0.1", port, timeout=10)
     try:
-        connection.request(method, path, body=b"{}" if method == "POST" else None)
+        connection.request(method, path, body=b"{}" if method == "POST" else None, headers=headers or {})
         return connection.getresponse().status
     finally:
         connection.close()
@@ -139,10 +140,17 @@ try:
     assert ask(port, "POST", f"{LOST}?text={SECRET}") == 502
     assert len(received) == 1, "a POST that may have been saved was sent again"
 
+    # As EasyPanel sends it, with the last address its own finding: what the visitor wrote before it is not believed.
+    visitors.clear()
+    for path in ("/api/health", "/corretor/ana-inventada"):
+        for sent in ("203.0.113.7", "198.51.100.9, 203.0.113.8"):
+            assert ask(port, "GET", path, {"X-Forwarded-For": sent}) == 200
+    assert visitors == ["203.0.113.7", "203.0.113.8"] * 2, visitors
+
     log = docker("logs", caddy, stderr=subprocess.STDOUT)
     lines = [json.loads(line) for line in log.splitlines() if '"http.log.error' in line]
     assert [line["status"] for line in lines] == [502], log
     assert "request" not in lines[0] and SECRET not in log, log
 finally:
     docker("rm", "--force", caddy)
-print("Caddy: no connection to the site stays open, no POST meets a closed one, none is sent twice, a 502 says why, and a new Caddyfile is read")
+print("Caddy: no connection to the site stays open, no POST meets a closed one, none is sent twice, a 502 says why, the API and the site get only the address of the visitor, and a new Caddyfile is read")

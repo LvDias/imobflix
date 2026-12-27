@@ -29,7 +29,8 @@ DO $$ DECLARE
         'properties.arrivals', 'properties.authorization_events', 'properties.authorization_signers',
         'properties.departure_losses', 'properties.departure_package_files', 'properties.departure_package_people',
         'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_history',
-        'properties.documents', 'properties.history', 'properties.owners', 'properties.photos',
+        'properties.documents', 'properties.history', 'properties.owners', 'properties.site_listing_photos',
+        'properties.site_listings', 'properties.photos',
         'properties.price_changes', 'properties.price_list_changes', 'properties.price_list_prices',
         'properties.rental_controls', 'properties.rental_earlier_amounts', 'properties.rental_events', 'properties.rental_files',
         'properties.rental_month_events', 'properties.rental_month_records', 'properties.rental_parties',
@@ -41,10 +42,11 @@ DO $$ DECLARE
         'finance.card_previous_days', 'finance.charge_emails', 'finance.charge_payments', 'finance.commissions',
         'finance.imported_lines', 'finance.invoice_moves', 'finance.loan_payments', 'finance.opening_balances',
         'finance.reserve_goals', 'finance.statement_imports', 'finance.budgets', 'finance.entries', 'finance.loans',
-        'finance.recurring_charges', 'finance.invoice_payments', 'finance.subcategories', 'finance.transfers',
+        'finance.recurring_charges', 'finance.rental_fees', 'finance.invoice_payments', 'finance.subcategories', 'finance.transfers',
         'finance.accounts', 'finance.cards', 'finance.categories', 'finance.books',
         'customers.arrivals', 'customers.broker_requests', 'customers.closing_owners',
         'customers.confirmed_erasures', 'customers.contact_data_facts', 'customers.contact_labels',
+        'customers.contract_templates',
         'customers.deal_assignees', 'customers.deal_checklist_items', 'customers.deal_labels',
         'customers.deal_parties', 'customers.departure_commissions', 'customers.departure_contests',
         'customers.departure_deals', 'customers.departure_fields', 'customers.departure_files',
@@ -57,7 +59,7 @@ DO $$ DECLARE
         'customers.departure_contacts', 'customers.departure_packages', 'customers.departure_settlements',
         'customers.erasure_requests', 'customers.follow_ups', 'customers.labels', 'customers.lead_form_consents',
         'customers.leads', 'customers.contacts', 'customers.deals', 'customers.departures', 'customers.lead_forms',
-        'customers.stages',
+        'customers.site_lead_notices', 'customers.stages',
         'billing.subscriptions', 'billing.usage_records',
         'auth.invitations', 'auth.rule_acceptances'
     ];
@@ -202,6 +204,12 @@ BEGIN
         IF EXISTS (SELECT 1 FROM properties.rentals WHERE workspace_id = account
              AND (ended_on IS NULL OR ended_on > (now() AT TIME ZONE 'America/Sao_Paulo')::date - interval '5 years')) THEN
             blocks := blocks || 'a rental is in force or ended less than 5 years ago'::text;
+        END IF;
+        -- Only the API has the key of the hash that keeps an address from everybody else.
+        IF EXISTS (SELECT 1 FROM sites.sites WHERE workspace_id = account)
+            OR EXISTS (SELECT 1 FROM sites.addresses WHERE workspace_id = account)
+            OR EXISTS (SELECT 1 FROM sites.templates WHERE workspace_id = account) THEN
+            blocks := blocks || 'the account has a site: run erase-site first, as erase-account.md says'::text;
         END IF;
         IF cardinality(blocks) > 0 THEN
             RAISE EXCEPTION 'nothing changed: %', array_to_string(blocks, '; ');

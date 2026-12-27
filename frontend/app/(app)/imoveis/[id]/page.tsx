@@ -8,6 +8,7 @@ import { OwnersSection } from "@/features/customers/properties/components/owners
 import { RegistryNumberSection } from "@/features/customers/properties/components/registry-number-section";
 import { RentalSection } from "@/features/customers/properties/components/rental-section";
 import { PropertyPage, type ExtraSection } from "@/features/properties/record/components/property-page";
+import { SiteSection } from "@/features/my-site/components/site-section";
 import { HeaderAction } from "./header-action";
 import { Notices } from "./notices";
 import { SendProperty } from "./send-property";
@@ -61,6 +62,13 @@ const extra: ExtraSection[] = [
     group: "papers",
     permission: "customer:document",
     Content: FilesSection,
+  },
+  {
+    id: "site",
+    title: "Site",
+    group: "property",
+    permission: "workspace:write",
+    Content: SiteSection,
   },
 ];
 

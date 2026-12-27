@@ -18,6 +18,7 @@ mod opening_balance;
 mod partner;
 mod payoff_plan;
 mod recurring_charge;
+mod rental_fee;
 mod reserve;
 mod statement;
 mod subcategory;
@@ -48,6 +49,7 @@ pub use opening_balance::{OpeningBalance, OpeningBalanceData};
 pub use partner::{Partner, PartnerData, ShareInput};
 pub use payoff_plan::{Payoff, PayoffPlan, Saving, sort_by_payoff_order};
 pub use recurring_charge::{ChargeData, ChargePayment, ChargeStatus, RecurringCharge};
+pub use rental_fee::{EarnedFee, RentalFee, RentalFeeRecord};
 pub use reserve::{
     Reserve, ReserveGoal, ReserveGoalData, ReserveMovements, ReserveTarget, ReserveWindow,
 };

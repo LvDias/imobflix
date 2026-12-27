@@ -35,6 +35,8 @@ use crate::enterprise::value_objects::BelongsTo;
 pub const READ: &str = "property:read";
 pub const WRITE: &str = "property:write";
 pub const MANAGE: &str = "property:manage";
+/// The site of the broker, and what is on it.
+pub const MANAGE_SITE: &str = "workspace:write";
 pub const READ_DOCUMENTS: &str = "customer:document";
 const READ_ALL_CUSTOMERS: &str = "customer:read_all";
 
@@ -54,8 +56,18 @@ pub struct PropertyDetails {
     pub can_manage: bool,
     pub shows_private_notes: bool,
     pub listing: Option<ListingDetails>,
+    /// Only of a property that is on the site of the broker.
+    pub site: Option<SiteDetails>,
     /// Only when it is read by who is told, and never in the answer to who saved it.
     pub repeated: Option<Vec<AddressMatch>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiteDetails {
+    pub is_checked: bool,
+    pub can_check: bool,
+    /// By name, who may check it.
+    pub checkers: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,9 +245,33 @@ impl PropertyDesk {
             can_manage: can_manage(actor, member_id, &stored.property),
             shows_private_notes: actor.require(WRITE).is_ok(),
             listing: self.listing(actor, &stored).await?,
+            site: self.site(actor, &stored).await?,
             repeated: None,
             stored,
         })
+    }
+
+    async fn site(
+        &self,
+        actor: &Actor,
+        stored: &StoredProperty,
+    ) -> Result<Option<SiteDetails>, UseCaseError> {
+        let Some(is_checked) = stored.is_checked_for_site else {
+            return Ok(None);
+        };
+        let directory = &self.member_directory;
+        let ids = directory
+            .list_with(actor.workspace_id(), MANAGE_SITE)
+            .await?;
+        let names = self.names(actor.workspace_id()).await?;
+        let mut checkers: Vec<String> =
+            ids.iter().filter_map(|id| names.get(id).cloned()).collect();
+        checkers.sort_unstable();
+        Ok(Some(SiteDetails {
+            is_checked,
+            can_check: actor.require(MANAGE_SITE).is_ok(),
+            checkers,
+        }))
     }
 
     pub async fn member_id(&self, actor: &Actor) -> Result<Uuid, UseCaseError> {

@@ -3,8 +3,9 @@ use shared_kernel::{Actor, AuditAction, OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::NewCard;
+use super::{LinkCopied, NewCard, PropertyCopied};
 use crate::application::audit::{contact_event, deal_event, lead_event};
+use crate::application::ports::RegisteredProperty;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, DealData, DealParty, Lead, Property};
 use crate::enterprise::value_objects::{LeadIntent, Origin, PartyRole};
@@ -13,6 +14,8 @@ pub struct SiteSubmission {
     pub id: Uuid,
     pub form_id: Uuid,
     pub form_name: String,
+    /// Marks, with the lead, that there is an e-mail to send.
+    pub is_broker_site: bool,
     pub consent_version: Option<i32>,
     pub page_url: String,
 }
@@ -22,6 +25,8 @@ pub struct SiteLead {
     pub is_in_agency: bool,
     pub contact: Contact,
     pub lead: Lead,
+    /// Linked to a new card only. An open deal keeps the link and the value that it has.
+    pub property: Option<RegisteredProperty>,
     pub submission: SiteSubmission,
 }
 
@@ -64,13 +69,20 @@ impl SiteLead {
             LeadIntent::Buy => PartyRole::Buyer,
             LeadIntent::Sell => PartyRole::Seller,
         };
+        let property = self.property.as_ref();
         let deal = Deal::new(
             self.contact.workspace_id(),
             DealData {
                 stage_id,
                 position: 0,
-                property: Property::default(),
-                value_cents: None,
+                property: property.map_or_else(Property::default, |property| Property {
+                    id: Some(property.id),
+                    title: Some(property.title.clone()),
+                    property_use: property.property_use,
+                    property_type: Some(property.property_type.clone()),
+                    ..Property::default()
+                }),
+                value_cents: property.and_then(|property| property.sale_price_cents),
                 fee: None,
                 contract_url: None,
                 ending: None,
@@ -88,7 +100,8 @@ impl SiteLead {
                 origin: self.is_in_agency.then_some(Origin::SiteForm),
                 lead: self.lead.attached_to(contact_id, deal.id()),
                 deal,
-                linked: None,
+                linked: property
+                    .map(|property| LinkCopied::Property(PropertyCopied::from(property))),
             }),
         })
     }
@@ -125,6 +138,7 @@ pub trait SiteLeadRepository: Send + Sync {
         submission_id: Uuid,
     ) -> Result<bool, UseCaseError>;
 
+    /// Conflict, with nothing stored, when the property is not at the version that was copied any more.
     async fn receive(&self, lead: &SiteLead) -> Result<(), UseCaseError>;
 
     async fn dismiss_duplicate(

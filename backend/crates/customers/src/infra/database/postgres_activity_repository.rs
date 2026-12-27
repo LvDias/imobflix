@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::activities::{self, ActivityRow, COLUMNS};
@@ -10,10 +10,12 @@ use super::referrals::HISTORY_KINDS;
 use super::scope::{names_who_left, sees_contact, sees_deal, shown_name};
 use super::targets::{self, visible};
 use crate::application::attempt::Attempt;
-use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
+use crate::application::repositories::traits::{
+    ActivityRepository, ProposalAnswer, TimelineFilter, TimelineItem,
+};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget};
-use crate::enterprise::value_objects::RecordKind;
+use crate::enterprise::value_objects::{ProposalStatus, RecordKind};
 
 pub struct PostgresActivityRepository {
     pool: PgPool,
@@ -31,6 +33,21 @@ struct TimelineRow {
     activity: ActivityRow,
     contact_name: Option<String>,
     property_title: Option<String>,
+}
+
+async fn has_counter_offer(
+    conn: &mut PgConnection,
+    proposal: &Activity,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.activities WHERE workspace_id = $1 AND deal_id = $2 \
+         AND kind = 'proposal' AND deleted_at IS NULL AND details -> 'proposal' ->> 'answers_id' = $3::uuid::text)",
+    )
+    .bind(proposal.workspace_id())
+    .bind(proposal.deal_id())
+    .bind(proposal.id())
+    .fetch_one(conn)
+    .await?)
 }
 
 fn record_kinds() -> Vec<&'static str> {
@@ -108,12 +125,24 @@ impl ActivityRepository for PostgresActivityRepository {
                  AND c.transferred_at IS NOT NULL AND NOT {is_named}) THEN NULL ELSE body END AS body,"
             ),
         );
+        let only_proposals = filter == Some(TimelineFilter::Proposals);
         let matching = format!(
             "FROM customers.activities t WHERE workspace_id = $1 AND deleted_at IS NULL AND {about} \
              AND ($3::boolean IS NULL OR (kind = ANY ($4)) = $3) AND {visible} \
-             AND ($7 OR kind NOT IN {HISTORY_KINDS})"
+             AND ($7 OR kind NOT IN {HISTORY_KINDS}){}",
+            if only_proposals {
+                " AND kind = 'proposal' AND details -> 'proposal' IS NOT NULL"
+            } else {
+                ""
+            }
         );
-        let only_records = filter.map(|filter| filter == TimelineFilter::Records);
+        // With more proposals than one page, the accepted one is still seen.
+        let accepted_first = if only_proposals {
+            "details -> 'proposal' ->> 'status' = 'accepted' DESC, "
+        } else {
+            ""
+        };
+        let only_records = filter.map(|filter| filter != TimelineFilter::History);
         let total: i64 =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {matching}")))
                 .bind(workspace_id)
@@ -132,7 +161,7 @@ impl ActivityRepository for PostgresActivityRepository {
               WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_name, \
              (SELECT d.property_title FROM customers.deals d \
               WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title \
-             {matching} ORDER BY occurred_at DESC, id DESC LIMIT $8 OFFSET $9"
+             {matching} ORDER BY {accepted_first}occurred_at DESC, id DESC LIMIT $8 OFFSET $9"
         )))
         .bind(workspace_id)
         .bind(id)
@@ -224,6 +253,58 @@ impl ActivityRepository for PostgresActivityRepository {
         Ok(())
     }
 
+    async fn has_answered(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+        proposal_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM customers.activities WHERE workspace_id = $1 AND action_id = $2 \
+             AND action_user_id = $3 AND kind = 'proposal_answered' \
+             AND details -> 'proposal_answer' ->> 'proposal_id' = $4::uuid::text)",
+        )
+        .bind(scope.workspace_id())
+        .bind(attempt.action_id)
+        .bind(attempt.user_id)
+        .bind(proposal_id)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    async fn answer(
+        &self,
+        scope: Scope,
+        ProposalAnswer {
+            before,
+            after,
+            entry,
+        }: ProposalAnswer<'_>,
+        attempt: Option<Attempt>,
+        events: &[OutboxEvent],
+    ) -> Result<bool, UseCaseError> {
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
+        targets::hold(&mut tx, scope, None, before.deal_id()).await?;
+        if !activities::insert_once(&mut tx, entry, attempt).await? {
+            return Ok(false);
+        }
+        activities::update(&mut tx, before, after).await?;
+        let was_countered = before
+            .proposal()
+            .is_some_and(|proposal| proposal.status == ProposalStatus::Countered);
+        if was_countered && has_counter_offer(&mut tx, before).await? {
+            return Err(UseCaseError::Refused(
+                "Esta proposta teve uma contraproposta. Remova a contraproposta antes.".into(),
+            ));
+        }
+        hold_facts::activity_changed(&mut tx, scope.agency_member_id(), None, Some(entry)).await?;
+        for event in events {
+            outbox::publish(&mut tx, event).await?;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
     async fn remove(
         &self,
         scope: Scope,
@@ -231,17 +312,24 @@ impl ActivityRepository for PostgresActivityRepository {
         activity: &Activity,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
+        // Somebody may answer a proposal between its reading and this.
+        let version = activity.proposal().map(|_| activity.version());
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let removed = sqlx::query(
             "UPDATE customers.activities SET deleted_at = now(), updated_at = now() \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
+             AND ($3::bigint IS NULL OR version = $3)",
         )
         .bind(activity.workspace_id())
         .bind(activity.id())
+        .bind(version)
         .execute(&mut *tx)
         .await?;
         if removed.rows_affected() == 0 {
-            return Err(UseCaseError::NotFound("activity"));
+            return Err(match version {
+                Some(_) => UseCaseError::Conflict("activity".into()),
+                None => UseCaseError::NotFound("activity"),
+            });
         }
         hold_facts::activity_changed(&mut tx, author_member_id, Some(activity), None).await?;
         outbox::publish(&mut tx, event).await?;

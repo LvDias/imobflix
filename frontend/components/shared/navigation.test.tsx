@@ -26,6 +26,8 @@ function open(pathname: string, permissions: string[], counters?: React.Componen
           phone: "+5511912345678",
           properties_enabled: propertiesEnabled,
           rental_months_enabled: false,
+          rental_fees_enabled: false,
+          contract_templates_enabled: false,
           workspace: { id: "conta", role: "finance", permissions },
         },
       }),
@@ -60,7 +62,7 @@ describe("navigation by permission", () => {
   it("keeps the places of the hidden items until it knows the person", async () => {
     open("/", ["finance:access"]);
     const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
-    expect(sidebar.querySelectorAll("li")).toHaveLength(10);
+    expect(sidebar.querySelectorAll("li")).toHaveLength(11);
     expect(bar.querySelectorAll("li")).toHaveLength(5);
     expect(texts(bar)).toEqual(["Início"]);
     await waitFor(() => expect(texts(bar)).toEqual(["Início", "Financeiro", "Painel", "Configurações"]));

@@ -16,6 +16,8 @@ pub struct OpenLeadFormRequest {
 pub struct OpenForm {
     pub form: LeadForm,
     pub site: SiteAddress,
+    /// The form of the site that we host, whose requests are told by e-mail.
+    pub is_broker_site: bool,
 }
 
 pub struct OpenLeadFormResponse {
@@ -57,7 +59,11 @@ impl OpenLeadFormUseCase {
             .ok_or(UseCaseError::Forbidden)?;
 
         Ok(OpenLeadFormResponse {
-            data: OpenForm { form, site },
+            data: OpenForm {
+                form,
+                site,
+                is_broker_site: false,
+            },
         })
     }
 }

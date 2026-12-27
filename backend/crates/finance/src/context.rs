@@ -5,18 +5,21 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::application::book_access::BookAccess;
-use crate::application::ports::{DealDirectory, FinanceMembers, PersonalBooksInChat};
+use crate::application::ports::{
+    DealDirectory, FinanceMembers, PersonalBooksInChat, RentalFeeDirectory,
+};
 use crate::application::repositories::traits::{
     BookRepository, BookViewer, CommissionRepository, EntryRepository, TransferRepository,
 };
 use crate::application::usecases::charge::ChargeDesk;
 use crate::application::usecases::commission::CommissionDesk;
 use crate::application::usecases::invoice::InvoiceDesk;
+use crate::application::usecases::rental_fee::RentalFeeDesk;
 use crate::enterprise::value_objects::BookKind;
 use crate::infra::database::{
     PostgresBookRepository, PostgresChargeRepository, PostgresCommissionRepository,
     PostgresEntryListRepository, PostgresEntryRepository, PostgresInvoiceRepository,
-    PostgresTransferRepository,
+    PostgresRentalFeeRepository, PostgresTransferRepository,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,6 +149,16 @@ impl FinanceContext {
             Arc::new(PostgresCommissionRepository::new(self.pool.clone())),
             self.deals.clone(),
         )
+    }
+
+    pub(crate) fn rental_fee_desk(&self, rentals: Arc<dyn RentalFeeDirectory>) -> RentalFeeDesk {
+        RentalFeeDesk {
+            book_access: self.book_access(),
+            entry_repository: self.entry_repository(),
+            entry_list_repository: Arc::new(PostgresEntryListRepository::new(self.pool.clone())),
+            rental_fee_repository: Arc::new(PostgresRentalFeeRepository::new(self.pool.clone())),
+            rentals,
+        }
     }
 
     pub(crate) fn transfer_repository(&self) -> Arc<dyn TransferRepository> {

@@ -35,6 +35,17 @@ export function useIsBookEmpty(bookId: string) {
   });
 }
 
+export function useRentalFeeCounts(enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: financeKey("rental-fee-count"),
+    queryFn: async () => {
+      const query = { view: "to_review", per_page: 1 } as const;
+      return (await answeredBody(api.GET("/api/finance/rental-fees", { params: { query } }))).counts;
+    },
+  });
+}
+
 export function useCommissionCounts(enabled: boolean) {
   return useQuery({
     enabled,

@@ -624,6 +624,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             none.clone(),
         ),
         (
+            "POST",
+            "/api/activities/{id}/answer",
+            at("/api/activities/{id}/answer", activity),
+            versioned(json!({ "action_id": Uuid::now_v7(), "status": "accepted" })),
+        ),
+        (
             "GET",
             "/api/contact-documents",
             format!("/api/contact-documents?contact_id={contact}"),
@@ -703,7 +709,12 @@ const SEARCHES: [(&str, &str, &str); 17] = [
 ];
 
 // Routes that carry nothing about one customer.
-const ABOUT_NO_CUSTOMER: [&str; 12] = [
+const ABOUT_NO_CUSTOMER: [&str; 17] = [
+    "GET /api/contract-templates",
+    "POST /api/contract-templates",
+    "GET /api/contract-templates/{id}",
+    "PUT /api/contract-templates/{id}",
+    "DELETE /api/contract-templates/{id}",
     "POST /api/owner-notices/seen",
     "POST /api/contacts",
     "POST /api/labels",
@@ -771,7 +782,11 @@ fn customer_routes() -> BTreeSet<String> {
 #[sqlx::test(migrations = false)]
 async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool) {
     let app = app_role_pool(&pool).await;
-    let router = router(app.clone());
+    let config = AuthConfig {
+        proposals_enabled: true,
+        ..auth_config()
+    };
+    let router = properties::configured(&app, config);
     let (_, [ana, bia, caio]) = agency(&pool).await;
     let of_bia = bia.sign_in(&router).await;
     let of_caio = caio.sign_in(&router).await;

@@ -20,7 +20,7 @@ export class AccountChangedError extends Error {}
 export class TermsOutdatedError extends Error {}
 
 const stopped = new AbortController();
-let page: { personId: string; account?: { id: string; name?: string }; suspended?: boolean } | undefined;
+let page: { personId: string; account?: { id: string; name?: string }; suspended?: boolean; isToLeave?: boolean } | undefined;
 let watch: PageWatch = { leave: () => {}, stop: () => {}, recheck: () => {} };
 
 export function watchPage(next: PageWatch) {
@@ -59,7 +59,8 @@ export const suspendedAccount = ({ workspace, workspaces = [] }: CurrentUser) =>
 
 export function confirmPerson(user: CurrentUser) {
   const { id, workspace, workspaces = [], pending_terms } = user;
-  const nameOf = (accountId: string) => workspaces.find((account) => account.id === accountId)?.name;
+  const toLeave = pending_terms?.agencies_to_leave ?? [];
+  const nameOf = (accountId: string) => [...workspaces, ...toLeave].find((account) => account.id === accountId)?.name;
   const activeId = activeAccountId(user);
   const suspended = Boolean(suspendedAccount(user));
   page ??= { personId: id, account: activeId ? { id: activeId, name: nameOf(activeId) } : undefined, suspended };
@@ -71,10 +72,15 @@ export function confirmPerson(user: CurrentUser) {
       throw new Error("The account of this page was suspended");
     }
     page.suspended = suspended;
+    page.isToLeave = toLeave.some((agency) => agency.id === activeId);
     return;
   }
   if (personId === id && pending_terms?.outdated) {
-    watch.leave({ saysLoss: true, path: "/" });
+    // Any other account is never in the list, so only one that was there tells that the person left it.
+    const hasLeft = page.isToLeave && !toLeave.some((agency) => agency.id === account?.id);
+    watch.leave(
+      hasLeft ? { lostAccount: { personId, name: account?.name, choosing: false } } : { saysLoss: true, path: "/" },
+    );
     throw new Error("The account of this page is no longer the active one");
   }
   if (personId === id && account) {

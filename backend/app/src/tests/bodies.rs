@@ -230,8 +230,17 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
         large: at_once(0, 1),
         ..BodyLimits::default()
     };
-    let router = router_with_limits(pool, auth, UploadLimits::default(), closed);
-    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    let (_, customers) = super::assistant_locks::contexts(&pool);
+    let router = http::router(
+        pool.clone(),
+        auth,
+        customers,
+        super::sites::configured(&pool, [ana.workspace_id]),
+        roomy(),
+        UploadLimits::default(),
+        closed,
+    );
+    let doc = contract();
     let photo = format!("?action_id={0}&batch_id={0}&place=1", Uuid::now_v7());
     let authorization = format!("?action_id={}", Uuid::now_v7());
     let mut others = Vec::new();

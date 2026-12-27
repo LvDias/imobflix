@@ -6,7 +6,8 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use tokio::time::sleep;
 
-use crate::application::ports::{OwnerNoticeMailer, StuckProperty, WaitingMailer};
+use crate::application::ports::{OwnerNoticeMailer, SiteLeadMailer, StuckProperty, WaitingMailer};
+use crate::application::usecases::broker_form::send_emails::SendSiteLeadEmailsUseCase;
 use crate::application::usecases::contact_document::clean_up::CleanUpContactDocumentsUseCase;
 use crate::application::usecases::departure::arrive::ArriveUseCase;
 use crate::application::usecases::departure::arrive_properties::ArrivePropertiesUseCase;
@@ -34,9 +35,10 @@ use crate::infra::database::{
     PostgresDepartureRequestRepository, PostgresErasureRequestRepository, PostgresHoldRepository,
     PostgresLostFileRepository, PostgresOriginalTermRepository, PostgresOwnerNoticeRepository,
     PostgresPrivacyRepository, PostgresPropertyArrivalRepository, PostgresPropertyCopyRepository,
-    PostgresWaitingTermRepository,
+    PostgresSiteLeadNoticeRepository, PostgresWaitingTermRepository,
 };
 
+const SITE_LEAD_INTERVAL: Duration = Duration::from_secs(60);
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
 const ERASURE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const DEPARTURE_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -86,6 +88,24 @@ pub async fn send_owner_notices(context: CustomersContext, mailer: Arc<dyn Owner
             tracing::error!(%error, "owner notices were not sent, will retry");
         }
         sleep(EMAIL_INTERVAL).await;
+    }
+}
+
+pub fn site_lead_emails(
+    pool: PgPool,
+    mailer: Arc<dyn SiteLeadMailer>,
+) -> SendSiteLeadEmailsUseCase {
+    let notices = PostgresSiteLeadNoticeRepository::new(pool);
+    SendSiteLeadEmailsUseCase::new(Arc::new(notices), mailer)
+}
+
+pub async fn send_site_leads(pool: PgPool, mailer: Arc<dyn SiteLeadMailer>) {
+    let emails = site_lead_emails(pool, mailer);
+    loop {
+        if let Err(error) = emails.handle(clock::now()).await {
+            tracing::error!(%error, "site lead e-mails were not sent, will retry");
+        }
+        sleep(SITE_LEAD_INTERVAL).await;
     }
 }
 

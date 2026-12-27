@@ -148,13 +148,18 @@ What the script copies from the current database:
 | What a customer who left asked for: correction or erasure | as it is now, open or answered. An open request to erase who arrives again has 10 new days, and the broker is told again. A version from before `customers.departure_requests` has no place for it: if any of them is a request to erase, answered or not, step 6 ends with `ERROR` and applies nothing. Only a correction is lost: read it in the copy of step 4 and record it again |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
+| The state, the amount and the deadline of each proposal | as in the backup: an answer recorded or undone after it, or a correction, is lost, and so is a proposal registered after it. One removed since stays removed |
 | Chat with Claude: on or off in each account, personal books, acceptances, conversations and spend | only as they are now: nothing of it comes from the backup, so an erased conversation stays erased. A conversation of a membership that was lost does not come. A version from before `assistant` has no place for them: they are only in the copy of step 4 |
+| Templates of contracts of the account | only as they are now, so a removed one stays removed. A version from before `customers.contract_templates` has no place for them: they are only in the copy of step 4 |
 | Dashboards that each person arranged | only as they are now, so an erased one stays erased. One of a membership that was lost does not come. A version from before `dashboards` has no place for them: they are only in the copy of step 4 |
 | Properties | the removed ones stay removed, the ones emptied with an anonymized owner stay empty and closed to changes, address and notes that were emptied stay empty, a code already used is never given again, and the owners of each property are as they are now. What a merge made after the backup had moved goes back to who owned it in the backup, because the merge is undone. When the backup does not say who, and the customer that was kept is lost, it goes to every customer merged into it, and so does an authorization: somebody may then be shown as an owner, or as who gave an authorization, without having been, and the list below says where. One that was only edited goes back to the data, price and status of the backup, as a deal does. A version from before `properties` has no place for them: they are only in the copy of step 4, and the codes start over. One that has it without `properties.documents` and `properties.authorizations` has no place for the documents and the authorizations: they are only in the copy of step 4. A version from before the source "Captação" has no place for it: step 6 ends with `ERROR` and applies nothing if a removed customer has it. The same for a removed property whose history has a change of owner or of registry number. In an agency, whose a property is and who looks after it are as they are now; a version that has `properties.properties` without `belongs_to` has no place for that: if an agency has any property, step 6 ends with `ERROR` and applies nothing. What left an agency with its broker, or waits to, stays so; a version without `leaving_since` has no place for that: if any property did, step 6 ends with `ERROR` and applies nothing |
 | The copy of a property that left with its broker, and what arrived | as they are now. One that arrived after the backup is not in the individual account any more, and arrives again: from the agency while it has the property, or else from what the backup has. **It arrives as it left:** what the broker changed, removed or erased only in part after the arrival, such as a file, a photo or an owner, and what they added there, has to be done again, and what they had marked as checked is asked again. Not one that the broker removed, or whose data was erased there: the photos of it that had not arrived yet are erased. Nor one whose owners were all erased, in the agency or there. One that still waits, and whose original the agency already erased by the term, 30 days after it left, goes on waiting, and the original stays erased. **When the original comes back from the backup,** because the backup is from before the copy, it is copied again, and the term only erases it again with that new copy, at least 7 days later. **Limit:** in a backup from before the departure the property was not of who left, so one that had arrived is not taken from there: it goes to the list below, and its record is only in the copy of step 4. A version from before `properties.departure_packages` or `properties.arrivals` has no place for them: if there is any, step 6 ends with `ERROR` and applies nothing |
 | Rentals | every one of a property that exists is as it is now, with its people, adjustments, history and files: the reason and the people that were erased do not come back. A property with a rental in force is Alugado, unless it is Vendido, and is for sale and rent when the backup had it only for sale. When a merge is undone, each role goes back to who had it in the backup; when the backup does not say, to all the merged customers, and all of them are held by the rental. The rental of a property registered after the backup is lost. A version from before `properties.rentals` has no place for them: they are only in the copy of step 4, and the list below has their ids. One from before `properties` does not even list them: **anonymize no customer** before reading them there |
 | Months of the rentals: receipts, returns, deductions, transfers, fees and changed amounts | as they are now, with their rental. Who was erased does not come back to a transfer. When a merge is undone, a transfer goes back to who had it in the backup; one made after the backup, to the only landlord of the rental among the merged customers, and when there is not exactly one it goes to the list below. A version that has `properties.rentals` without `properties.rental_months`, or none of them, has no place for the months: if any payment was recorded, step 6 ends with `ERROR` and applies nothing. With a control turned on and no month recorded, it goes on, and the control is lost without a warning: turn it on again. A version that has the months without `properties.rental_earlier_amounts` shows the amount of the contract also in the months from before a change, when nothing was recorded in them (`deploy.md`, section 7) |
+| The review of the fees of the rentals, in Financeiro | as in the backup, with its entries. Every one that existed before the restore is looked at again, against the months of now, when the API starts: a fee confirmed or discarded after the backup waits for a review again, and one confirmed with an amount that is not the one of now becomes a "Pendência". Nothing enters a book by itself. Tell each account that uses "Taxas de aluguel" to review them again. A version from before `finance.rental_fees` loses them |
 | Photos of properties, images of developments and floor plans | as they are now, with their order and captions, while what has them exists. An erased one stays erased |
+| Sites of brokers | on or off, look, templates and addresses as they are now: one turned off stays off, and no address of a site can be chosen by another account. A version from before `sites.addresses` would free them, and the script stops, with nothing changed |
+| Properties on the site of their broker | the ones on it now, with the photos chosen now: one taken off stays off. Price, areas and place are the ones of the property after the restore, and one with another city or district leaves the site until the broker checks it again |
 | Developments, developers, floor plans and price lists | all of them as they are now, also the ones registered after the backup: no old price is in force again, and what was removed stays removed. A deal goes back to the backup, with the development and the floor plan it had there. A version from before `properties.developments` has no place for them: they are only in the copy of step 4, the list below has their ids, and less than an hour after the Deploy the API erases their images for good |
 | Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |
 
@@ -190,9 +195,24 @@ It ends with a list of what needs a person:
 | `rental with a transfer to check who received it`, `customer who may have received a transfer, not to anonymize, export or merge` | a merge was undone and nothing says which of the customers received it. Ask the account. If it is shown to the wrong one, remove the transfer and record it again to the right one. **Until then, do not anonymize, export or merge any of them.** If the rental takes no more records, ask for help |
 | rental left without somebody | that customer was registered after the backup, and is lost: register them again and add them in "Corrigir". A rental with somebody anonymized does not change: keep the proof in the copy of step 4 |
 | rental to check who is in it | a merge was undone and the backup does not say which of the customers it was, so all of them are in it. Do the merge again if they are the same person, or take the wrong one out in "Corrigir". None of them can be anonymized before that |
+| `site that was lost, whose addresses are to be reserved` | its account was registered after the backup, and is lost. **Before step 7, reserve its addresses with the command of "The addresses of a lost site", below this table:** without it somebody else may choose one, and a card of the broker would open the site of that person. The broker signs up again and chooses another address |
 | `development that was lost` | the version has no developments, or its account was lost: it is only in the copy of step 4. Before the Deploy, decide whether to restore a version that has them, because their images are erased less than an hour after it. Otherwise register it again, with its floor plans and the price list that the developer confirms |
 | property only for sale with a rental in force | in the backup it was only for sale. The restore made it for sale and rent, because of the rental: check the purpose and the prices |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
+
+**The addresses of a lost site:** only with that line on the list, once for all of them, **before step 7**. In `bash`, with the containers of `imobflix-api` and `imobflix-migrate`, which are stopped (`docker ps -a`):
+
+**First see that the version on the air knows the command.** This must answer `YES`. Without it, do not run the next one, which would start one more API: ask for help.
+
+```
+docker cp <api container>:/usr/local/bin/app - | grep -qa reserve-site-addresses && echo YES
+```
+
+```
+docker exec <postgres> psql -U imobflix -d imobflix_before -Atc 'SELECT address FROM sites.addresses' | docker run --rm -i --network <project>_default --env-file <(docker inspect <api container> <migrate container> --format '{{range .Config.Env}}{{println .}}{{end}}') $(docker inspect <api container> --format '{{.Image}}') reserve-site-addresses
+```
+
+It shows no password, and must end with `RESERVED` and a number of 1 or more. **If it does not end by itself in a few minutes, press Ctrl-C** and see that `docker ps` shows no container beside the ones of before; stop the one that it shows. Then do not go on: ask for help. The addresses that a site has now stay with it. With `nothing changed` or any other error, do not go on to step 7: ask for help. **From here on nobody can choose these addresses, not even the broker who had them.** It may be run again, and then says `0`.
 
 **An authorization that "Corrigir" refuses:** ask the account. If another one took its place, the signed file can still be replaced by a copy without the data of who was lost. If the property lost the data of its owner, nothing changes in it.
 
@@ -226,7 +246,7 @@ Then a list of requests: every one to erase data of a customer, and the ones to 
 | `lost`, `status` applied | nothing more to ask: what was erased stays erased. Check it in the customer |
 | `lost`, any other `status` | it had ended: tell the account only if it asks |
 
-**Not brought back and not on the list:** customers, deals, comments, recorded contacts, follow-ups, properties, files and finance entries created after the backup, finance entries edited or removed, the partner of a commission recorded or passed on after the backup, balances of accounts typed and movements between accounts recorded after it (the person types the balance of the bank again), new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage, and a property to the old data, price and status. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept. When the one that was kept was removed after the merge, the other one is visible again: remove it too. When the one that was kept is lost, do it between the ones that came back. Until then, whoever became an owner of a property or gave an authorization after the backup may have come back without it, and anonymizing them reaches neither the property nor the signed file. An e-mail about a departure made after the backup that had not gone out yet is lost: the page of the departure still says it all.
+**Not brought back and not on the list:** customers, deals, comments, recorded contacts, follow-ups, properties, files and finance entries created after the backup, finance entries edited or removed, the partner of a commission recorded or passed on after the backup, the answer given to a fee of a rental after it, balances of accounts typed and movements between accounts recorded after it (the person types the balance of the bank again), new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage, and a property to the old data, price and status. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept. When the one that was kept was removed after the merge, the other one is visible again: remove it too. When the one that was kept is lost, do it between the ones that came back. Until then, whoever became an owner of a property or gave an authorization after the backup may have come back without it, and anonymizing them reaches neither the property nor the signed file. An e-mail about a departure made after the backup that had not gone out yet is lost: the page of the departure still says it all.
 
 ### Give the property back to its broker
 
@@ -347,7 +367,9 @@ Then follow from step 6. What happened after the newest backup is lost.
 
 **After step 6 and before step 7, close or erase again the accounts of the list of closed accounts,** as above: here the list is the only one that knows what was closed after the newest backup.
 
-**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. On the page of a broker who left, the ones that were open there end too, and the ones the agency recorded after the departure have 10 new days: a contest made after the backup is lost. The routine of these requests starts only after this. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command ends the decisions to go on without a file, because one undone since would come back: decide them again. It also empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
+**The addresses of sites chosen after the newest backup are lost, and somebody else could choose one.** Before step 7, take `BROKER_SITES_ENABLED` out of EasyPanel, and follow the last part of "The addresses of the sites", in `backup.md`: no site opens again before somebody checked them.
+
+**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. On the page of a broker who left, the ones that were open there end too, and the ones the agency recorded after the departure have 10 new days: a contest made after the backup is lost. The routine of these requests starts only after this. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command ends the decisions to go on without a file, because one undone since would come back: decide them again. It turns the site of every broker off, because one turned off since would come back: each one turns it on again, after seeing which properties are on it. It also empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -374,6 +396,9 @@ DO $$ BEGIN
     END IF;
     IF to_regclass('properties.departure_losses') IS NOT NULL THEN
         UPDATE properties.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
+    END IF;
+    IF to_regclass('sites.sites') IS NOT NULL THEN
+        UPDATE sites.sites SET is_on = false, turned_on_at = NULL, off_reason = 'restore', version = version + 1 WHERE is_on;
     END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;
@@ -448,7 +473,46 @@ Before giving anyone access back, ask the owner of each account [confirm with le
 - which customers and properties were removed since the backup, because they are visible again. The codes of properties given after it will be given again, to other ones;
 - which developments and floor plans were removed since the backup, and what the price lists are now: an old one may be in force again.
 
-Then, for each person: confirm who they are by a way that does not come from this database, as in `two-factor-reset.md`, step 1. Only then write their confirmed e-mail back in `email` and, in lower case, in `email_normalized`; they choose a new password at `/recuperar-senha`. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account.
+Then the people. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account. This shows who is locked, with the `id` that the last command uses:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
+SELECT id, name, phone FROM auth.users WHERE email = 'locked-' || id || '@example.invalid' AND deleted_at IS NULL ORDER BY name;
+SQL
+```
+
+For each person, one at a time: confirm who they are by a way that does not come from this database, as in `two-factor-reset.md`, step 1. The phone above is from the day of the backup, and does not count as that way. Only then write their confirmed e-mail back.
+
+**Somebody else chose this e-mail, and an address may carry commands for the server. Never put it inside a command.** Copy this line alone and press Enter. Nothing shows. Then type the e-mail, by hand, and press Enter:
+
+```
+read -r E_MAIL
+```
+
+This shows what you typed. **Compare it letter by letter:** whoever reads that mailbox gets the account. If it is wrong, do the block above again:
+
+```
+printf '%s\n' "$E_MAIL"
+```
+
+Now this one, changing only `<postgres>` and `<id>`:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -v email="$E_MAIL" -U imobflix -d imobflix <<'SQL'
+UPDATE auth.users
+   SET email = :'email', updated_at = now(),
+       email_normalized = CASE WHEN lower(:'email') ~ '@(gmail|googlemail)[.]com$'
+           THEN replace(split_part(split_part(lower(:'email'), '@', 1), '+', 1), '.', '') || '@gmail.com'
+           ELSE lower(:'email') END
+ WHERE id = '<id>' AND email = 'locked-' || id || '@example.invalid' AND deleted_at IS NULL
+   AND :'email' ~ '^[^@ ]+@[^@ ]+[.][^@ ]+$'
+RETURNING id, email;
+SQL
+```
+
+- **One line with the `id` and the e-mail, and `UPDATE 1`:** done. The person chooses a new password at `/recuperar-senha`.
+- **`UPDATE 0`:** nothing changed. The `id` is wrong, the e-mail is not whole, or this person already has theirs back.
+- **`ERROR`:** nothing changed. If it says `users_verified_email_key`, another login already has this e-mail: stop and ask for help.
 
 ## A file that nobody can read
 

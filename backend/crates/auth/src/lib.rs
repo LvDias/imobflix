@@ -13,8 +13,12 @@ pub use application::phone_code_budget::PhoneCodeBudget;
 pub use application::ports::OwnDashboards;
 pub use application::rate_limiter::{RateLimiter, Reservation};
 pub use context::{AuthConfig, AuthContext, MemberSummary};
-pub use enterprise::entities::{EndedMembership, OwnDashboard, TermsSchedule};
-pub use enterprise::value_objects::{Email, LimitWindow, Phone, RateLimit, Role, WorkspaceKind};
+pub use enterprise::entities::{
+    EndedMembership, MissingBrokerItem, OwnDashboard, PublicBroker, PublicCreci, TermsSchedule,
+};
+pub use enterprise::value_objects::{
+    Email, LimitWindow, Phone, PublishingItem, RateLimit, Role, WorkspaceKind,
+};
 pub use infra::crypto::{AccessTokenKeys, AuthKeys};
 pub use infra::database::departure::{
     end_membership, may_end_membership, spend_identity, tell_of_departure,

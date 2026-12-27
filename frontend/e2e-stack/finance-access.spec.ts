@@ -61,7 +61,9 @@ function routes(given: Values) {
       }
       // The contract cannot say that a confirmation needs either these two or the list of installments.
       const plan = path.endsWith("/confirmation") ? { date: "2026-10-05", installments: 1 } : {};
-      const filled = body && { ...(sample(body, values) as Values), ...plan };
+      // Nor that the share of a partner is either a percentage or an amount.
+      const share = path.endsWith("/partner") ? { percentage: "30" } : {};
+      const filled = body && { ...(sample(body, values) as Values), ...plan, ...share };
       return [{ method: method.toUpperCase(), template: path, path: `${address}?${query}`, body: filled }];
     });
   });
