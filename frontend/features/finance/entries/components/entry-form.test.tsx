@@ -111,6 +111,21 @@ describe("quick entry", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("saves once and closes where the browser blocks localStorage, without an account to suggest", async () => {
+    const blocked = (key: string) => {
+      if (key.startsWith("finance:")) throw new DOMException("Denied", "SecurityError");
+      return null;
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    openEntries(newEntry);
+    await fillQuick();
+    await press("Salvar");
+    expect(await screen.findByText("Lançamento salvo.")).toBeInTheDocument();
+    expect(scene.sent).toHaveLength(1);
+    expect(scene.sent[0].body).toMatchObject({ account: null });
+  });
+
   it("repeats the action id after a failure and gives another for the next entry", async () => {
     openEntries(newEntry);
     await fillQuick();

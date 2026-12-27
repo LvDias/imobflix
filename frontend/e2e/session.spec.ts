@@ -177,6 +177,24 @@ async function openAnaAudit(page: Page, context: BrowserContext) {
   return { session, rows };
 }
 
+test("two tabs open with an ended access where the browser blocks localStorage", async ({ page, context }) => {
+  const session = await fakeSession(context, { access: false, refresh: true });
+  await context.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get: () => {
+        throw new DOMException("Denied", "SecurityError");
+      },
+    });
+  });
+  const second = await context.newPage();
+  await Promise.all([page.goto("/configuracoes"), second.goto("/configuracoes")]);
+  for (const tab of [page, second]) {
+    await expect(tab.getByText("Ana Exemplo").filter({ visible: true }).first()).toBeVisible();
+    await expect(tab).toHaveURL("/configuracoes");
+  }
+  expect(session.mostAtOnce).toBe(1);
+});
+
 test("an open page drops Ana's data when she leaves and Bia signs in in a second tab", async ({ page, context }) => {
   const { rows } = await openAnaAudit(page, context);
   const second = await context.newPage();
