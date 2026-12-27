@@ -115,14 +115,6 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
         title="Negócios"
         actions={
           <div className="flex flex-wrap gap-2">
-            {canEditStages && (
-              <Button asChild variant="outline" className="h-11 md:h-9">
-                <Link href="/configuracoes/funil#etapas">
-                  <Settings2 aria-hidden />
-                  Editar etapas
-                </Link>
-              </Button>
-            )}
             <Button asChild variant="outline" className="h-11 md:h-9">
               <Link href="/agenda">
                 <CalendarDays aria-hidden />
@@ -133,6 +125,14 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
               <Plus aria-hidden />
               Novo negócio
             </Button>
+            {canEditStages && (
+              <Button asChild variant="outline" className="h-11 md:h-9">
+                <Link href="/configuracoes/funil#etapas">
+                  <Settings2 aria-hidden />
+                  Editar etapas
+                </Link>
+              </Button>
+            )}
           </div>
         }
       />

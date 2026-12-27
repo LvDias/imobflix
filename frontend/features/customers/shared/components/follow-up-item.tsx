@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle, CircleAlert, Clock, MapPin } from "lucide-react";
+import { Circle, CircleAlert, Clock, MapPin, MessageCircle, Pencil, Phone, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
 import { toast } from "sonner";
@@ -15,6 +15,9 @@ import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 import { useFollowUps, type FollowUp } from "./follow-ups";
 import { CallLink } from "./reach-links";
 import { placeOf } from "./visit-text";
+
+// Only "Concluir", which the row is for, has a background.
+const quiet = { variant: "ghost", className: "h-11 md:h-9" } as const;
 
 export function FollowUpItem({
   followUp,
@@ -108,19 +111,19 @@ export function FollowUpItem({
           )}
         </div>
         <Button
-          variant="outline"
+          {...quiet}
           type="button"
-          className="h-11 shrink-0 md:h-9"
           aria-label={`Editar: ${action}`}
           onClick={(event) => start("edit", event.currentTarget)}
         >
+          <Pencil aria-hidden />
           Editar
         </Button>
       </div>
       {/* The three of a follow-up in one row, from 360 px. */}
-      <div className="flex flex-wrap gap-2 max-md:*:flex-1 max-md:*:px-3">
+      <div className="flex flex-wrap gap-2 max-md:*:flex-1 max-md:*:gap-1.5">
         <Button
-          variant="outline"
+          variant="secondary"
           type="button"
           className="h-11 md:h-9"
           aria-label={`Concluir: ${action}`}
@@ -135,20 +138,20 @@ export function FollowUpItem({
               phone={contact.whatsapp}
               name={contact.name}
               shown="WhatsApp"
-              variant="outline"
-              className="h-11 md:h-9"
+              icon={<MessageCircle aria-hidden />}
+              {...quiet}
             />
-            <CallLink phone={contact.whatsapp} name={contact.name} />
+            <CallLink phone={contact.whatsapp} name={contact.name} icon={<Phone aria-hidden />} {...quiet} />
           </>
         )}
         {handOver && (
           <Button
-            variant="outline"
+            {...quiet}
             type="button"
-            className="h-11 md:h-9"
             aria-label={`Passar para…: ${action}`}
             onClick={(event) => start("handOver", event.currentTarget)}
           >
+            <UserRound aria-hidden />
             Passar para…
           </Button>
         )}

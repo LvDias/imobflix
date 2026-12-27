@@ -17,7 +17,7 @@ export function MoveButton({ deal, compact = false, onMove }: { deal: Deal; comp
     <Button
       variant={compact ? "ghost" : "outline"}
       data-control="mover"
-      className={cn("relative h-11 md:h-9", compact && "md:w-9 md:px-0")}
+      className={cn("relative h-11 md:h-9", compact && "md:w-9 md:has-[>svg]:px-0")}
       aria-label={`Mover negócio de ${deal.customer.name}`}
       title={compact ? "Mover" : undefined}
       onClick={() => onMove(deal)}
@@ -86,7 +86,7 @@ export function DealCard({
           ended={ended}
           hidesAssignees={hidesAssignees}
           actions={
-            <div className="-mr-1.5 -mb-1.5 ml-auto flex">
+            <div className="-mr-1.5 -mb-1.5 ml-auto flex gap-1">
               {handle && (
                 <Button
                   variant="ghost"

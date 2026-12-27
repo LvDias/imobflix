@@ -131,7 +131,7 @@ export function DealDetails({
     <>
       {property_title && <p className="line-clamp-2 text-sm wrap-anywhere">{property_title}</p>}
       {/* The value and a short text share a line. A next action has two lines of its own. */}
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm [&:not(:has(>:not(:empty)))]:hidden">
         {typeof value_cents === "number" && <p className="tabular-nums">{shortMoney(value_cents)}</p>}
         <div className={cn("empty:hidden", !ended && deal.next_action && "w-full")}>
           {ended ? <Outcome deal={deal} /> : <NextAction action={deal.next_action} />}
