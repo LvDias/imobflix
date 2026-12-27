@@ -63,7 +63,7 @@ function lateAskFailure(error: Error) {
 }
 
 // Of the text of the question, below. The same as CONSENT_VERSION, in creci_check.rs of the server: another text changes both.
-const consentVersion = 1;
+const consentVersion = 2;
 
 export function CreciCheckCard({
   profile,
@@ -167,7 +167,7 @@ export function CreciCheckCard({
           }
           title="Pedir a conferência do CRECI?"
           // Another text is another `consentVersion`.
-          description="Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar nome, número, estado, tipo e situação com a consulta do conselho. Ela também vê a foto do seu perfil e parte do seu CPF ou CNPJ. Cada abertura da foto da carteira fica registrada, e você vê a data aqui."
+          description="Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar os dados com a consulta do conselho. Ela também vê a sua foto de perfil e parte do seu CPF ou CNPJ. Você vê aqui a data de cada abertura da carteira."
           confirmLabel="Pedir conferência"
           destructive={false}
           onConfirm={() => void ask()}

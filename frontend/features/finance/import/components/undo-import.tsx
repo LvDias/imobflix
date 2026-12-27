@@ -46,7 +46,7 @@ export function UndoImport({ bookId, one, onClose }: { bookId: string; one: Conf
                     Esta importação não pode ser desfeita, e nada mudou. Os lançamentos abaixo mudaram depois dela.
                   </FormAlert>
                   <Entries title="Mudaram depois da importação" entries={blocked} detail={({ blocked_by }) => blocked_by && reasons[blocked_by]} />
-                  <p>Corrija os outros em Lançamentos.</p>
+                  <p>Para corrigir os outros, abra cada um em Lançamentos.</p>
                 </>
               )}
               {canUndo && (

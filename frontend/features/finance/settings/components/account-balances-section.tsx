@@ -55,8 +55,8 @@ export function AccountBalancesSection({ book, headingRef }: Props) {
           ) : (
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                Começa no saldo do banco que você informar e soma o que foi efetivado em cada conta depois. É diferente do
-                Saldo acumulado, que é o resultado do livro inteiro.
+                Começa no saldo do banco que você informar. Depois, soma o que entrou e tira o que saiu de cada conta. É
+                diferente do Saldo acumulado, que é o resultado do livro inteiro.
               </p>
               {accounts.length > 1 && (
                 <RecordSheet
@@ -90,11 +90,11 @@ export function AccountBalancesSection({ book, headingRef }: Props) {
 }
 
 function changedText(count: number, day: string) {
-  const [entries, they] =
+  const [records, they] =
     count === 1
-      ? ["1 lançamento, fatura ou movimentação", "foi feito ou mudado depois que você informou o saldo. Isso não entra na conta. Se aconteceu"]
-      : [`${count} lançamentos, faturas ou movimentações`, "foram feitos ou mudados depois que você informou o saldo. Eles não entram na conta. Se algum aconteceu"];
-  return `${entries} até ${day} ${they} depois de você olhar o banco, informe o saldo de novo.`;
+      ? ["1 registro", "foi feito ou mudado. Ele não altera o saldo acima. Se aconteceu"]
+      : [`${count} registros`, "foram feitos ou mudados. Eles não alteram o saldo acima. Se algum aconteceu"];
+  return `Depois que você informou o saldo, ${records} até ${day} ${they} depois de você olhar o banco, informe o saldo de novo.`;
 }
 
 function AccountRow({ book, account: found, headingRef }: Props & { account: AccountWithBalance }) {

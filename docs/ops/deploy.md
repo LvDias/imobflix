@@ -356,6 +356,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | The balance of each account, and the money moved between them | `20261231210000` | `finance/migrations/20261231210000_account_balances.sql` |
 | The statement imports kept as a group, to be undone | `20270101110000` | `finance/migrations/20270101110000_undo_imports.sql` |
 | The charges that enter the book by themselves | `20270101100000` | `finance/migrations/20270101100000_charges_that_enter.sql` |
+| What finds the entries that a charge left waiting | `20270102130000` | `finance/migrations/20270102130000_waiting_charges.sql` |
 | Who referred a customer, and what of it goes with a broker | `20261229160000`, `20261229160100`, `20261229160200`, `20261229160300` | `customers/migrations/20261229160000_customers_referrals.sql`, `customers/migrations/20261229160100_customers_referral_kinds_validated.sql`, `customers/migrations/20261229160200_customers_referral_authors.sql`, `customers/migrations/20261229160300_customers_departure_referrals.sql` |
 | The visits of a customer to a property | `20261231110000` | `customers/migrations/20261231110000_customers_visits.sql` |
 | Whether a visit happened, for the page of its property | `20270101150000` | `customers/migrations/20270101150000_customers_visit_results.sql` |

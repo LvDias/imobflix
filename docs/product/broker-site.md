@@ -1,6 +1,6 @@
 # Public site of a broker: first release
 
-**Status, 2026-12-27: built and switched off, for sale and for rent, W1 to W3. W4, search engines, is not built** but for the titles, the canonical and `noindex`. This version refuses `BROKER_SITES_ENABLED=true` outside development. Where the code or a later decision differs from the version of 2026-12-26, the text below is the corrected one, and "Decided while building" lists what changed. The nine questions of the first version are answered, at the end. What a lawyer or the council still has to read is marked **[confirmar]**: it holds turning the site on for real customers, and does not hold writing it. `security-qa` reads each public part before it is turned on. Track: Full (migrations, isolation, public surface). Screens: `screens/my-site.md` and `screens/broker-site-*.md`. How the pages are arranged: `site-templates.md`.
+**Status, 2026-12-27: built and switched off, for sale and for rent, W1 to W3. W4, search engines, is built only in part:** the titles, the canonical, the preview of a link and, in the API, what each page and the sitemap need. `robots.txt`, the `sitemap.xml` that a search engine reads and the structured data are not built, and every page has `noindex`. This version refuses `BROKER_SITES_ENABLED=true` outside development. Where the code or a later decision differs from the version of 2026-12-26, the text below is the corrected one, and "Decided while building" lists what changed. The nine questions of the first version are answered, at the end. What a lawyer or the council still has to read is marked **[confirmar]**: it holds turning the site on for real customers, and does not hold writing it. `security-qa` reads each public part before it is turned on. Track: Full (migrations, isolation, public surface). Screens: `screens/my-site.md` and `screens/broker-site-*.md`. How the pages are arranged: `site-templates.md`.
 
 Goal: a broker who already keeps properties in Imobflix turns on a site of their own, with the properties for sale and for rent that they choose, and who asks for contact there becomes a card in Novo.
 
@@ -393,7 +393,7 @@ Panel, with `Actor` and `workspace:write`:
 
 ## 5. Search engines (W4)
 
-**Built: 53, 54 and 58. Not built: 52, 55 and 56.** Every page of the product has `noindex`, these ones too, whatever `BROKER_SITES_INDEXED` says.
+**Built: 53, 54 and 58. Not built: 56. Only the API is built of 52 and 55:** with `BROKER_SITES_INDEXED` on, `resolution` says `is_indexed`, and `GET /api/public/sites/{address}/sitemap` gives the addresses; off, that route answers 404. The web reads neither: `proxy.ts` puts `noindex` in every page of the product, these ones too, whatever the variable says, and there is no `sitemap.xml` nor `robots.txt`. Of 57, the 404 and its page are built, and what the panel and `docs/ops/` say of a removal is not.
 
 52. **`X-Robots-Tag`:** `proxy.ts` leaves out `noindex` only when `resolution` said `is_indexed`: switch on, site on, page found and not a filtered one. Every other page of the product goes on as today. There is no `Disallow` in `robots.txt`: a page that they cannot read keeps an old result.
 53. **Titles** (up to about 60 characters before the name) and descriptions, always from public fields:
