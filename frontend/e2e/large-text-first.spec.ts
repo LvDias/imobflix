@@ -813,6 +813,7 @@ const ofPrivacy: typeof answers = [
     data: {
       rentals: [],
       erased_rental_files: [],
+      leaving_units: [],
       deals_with_other_people: [
         { id: id(40), property_title: title, is_removed: false, has_left: false },
         { id: id(44), property_title: title, is_removed: true, has_left: false },
@@ -1744,6 +1745,7 @@ const itemsOfErasure: Schemas["ErasureItemsDto"] = {
     { property_id: id(144), code: "IM-0007", is_removed: false, has_left: false, count: 2, signed_files: 1, ids: [id(147), id(148)] },
   ],
   erased_rental_files: [],
+  leaving_units: [],
   kept_property_authorizations: [],
   kept_property_files: [],
   kept_property_photos: [],

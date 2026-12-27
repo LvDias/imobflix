@@ -27,6 +27,7 @@ struct DealRow {
     property_id: Option<Uuid>,
     development_id: Option<Uuid>,
     floor_plan_id: Option<Uuid>,
+    unit_id: Option<Uuid>,
     property_title: Option<String>,
     development: Option<String>,
     floor_plan: Option<String>,
@@ -70,6 +71,7 @@ impl TryFrom<DealRow> for Deal {
                 id: row.property_id,
                 development_id: row.development_id,
                 floor_plan_id: row.floor_plan_id,
+                unit_id: row.unit_id,
                 title: row.property_title,
                 development: row.development,
                 floor_plan: row.floor_plan,
@@ -141,7 +143,7 @@ pub struct DealUpdate<'a> {
     pub outcome: Option<HistoryChange>,
 }
 
-const SELECT: &str = "SELECT d.id, d.workspace_id, d.version, d.stage_id, d.position, d.property_id, d.development_id, d.floor_plan_id, d.property_title, d.development, \
+const SELECT: &str = "SELECT d.id, d.workspace_id, d.version, d.stage_id, d.position, d.property_id, d.development_id, d.floor_plan_id, d.unit_id, d.property_title, d.development, \
          d.floor_plan, d.property_use, d.property_type, d.value_cents, d.fee_cents, \
          d.fee_percentage, d.contract_url, d.closing_id, d.closed_on, d.loss_reason, d.description, d.due_on, \
          d.external_reference, \
@@ -359,7 +361,8 @@ pub async fn update(
          fee_cents = $17, fee_percentage = $18, contract_url = $19, closing_id = $20, closed_on = $21, \
          loss_reason = $22, property_id = $23, development_id = $24, floor_plan_id = $25, \
          simple_stage_since = coalesce($26, simple_stage_since), \
-         lost_on = CASE WHEN $22::text IS NULL THEN NULL WHEN loss_reason IS NULL THEN $27 ELSE lost_on END \
+         lost_on = CASE WHEN $22::text IS NULL THEN NULL WHEN loss_reason IS NULL THEN $27 ELSE lost_on END, \
+         unit_id = $28 \
          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
     )
     .bind(workspace_id)
@@ -389,6 +392,7 @@ pub async fn update(
     .bind(data.property.floor_plan_id)
     .bind(simple_since)
     .bind(clock::business_date(now))
+    .bind(data.property.unit_id)
     .execute(&mut *conn)
     .await?;
     if updated.rows_affected() == 0 {
@@ -773,6 +777,7 @@ mod tests {
                 property: Property {
                     development_id: Some(Uuid::now_v7()),
                     floor_plan_id: Some(Uuid::now_v7()),
+                    unit_id: Some(Uuid::now_v7()),
                     id: None,
                     title: Some("Casa Inventada".into()),
                     development: Some("Residencial".into()),

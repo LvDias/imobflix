@@ -356,7 +356,7 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 121);
+        assert_eq!(answered, 140);
     }
 }
 
@@ -420,6 +420,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             ("properties_enabled", agency_properties_enabled),
             ("can_register_properties", agency_properties_enabled),
             ("developments_enabled", false),
+            ("development_units_enabled", false),
             ("rental_months_enabled", false),
             ("rental_fees_enabled", false),
         ] {
@@ -454,7 +455,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 121);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 140);
     }
 }
 
@@ -719,6 +720,41 @@ async fn developments_exist_only_with_their_switch_and_the_one_of_the_properties
         assert_eq!(sent.0, if expected { 422 } else { 404 }, "{}", sent.1);
         let (status, _) = get_as(&router, &session, "/api/properties").await;
         assert_eq!(status, if properties { 200 } else { 404 });
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_units_exist_only_with_their_switch_and_the_two_before_it(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    for (properties_enabled, developments_enabled, development_units_enabled) in [
+        (true, true, true),
+        (true, true, false),
+        (true, false, true),
+        (false, true, true),
+    ] {
+        let config = AuthConfig {
+            properties_enabled,
+            developments_enabled,
+            development_units_enabled,
+            ..auth_config()
+        };
+        let router = configured(&pool, config);
+        let session = ana.sign_in(&router).await;
+        let (_, me) = get_as(&router, &session, "/api/me").await;
+        let expected = properties_enabled && developments_enabled && development_units_enabled;
+        assert_eq!(me["data"]["development_units_enabled"], expected);
+        let path = "/api/developments/reservation-notices";
+        let (status, _) = get_as(&router, &session, path).await;
+        // Without its route, the address is the one of a development, whose id is not one.
+        assert_eq!(status, if expected { 200 } else { 404 });
+        let units = format!("/api/developments/{}/units", Uuid::now_v7());
+        let (_, body) = call(&router, &session, "POST", &units, json!({})).await;
+        assert_eq!(
+            body["error"]["code"] == "validation_error",
+            expected,
+            "{body}"
+        );
     }
 }
 

@@ -58,6 +58,7 @@ mod postgres_stage_repository;
 mod postgres_waiting_term_repository;
 mod record_access;
 mod referrals;
+mod reserved_deals;
 mod scope;
 mod site_lead_notices;
 pub mod stages;
@@ -113,6 +114,9 @@ pub use postgres_site_lead_repository::PostgresSiteLeadRepository;
 pub use postgres_stage_repository::PostgresStageRepository;
 pub use postgres_waiting_term_repository::PostgresWaitingTermRepository;
 pub use record_access::{LastAnonymized, RecordIds, RecordLock, lock_records, records_seen};
+pub use reserved_deals::{
+    has_open_deal, hold_reserved_deal, seen_deals, standing_of_reserved_deals,
+};
 pub use site_lead_notices::PostgresSiteLeadNoticeRepository;
 #[cfg(test)]
 pub use site_lead_notices::mark as mark_site_lead;

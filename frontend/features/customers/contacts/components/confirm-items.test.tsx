@@ -58,6 +58,7 @@ beforeEach(() => {
         properties,
         erased_property_authorizations: [{ ids: ["a1", "a2"], property_id: "i1", code: "IM-0001", is_removed: false, has_left: false, count: 2, signed_files: 0 }],
         erased_rental_files: [],
+        leaving_units: [],
         kept_property_files: [],
         kept_property_photos: [],
         kept_property_authorizations: [],
@@ -135,7 +136,7 @@ it("confirms what is on the screen, and nothing of what stays", async () => {
   await send();
   expect(await screen.findByText("Confirmado. Os dados são apagados em seguida.")).toBeInTheDocument();
   expect(sent).toEqual([
-    { current_password: "senha inventada", erased_property_ids: ["i1"], erased_authorization_ids: ["a1", "a2"], erased_rental_file_ids: [] },
+    { current_password: "senha inventada", erased_property_ids: ["i1"], erased_authorization_ids: ["a1", "a2"], erased_rental_file_ids: [], leaving_unit_ids: [], leaving_reservation_ids: [] },
   ]);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   await waitFor(() => expect(screen.getByRole("heading", { level: 2 })).toHaveFocus());

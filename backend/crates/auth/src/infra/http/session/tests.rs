@@ -178,6 +178,7 @@ async fn sign_in_sets_only_protected_cookies_and_no_token_in_the_body(pool: PgPo
             "departures_enabled": false,
             "properties_enabled": false,
             "developments_enabled": false,
+            "development_units_enabled": false,
             "rental_months_enabled": false,
             "rental_fees_enabled": false,
             "can_register_properties": false,

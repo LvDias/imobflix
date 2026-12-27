@@ -13,7 +13,7 @@ use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::postgres_departure_repository::{PASSED_ON, people_of};
 use super::referrals;
-use crate::application::repositories::traits::{Departed, Erased, ErasedProperties};
+use crate::application::repositories::traits::{DealUnit, Departed, Erased, ErasedProperties};
 use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
 
 const OPEN_ERASURE: &str =
@@ -23,6 +23,11 @@ pub const ONLY_PERSON: &str = "NOT EXISTS (SELECT 1 FROM customers.deal_parties 
      JOIN customers.contacts c ON c.workspace_id = o.workspace_id AND c.id = o.contact_id \
      WHERE o.workspace_id = d.workspace_id AND o.deal_id = d.id AND o.contact_id <> $2 \
      AND c.anonymized_at IS NULL)";
+
+/// A deal that goes with the customer when somebody asks: a removed one, or one without anybody else.
+fn goes_with_them() -> String {
+    format!("(d.deleted_at IS NOT NULL OR {ONLY_PERSON})")
+}
 
 const DEALS_OF_CONTACT: &str = "SELECT d.id FROM customers.deals d WHERE d.workspace_id = $1 \
      AND EXISTS (SELECT 1 FROM customers.deal_parties p \
@@ -40,6 +45,32 @@ pub async fn deals_of(
         .bind(contact_id)
         .fetch_all(conn)
         .await?)
+}
+
+/// The units that the deals erased with the customer would leave today. Only to show or to compare.
+pub async fn units_to_leave(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<DealUnit>, UseCaseError> {
+    let going: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT d.id, d.unit_id FROM customers.deals d WHERE d.workspace_id = $1 \
+         AND d.id IN ({DEALS_OF_CONTACT}) AND {}",
+        goes_with_them()
+    )))
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let deal_ids: Vec<Uuid> = going.iter().map(|(id, _)| *id).collect();
+    let unit_ids: Vec<Uuid> = going.iter().filter_map(|(_, unit)| *unit).collect();
+    if deal_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    properties
+        .units_of(conn, workspace_id, &deal_ids, &unit_ids)
+        .await
 }
 
 pub async fn lock_deals(
@@ -261,7 +292,7 @@ pub async fn erase(
     // By the term, a removed deal with a customer of the agency is still of the agency, also when that
     // customer was taken out of it.
     let is_erased = match cause {
-        Cause::Request { .. } => format!("(d.deleted_at IS NOT NULL OR {ONLY_PERSON})"),
+        Cause::Request { .. } => goes_with_them(),
         Cause::Term => {
             let people = people_of("d.id");
             format!(
@@ -271,8 +302,8 @@ pub async fn erase(
             )
         }
     };
-    let erased_deals: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT d.id FROM customers.deals d \
+    let erased_deals: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT d.id, d.unit_id FROM customers.deals d \
              WHERE d.workspace_id = $1 AND d.id = ANY ($3) AND {is_erased} \
              ORDER BY d.id"
     )))
@@ -281,6 +312,8 @@ pub async fn erase(
     .bind(deal_ids)
     .fetch_all(&mut *conn)
     .await?;
+    let unit_ids: Vec<Uuid> = erased_deals.iter().filter_map(|(_, unit)| *unit).collect();
+    let erased_deals: Vec<Uuid> = erased_deals.into_iter().map(|(id, _)| id).collect();
     let erasure_request_ids = match cause {
         Cause::Request { knows_already, .. } => {
             confirmed_erasures::delete(conn, workspace_id, id).await?;
@@ -323,11 +356,16 @@ pub async fn erase(
         }
     };
     storage_keys.extend(erased_properties.storage_keys);
+    let left = properties
+        .leave_units(conn, workspace_id, &erased_deals, &unit_ids)
+        .await?;
     Ok(Erased {
         property_ids: erased_properties.ids,
         authorization_ids: erased_properties.authorization_ids,
         rental_file_ids: erased_properties.rental_file_ids,
         erasure_request_ids,
+        unit_ids: left.unit_ids,
+        reservation_ids: left.reservation_ids,
         deal_ids: erased_deals,
         contact_document_ids,
         storage_keys,
@@ -620,7 +658,7 @@ async fn erase_deals(
 ) -> Result<(), UseCaseError> {
     for sql in [
         "UPDATE customers.deals SET description = NULL, contract_url = NULL, \
-         external_reference = NULL, version = version + 1, updated_at = $3 \
+         external_reference = NULL, unit_id = NULL, version = version + 1, updated_at = $3 \
          WHERE workspace_id = $1 AND id = ANY ($2)",
         "UPDATE customers.deal_checklist_items SET text = '', version = version + 1, \
          deleted_at = coalesce(deleted_at, $3), updated_at = $3 \

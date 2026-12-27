@@ -72,7 +72,10 @@ const entityLabels: Record<string, string> = {
   developer: "Construtora",
   floor_plan: "Planta",
   price_list: "Tabela de preços",
+  unit: "Unidade",
+  unit_reservation: "Reserva",
   development_photo: "Imagem de empreendimento",
+  development_file: "Arquivo de empreendimento",
   property_rental: "Locação de imóvel",
   property_rental_file: "Arquivo de locação",
   departure: "Saída da imobiliária",
@@ -87,7 +90,7 @@ const isByTerm = (changes: unknown) =>
   typeof changes === "object" && changes !== null && "copy_of_who_left_erased" in changes;
 
 // A number is only shown in the page; a file opens.
-const files = ["contact_document", "property_document", "property_rental_file"];
+const files = ["contact_document", "property_document", "property_rental_file", "development_file"];
 
 export function actionLabel(action: string, changes?: unknown, entity = "") {
   if (isByTerm(changes)) return "Apagou pelo prazo";

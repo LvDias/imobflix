@@ -214,7 +214,8 @@ impl DocumentRepository for PostgresDocumentRepository {
         // A first property may have been on its way, with files and no line yet.
         let ids = sqlx::query_scalar(
             "SELECT workspace_id FROM properties.code_counters \
-             UNION SELECT workspace_id FROM properties.properties",
+             UNION SELECT workspace_id FROM properties.properties \
+             UNION SELECT workspace_id FROM properties.developments",
         );
         Ok(ids.fetch_all(&self.pool).await?)
     }
@@ -224,7 +225,8 @@ impl DocumentRepository for PostgresDocumentRepository {
             "SELECT storage_key FROM properties.documents WHERE workspace_id = $1 UNION ALL \
              SELECT storage_key FROM properties.authorizations \
              WHERE workspace_id = $1 AND storage_key IS NOT NULL UNION ALL \
-             SELECT storage_key FROM properties.rental_files WHERE workspace_id = $1",
+             SELECT storage_key FROM properties.rental_files WHERE workspace_id = $1 UNION ALL \
+             SELECT storage_key FROM properties.development_files WHERE workspace_id = $1",
         )
         .bind(workspace_id)
         .fetch_all(&self.pool)

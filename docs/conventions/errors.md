@@ -22,9 +22,12 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | Signed in, but has to accept a new version of the terms first (`terms_outdated`): every route outside the lists of `app/src/terms_routes.rs`, before the account is checked | 403 |
 | Asked for an agency while their creation is turned off (`agency_unavailable`) | 403 |
 | Signing up while it is closed, without an invitation opened in this browser (`sign_up_closed`): the same whether or not the e-mail has a login | 403 |
+| In our team, with the two steps off or set up again since we added the person (`two_factor_required`): only under `/api/platform` | 403 |
+| In our team, without a valid entry in this session (`platform_entry_required`): only under `/api/platform` | 403 |
 | Signed in, with accounts but none active in this session (`workspace_choice_required`) | 403 |
 | The active account is suspended (`account_suspended`): every route of that account, the chat included, and creating another account while the own one is suspended | 403 |
 | Does not exist in this workspace (or unknown route) | 404 |
+| Anything under `/api/platform` for who is not of our team, whatever is wrong with the request: "Area of our team" in `auth-base.md` | 404 |
 | HTTP method not allowed on the route (`method_not_allowed`) | 405 |
 | Conflict or stale version (`conflict`) | 409 |
 | The tab shows an account that is no longer the active one (`workspace_changed`): nothing was read or written | 409 |

@@ -93,6 +93,7 @@ ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
 HAS_DEVELOPMENTS = bool(glob.glob(f"{MIGRATIONS}/*_developments.sql"))
+HAS_UNITS = bool(glob.glob(f"{MIGRATIONS}/*_units.sql"))
 HAS_MONTHS = bool(glob.glob(f"{MIGRATIONS}/*_rental_months.sql"))
 PAYMENTS = "FROM properties.rental_month_records"
 
@@ -423,6 +424,8 @@ def what_leaves(preview):
         "erased_property_ids": [one["id"] for one in preview["properties"] if not one["has_other_owners"]],
         "erased_authorization_ids": [id for one in preview["erased_property_authorizations"] for id in one["ids"]],
         "erased_rental_file_ids": [one["id"] for one in preview["erased_rental_files"]],
+        "leaving_unit_ids": [one["id"] for one in preview.get("leaving_units", [])],
+        "leaving_reservation_ids": [id for one in preview.get("leaving_units", []) for id in one["reservation_ids"]],
     }
 
 
@@ -695,6 +698,25 @@ class Account:
             [plan] = self.ana.ok("GET", self.development)["floor_plans"]
             expect(plan["price"]["price_cents"], wanted, when)
 
+    def reserve(self, contact):
+        """A deal of the customer, with a unit that it reserves."""
+        ana, terms = self.ana, {"floor_plan_id": self.plan, "block": None, "number": "101", "floor": None, "price_cents": None}
+        unit = ana.ok("POST", f"{self.development}/units", {"action_id": key(), "unit": terms})["id"]
+        self.unit = f"{self.development}/units/{unit}"
+        body = {"contact_id": contact, "intent": "buy", "development_id": self.development.split("/")[-1], "floor_plan_id": self.plan}
+        deal = ana.ok("POST", "/deals", body)["id"]
+        version = ana.ok("GET", f"/deals/{deal}")["version"]
+        ana.ok("PATCH", f"/deals/{deal}", {"version": version, "unit_id": unit})
+        body = {"action_id": key(), "version": ana.ok("GET", self.unit)["version"], "deal_id": deal,
+                "ends_at": "2999-01-01T12:00:00-03:00", "accepts_missing_registration": True}
+        ana.ok("POST", f"{self.unit}/reservation", body)
+        self.expect_reservation("reserved", deal, "before the copy")
+
+    def expect_reservation(self, situation, deal, when):
+        if HAS_UNITS:
+            unit = self.ana.ok("GET", self.unit)
+            expect((unit["situation"], unit["reservation"]["deal_id"]), (situation, deal), f"{when}, the reservation is right")
+
     def rental_now(self):
         [rental] = self.ana.ok("GET", f"{self.house}/rentals")
         return rental
@@ -774,6 +796,8 @@ class Account:
         ana.upload(f"/contact-documents?kind=identity&contact_id={self.rui}", f"rg-{mark}.pdf", pdf("rg"))
         ana.upload(f"{self.gone}/documents?kind=registry_record", f"matricula-{mark}.pdf", pdf("matricula"))
         self.authorize(self.gone, self.rui, f"Conta {mark}", f"autorizacao-{mark}.pdf", pdf("autorizacao"))
+        if HAS_UNITS:
+            self.reserve(self.rui)
         self.files_of_rui = bucket() - before
         self.send_photo(f"{self.gone}/photos", 40)
         self.photos_of_rui = bucket() - before - self.files_of_rui
@@ -809,6 +833,7 @@ class Account:
         status, answer = self.anonymize(self.rui, f"Rui {self.mark}")
         expect(status, 204, f"Rui is anonymized {answer or ''}")
         self.expect_no_trace_of_rui("before any restore")
+        self.expect_reservation("deal_ended", None, "before any restore")
         expect_erased(self.photos_of_rui, "before any restore, no photo of Rui is in the storage")
         self.late = self.ana.customer("Nina Inventada")
         if HAS_DEVELOPMENTS:
@@ -1668,6 +1693,7 @@ def go_back_after_changes(terminal, account, agency, copy):
     expect_that(account.ana.ok("GET", account.gone)["anonymized_at"], f"{when}, the property of Rui stays empty")
     account.expect_files(when)
     account.expect_price(45_000_000, f"{when}, the newest price is in force")
+    account.expect_reservation("deal_ended", None, when)
     expect(account.rental_now()["state"], "ended", f"{when}, the rental stays ended")
     account.expect_months([(0, 0), (150_000, 90_000)], when)
     status, answer = account.anonymize(account.olga, "Olga Inventada")
@@ -1826,6 +1852,7 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
     status, answer = account.anonymize(account.rui, f"Rui {account.mark}")
     expect(status, 204, f"Rui is anonymized again {answer or ''}")
     account.expect_no_trace_of_rui("after step 8")
+    account.expect_reservation("deal_ended", None, "after step 8")
     photos = f"SELECT count(*) FROM properties.photos WHERE property_id = '{account.gone.split('/')[-1]}'"
     expect(psql(photos), "0", "after step 8, no photo of Rui is in the database")
     print(f"NOT PROVED: {len(account.photos_of_rui & bucket())} files of photos of Rui wait for the hourly routine of the API", flush=True)
@@ -2128,7 +2155,7 @@ def main():
         print("every command of the guides was found")
         return
     [commit, scenes] = sys.argv[1:]
-    prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED",
+    prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "DEVELOPMENT_UNITS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED",
              "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED", "CONTRACT_TEMPLATES_ENABLED"])
     terminal = Terminal()
     deploy()

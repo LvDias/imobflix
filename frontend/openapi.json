@@ -3082,7 +3082,7 @@
             }
           },
           "409": {
-            "description": "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids, an authorization that is not in erased_authorization_ids or a file that is not in erased_rental_file_ids, and nothing changed; read the preview again",
+            "description": "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids, an authorization that is not in erased_authorization_ids, a file that is not in erased_rental_file_ids, or a unit or reservation that is not in leaving_unit_ids or leaving_reservation_ids would lose its deal, and nothing changed; read the preview again",
             "content": {
               "application/json": {
                 "schema": {
@@ -8797,6 +8797,88 @@
         }
       }
     },
+    "/api/developments/reservation-notices": {
+      "get": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "listReservationNotices",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The reservations that end in 24 hours, ended, or whose deal is not open any more, until somebody answers. By their end",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationNoticeListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/developments/{id}": {
       "get": {
         "tags": [
@@ -8917,7 +8999,7 @@
             }
           },
           "409": {
-            "description": "conflict: someone else saved it first",
+            "description": "conflict: someone else saved it first; refused: a unit of it is reserved",
             "content": {
               "application/json": {
                 "schema": {
@@ -9017,6 +9099,447 @@
           },
           "422": {
             "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/files": {
+      "get": {
+        "tags": [
+          "development file"
+        ],
+        "operationId": "listDevelopmentFiles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every file of the development, newest first; not paginated, because it has at most 50",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevelopmentFileListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read, or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, developments are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "development file"
+        ],
+        "operationId": "registerDevelopmentFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DevelopmentFileKindDto"
+            }
+          },
+          {
+            "name": "X-File-Name",
+            "in": "header",
+            "description": "Name of the file, percent-encoded (encodeURIComponent). It is a header because addresses reach logs",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Raw bytes of a PDF, JPG, PNG or WebP up to 20 MB",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevelopmentFileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write, or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, developments are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: the development was removed. server_full, with the message to show: the disk is almost full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field file: wrong type, too large or already 50 files. Field file_name: missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many files today or at the same time, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/files/{file_id}": {
+      "delete": {
+        "tags": [
+          "development file"
+        ],
+        "operationId": "removeDevelopmentFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Erased. There is no restore"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write, or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, developments are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: the development was removed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/files/{file_id}/previews": {
+      "post": {
+        "tags": [
+          "development file"
+        ],
+        "operationId": "previewDevelopmentFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file itself, for the page to draw it small; writes an audit record of its own before the first byte",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read, or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, developments are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 300 previews in an hour, counted with the ones of the other files and apart from the openings, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/files/{file_id}/reveals": {
+      "post": {
+        "tags": [
+          "development file"
+        ],
+        "operationId": "revealDevelopmentFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed URL valid for 2 minutes; writes an audit record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyFileLinkResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read, or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, developments are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 60 openings in an hour, counted with the ones of the other files, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -9287,7 +9810,7 @@
             }
           },
           "409": {
-            "description": "conflict: someone else saved it first",
+            "description": "conflict: someone else saved it first; refused: it still has units",
             "content": {
               "application/json": {
                 "schema": {
@@ -11172,6 +11695,1251 @@
           },
           "404": {
             "description": "Not found in this workspace, developments are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/units": {
+      "get": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "listUnits",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "floor_plan_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "removed",
+            "in": "query",
+            "description": "Only the removed ones, instead of the others.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ones with a reservation first, by its end, and then by block and number. The removed ones only with removed=true",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "addUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddUnitBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Added, available and checked today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name of the field: missing, too long, a floor plan that is not of this development, or a block and number that another unit has",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/units/{unit_id}": {
+      "get": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "getUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A removed one too, with is_removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "updateUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUnitBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved. No deal changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed the unit first; refused: another floor plan, while an open deal has the unit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name of the field: missing, too long, a floor plan that is not of this development, or a block and number that another unit has",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "removeUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed, and may be restored. The deals keep the text they have. version is the one of the unit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission, development registered by someone else, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed the unit first; refused: it is reserved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/units/{unit_id}/check": {
+      "put": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "checkUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnitVersionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Checked with the developer today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed the unit first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/units/{unit_id}/history": {
+      "get": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "listUnitHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitHistoryListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/units/{unit_id}/reservation": {
+      "put": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "renewUnitReservation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewReservationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "With the new end. The history keeps both",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write or customer:write, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed the unit first; refused: there is no reservation, or its deal is not open any more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ends_at that is not in the future",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "reserveUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReserveUnitBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reserved, or the answer of an earlier request with the same action_id. One that expired, or whose deal ended, is closed in the same write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write or customer:write, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed the unit first; refused, with the message to show: it is reserved, it was sold, the deal of its reservation was closed, the deal is not open with this unit, or the deal still has a reservation of another unit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ends_at that is not in the future, or accepts_missing_registration when the development has no registration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "releaseUnitReservation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available again. version is the one of the unit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write or customer:write, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed the unit first; refused: there is no reservation, or the person does not see its deal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/units/{unit_id}/restoration": {
+      "post": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "restoreUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnitVersionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Back in the development",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission, development registered by someone else, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed the unit first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Its floor plan was removed, or another unit has its block and number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/developments/{id}/units/{unit_id}/sale": {
+      "put": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "sellUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnitVersionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Sold, by anybody. It closes a reservation that expired or whose deal ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed the unit first; refused: it is reserved for a deal that goes on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "unit"
+        ],
+        "operationId": "undoUnitSale",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available again. version is the one of the unit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write, no workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, units are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else changed the unit first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
             "content": {
               "application/json": {
                 "schema": {
@@ -21964,7 +23732,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -22872,7 +24640,7 @@
             }
           },
           "409": {
-            "description": "conflict: the properties, authorizations or files of a rental that would leave are not all in the lists; nothing was recorded, and the page reads getErasureItems again",
+            "description": "conflict: the properties, authorizations, files of a rental, units or reservations that would leave are not all in the lists; nothing was recorded, and the page reads getErasureItems again",
             "content": {
               "application/json": {
                 "schema": {
@@ -24118,6 +25886,762 @@
         }
       }
     },
+    "/api/platform/creci-checks": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "listCreciChecks",
+        "parameters": [
+          {
+            "name": "list",
+            "in": "query",
+            "description": "waiting or due",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "20 in a page, the oldest first: the requests that wait and whose data did not change, or who has to be checked again today or before. The counts are of the two lists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreciCheckListResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/search": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "searchCreciChecks",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "The two letters of the state",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "query",
+            "description": "The whole number. Spaces, dots, case and the zeros on the left do not matter",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Who was already decided with exactly this number, now or in their history. Up to 20",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreciCheckSearchResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 searches in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "getCreciCheck",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What is compared, and nothing else of the person: no e-mail, phone, address, account nor link to a file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreciCaseResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, or somebody who never asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 60 cases in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}/approval": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "approveCreciCheck",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreciApprovalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Checked, and the person gets an e-mail"
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, or somebody who never asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: decided by somebody else, the data changed, or another person was checked with this number. refused: their own request, or a card that they did not open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without a source, or without one of the confirmations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 decisions in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}/card-views": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "openCreciCard",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card, without metadata. The look is recorded before the photo is read, and stays when this answer fails",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, or somebody who never asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No request of these data waits, or it is of the person who asks (refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The photo cannot be read, on card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 cards in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}/photo": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "getCreciCheckPhoto",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The photo of the profile, without metadata",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, somebody who never asked, or without a photo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The photo cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 60 photos in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}/refusal": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "refuseCreciCheck",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreciRefusalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Refused, and the person gets an e-mail"
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, or somebody who never asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: decided by somebody else, or the data changed. refused: their own request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A reason that does not serve, or the text of other",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 decisions in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}/suspension": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "suspendCreciCheck",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreciSuspensionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Suspended whatever changed meanwhile, and the person gets an e-mail. Repeating is the same suspension"
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, or somebody who never asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: their own, or somebody who was never approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A reason that does not serve, or the text of other",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 decisions in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/entries": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "enterPlatform",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformEntryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Entered for 4 hours, only in this session. The code serves once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformEntryResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "two_factor_required before looking at the password, or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Wrong password, on password; or a code that does not serve, on code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/entry": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "getPlatformEntry",
+        "responses": {
+          "200": {
+            "description": "Whether this person of our team may enter, and until when they already did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformEntryResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, whatever is wrong with the request: never 401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/profile": {
       "get": {
         "tags": [
@@ -24496,6 +27020,96 @@
           },
           "502": {
             "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profile/creci-check-requests": {
+      "post": {
+        "tags": [
+          "profile"
+        ],
+        "operationId": "requestCreciCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreciCheckRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Our team may open the card from now on; the whole profile comes back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The review is off, or does not reach this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the profile was saved by another session. refused: already waiting or checked, or the text of the question is another",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The first of the missing items, on its field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 5 requests today, with Retry-After",
             "content": {
               "application/json": {
                 "schema": {
@@ -37616,6 +40230,23 @@
           }
         }
       },
+      "AddUnitBody": {
+        "type": "object",
+        "description": "action_id is made once per form: a repetition by the same person answers the first unit",
+        "required": [
+          "action_id",
+          "unit"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/UnitTerms"
+          }
+        }
+      },
       "AdjustPropertyRentalBody": {
         "type": "object",
         "description": "One of percentage, with up to 4 decimal places and maybe negative, and agreed_rent_cents. from_rent_cents is the rent it started from on the page: the new one of last_adjustment, or rent_cents without any. The new rent is rounded to the cent, half up. starts_on may be a day to come, is never before the start of the rental, and is always after the last adjustment. next_adjustment_on may be empty, and then there is no notice",
@@ -37726,6 +40357,7 @@
         "required": [
           "rentals",
           "erased_rental_files",
+          "leaving_units",
           "deals_with_other_people",
           "properties",
           "same_person",
@@ -37806,6 +40438,13 @@
             "format": "date",
             "description": "Anonymizing is refused before this day: a rental that ended less than 5 years ago, of a property still on the way from the agency this person left. Null without one, and with waits_for_rental."
           },
+          "leaving_units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeavingUnitDto"
+            },
+            "description": "The units that lose the deals of the customer."
+          },
           "properties": {
             "type": "array",
             "items": {
@@ -37884,6 +40523,22 @@
               "format": "uuid"
             },
             "description": "The ids of every line of erased_rental_files, as the preview showed them. Without it, a customer with any file of a rental to erase answers 409 conflict."
+          },
+          "leaving_reservation_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The reservation_ids of every line of leaving_units."
+          },
+          "leaving_unit_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The ids of every line of leaving_units, as the preview showed them. Without it, a customer whose deal leaves any unit answers 409 conflict."
           },
           "name": {
             "type": "string"
@@ -37980,6 +40635,22 @@
               "format": "uuid"
             },
             "description": "Only when done erases: every one of erased_rental_files."
+          },
+          "leaving_reservation_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The reservation_ids of every line of leaving_units."
+          },
+          "leaving_unit_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only when done erases: every one of leaving_units."
           },
           "reason": {
             "type": [
@@ -41288,6 +43959,22 @@
               "format": "uuid"
             },
             "description": "Every one of erased_rental_files."
+          },
+          "leaving_reservation_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The reservation_ids of every line of leaving_units."
+          },
+          "leaving_unit_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Every one of leaving_units."
           }
         }
       },
@@ -43114,6 +45801,47 @@
           }
         }
       },
+      "CreciApprovalBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "source",
+          "confirms_registration",
+          "confirms_name",
+          "confirms_active",
+          "same_number"
+        ],
+        "properties": {
+          "confirms_active": {
+            "type": "boolean",
+            "description": "The council shows it as active."
+          },
+          "confirms_card": {
+            "type": "boolean",
+            "description": "The photo and the name of the card are of the person. Asked only when a request waits."
+          },
+          "confirms_name": {
+            "type": "boolean"
+          },
+          "confirms_registration": {
+            "type": "boolean",
+            "description": "The number, the state and the type are the same."
+          },
+          "same_number": {
+            "type": "boolean",
+            "description": "The sign that the person saw in the case. Another one now is a 409."
+          },
+          "source": {
+            "type": "string",
+            "description": "council_search, council_certificate or council_contact",
+            "example": "council_search"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CreciBody": {
         "type": "object",
         "required": [
@@ -43161,6 +45889,509 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "CreciCaseDocumentDto": {
+        "type": "object",
+        "description": "Never the whole number.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "ending": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "25"
+          },
+          "type": {
+            "type": "string",
+            "example": "cpf"
+          }
+        }
+      },
+      "CreciCaseDto": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "version",
+          "is_own",
+          "state",
+          "full_name",
+          "professional_name",
+          "document",
+          "creci_number",
+          "creci_state",
+          "creci_type",
+          "has_photo",
+          "next_check_on",
+          "same_number",
+          "was_refused_or_suspended",
+          "same_document_refused",
+          "can_be_suspended",
+          "is_card_opened",
+          "history"
+        ],
+        "properties": {
+          "asked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "can_be_suspended": {
+            "type": "boolean",
+            "description": "Was approved some day, and is not suspended now."
+          },
+          "check_again_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "creci_number": {
+            "type": "string"
+          },
+          "creci_state": {
+            "type": "string"
+          },
+          "creci_type": {
+            "type": "string",
+            "example": "individual"
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "document": {
+            "$ref": "#/components/schemas/CreciCaseDocumentDto"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "has_photo": {
+            "type": "boolean"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreciCaseEventDto"
+            },
+            "description": "The last 20, newest first."
+          },
+          "is_card_opened": {
+            "type": "boolean",
+            "description": "By who asks, after this request, and the photo came: without it there is no approval."
+          },
+          "is_own": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_check_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The day that an approval of today would write."
+          },
+          "professional_name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "not_found"
+          },
+          "same_document_refused": {
+            "type": "boolean",
+            "description": "Another login with the same document, which may be of another person."
+          },
+          "same_number": {
+            "type": "boolean",
+            "description": "Another person is checked, or was suspended, with this number. Goes back in the approval."
+          },
+          "state": {
+            "type": "string",
+            "description": "The same of the list.",
+            "example": "waiting"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Goes back in the approval and in the refusal."
+          },
+          "was_refused_or_suspended": {
+            "type": "boolean",
+            "description": "In this login."
+          }
+        }
+      },
+      "CreciCaseEventDto": {
+        "type": "object",
+        "required": [
+          "event",
+          "creci_number",
+          "creci_state",
+          "occurred_at"
+        ],
+        "properties": {
+          "creci_number": {
+            "type": "string"
+          },
+          "creci_state": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string",
+            "description": "asked, card_opened, approved, refused or suspended",
+            "example": "approved"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "council_search"
+          },
+          "team_user_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who of the team. Null when it was the broker, or somebody whose login was erased."
+          }
+        }
+      },
+      "CreciCaseResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CreciCaseDto"
+          }
+        }
+      },
+      "CreciCheckCountsDto": {
+        "type": "object",
+        "required": [
+          "waiting",
+          "due"
+        ],
+        "properties": {
+          "due": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "CreciCheckDto": {
+        "type": "object",
+        "required": [
+          "state",
+          "is_barred",
+          "missing",
+          "history"
+        ],
+        "properties": {
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreciCheckEventDto"
+            },
+            "description": "The last 20, newest first. Never who of our team it was."
+          },
+          "is_barred": {
+            "type": "boolean",
+            "description": "What depends on the check is off, in any state: also while a new request waits after a suspension."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text of our team, only with the reason other."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to fill in before asking, in the order of the screen.",
+            "example": [
+              "full_name",
+              "professional_name",
+              "document",
+              "creci_number",
+              "creci_state",
+              "creci_type",
+              "creci_status",
+              "creci_card"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only of refused and suspended.",
+            "example": "not_found"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The day it was asked for, while it waits, or decided. Null for not_asked."
+          },
+          "state": {
+            "type": "string",
+            "description": "not_asked, waiting, request_changed, checked, data_changed, refused or suspended",
+            "example": "waiting"
+          }
+        }
+      },
+      "CreciCheckEventDto": {
+        "type": "object",
+        "required": [
+          "event",
+          "creci_number",
+          "creci_state",
+          "occurred_at"
+        ],
+        "properties": {
+          "creci_number": {
+            "type": "string"
+          },
+          "creci_state": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string",
+            "description": "asked, card_opened, approved, refused or suspended",
+            "example": "asked"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CreciCheckListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "counts",
+          "meta"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/CreciCheckCountsDto"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreciCheckRowDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "CreciCheckRequestBody": {
+        "type": "object",
+        "description": "What the screen shows: with another version, what would be compared, or was accepted, is not what the person saw.",
+        "required": [
+          "identification_version",
+          "creci_version",
+          "consent_version"
+        ],
+        "properties": {
+          "consent_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of the text of the question."
+          },
+          "creci_version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "identification_version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CreciCheckRowDto": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "is_own",
+          "state",
+          "full_name",
+          "creci_number",
+          "creci_state",
+          "creci_type"
+        ],
+        "properties": {
+          "asked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "check_again_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "creci_number": {
+            "type": "string"
+          },
+          "creci_state": {
+            "type": "string"
+          },
+          "creci_type": {
+            "type": "string",
+            "example": "individual"
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "is_own": {
+            "type": "boolean",
+            "description": "One of the person who asks, also through another login with the same document. It has no link."
+          },
+          "state": {
+            "type": "string",
+            "description": "waiting, request_changed, checked, data_changed, refused or suspended",
+            "example": "waiting"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CreciCheckSearchResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreciCheckRowDto"
+            }
+          }
+        }
+      },
+      "CreciRefusalBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "reason"
+        ],
+        "properties": {
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only, and always, with other: from 10 to 300 characters, that the broker reads."
+          },
+          "reason": {
+            "type": "string",
+            "description": "card_unreadable, registration_differs, name_differs, not_found, not_active or other",
+            "example": "not_found"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CreciSuspensionBody": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only, and always, with other: from 10 to 300 characters, that the broker reads."
+          },
+          "reason": {
+            "type": "string",
+            "description": "registration_differs, name_differs, not_found, not_active, reported or other",
+            "example": "reported"
           }
         }
       },
@@ -43248,6 +46479,7 @@
           "departures_enabled",
           "properties_enabled",
           "developments_enabled",
+          "development_units_enabled",
           "rental_months_enabled",
           "rental_fees_enabled",
           "can_register_properties",
@@ -43267,6 +46499,9 @@
             "type": "boolean"
           },
           "departures_enabled": {
+            "type": "boolean"
+          },
+          "development_units_enabled": {
             "type": "boolean"
           },
           "developments_enabled": {
@@ -45657,6 +48892,74 @@
           }
         }
       },
+      "DevelopmentFileDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "file_name",
+          "content_type",
+          "size_bytes",
+          "created_at"
+        ],
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DevelopmentFileKindDto"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DevelopmentFileKindDto": {
+        "type": "string",
+        "enum": [
+          "book",
+          "price_list",
+          "specifications",
+          "other"
+        ]
+      },
+      "DevelopmentFileListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DevelopmentFileDto"
+            }
+          }
+        }
+      },
+      "DevelopmentFileResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DevelopmentFileDto"
+          }
+        }
+      },
       "DevelopmentHistoryDto": {
         "type": "object",
         "description": "sections comes only with updated, floor_plan_name with the floor plan kinds and price_list_starts_on with the price list kinds, null once the list was removed. changed_by is null when the person left the account",
@@ -46849,6 +50152,7 @@
           "properties",
           "erased_property_authorizations",
           "erased_rental_files",
+          "leaving_units",
           "kept_property_files",
           "kept_property_photos",
           "kept_property_authorizations"
@@ -46883,6 +50187,13 @@
             "items": {
               "$ref": "#/components/schemas/KeptPropertyPhotosDto"
             }
+          },
+          "leaving_units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeavingUnitDto"
+            },
+            "description": "The units that lose the deals of the customer."
           },
           "properties": {
             "type": "array",
@@ -47473,6 +50784,7 @@
             "required": [
               "id",
               "stage",
+              "units",
               "has_other_people",
               "checklist"
             ],
@@ -47585,6 +50897,13 @@
               },
               "stage": {
                 "type": "string"
+              },
+              "units": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExportedUnitDto"
+                },
+                "description": "Of developments: the linked one, and every one that this deal reserved."
               },
               "value_cents": {
                 "type": [
@@ -48588,6 +51907,37 @@
           }
         }
       },
+      "ExportedReservationDto": {
+        "type": "object",
+        "required": [
+          "created_at",
+          "ends_at"
+        ],
+        "properties": {
+          "closed_as": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "released or sold. Null while it is open."
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ExportedTenantMonthDto": {
         "type": "object",
         "required": [
@@ -48626,6 +51976,35 @@
           "received_on": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "ExportedUnitDto": {
+        "type": "object",
+        "required": [
+          "development",
+          "number",
+          "reservations"
+        ],
+        "properties": {
+          "block": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "development": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "reservations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedReservationDto"
+            },
+            "description": "Only the ones of this deal, closed ones too."
           }
         }
       },
@@ -50330,6 +53709,41 @@
           "other"
         ]
       },
+      "LeavingUnitDto": {
+        "type": "object",
+        "description": "Of a development. The deals erased with the customer leave it, with every reservation of theirs, open or closed; the unit, its situation and its dates stay",
+        "required": [
+          "id",
+          "number",
+          "development_name",
+          "reservation_ids"
+        ],
+        "properties": {
+          "block": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "development_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "reservation_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "LegalBasisDto": {
         "type": "string",
         "enum": [
@@ -50390,6 +53804,14 @@
           },
           "name": {
             "type": "string"
+          },
+          "unit_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Its number and situation are in getUnit, and the text of the deal never has them. Null while units are turned off."
           }
         }
       },
@@ -53396,6 +56818,50 @@
           }
         }
       },
+      "PlatformEntryBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Of the app, or a recovery one."
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformEntryDto": {
+        "type": "object",
+        "required": [
+          "has_two_factor",
+          "entered_until"
+        ],
+        "properties": {
+          "entered_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null without a valid entry in this session."
+          },
+          "has_two_factor": {
+            "type": "boolean",
+            "description": "The two steps are on, and are still the ones the person had when we added them."
+          }
+        }
+      },
+      "PlatformEntryResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PlatformEntryDto"
+          }
+        }
+      },
       "PresentationBody": {
         "type": "object",
         "required": [
@@ -54013,9 +57479,20 @@
           "public",
           "private",
           "steps",
-          "missing_publishing_items"
+          "missing_publishing_items",
+          "creci_check"
         ],
         "properties": {
+          "creci_check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CreciCheckDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "missing_publishing_items": {
             "type": "array",
             "items": {
@@ -58647,6 +62124,22 @@
           "kind": {
             "$ref": "#/components/schemas/CustomerRequestKindDto"
           },
+          "leaving_reservation_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The reservation_ids of every line of leaving_units."
+          },
+          "leaving_unit_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only for an erasure: every one of leaving_units."
+          },
           "note": {
             "type": [
               "string",
@@ -60521,6 +64014,24 @@
           }
         }
       },
+      "RenewReservationBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "ends_at"
+        ],
+        "properties": {
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "In the future."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "RentalFeeAnswerDto": {
         "type": "string",
         "enum": [
@@ -60837,7 +64348,7 @@
       },
       "RequestErasureBody": {
         "type": "object",
-        "description": "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave",
+        "description": "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The five lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave",
         "required": [
           "reason",
           "current_password"
@@ -60902,6 +64413,28 @@
               "null"
             ],
             "format": "binary"
+          },
+          "leaving_reservation_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The reservation_ids of every line of leaving_units."
+          },
+          "leaving_unit_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Every one of leaving_units."
           },
           "reason": {
             "type": "string",
@@ -61085,6 +64618,39 @@
           "sending_unavailable"
         ]
       },
+      "ReservationNoticeDto": {
+        "type": "object",
+        "required": [
+          "development_name",
+          "unit"
+        ],
+        "properties": {
+          "development_name": {
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/UnitDto"
+          }
+        }
+      },
+      "ReservationNoticeListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReservationNoticeDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
       "ReserveDto": {
         "type": "object",
         "required": [
@@ -61172,6 +64738,38 @@
           },
           "percentage": {
             "type": "string"
+          }
+        }
+      },
+      "ReserveUnitBody": {
+        "type": "object",
+        "description": "What the developer already confirmed: nothing is reserved there. The deal is open and linked to this unit. action_id is made once per form: a repetition by the same person writes nothing. accepts_missing_registration is only asked when the development has no registration_number",
+        "required": [
+          "version",
+          "action_id",
+          "deal_id",
+          "ends_at"
+        ],
+        "properties": {
+          "accepts_missing_registration": {
+            "type": "boolean"
+          },
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "In the future."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -63983,13 +67581,15 @@
       },
       "SiteMissingItemDto": {
         "type": "string",
+        "description": "`creci_check`: our team has to check the CRECI, for the first time or again. The profile says why.",
         "enum": [
           "professional_name",
           "document",
           "creci",
           "photo",
           "address",
-          "service_area"
+          "service_area",
+          "creci_check"
         ]
       },
       "SiteOffReasonDto": {
@@ -66073,6 +69673,272 @@
         },
         "additionalProperties": false
       },
+      "UnitDto": {
+        "type": "object",
+        "description": "What the broker was told: the official situation is the one of the developer. reservation is the one that nobody answered yet, also after its end",
+        "required": [
+          "id",
+          "development_id",
+          "floor_plan_id",
+          "version",
+          "number",
+          "situation",
+          "checked_on",
+          "is_removed"
+        ],
+        "properties": {
+          "block": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checked_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The day of the last check with the developer."
+          },
+          "development_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "floor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "floor_plan_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_removed": {
+            "type": "boolean"
+          },
+          "number": {
+            "type": "string"
+          },
+          "price_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "reservation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnitReservationDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "situation": {
+            "$ref": "#/components/schemas/UnitSituationDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UnitHistoryDto": {
+        "type": "object",
+        "description": "from_ends_at and to_ends_at are the end of the reservation before and after. changed_by is null when the person left the account. Never a deal nor a customer",
+        "required": [
+          "kind",
+          "changed_at"
+        ],
+        "properties": {
+          "changed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changed_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyAuthorDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from_ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/UnitHistoryKindDto"
+          },
+          "to_ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "UnitHistoryKindDto": {
+        "type": "string",
+        "enum": [
+          "added",
+          "changed",
+          "checked",
+          "reserved",
+          "renewed",
+          "released",
+          "replaced",
+          "sold",
+          "sale_undone",
+          "removed",
+          "restored"
+        ]
+      },
+      "UnitHistoryListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitHistoryDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "UnitListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "UnitReservationDto": {
+        "type": "object",
+        "description": "deal_id is null for who does not see the deal and once its customer was anonymized. Nothing here says who the customer is",
+        "required": [
+          "ends_at",
+          "is_deal_open"
+        ],
+        "properties": {
+          "deal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "is_deal_open": {
+            "type": "boolean",
+            "description": "The deal goes on, and with this unit."
+          }
+        }
+      },
+      "UnitResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UnitDto"
+          }
+        }
+      },
+      "UnitSituationDto": {
+        "type": "string",
+        "description": "`expired`: the end passed, and nobody answered. `deal_ended`: the deal is not open any more, or left without this\nunit. Neither stops a new reservation.",
+        "enum": [
+          "available",
+          "reserved",
+          "expired",
+          "deal_ended",
+          "sold"
+        ]
+      },
+      "UnitTerms": {
+        "type": "object",
+        "description": "The whole unit: a field left out is saved empty. Block and number are unique in the development. Without price_cents, the price is the one of the floor plan",
+        "required": [
+          "floor_plan_id",
+          "number"
+        ],
+        "properties": {
+          "block": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50
+          },
+          "floor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 50
+          },
+          "floor_plan_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "price_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "UnitVersionBody": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "UpdateAccountBody": {
         "type": "object",
         "required": [
@@ -66678,7 +70544,7 @@
       },
       "UpdateDealBody": {
         "type": "object",
-        "description": "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id and floor_plan_id are refused even when null, and nothing changes: leave both out",
+        "description": "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id, floor_plan_id and unit_id are refused even when null, and nothing changes: leave them out. unit_id is one of the units of that floor plan: it leaves with the floor plan, its own price fills an empty value, its number is never copied, and it is refused while units are turned off",
         "required": [
           "version"
         ],
@@ -66790,6 +70656,13 @@
                 "type": "null"
               }
             ]
+          },
+          "unit_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "value_cents": {
             "type": [
@@ -67729,6 +71602,22 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "UpdateUnitBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "unit"
+        ],
+        "properties": {
+          "unit": {
+            "$ref": "#/components/schemas/UnitTerms"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

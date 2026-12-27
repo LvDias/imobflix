@@ -35,6 +35,7 @@ use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
+use crate::photo_cleaner::PhotosWithoutMetadata;
 use crate::photo_space::{OperatorAlert, ServerDisk};
 use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
@@ -57,6 +58,7 @@ mod cleanup;
 mod closing_owners;
 mod commissions;
 mod contract_templates;
+mod creci_checks;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
@@ -66,6 +68,7 @@ mod customer_visits;
 mod dashboard_numbers;
 mod deal_developments;
 mod deal_properties;
+mod deal_units;
 mod followed_deals;
 mod grants;
 mod old_data;
@@ -74,6 +77,8 @@ mod person_dashboards;
 mod person_record;
 mod photo_space;
 mod plain_logs;
+mod platform_team;
+mod platform_team_script;
 mod properties;
 mod property_authorizations;
 mod property_files;
@@ -299,6 +304,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         is_enabled: auth.properties_enabled(),
         is_open_to_agencies: auth.agency_properties_enabled(),
         has_developments: auth.developments_enabled(),
+        has_units: auth.development_units_enabled(),
     });
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
     CustomersContext {
@@ -358,6 +364,7 @@ fn auth_config() -> AuthConfig {
         own_account_inviters: Vec::new(),
         properties_enabled: true,
         developments_enabled: true,
+        development_units_enabled: true,
         rental_months_enabled: true,
         rental_fees_enabled: true,
         agency_properties_enabled: false,
@@ -366,6 +373,7 @@ fn auth_config() -> AuthConfig {
         account_balances_enabled: true,
         proposals_enabled: false,
         person_event_retention: None,
+        creci_review: Some(auth::CreciReviewAccounts::All),
     }
 }
 
@@ -382,6 +390,7 @@ fn auth_context(
         Arc::new(InMemoryStorage::default()),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount))
+    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata::default()))
 }
 
 async fn dispatch_all(pool: &PgPool) {
@@ -521,7 +530,9 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 20] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 21] = [
+    // With a gate of its own. Its test is in `platform_team`.
+    "/api/platform",
     "/api/me/requests-to-answer",
     "/api/departures",
     "/api/me/data-copy",
@@ -750,6 +761,11 @@ fn openapi_documents_every_route() {
         "/api/marketing-consent",
         "/api/profile",
         "/api/profile/photo",
+        "/api/profile/creci-check-requests",
+        "/api/platform/entry",
+        "/api/platform/entries",
+        "/api/platform/creci-checks",
+        "/api/platform/creci-checks/{user_id}/card-views",
         "/api/stages",
         "/api/contacts",
         "/api/contacts/searches",
@@ -1649,6 +1665,16 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM auth.terms_acceptances",
         "DELETE FROM auth.terms_notices",
         "UPDATE auth.terms_emails SET version = 'x'",
+        "INSERT INTO auth.platform_members VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), now(), NULL)",
+        "UPDATE auth.platform_members SET removed_at = NULL",
+        "DELETE FROM auth.platform_members",
+        "UPDATE auth.platform_entries SET expires_at = now()",
+        "DELETE FROM auth.platform_entries",
+        "UPDATE auth.creci_check_events SET team_user_id = NULL",
+        "DELETE FROM auth.creci_check_events",
+        "UPDATE auth.creci_case_views SET team_user_id = gen_random_uuid()",
+        "DELETE FROM auth.creci_case_views",
+        "DELETE FROM auth.creci_checks",
         "TRUNCATE audit.records",
         "DELETE FROM kernel.outbox",
         "DELETE FROM finance.entries",
@@ -1657,11 +1683,16 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE properties.price_changes SET to_cents = 1",
         "DELETE FROM properties.history",
         "DELETE FROM properties.developments",
+        "UPDATE properties.development_files SET file_name = 'x'",
         "DELETE FROM properties.floor_plans",
         "UPDATE properties.development_history SET kind = 'removed'",
         "DELETE FROM properties.development_history",
         "UPDATE properties.price_list_changes SET to_price_cents = 1",
         "DELETE FROM properties.price_list_changes",
+        "DELETE FROM properties.units",
+        "DELETE FROM properties.unit_reservations",
+        "UPDATE properties.unit_history SET kind = 'removed'",
+        "DELETE FROM properties.unit_history",
         "UPDATE finance.actions SET record_ids = '{}'",
         "UPDATE finance.book_access SET member_id = book_id",
         "UPDATE kernel.outbox SET payload = '{}'",
@@ -1735,7 +1766,7 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
          AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
          AND (has_table_privilege('imobflix_app', oid, 'INSERT') \
-         OR oid IN ('billing.plans'::regclass, 'customers.erased_accounts'::regclass, \
+         OR oid IN ('billing.plans'::regclass, 'auth.platform_members'::regclass, 'customers.erased_accounts'::regclass, \
          'sites.retired_addresses'::regclass)))",
     )
     .fetch_all(&app)

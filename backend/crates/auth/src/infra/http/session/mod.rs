@@ -75,6 +75,7 @@ struct SessionState {
     departures_enabled: bool,
     properties_enabled: bool,
     developments_enabled: bool,
+    development_units_enabled: bool,
     rental_months_enabled: bool,
     rental_fees_enabled: bool,
     agency_properties_enabled: bool,
@@ -83,7 +84,7 @@ struct SessionState {
     account_balances_enabled: bool,
     proposals_enabled: bool,
     only_own_account_inviters: Option<Vec<Uuid>>,
-    site_accounts: Arc<[Uuid]>,
+    site_accounts: Option<Arc<[Uuid]>>,
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -123,6 +124,7 @@ pub fn router(context: &AuthContext) -> Router {
         departures_enabled: context.config.departures_enabled,
         properties_enabled: context.config.properties_enabled,
         developments_enabled: context.developments_enabled(),
+        development_units_enabled: context.development_units_enabled(),
         rental_months_enabled: context.rental_months_enabled(),
         rental_fees_enabled: context.rental_fees_enabled(),
         agency_properties_enabled: context.agency_properties_enabled(),
@@ -266,6 +268,7 @@ struct CurrentUserDto {
     departures_enabled: bool,
     properties_enabled: bool,
     developments_enabled: bool,
+    development_units_enabled: bool,
     rental_months_enabled: bool,
     rental_fees_enabled: bool,
     can_register_properties: bool,
@@ -309,6 +312,7 @@ impl CurrentUserDto {
             departures_enabled,
             properties_enabled,
             developments_enabled,
+            development_units_enabled: false,
             rental_months_enabled,
             rental_fees_enabled: false,
             can_register_properties,
@@ -533,7 +537,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -569,12 +573,16 @@ async fn get_current_user(
         && has_properties
         && response.memberships.iter().any(|membership| {
             let id = membership.member.workspace_id();
-            Some(id) == active_id && !membership.is_suspended && state.site_accounts.contains(&id)
+            let accounts = state.site_accounts.as_ref();
+            Some(id) == active_id
+                && !membership.is_suspended
+                && accounts.is_none_or(|accounts| accounts.contains(&id))
         });
     let data = CurrentUserDto {
         contract_templates_enabled: state.contract_templates_enabled,
         own_account_invitations_closed,
         site_enabled: has_site,
+        development_units_enabled: state.development_units_enabled && is_individual,
         rental_fees_enabled: state.rental_fees_enabled && is_individual,
         visits_enabled: state.visits_enabled,
         account_balances_enabled: state.account_balances_enabled,

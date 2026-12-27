@@ -49,6 +49,22 @@ DO $$ BEGIN
             RAISE EXCEPTION 'an account is suspended: restore a version that has auth.workspaces.suspended_at';
         END IF;
     END IF;
+    -- What our team took off the air would come back when the site is on that version again.
+    IF to_regclass('auth.creci_checks') IS NULL AND to_regclass('was_auth.creci_checks') IS NOT NULL THEN
+        -- Also who changed one of the checked data since the approval, which no column says.
+        IF EXISTS (SELECT 1 FROM was_auth.creci_checks c LEFT JOIN was_auth.broker_profiles p ON p.user_id = c.user_id
+                    WHERE c.barred_at IS NOT NULL OR (c.decision = 'approved' AND
+                          (c.full_name, c.professional_name, c.document_type, c.document, c.creci_number, c.creci_state, c.creci_type)
+                          IS DISTINCT FROM (p.full_name, p.professional_name, p.document_type, p.document, p.creci_number, p.creci_state, p.creci_type))) THEN
+            RAISE EXCEPTION 'a CRECI is barred: restore a version that has auth.creci_checks';
+        END IF;
+    END IF;
+    -- The other way around: what this script copies would erase them, and nobody would know who was barred.
+    IF to_regclass('auth.creci_checks') IS NOT NULL AND to_regclass('was_auth.creci_checks') IS NULL THEN
+        IF EXISTS (SELECT 1 FROM auth.creci_checks) THEN
+            RAISE EXCEPTION 'the backup has CRECI checks and the current database has no place for them';
+        END IF;
+    END IF;
     IF to_regclass('properties.rental_months') IS NULL AND to_regclass('was_properties.rental_months') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_properties.rental_months) THEN
             RAISE EXCEPTION 'payments of rentals were recorded: restore a version that has properties.rental_months';
@@ -304,6 +320,12 @@ SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id
     ON CONFLICT DO NOTHING;
 -- The addresses that still hear about a copy of the data.
 CALL pg_temp.replace_rows('auth.previous_emails', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+-- Who is in our team, who looked at each case and card and what was decided: nobody comes back to the team, and nobody leaves a suspension.
+CALL pg_temp.replace_rows('auth.platform_members', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.platform_entries', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_checks', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_check_events', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_case_views', 'w.user_id IS NULL OR EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 
 -- Nothing opened by a link, a code or a session of the backup works again.
 DELETE FROM auth.password_recoveries;
@@ -405,7 +427,7 @@ UPDATE customers.deals t SET stage_id = w.stage_id, position = w.place
   FROM (SELECT d.id, d.stage_id, (SELECT max(position) FROM customers.deals) + row_number() OVER (ORDER BY d.id) AS place
           FROM was_customers.deals d JOIN customers.stages s ON s.id = d.stage_id WHERE d.transferred_at IS NOT NULL) w
  WHERE w.id = t.id;
-CALL pg_temp.keep_empty('customers.deals', '{description,contract_url,external_reference}');
+CALL pg_temp.keep_empty('customers.deals', '{description,contract_url,external_reference,unit_id}');
 DELETE FROM customers.deal_parties t USING customers.contacts c
  WHERE c.id = t.contact_id AND c.deleted_at IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM was_customers.deal_parties w WHERE w.deal_id = t.deal_id AND w.contact_id = t.contact_id);
@@ -670,6 +692,7 @@ CREATE TEMP TABLE sale_only_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rental_parties (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_developments (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE lost_units (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_paid_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE receiverless_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE guessed_transfers (id uuid) ON COMMIT DROP;
@@ -683,6 +706,8 @@ WITH RECURSIVE undone AS (
     SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL)
 SELECT * FROM undone;
 -- Developments: all of them as they are now, so that no old price is in force again. They have nobody's personal data.
+-- The units and the reservations too: a customer anonymized after the backup is in none of them. The deals that the
+-- backup does not have leave their reservations, which ask for an answer.
 DO $$ BEGIN
     IF to_regclass('was_properties.developments') IS NULL THEN
         RETURN;
@@ -692,6 +717,14 @@ DO $$ BEGIN
         RETURN;
     END IF;
     DELETE FROM properties.photos WHERE development_id IS NOT NULL OR floor_plan_id IS NOT NULL;
+    IF to_regclass('properties.units') IS NOT NULL THEN
+        DELETE FROM properties.unit_history;
+        DELETE FROM properties.unit_reservations;
+        DELETE FROM properties.units;
+    END IF;
+    IF to_regclass('properties.development_files') IS NOT NULL THEN
+        DELETE FROM properties.development_files;
+    END IF;
     DELETE FROM properties.development_history;
     DELETE FROM properties.price_lists;
     DELETE FROM properties.floor_plans;
@@ -702,7 +735,17 @@ DO $$ BEGIN
     CALL pg_temp.replace_rows('properties.price_lists', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.price_list_prices', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.price_list_changes', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    CALL pg_temp.replace_rows('properties.development_files', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.development_history', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    IF to_regclass('properties.units') IS NOT NULL THEN
+        CALL pg_temp.replace_rows('properties.units', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+        CALL pg_temp.replace_rows('properties.unit_reservations', 'EXISTS (SELECT 1 FROM properties.units u WHERE u.id = w.unit_id)');
+        CALL pg_temp.replace_rows('properties.unit_history', 'EXISTS (SELECT 1 FROM properties.units u WHERE u.id = w.unit_id)');
+        UPDATE properties.unit_reservations r SET deal_id = NULL
+         WHERE deal_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = r.deal_id);
+    ELSIF to_regclass('was_properties.units') IS NOT NULL THEN
+        INSERT INTO lost_units SELECT w.id FROM was_properties.units w;
+    END IF;
     INSERT INTO lost_developments
     SELECT w.id FROM was_properties.developments w WHERE NOT EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.id);
     UPDATE properties.developments SET photos_version = photos_version + 1;
@@ -1220,6 +1263,8 @@ UNION ALL
 SELECT 'property only for sale with a rental in force', id FROM sale_only_rentals
 UNION ALL
 SELECT 'development that was lost', id FROM lost_developments
+UNION ALL
+SELECT 'unit of a development that was lost', id FROM lost_units
 UNION ALL
 SELECT 'property that arrived in an individual account and has nowhere to come from', property_id FROM properties_again WHERE comes_from = 'nowhere'
 UNION ALL

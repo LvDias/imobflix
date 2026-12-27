@@ -10,11 +10,16 @@ audit.records: action actor_id changes channel entity entity_id event_id id occu
 auth.account_closures: asked_at erase_from erased_at form_ids id member_ids user_id withdrawn_at workspace_id
 auth.broker_profiles: agency bank_account bank_account_type bank_branch bank_details_version bank_name cities city complement contact_version created_at creci_card_key creci_card_workspace_id creci_number creci_state creci_status creci_type creci_version district document document_type experience full_name identification_version languages neighborhoods phones photo_key photo_workspace_id pix_key pix_key_type position presentation presentation_version professional_name service_area_version social_links specialties state street street_number updated_at user_id website zip_code
 auth.contact_changes: address address_normalized channel created_at session_id user_id
+auth.creci_case_views: id occurred_at session_id team_user_id user_id what
+auth.creci_check_events: consent_version creci_number creci_state event id message occurred_at reason session_id source team_user_id user_id
+auth.creci_checks: asked_at barred_at card_key card_workspace_id check_again_on created_at creci_number creci_state creci_type decided_at decided_by_user_id decision document document_type full_name message professional_name reason source updated_at user_id version
 auth.invitations: accepted_at created_at deleted_at email email_normalized expires_at id invited_by role token_hash updated_at workspace_id
 auth.members: created_at deleted_at finance_granted id kind role updated_at user_id workspace_id
 auth.notices: attempts departure_id ended_by_member_id id kind left_member_id next_attempt_at occurred_at recipient user_id
 auth.password_recoveries: created_at email_normalized expires_at token_hash user_id
 auth.person_events: channel event id occurred_at session_id user_id
+auth.platform_entries: entered_at expires_at id session_id user_id
+auth.platform_members: added_at id removed_at two_factor_id user_id
 auth.previous_emails: email replaced_at user_id
 auth.rate_limits: hits scope subject_hash
 auth.recovery_codes: code_hash created_at id two_factor_id used_at
@@ -46,7 +51,7 @@ customers.deal_assignees: deal_id position user_id workspace_id
 customers.deal_checklist_items: created_at deal_id deleted_at done id position text updated_at version workspace_id
 customers.deal_labels: deal_id label_id workspace_id
 customers.deal_parties: contact_id deal_id position role workspace_id
-customers.deals: action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason lost_on position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id
+customers.deals: action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason lost_on position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at unit_id updated_at value_cents version workspace_id
 customers.departure_commissions: amount_cents answer answered_at deal_id departure_id id percentage recorded_at recorded_by_member_id workspace_id
 customers.departure_contacts: contact_id departure_id document_hash items_told_on left_at original_erased_at workspace_id
 customers.departure_contests: amount_cents answer answered_at answered_by_member_id contested_at deal_id departure_id percentage reason workspace_id
@@ -124,6 +129,7 @@ properties.departure_package_rentals: ended_on package_id rental_id workspace_id
 properties.departure_packages: arrived_as arrived_at checked_at content departure_id erased_at id property_id workspace_id
 properties.departure_properties: departure_id left_at original_erased_at property_id workspace_id
 properties.developers: created_at id name name_key version workspace_id
+properties.development_files: content_type created_at development_id file_name id kind sent_by_member_id size_bytes storage_key workspace_id
 properties.development_history: changed_at changed_by_member_id development_id floor_plan_id id kind price_list_id sections workspace_id
 properties.developments: action_id catalog_version category city complement created_at deleted_at delivery_month description developer_id differentials district id name photos_version private_notes reference_points registered_by_member_id registration_number removed_by_member_id state street street_number updated_at version works workspace_id zip_code
 properties.documents: content_type created_at file_name id kind property_id sent_by_member_id size_bytes storage_key workspace_id
@@ -149,6 +155,9 @@ properties.rentals: action_id adjustment_index agreed_penalty_cents anonymized_p
 properties.side_requests: answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id
 properties.site_listing_photos: caption photo_id property_id public_key workspace_id
 properties.site_listings: accepts_exchange accepts_financing available_from bathrooms bedrooms built_in category changed_at checked_at checked_by_member_id city code_number condominium_fee_cents description district floors furnished guarantees highlight_position is_checked is_chosen parking_spaces private_area private_bathroom property_id property_tax_cents property_tax_period published_at rent_cents rooms sale_price_cents seen_photo_ids source_text_hash state suites title total_area version workspace_id
+properties.unit_history: changed_at changed_by_member_id from_ends_at id kind to_ends_at unit_id workspace_id
+properties.unit_reservations: action_id closed_as closed_at created_at deal_id ends_at id reserved_by_member_id unit_id workspace_id
+properties.units: action_id added_by_member_id block block_key checked_on created_at deleted_at development_id floor floor_plan_id id number number_key price_cents removed_by_member_id sold_at version workspace_id
 sites.addresses: address created_at is_current site_id workspace_id
 sites.retired_addresses: address_hash retired_at
 sites.sites: accent address_changes created_at headline id is_on look off_reason portrait_key portrait_sizes portrait_source previous_look turned_on_at updated_at user_id version whatsapp workspace_id

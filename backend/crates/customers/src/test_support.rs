@@ -8,11 +8,11 @@ use uuid::Uuid;
 
 use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
-    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside, Departed,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside, DealUnit, Departed,
     DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
-    ExportedProperty, ExportedRental, ExportedRentalTransfer, KeptOriginals, OwnedProperty,
-    PersonRental, PropertiesOnTheWay, PropertiesPreview, PropertyFile, PropertyFileArriving,
-    PropertyToCopy,
+    ExportedProperty, ExportedRental, ExportedRentalTransfer, KeptOriginals, LeftUnits,
+    OwnedProperty, PersonRental, PropertiesOnTheWay, PropertiesPreview, PropertyFile,
+    PropertyFileArriving, PropertyToCopy,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -549,6 +549,26 @@ impl OwnedProperties for NoProperties {
         _: &[Uuid],
     ) -> Result<Vec<(Uuid, String)>, UseCaseError> {
         Ok(Vec::new())
+    }
+
+    async fn units_of(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: &[Uuid],
+        _: &[Uuid],
+    ) -> Result<Vec<DealUnit>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn leave_units(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: &[Uuid],
+        _: &[Uuid],
+    ) -> Result<LeftUnits, UseCaseError> {
+        Ok(LeftUnits::default())
     }
 
     async fn list_rentals(

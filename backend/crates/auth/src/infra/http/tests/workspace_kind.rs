@@ -331,6 +331,7 @@ async fn properties_show_only_when_turned_on_and_in_an_agency_with_its_own_key(p
         let mut context = context(pool.clone());
         context.config.properties_enabled = is_on;
         context.config.developments_enabled = developments;
+        context.config.development_units_enabled = true;
         context.config.rental_months_enabled = months;
         context.config.rental_fees_enabled = true;
         context.config.agency_properties_enabled = in_agency;
@@ -352,6 +353,8 @@ async fn properties_show_only_when_turned_on_and_in_an_agency_with_its_own_key(p
                 expected && person != bia && developments,
                 "{is_on} {part}"
             );
+            // Only with the developments.
+            assert_eq!(&me["data"]["development_units_enabled"], shown);
             let shown = &me["data"]["rental_months_enabled"];
             assert_eq!(shown, expected && person != bia && months, "{is_on} {part}");
             // Never without the months, although its own switch is on.
@@ -384,9 +387,9 @@ async fn a_site_shows_only_in_an_individual_account_that_was_let_in(pool: PgPool
     insert_member(&pool, agency, caio, Role::Owner).await;
 
     for (properties, accounts, expected) in [
-        (true, vec![let_in, agency], true),
-        (false, vec![let_in, agency], false),
-        (true, vec![], false),
+        (true, Some(vec![let_in, agency]), true),
+        (false, Some(vec![let_in, agency]), false),
+        (true, Some(vec![]), false),
     ] {
         let mut context = context(pool.clone());
         context.config.properties_enabled = properties;
@@ -403,9 +406,16 @@ async fn a_site_shows_only_in_an_individual_account_that_was_let_in(pool: PgPool
         }
     }
 
+    // Every individual one: also the one that no list has, and never an agency.
     let mut context = context(pool.clone());
     context.config.properties_enabled = true;
-    let api = Api::with(context.with_site_accounts(vec![let_in, other])).await;
+    context.config.agency_properties_enabled = true;
+    let api = Api::with(context.clone().with_site_accounts(None)).await;
+    for (person, expected) in [(ana, true), (bia, true), (caio, false), (nova, false)] {
+        assert_eq!(shows_site(&api, person).await, expected);
+    }
+
+    let api = Api::with(context.with_site_accounts(Some(vec![let_in, other]))).await;
     assert!(shows_site(&api, bia).await);
     sqlx::query("UPDATE auth.workspaces SET suspended_at = now() WHERE id = $1")
         .bind(other)
@@ -427,7 +437,7 @@ async fn a_site_follows_the_account_that_is_open(pool: PgPool) {
     insert_member(&pool, other, ana, Role::Assistant).await;
     let mut context = context(pool.clone());
     context.config.properties_enabled = true;
-    let api = Api::with(context.with_site_accounts(vec![let_in])).await;
+    let api = Api::with(context.with_site_accounts(Some(vec![let_in]))).await;
 
     let session = api.session_cookie(ana).await;
     for (open, expected) in [(let_in, Some(true)), (other, None), (let_in, Some(true))] {

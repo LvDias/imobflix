@@ -23,7 +23,7 @@ impl SiteLeadMailer for EmailSiteLeadMailer {
         let account = email.workspace_id;
         let nobody = UseCaseError::NotFound("site");
         let switches = self.switches.as_ref();
-        if !switches.is_some_and(|switches| switches.accounts.contains(&account)) {
+        if !switches.is_some_and(|switches| switches.let_in(account)) {
             return Err(nobody);
         }
         let to: String = sqlx::query_scalar(

@@ -1415,6 +1415,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/developments/reservation-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listReservationNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/developments/{id}": {
         parameters: {
             query?: never;
@@ -1429,6 +1445,70 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["updateDevelopment"];
+        trace?: never;
+    };
+    "/api/developments/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDevelopmentFiles"];
+        put?: never;
+        post: operations["registerDevelopmentFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeDevelopmentFile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/files/{file_id}/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewDevelopmentFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/files/{file_id}/reveals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revealDevelopmentFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/developments/{id}/floor-plans": {
@@ -1682,6 +1762,118 @@ export interface paths {
         put?: never;
         post: operations["restoreDevelopment"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listUnits"];
+        put?: never;
+        post: operations["addUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getUnit"];
+        put: operations["updateUnit"];
+        post?: never;
+        delete: operations["removeUnit"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["checkUnit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listUnitHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}/reservation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["renewUnitReservation"];
+        post: operations["reserveUnit"];
+        delete: operations["releaseUnitReservation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}/restoration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}/sale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["sellUnit"];
+        post?: never;
+        delete: operations["undoUnitSale"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3576,6 +3768,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/creci-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCreciChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["searchCreciChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCreciCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approveCreciCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}/card-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["openCreciCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCreciCheckPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}/refusal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refuseCreciCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["suspendCreciCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enterPlatform"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPlatformEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile": {
         parameters: {
             query?: never;
@@ -3651,6 +4003,22 @@ export interface paths {
         put: operations["uploadProfileCreciCard"];
         post?: never;
         delete: operations["removeProfileCreciCard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/profile/creci-check-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestCreciCheck"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5852,6 +6220,12 @@ export interface components {
             action_id: string;
             floor_plan: components["schemas"]["FloorPlanTerms"];
         };
+        /** @description action_id is made once per form: a repetition by the same person answers the first unit */
+        AddUnitBody: {
+            /** Format: uuid */
+            action_id: string;
+            unit: components["schemas"]["UnitTerms"];
+        };
         /** @description One of percentage, with up to 4 decimal places and maybe negative, and agreed_rent_cents. from_rent_cents is the rent it started from on the page: the new one of last_adjustment, or rent_cents without any. The new rent is rounded to the cent, half up. starts_on may be a day to come, is never before the start of the rental, and is always after the last adjustment. next_adjustment_on may be empty, and then there is no notice */
         AdjustPropertyRentalBody: {
             /** Format: int64 */
@@ -5910,6 +6284,8 @@ export interface components {
              * @description Anonymizing is refused before this day: a rental that ended less than 5 years ago, of a property still on the way from the agency this person left. Null without one, and with waits_for_rental.
              */
             kept_until?: string | null;
+            /** @description The units that lose the deals of the customer. */
+            leaving_units: components["schemas"]["LeavingUnitDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
             /** @description The rentals that do not let the customer be erased today, in force or ended less than 5 years ago: the ones they are in, and the ones they left after receiving a transfer. */
@@ -5932,6 +6308,10 @@ export interface components {
             erased_property_ids?: string[];
             /** @description The ids of every line of erased_rental_files, as the preview showed them. Without it, a customer with any file of a rental to erase answers 409 conflict. */
             erased_rental_file_ids?: string[];
+            /** @description The reservation_ids of every line of leaving_units. */
+            leaving_reservation_ids?: string[];
+            /** @description The ids of every line of leaving_units, as the preview showed them. Without it, a customer whose deal leaves any unit answers 409 conflict. */
+            leaving_unit_ids?: string[];
             name: string;
         };
         /** @description closed_on, allowed_on, as_owner and of_rental come only with the code retention_period; every other 409 has the usual shape */
@@ -5963,6 +6343,10 @@ export interface components {
             erased_property_ids?: string[];
             /** @description Only when done erases: every one of erased_rental_files. */
             erased_rental_file_ids?: string[];
+            /** @description The reservation_ids of every line of leaving_units. */
+            leaving_reservation_ids?: string[];
+            /** @description Only when done erases: every one of leaving_units. */
+            leaving_unit_ids?: string[];
             /** @description Required to refuse. */
             reason?: string | null;
             /** @description Required when done erases: whether the page showed place held, where everything is erased. */
@@ -6910,6 +7294,10 @@ export interface components {
             erased_property_ids?: string[];
             /** @description Every one of erased_rental_files. */
             erased_rental_file_ids?: string[];
+            /** @description The reservation_ids of every line of leaving_units. */
+            leaving_reservation_ids?: string[];
+            /** @description Every one of leaving_units. */
+            leaving_unit_ids?: string[];
         };
         /** @description amount is the one the person saw: when the fee is another one by now, nothing is saved. date is the day the money came in, never after today */
         ConfirmRentalFeeBody: {
@@ -7366,6 +7754,24 @@ export interface components {
         CreatedOwnershipRequestResponse: {
             data: components["schemas"]["CreatedOwnershipRequestDto"];
         };
+        CreciApprovalBody: {
+            /** @description The council shows it as active. */
+            confirms_active: boolean;
+            /** @description The photo and the name of the card are of the person. Asked only when a request waits. */
+            confirms_card?: boolean;
+            confirms_name: boolean;
+            /** @description The number, the state and the type are the same. */
+            confirms_registration: boolean;
+            /** @description The sign that the person saw in the case. Another one now is a 409. */
+            same_number: boolean;
+            /**
+             * @description council_search, council_certificate or council_contact
+             * @example council_search
+             */
+            source: string;
+            /** Format: int64 */
+            version: number;
+        };
         CreciBody: {
             agency?: string | null;
             number?: string | null;
@@ -7377,6 +7783,200 @@ export interface components {
             type?: string | null;
             /** Format: int32 */
             version: number;
+        };
+        /** @description Never the whole number. */
+        CreciCaseDocumentDto: {
+            /** @example 25 */
+            ending?: string | null;
+            /** @example cpf */
+            type: string;
+        };
+        CreciCaseDto: {
+            /** Format: date-time */
+            asked_at?: string | null;
+            /** @description Was approved some day, and is not suspended now. */
+            can_be_suspended: boolean;
+            /** Format: date */
+            check_again_on?: string | null;
+            creci_number: string;
+            creci_state: string;
+            /** @example individual */
+            creci_type: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+            document: components["schemas"]["CreciCaseDocumentDto"];
+            full_name: string;
+            has_photo: boolean;
+            /** @description The last 20, newest first. */
+            history: components["schemas"]["CreciCaseEventDto"][];
+            /** @description By who asks, after this request, and the photo came: without it there is no approval. */
+            is_card_opened: boolean;
+            is_own: boolean;
+            message?: string | null;
+            /**
+             * Format: date
+             * @description The day that an approval of today would write.
+             */
+            next_check_on: string;
+            professional_name: string;
+            /** @example not_found */
+            reason?: string | null;
+            /** @description Another login with the same document, which may be of another person. */
+            same_document_refused: boolean;
+            /** @description Another person is checked, or was suspended, with this number. Goes back in the approval. */
+            same_number: boolean;
+            /**
+             * @description The same of the list.
+             * @example waiting
+             */
+            state: string;
+            /** Format: uuid */
+            user_id: string;
+            /**
+             * Format: int64
+             * @description Goes back in the approval and in the refusal.
+             */
+            version: number;
+            /** @description In this login. */
+            was_refused_or_suspended: boolean;
+        };
+        CreciCaseEventDto: {
+            creci_number: string;
+            creci_state: string;
+            /**
+             * @description asked, card_opened, approved, refused or suspended
+             * @example approved
+             */
+            event: string;
+            message?: string | null;
+            /** Format: date-time */
+            occurred_at: string;
+            reason?: string | null;
+            /** @example council_search */
+            source?: string | null;
+            /** @description Who of the team. Null when it was the broker, or somebody whose login was erased. */
+            team_user_name?: string | null;
+        };
+        CreciCaseResponse: {
+            data: components["schemas"]["CreciCaseDto"];
+        };
+        CreciCheckCountsDto: {
+            /** Format: int64 */
+            due: number;
+            /** Format: int64 */
+            waiting: number;
+        };
+        CreciCheckDto: {
+            /** @description The last 20, newest first. Never who of our team it was. */
+            history: components["schemas"]["CreciCheckEventDto"][];
+            /** @description What depends on the check is off, in any state: also while a new request waits after a suspension. */
+            is_barred: boolean;
+            /** @description The text of our team, only with the reason other. */
+            message?: string | null;
+            /**
+             * @description What to fill in before asking, in the order of the screen.
+             * @example [
+             *       "full_name",
+             *       "professional_name",
+             *       "document",
+             *       "creci_number",
+             *       "creci_state",
+             *       "creci_type",
+             *       "creci_status",
+             *       "creci_card"
+             *     ]
+             */
+            missing: string[];
+            /**
+             * @description Only of refused and suspended.
+             * @example not_found
+             */
+            reason?: string | null;
+            /**
+             * Format: date-time
+             * @description The day it was asked for, while it waits, or decided. Null for not_asked.
+             */
+            since?: string | null;
+            /**
+             * @description not_asked, waiting, request_changed, checked, data_changed, refused or suspended
+             * @example waiting
+             */
+            state: string;
+        };
+        CreciCheckEventDto: {
+            creci_number: string;
+            creci_state: string;
+            /**
+             * @description asked, card_opened, approved, refused or suspended
+             * @example asked
+             */
+            event: string;
+            message?: string | null;
+            /** Format: date-time */
+            occurred_at: string;
+            reason?: string | null;
+        };
+        CreciCheckListResponse: {
+            counts: components["schemas"]["CreciCheckCountsDto"];
+            data: components["schemas"]["CreciCheckRowDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description What the screen shows: with another version, what would be compared, or was accepted, is not what the person saw. */
+        CreciCheckRequestBody: {
+            /**
+             * Format: int32
+             * @description Of the text of the question.
+             */
+            consent_version: number;
+            /** Format: int32 */
+            creci_version: number;
+            /** Format: int32 */
+            identification_version: number;
+        };
+        CreciCheckRowDto: {
+            /** Format: date-time */
+            asked_at?: string | null;
+            /** Format: date */
+            check_again_on?: string | null;
+            creci_number: string;
+            creci_state: string;
+            /** @example individual */
+            creci_type: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+            full_name: string;
+            /** @description One of the person who asks, also through another login with the same document. It has no link. */
+            is_own: boolean;
+            /**
+             * @description waiting, request_changed, checked, data_changed, refused or suspended
+             * @example waiting
+             */
+            state: string;
+            /** Format: uuid */
+            user_id: string;
+        };
+        CreciCheckSearchResponse: {
+            data: components["schemas"]["CreciCheckRowDto"][];
+        };
+        CreciRefusalBody: {
+            /** @description Only, and always, with other: from 10 to 300 characters, that the broker reads. */
+            message?: string | null;
+            /**
+             * @description card_unreadable, registration_differs, name_differs, not_found, not_active or other
+             * @example not_found
+             */
+            reason: string;
+            /** Format: int64 */
+            version: number;
+        };
+        CreciSuspensionBody: {
+            /** @description Only, and always, with other: from 10 to 300 characters, that the broker reads. */
+            message?: string | null;
+            /**
+             * @description registration_differs, name_differs, not_found, not_active, reported or other
+             * @example reported
+             */
+            reason: string;
         };
         /** @description date and amount say how the system reads this text in a column of that kind, null when it cannot; amount is in cents, with the sign */
         CsvCellDto: {
@@ -7401,6 +8001,7 @@ export interface components {
             can_register_properties: boolean;
             contract_templates_enabled: boolean;
             departures_enabled: boolean;
+            development_units_enabled: boolean;
             developments_enabled: boolean;
             email: string;
             /** Format: uuid */
@@ -8075,6 +8676,25 @@ export interface components {
             field?: string | null;
             message: string;
         };
+        DevelopmentFileDto: {
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["DevelopmentFileKindDto"];
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        /** @enum {string} */
+        DevelopmentFileKindDto: "book" | "price_list" | "specifications" | "other";
+        DevelopmentFileListResponse: {
+            data: components["schemas"]["DevelopmentFileDto"][];
+        };
+        DevelopmentFileResponse: {
+            data: components["schemas"]["DevelopmentFileDto"];
+        };
         /** @description sections comes only with updated, floor_plan_name with the floor plan kinds and price_list_starts_on with the price list kinds, null once the list was removed. changed_by is null when the person left the account */
         DevelopmentHistoryDto: {
             /** Format: date-time */
@@ -8428,6 +9048,8 @@ export interface components {
             kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
             kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
             kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
+            /** @description The units that lose the deals of the customer. */
+            leaving_units: components["schemas"]["LeavingUnitDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. */
             properties: components["schemas"]["OwnedPropertyDto"][];
         };
@@ -8582,6 +9204,8 @@ export interface components {
             property_use?: components["schemas"]["PropertyUseDto"] | null;
             role?: components["schemas"]["PartyRoleDto"] | null;
             stage: string;
+            /** @description Of developments: the linked one, and every one that this deal reserved. */
+            units: components["schemas"]["ExportedUnitDto"][];
             /** Format: int64 */
             value_cents?: number | null;
         } & {
@@ -8841,6 +9465,16 @@ export interface components {
             rent_cents: number;
             tenant?: components["schemas"]["ExportedTenantMonthDto"] | null;
         };
+        ExportedReservationDto: {
+            /** @description released or sold. Null while it is open. */
+            closed_as?: string | null;
+            /** Format: date-time */
+            closed_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            ends_at: string;
+        };
         ExportedTenantMonthDto: {
             receipts: components["schemas"]["ExportedTenantReceiptDto"][];
             /** Format: int64 */
@@ -8853,6 +9487,13 @@ export interface components {
             late_charges_cents: number;
             /** Format: date */
             received_on: string;
+        };
+        ExportedUnitDto: {
+            block?: string | null;
+            development: string;
+            number: string;
+            /** @description Only the ones of this deal, closed ones too. */
+            reservations: components["schemas"]["ExportedReservationDto"][];
         };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
@@ -9329,6 +9970,15 @@ export interface components {
         };
         /** @enum {string} */
         LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "capture" | "site" | "other";
+        /** @description Of a development. The deals erased with the customer leave it, with every reservation of theirs, open or closed; the unit, its situation and its dates stay */
+        LeavingUnitDto: {
+            block?: string | null;
+            development_name: string;
+            /** Format: uuid */
+            id: string;
+            number: string;
+            reservation_ids: string[];
+        };
         /** @enum {string} */
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
@@ -9341,6 +9991,11 @@ export interface components {
             id: string;
             is_removed: boolean;
             name: string;
+            /**
+             * Format: uuid
+             * @description Its number and situation are in getUnit, and the text of the deal never has them. Null while units are turned off.
+             */
+            unit_id?: string | null;
         };
         /** @description Of the last price list that started. This deal does not follow it. */
         LinkedDevelopmentPriceDto: {
@@ -10264,6 +10919,23 @@ export interface components {
             /** Format: int64 */
             received_leads_limit?: number | null;
         };
+        PlatformEntryBody: {
+            /** @description Of the app, or a recovery one. */
+            code?: string;
+            password?: string;
+        };
+        PlatformEntryDto: {
+            /**
+             * Format: date-time
+             * @description Null without a valid entry in this session.
+             */
+            entered_until: string | null;
+            /** @description The two steps are on, and are still the ones the person had when we added them. */
+            has_two_factor: boolean;
+        };
+        PlatformEntryResponse: {
+            data: components["schemas"]["PlatformEntryDto"];
+        };
         PresentationBody: {
             experience?: string | null;
             languages?: string[];
@@ -10417,6 +11089,7 @@ export interface components {
             zip_code?: string | null;
         };
         ProfileDto: {
+            creci_check: components["schemas"]["CreciCheckDto"] | null;
             /**
              * @example [
              *       "document",
@@ -11655,6 +12328,10 @@ export interface components {
             /** @description Only for an erasure: every one of erased_rental_files. */
             erased_rental_file_ids?: string[];
             kind: components["schemas"]["CustomerRequestKindDto"];
+            /** @description The reservation_ids of every line of leaving_units. */
+            leaving_reservation_ids?: string[];
+            /** @description Only for an erasure: every one of leaving_units. */
+            leaving_unit_ids?: string[];
             /** @description What to correct, without the new value. Required for a correction, and refused for an erasure. */
             note?: string | null;
         };
@@ -12136,6 +12813,15 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        RenewReservationBody: {
+            /**
+             * Format: date-time
+             * @description In the future.
+             */
+            ends_at: string;
+            /** Format: int64 */
+            version: number;
+        };
         /** @enum {string} */
         RentalFeeAnswerDto: "discarded" | "to_review" | "already_recorded" | "resolved";
         RentalFeeCountsDto: {
@@ -12228,7 +12914,7 @@ export interface components {
             /** @description This person had removed the customer before leaving: the answer counts as for a held one. */
             was_removed: boolean;
         };
-        /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave */
+        /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The five lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave */
         RequestErasureBody: {
             block?: components["schemas"]["DataBlockDto"] | null;
             current_password: string;
@@ -12242,6 +12928,10 @@ export interface components {
             erased_rental_file_ids?: string[] | null;
             /** Format: binary */
             file?: string | null;
+            /** @description The reservation_ids of every line of leaving_units. */
+            leaving_reservation_ids?: string[] | null;
+            /** @description Every one of leaving_units. */
+            leaving_unit_ids?: string[] | null;
             reason: string;
         };
         RequestErasureResponseDto: {
@@ -12289,6 +12979,14 @@ export interface components {
         };
         /** @enum {string} */
         ResendBlockDto: "daily_limit_reached" | "sending_unavailable";
+        ReservationNoticeDto: {
+            development_name: string;
+            unit: components["schemas"]["UnitDto"];
+        };
+        ReservationNoticeListResponse: {
+            data: components["schemas"]["ReservationNoticeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         ReserveDto: {
             missing_target?: components["schemas"]["MissingTargetDto"] | null;
             /** Format: int32 */
@@ -12313,6 +13011,21 @@ export interface components {
             /** Format: int64 */
             missing: number;
             percentage: string;
+        };
+        /** @description What the developer already confirmed: nothing is reserved there. The deal is open and linked to this unit. action_id is made once per form: a repetition by the same person writes nothing. accepts_missing_registration is only asked when the development has no registration_number */
+        ReserveUnitBody: {
+            accepts_missing_registration?: boolean;
+            /** Format: uuid */
+            action_id: string;
+            /** Format: uuid */
+            deal_id: string;
+            /**
+             * Format: date-time
+             * @description In the future.
+             */
+            ends_at: string;
+            /** Format: int64 */
+            version: number;
         };
         ResetPasswordBody: {
             password?: string;
@@ -13095,8 +13808,11 @@ export interface components {
         SiteMapResponse: {
             data: components["schemas"]["SiteMapDto"];
         };
-        /** @enum {string} */
-        SiteMissingItemDto: "professional_name" | "document" | "creci" | "photo" | "address" | "service_area";
+        /**
+         * @description `creci_check`: our team has to check the CRECI, for the first time or again. The profile says why.
+         * @enum {string}
+         */
+        SiteMissingItemDto: "professional_name" | "document" | "creci" | "photo" | "address" | "service_area" | "creci_check";
         /**
          * @description broker: turned off in the panel. restore: a restore of the backup turned it off, for the broker to check it
          * @enum {string}
@@ -13649,6 +14365,83 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description What the broker was told: the official situation is the one of the developer. reservation is the one that nobody answered yet, also after its end */
+        UnitDto: {
+            block?: string | null;
+            /**
+             * Format: date
+             * @description The day of the last check with the developer.
+             */
+            checked_on: string;
+            /** Format: uuid */
+            development_id: string;
+            floor?: string | null;
+            /** Format: uuid */
+            floor_plan_id: string;
+            /** Format: uuid */
+            id: string;
+            is_removed: boolean;
+            number: string;
+            /** Format: int64 */
+            price_cents?: number | null;
+            reservation?: components["schemas"]["UnitReservationDto"] | null;
+            situation: components["schemas"]["UnitSituationDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description from_ends_at and to_ends_at are the end of the reservation before and after. changed_by is null when the person left the account. Never a deal nor a customer */
+        UnitHistoryDto: {
+            /** Format: date-time */
+            changed_at: string;
+            changed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            /** Format: date-time */
+            from_ends_at?: string | null;
+            kind: components["schemas"]["UnitHistoryKindDto"];
+            /** Format: date-time */
+            to_ends_at?: string | null;
+        };
+        /** @enum {string} */
+        UnitHistoryKindDto: "added" | "changed" | "checked" | "reserved" | "renewed" | "released" | "replaced" | "sold" | "sale_undone" | "removed" | "restored";
+        UnitHistoryListResponse: {
+            data: components["schemas"]["UnitHistoryDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        UnitListResponse: {
+            data: components["schemas"]["UnitDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description deal_id is null for who does not see the deal and once its customer was anonymized. Nothing here says who the customer is */
+        UnitReservationDto: {
+            /** Format: uuid */
+            deal_id?: string | null;
+            /** Format: date-time */
+            ends_at: string;
+            /** @description The deal goes on, and with this unit. */
+            is_deal_open: boolean;
+        };
+        UnitResponse: {
+            data: components["schemas"]["UnitDto"];
+        };
+        /**
+         * @description `expired`: the end passed, and nobody answered. `deal_ended`: the deal is not open any more, or left without this
+         *     unit. Neither stops a new reservation.
+         * @enum {string}
+         */
+        UnitSituationDto: "available" | "reserved" | "expired" | "deal_ended" | "sold";
+        /** @description The whole unit: a field left out is saved empty. Block and number are unique in the development. Without price_cents, the price is the one of the floor plan */
+        UnitTerms: {
+            block?: string | null;
+            floor?: string | null;
+            /** Format: uuid */
+            floor_plan_id: string;
+            number: string;
+            /** Format: int64 */
+            price_cents?: number | null;
+        };
+        UnitVersionBody: {
+            /** Format: int64 */
+            version: number;
+        };
         UpdateAccountBody: {
             bank?: string | null;
             last_digits?: string | null;
@@ -13802,7 +14595,7 @@ export interface components {
              */
             version: number;
         };
-        /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id and floor_plan_id are refused even when null, and nothing changes: leave both out */
+        /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id, floor_plan_id and unit_id are refused even when null, and nothing changes: leave them out. unit_id is one of the units of that floor plan: it leaves with the floor plan, its own price fills an empty value, its number is never copied, and it is refused while units are turned off */
         UpdateDealBody: {
             assignee_ids?: string[] | null;
             /** @example https://exemplo.com/contrato */
@@ -13823,6 +14616,8 @@ export interface components {
             property_title?: string | null;
             property_type?: string | null;
             property_use?: components["schemas"]["PropertyUseDto"] | null;
+            /** Format: uuid */
+            unit_id?: string | null;
             /** Format: int64 */
             value_cents?: number | null;
             /** Format: int64 */
@@ -14038,6 +14833,11 @@ export interface components {
             sender: components["schemas"]["ChangedTransferSideBody"] | null;
             status: components["schemas"]["EntryStatusDto"];
             version: string;
+        };
+        UpdateUnitBody: {
+            unit: components["schemas"]["UnitTerms"];
+            /** Format: int64 */
+            version: number;
         };
         UsageDto: {
             /** @example 2026-12 */
@@ -16553,7 +17353,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids, an authorization that is not in erased_authorization_ids or a file that is not in erased_rental_file_ids, and nothing changed; read the preview again */
+            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids, an authorization that is not in erased_authorization_ids, a file that is not in erased_rental_file_ids, or a unit or reservation that is not in leaving_unit_ids or leaving_reservation_ids would lose its deal, and nothing changed; read the preview again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20855,6 +21655,65 @@ export interface operations {
             };
         };
     };
+    listReservationNotices: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reservations that end in 24 hours, ended, or whose deal is not open any more, until somebody answers. By their end */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationNoticeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getDevelopment: {
         parameters: {
             query?: never;
@@ -20951,7 +21810,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first */
+            /** @description conflict: someone else saved it first; refused: a unit of it is reserved */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -21033,6 +21892,343 @@ export interface operations {
             };
             /** @description Invalid field */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDevelopmentFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every file of the development, newest first; not paginated, because it has at most 50 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentFileListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerDevelopmentFile: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["DevelopmentFileKindDto"];
+            };
+            header: {
+                /** @description Name of the file, percent-encoded (encodeURIComponent). It is a header because addresses reach logs */
+                "X-File-Name": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of a PDF, JPG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentFileResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the development was removed. server_full, with the message to show: the disk is almost full */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field file: wrong type, too large or already 50 files. Field file_name: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeDevelopmentFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased. There is no restore */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the development was removed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewDevelopmentFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file itself, for the page to draw it small; writes an audit record of its own before the first byte */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 300 previews in an hour, counted with the ones of the other files and apart from the openings, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revealDevelopmentFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed URL valid for 2 minutes; writes an audit record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyFileLinkResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 openings in an hour, counted with the ones of the other files, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21233,7 +22429,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first */
+            /** @description conflict: someone else saved it first; refused: it still has units */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22572,6 +23768,886 @@ export interface operations {
             };
             /** @description Not found in this workspace, developments are turned off, or the account is an agency */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listUnits: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                floor_plan_id?: string;
+                /** @description Only the removed ones, instead of the others. */
+                removed?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ones with a reservation first, by its end, and then by block and number. The removed ones only with removed=true */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    addUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddUnitBody"];
+            };
+        };
+        responses: {
+            /** @description Added, available and checked today */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name of the field: missing, too long, a floor plan that is not of this development, or a block and number that another unit has */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A removed one too, with is_removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUnitBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. No deal changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused: another floor plan, while an open deal has the unit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name of the field: missing, too long, a floor plan that is not of this development, or a block and number that another unit has */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeUnit: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, and may be restored. The deals keep the text they have. version is the one of the unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, development registered by someone else, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused: it is reserved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    checkUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitVersionBody"];
+            };
+        };
+        responses: {
+            /** @description Checked with the developer today */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listUnitHistory: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitHistoryListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    renewUnitReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenewReservationBody"];
+            };
+        };
+        responses: {
+            /** @description With the new end. The history keeps both */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused: there is no reservation, or its deal is not open any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description ends_at that is not in the future */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reserveUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReserveUnitBody"];
+            };
+        };
+        responses: {
+            /** @description Reserved, or the answer of an earlier request with the same action_id. One that expired, or whose deal ended, is closed in the same write */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused, with the message to show: it is reserved, it was sold, the deal of its reservation was closed, the deal is not open with this unit, or the deal still has a reservation of another unit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description ends_at that is not in the future, or accepts_missing_registration when the development has no registration */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    releaseUnitReservation: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available again. version is the one of the unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused: there is no reservation, or the person does not see its deal */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restoreUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitVersionBody"];
+            };
+        };
+        responses: {
+            /** @description Back in the development */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, development registered by someone else, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Its floor plan was removed, or another unit has its block and number */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sellUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitVersionBody"];
+            };
+        };
+        responses: {
+            /** @description Sold, by anybody. It closes a reservation that expired or whose deal ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused: it is reserved for a deal that goes on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoUnitSale: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available again. version is the one of the unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30595,7 +32671,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -31311,7 +33387,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the properties, authorizations or files of a rental that would leave are not all in the lists; nothing was recorded, and the page reads getErasureItems again */
+            /** @description conflict: the properties, authorizations, files of a rental, units or reservations that would leave are not all in the lists; nothing was recorded, and the page reads getErasureItems again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -32318,6 +34394,615 @@ export interface operations {
             };
         };
     };
+    listCreciChecks: {
+        parameters: {
+            query: {
+                /** @description waiting or due */
+                list: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 20 in a page, the oldest first: the requests that wait and whose data did not change, or who has to be checked again today or before. The counts are of the two lists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreciCheckListResponse"];
+                };
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    searchCreciChecks: {
+        parameters: {
+            query: {
+                /** @description The two letters of the state */
+                state: string;
+                /** @description The whole number. Spaces, dots, case and the zeros on the left do not matter */
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who was already decided with exactly this number, now or in their history. Up to 20 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreciCheckSearchResponse"];
+                };
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 searches in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getCreciCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is compared, and nothing else of the person: no e-mail, phone, address, account nor link to a file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreciCaseResponse"];
+                };
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, or somebody who never asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 cases in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approveCreciCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreciApprovalBody"];
+            };
+        };
+        responses: {
+            /** @description Checked, and the person gets an e-mail */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, or somebody who never asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: decided by somebody else, the data changed, or another person was checked with this number. refused: their own request, or a card that they did not open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without a source, or without one of the confirmations */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 decisions in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    openCreciCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card, without metadata. The look is recorded before the photo is read, and stays when this answer fails */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": number[];
+                };
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, or somebody who never asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No request of these data waits, or it is of the person who asks (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The photo cannot be read, on card */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 cards in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getCreciCheckPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo of the profile, without metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": number[];
+                };
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, somebody who never asked, or without a photo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The photo cannot be read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 photos in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    refuseCreciCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreciRefusalBody"];
+            };
+        };
+        responses: {
+            /** @description Refused, and the person gets an e-mail */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, or somebody who never asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: decided by somebody else, or the data changed. refused: their own request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A reason that does not serve, or the text of other */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 decisions in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    suspendCreciCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreciSuspensionBody"];
+            };
+        };
+        responses: {
+            /** @description Suspended whatever changed meanwhile, and the person gets an e-mail. Repeating is the same suspension */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, or somebody who never asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: their own, or somebody who was never approved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A reason that does not serve, or the text of other */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 decisions in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    enterPlatform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformEntryBody"];
+            };
+        };
+        responses: {
+            /** @description Entered for 4 hours, only in this session. The code serves once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformEntryResponse"];
+                };
+            };
+            /** @description two_factor_required before looking at the password, or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Wrong password, on password; or a code that does not serve, on code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPlatformEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether this person of our team may enter, and until when they already did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformEntryResponse"];
+                };
+            };
+            /** @description terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, whatever is wrong with the request: never 401 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getProfile: {
         parameters: {
             query?: never;
@@ -32653,6 +35338,84 @@ export interface operations {
             };
             /** @description Storage unavailable */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    requestCreciCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreciCheckRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Our team may open the card from now on; the whole profile comes back */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The review is off, or does not reach this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the profile was saved by another session. refused: already waiting or checked, or the text of the question is another */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The first of the missing items, on its field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 5 requests today, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

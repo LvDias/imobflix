@@ -1,5 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { formatDateTime } from "@/components/shared/date-time";
+import { unitName } from "@/components/shared/property-text";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { propertyFileKinds } from "@/features/customers/shared/components/property-file-kinds";
 import type { components } from "@/lib/api/schema";
@@ -9,6 +10,7 @@ type Preview = Pick<
   | "properties"
   | "erased_property_authorizations"
   | "erased_rental_files"
+  | "leaving_units"
   | "kept_property_authorizations"
   | "kept_property_files"
   | "kept_property_photos"
@@ -51,6 +53,7 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
       <Authorizations id={`${id}-authorizations`} preview={preview} />
       <RentalFiles id={`${id}-rentals`} preview={preview} />
       <RentalMoney id={`${id}-money`} preview={preview} />
+      <LeavingUnits id={`${id}-units`} units={preview.leaving_units} />
       <KeptFiles id={`${id}-files`} preview={preview} />
       {tellsOfFormerOwners && (
         <p id={`${id}-former`}>
@@ -207,6 +210,29 @@ function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: stri
           ))}
         </ul>
         {canRead && isMixed && <p>{closedToAll}</p>}
+      </div>
+    </section>
+  );
+}
+
+// Also with the units turned off: the number of a unit leads to who bought it.
+function LeavingUnits({ id, units }: { id: string; units: Preview["leaving_units"] }) {
+  if (units.length === 0) return null;
+  const reservations = units.reduce((total, { reservation_ids }) => total + reservation_ids.length, 0);
+  return (
+    <section aria-labelledby={`${id}-title`} className="space-y-2">
+      <h3 id={`${id}-title`} className="text-base font-semibold">
+        Unidades que saem do negócio ({units.length})
+      </h3>
+      <div id={id} className="space-y-2">
+        <ul aria-labelledby={`${id}-title`} className="list-disc space-y-2 pl-5">
+          {units.map((unit) => (
+            <li key={unit.id} className="wrap-anywhere">
+              {unitName(unit)}, {unit.development_name}
+            </li>
+          ))}
+        </ul>
+        {reservations > 0 && <p>Reservas que perdem o negócio: {reservations}.</p>}
       </div>
     </section>
   );

@@ -1,5 +1,6 @@
 mod captor_notice;
 mod deal_copies;
+mod deal_units;
 #[cfg(test)]
 mod departed_reads;
 mod departure_columns;
@@ -7,6 +8,7 @@ mod owner_lock;
 pub mod ownership;
 mod photo_row;
 mod postgres_authorization_repository;
+mod postgres_development_file_repository;
 mod postgres_development_repository;
 mod postgres_document_repository;
 mod postgres_owner_repository;
@@ -18,8 +20,10 @@ mod postgres_rental_month_repository;
 mod postgres_rental_repository;
 mod postgres_side_request_repository;
 mod postgres_site_listing_repository;
+mod postgres_unit_repository;
 mod property_row;
 mod rental_fees;
+mod reserved_deals;
 mod seen_by;
 mod site_listing_copy;
 mod site_listing_gate;
@@ -30,8 +34,12 @@ pub use deal_copies::{
     development_copy, hold_development, hold_property, hold_property_owners, linked_floor_plans,
     named_properties, overviewed_properties, property_owners,
 };
+pub use deal_units::{
+    DealReservation, DealUnit, LeftUnits, LinkedUnit, leave_units, linked_unit, units_of_deals,
+};
 pub use owner_lock::{HeldCustomer, NamedCustomer, OwnerLock};
 pub use postgres_authorization_repository::PostgresAuthorizationRepository;
+pub use postgres_development_file_repository::PostgresDevelopmentFileRepository;
 pub use postgres_development_repository::{
     PostgresDevelopmentRepository, PostgresFloorPlanRepository, PostgresPriceListRepository,
 };
@@ -45,5 +53,7 @@ pub use postgres_rental_month_repository::PostgresRentalMonthRepository;
 pub use postgres_rental_repository::PostgresRentalRepository;
 pub use postgres_side_request_repository::PostgresSideRequestRepository;
 pub use postgres_site_listing_repository::PostgresSiteListingRepository;
+pub use postgres_unit_repository::PostgresUnitRepository;
 pub use rental_fees::{RentalFee, RentalFeeKind, rental_fees};
+pub use reserved_deals::ReservedDeals;
 pub use write_door::{MemberLock, WriteDoor, refuse_own_properties};

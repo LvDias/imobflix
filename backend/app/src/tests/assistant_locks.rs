@@ -53,6 +53,10 @@ pub(super) fn operations() -> Vec<(String, String)> {
     let doc = contract();
     let mut found = Vec::new();
     for (path, operations) in doc["paths"].as_object().unwrap() {
+        // Beside the rest of the API, with a gate of its own: `platform_team`.
+        if path.starts_with("/api/platform") {
+            continue;
+        }
         for method in operations.as_object().unwrap().keys() {
             if ["get", "post", "put", "patch", "delete"].contains(&method.as_str()) {
                 found.push((method.to_uppercase(), path.clone()));
@@ -193,12 +197,12 @@ impl Scene {
             .personal_book
             .as_ref()
             .is_some_and(|book| request.contains(book));
-        let turns = [(false, 404), (true, 403)];
-        for (personal_is_on, expected) in &turns[usize::from(!names_the_personal_book)..] {
+        // Off, the book would be 404: with 403, nothing was read before the refusal.
+        for personal_is_on in &[false, true][usize::from(!names_the_personal_book)..] {
             turn_personal_books(&self.pool, self.ana.user_id, *personal_is_on).await;
             let before = stored(&self.pool).await;
             let (status, answer) = call(&self.chat, "", method, uri, body.clone()).await;
-            assert_eq!(status, *expected, "the chat: {method} {uri} {answer}");
+            assert_eq!(status, 403, "the chat: {method} {uri} {answer}");
             assert_eq!(before, stored(&self.pool).await, "{method} {uri}");
         }
     }
@@ -473,8 +477,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         let before = stored(pool).await;
         let (chat, expected) = match ONLY_THE_ROUTE_LOCK.contains(&route.as_str()) {
             true => (&without_a_session, 401),
-            // An agency has no properties, whatever the channel.
-            false if is_agency && of_properties(&path) => (&with_a_session, 404),
+            // An agency has no properties and no site, whatever the channel.
+            false if is_agency && (of_properties(&path) || path.starts_with("/api/site")) => {
+                (&with_a_session, 404)
+            }
             false => (&with_a_session, 403),
         };
         let mut uri = with_ids(&path);
@@ -590,6 +596,76 @@ async fn without_the_route_lock_the_chat_does_not_run_an_agency(pool: PgPool) {
         let (status, answer) = call(&web, session, method, uri, body).await;
         assert!((200..300).contains(&status), "the person: {uri} {answer}");
     }
+}
+
+/// Nothing here exists, so a write that reads anything before the refusal answers 404 or 422, and a new body needs its fields here.
+#[sqlx::test(migrations = false)]
+async fn without_the_route_lock_the_chat_is_refused_before_a_write_of_finance_reads(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = Uuid::now_v7();
+    let day = "2026-01-10";
+    let side = json!({
+        "book": id, "category": id, "subcategory": null, "account": null, "note": null,
+        "description": "Compra", "id": id, "version": 1,
+    });
+    let body = [
+        json!({
+            "action_id": id, "version": 1, "name": "Banco", "kind": "business", "member_ids": [],
+            "left_out_categories": ["Categoria inventada"], "group": "expense", "limit": 100,
+            "closing_day": 10, "due_day": 10,
+        }),
+        json!({
+            "book": id, "category": id, "subcategory": null, "account": id, "card": null,
+            "note": null, "description": "Compra", "payment_method": "pix", "amount": 100,
+            "status": "settled", "frequency": "yearly", "date": day,
+        }),
+        json!({
+            "year": 2026, "month": 1, "months": 6, "notice_day": 10, "responsible": id,
+            "notify": true, "paid_until": null, "is_active": true, "due_date": day,
+            "closing_on": day, "total": 100,
+        }),
+        json!({
+            "balance": 100, "monthly_rate": "1.5", "monthly_payment": 100, "installment": 100,
+            "total_installments": 48, "paid_installments": 30, "next_due_on": day, "number": 31,
+            "value": 100, "valued_on": day,
+        }),
+        json!({
+            "installments": 2, "creci": "12345-F", "creci_state": "GO", "percentage": "40",
+            "lines": [], "sender": side, "receiver": side, "expense": side, "entry": side,
+            "counterpart": side, "side": side,
+        }),
+    ]
+    .into_iter()
+    .fold(json!({}), |body, fields| with(&body, fields));
+    let before = stored(&pool).await;
+    let mut refused = 0;
+    let mut wrong = Vec::new();
+    for (method, path) in operations() {
+        if method == "GET" || !path.starts_with("/api/finance") {
+            continue;
+        }
+        let body = match path.as_str() {
+            path if path.contains("/assets") => with(&body, json!({ "kind": "property" })),
+            path if path.ends_with("/partner") => with(&body, json!({ "amount": null })),
+            "/api/finance/rental-fees/{id}/review" => {
+                with(&body, json!({ "answer": "discarded", "amount": null }))
+            }
+            path if path.contains("/transfers/") => with(&body, json!({ "version": "1" })),
+            _ => body.clone(),
+        };
+        let uri = format!(
+            "{}?version=1&year=2026&month=1&account={id}",
+            with_ids(&path)
+        );
+        let (status, answer) = call(&scene.chat, "", &method, &uri, body).await;
+        if status != 403 {
+            wrong.push(format!("{method} {path} {status} {answer}"));
+        }
+        refused += 1;
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(refused >= 60, "{refused}");
+    assert_eq!(before, stored(&pool).await);
 }
 
 #[sqlx::test(migrations = false)]

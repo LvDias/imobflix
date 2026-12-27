@@ -11,9 +11,9 @@ import type { BrokerRequest } from "../api/use-record";
 import { MemberDeparturesPage } from "./member-departures-page";
 
 type Schemas = components["schemas"];
-const noItems: Schemas["ErasureItemsDto"] = { properties: [], erased_property_authorizations: [], erased_rental_files: [], kept_property_authorizations: [], kept_property_files: [], kept_property_photos: [] };
+const noItems: Schemas["ErasureItemsDto"] = { properties: [], erased_property_authorizations: [], erased_rental_files: [], leaving_units: [], kept_property_authorizations: [], kept_property_files: [], kept_property_photos: [] };
 const owned = (id: string, code: string) => ({ id, code, title: "Casa", is_removed: false, has_left: false, has_other_owners: false });
-const noIds = { erased_property_ids: [], erased_authorization_ids: [], erased_rental_file_ids: [] };
+const noIds = { erased_property_ids: [], erased_authorization_ids: [], erased_rental_file_ids: [], leaving_unit_ids: [], leaving_reservation_ids: [] };
 
 const waiting: BrokerRequest = {
   id: "pedido",

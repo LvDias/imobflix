@@ -100,7 +100,7 @@ const erasure: Schemas["ErasureDto"] = {
 };
 
 const nothingElse = {
-  rentals: [], erased_rental_files: [],
+  rentals: [], erased_rental_files: [], leaving_units: [],
   deals_with_other_people: [], same_person: [], arrived_from: [], properties: [],
   kept_property_files: [], kept_property_photos: [], kept_property_authorizations: [], erased_property_authorizations: [], erases_waiting_files: false, waits_for_rental: false,
 };
@@ -124,7 +124,7 @@ async function serve(
     if (own) return route.fulfill(own);
     const reply = (data: unknown) => route.fulfill({ json: { data } });
     if (path.endsWith("/erasure-items")) {
-      return reply({ properties: [], erased_rental_files: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] } satisfies Schemas["ErasureItemsDto"]);
+      return reply({ properties: [], erased_rental_files: [], leaving_units: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] } satisfies Schemas["ErasureItemsDto"]);
     }
     const list = (data: unknown[]) => route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
     if (path === "me") {

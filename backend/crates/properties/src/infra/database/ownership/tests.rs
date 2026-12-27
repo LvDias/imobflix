@@ -355,6 +355,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "departure_packages: arrived_as arrived_at checked_at content departure_id erased_at id property_id workspace_id",
             "departure_properties: departure_id left_at original_erased_at property_id workspace_id",
             "developers: created_at id name name_key version workspace_id",
+            "development_files: content_type created_at development_id file_name id kind sent_by_member_id size_bytes storage_key workspace_id",
             "development_history: changed_at changed_by_member_id development_id floor_plan_id id kind price_list_id sections workspace_id",
             "developments: action_id catalog_version category city complement created_at deleted_at delivery_month description developer_id differentials district id name photos_version private_notes reference_points registered_by_member_id registration_number removed_by_member_id state street street_number updated_at version works workspace_id zip_code",
             "documents: content_type created_at file_name id kind property_id sent_by_member_id size_bytes storage_key workspace_id",
@@ -379,6 +380,9 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "side_requests: answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id",
             "site_listing_photos: caption photo_id property_id public_key workspace_id",
             "site_listings: accepts_exchange accepts_financing available_from bathrooms bedrooms built_in category changed_at checked_at checked_by_member_id city code_number condominium_fee_cents description district floors furnished guarantees highlight_position is_checked is_chosen parking_spaces private_area private_bathroom property_id property_tax_cents property_tax_period published_at rent_cents rooms sale_price_cents seen_photo_ids source_text_hash state suites title total_area version workspace_id",
+            "unit_history: changed_at changed_by_member_id from_ends_at id kind to_ends_at unit_id workspace_id",
+            "unit_reservations: action_id closed_as closed_at created_at deal_id ends_at id reserved_by_member_id unit_id workspace_id",
+            "units: action_id added_by_member_id block block_key checked_on created_at deleted_at development_id floor floor_plan_id id number number_key price_cents removed_by_member_id sold_at version workspace_id",
         ],
         "decide what the anonymization does with it"
     );

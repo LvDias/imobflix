@@ -6,7 +6,9 @@ use uuid::Uuid;
 
 use super::update::{DealChanges, UpdateDealRequest, UpdateDealUseCase};
 use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryPropertyDirectory};
-use crate::application::ports::{ListedPrice, RegisteredDevelopment, RegisteredFloorPlan};
+use crate::application::ports::{
+    ListedPrice, RegisteredDevelopment, RegisteredFloorPlan, RegisteredUnit,
+};
 use crate::application::repositories::fakes::InMemoryDealRepository;
 use crate::enterprise::entities::{Deal, DealData, Property};
 use crate::enterprise::value_objects::PropertyUse;
@@ -188,6 +190,81 @@ async fn a_floor_plan_gives_its_texts_and_only_a_price_in_force_into_an_empty_va
         alone.data().property.title.as_deref(),
         Some("Parque Inventado")
     );
+}
+
+#[tokio::test]
+async fn a_unit_goes_with_its_floor_plan_and_its_own_price_comes_first() {
+    let workspace_id = Uuid::now_v7();
+    let tower = development("Torre Inventada");
+    let small = floor_plan("Sala 30 m²", Some((40_000_000, true)));
+    let large = floor_plan("Sala 40 m²", Some((59_600_000, true)));
+    let [cheap, of_plan] = [Uuid::now_v7(), Uuid::now_v7()];
+    let of_small = |price_cents| RegisteredUnit {
+        floor_plan_id: small.id,
+        price_cents,
+    };
+    let plans = vec![small.clone(), large.clone()];
+    let directory = || {
+        InMemoryPropertyDirectory::default().with_development(
+            workspace_id,
+            tower.clone(),
+            plans.clone(),
+        )
+    };
+    let with_units = directory()
+        .with_unit(cheap, of_small(Some(39_000_000)))
+        .with_unit(of_plan, of_small(None));
+    let setup = Setup::new(workspace_id, with_units, Property::default());
+    let writer = &setup.writer;
+    let only = |unit_id| DealChanges {
+        unit_id: Some(unit_id),
+        ..DealChanges::default()
+    };
+    let with = |plan: &RegisteredFloorPlan, unit_id| DealChanges {
+        unit_id: Some(Some(unit_id)),
+        ..link(Some(tower.id), Some(plan.id))
+    };
+    for changes in [
+        only(Some(cheap)),
+        with(&large, cheap),
+        with(&small, Uuid::now_v7()),
+    ] {
+        let refused = setup.refused(writer, changes).await;
+        assert_eq!(refused, (422, Some("unit_id".into())));
+    }
+
+    let first = setup.update(writer, with(&small, cheap)).await.unwrap();
+    assert_eq!(first.data().property.unit_id, Some(cheap));
+    assert_eq!(first.data().value_cents, Some(39_000_000));
+    // The number leads to the buyer, and the title outlives the customer.
+    let title = first.data().property.title.as_deref();
+    assert_eq!(title, Some("Torre Inventada, Sala 30 m²"));
+    let changed = setup.update(writer, only(Some(of_plan))).await.unwrap();
+    assert_eq!(changed.data().property.unit_id, Some(of_plan));
+    assert_eq!(changed.data().value_cents, Some(39_000_000));
+
+    for event in setup.deals.events() {
+        let text = event.payload.to_string();
+        assert!(text.contains(r#""unit""#), "{text}");
+        assert!(!text.contains(&cheap.to_string()) && !text.contains(&of_plan.to_string()));
+    }
+    let moved = setup.update(writer, link(Some(tower.id), Some(large.id)));
+    assert_eq!(moved.await.unwrap().data().property.unit_id, None);
+
+    // Turned off, the one that the deal has stays, and none is chosen.
+    let kept = Property {
+        unit_id: Some(cheap),
+        ..first.data().property.clone()
+    };
+    let off = Setup::new(workspace_id, directory(), kept);
+    let refused = off.refused(&off.writer, only(None)).await;
+    assert_eq!(refused, (422, Some("unit_id".into())));
+    let named = DealChanges {
+        property_title: Some(Some("Outro título".into())),
+        ..DealChanges::default()
+    };
+    let named = off.update(&off.writer, named).await.unwrap();
+    assert_eq!(named.data().property.unit_id, Some(cheap));
 }
 
 #[tokio::test]

@@ -39,11 +39,14 @@ export const useMySite = (enabled = true) =>
 export const useSiteForm = () =>
   useQuery({ queryKey: formKey, queryFn: ({ signal }) => answer(api.GET("/api/site/form", { signal })) });
 
-// Only what the site shows of it: the rest is private, and stays out of this cache.
+// Only what the site shows of it, and how the check of the CRECI is: the rest is private, and stays out of this cache.
 export const useBroker = () =>
   useQuery({
     queryKey: [...siteKey, "profile"],
-    queryFn: async ({ signal }) => (await answer(api.GET("/api/profile", { signal }))).public,
+    queryFn: async ({ signal }) => {
+      const profile = await answer(api.GET("/api/profile", { signal }));
+      return { ...profile.public, check_state: profile.creci_check?.state };
+    },
   });
 
 type ListingFilters = { is_chosen?: boolean; only_ready?: boolean; has_hold?: boolean; search?: string };

@@ -101,16 +101,17 @@ pub use ownership_request_repository::{
     OwnershipRequestRepository, RequestAudit, RequestStep,
 };
 pub use privacy_repository::{
-    AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasedProperties,
-    ErasureAudit, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
-    ExportedErasureRequest, ExportedFollowUp, ExportedLandlordMonth, ExportedLandlordTerms,
-    ExportedMadeReferral, ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty,
-    ExportedPropertyDocument, ExportedPropertyPhoto, ExportedReferral, ExportedRentAdjustment,
-    ExportedRental, ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer,
-    ExportedTenantMonth, ExportedTenantReceipt, ItemsToErase, KeptPropertyFile, KeptPropertyPhotos,
-    KeptValue, MergeResult, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
-    PrivacyRepository, PropertiesPreview, PropertyAuthorizations, RemovedContact, RentalLink,
-    RestorationPreview, SamePerson, SameWhatsApp, SharedDeal, ShownToErase,
+    AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, DealReservation, DealUnit, Erased,
+    ErasedProperties, ErasureAudit, Exported, ExportedActivity, ExportedAuthorization,
+    ExportedDeal, ExportedErasureRequest, ExportedFollowUp, ExportedLandlordMonth,
+    ExportedLandlordTerms, ExportedMadeReferral, ExportedOwnershipRequest, ExportedPreviousContact,
+    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedReferral,
+    ExportedRentAdjustment, ExportedRental, ExportedRentalFile, ExportedRentalMonth,
+    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, ItemsToErase,
+    KeptPropertyFile, KeptPropertyPhotos, KeptValue, LeftUnits, MergeResult, OwnedProperty,
+    PendingRental, PersonRental, PersonRentalFile, PrivacyRepository, PropertiesPreview,
+    PropertyAuthorizations, RemovedContact, RentalLink, RestorationPreview, SamePerson,
+    SameWhatsApp, SharedDeal, ShownToErase,
 };
 pub use property_arrival_repository::{
     ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, PropertyArrivalRepository,

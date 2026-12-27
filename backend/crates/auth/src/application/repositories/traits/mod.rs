@@ -1,6 +1,7 @@
 mod agency_rule_repository;
 mod cleanup_repository;
 mod contact_change_repository;
+pub mod creci_check_repository;
 mod invitation_repository;
 mod member_repository;
 mod membership_repository;
@@ -8,6 +9,8 @@ mod notice_repository;
 mod own_data_repository;
 mod password_repository;
 mod person_event_repository;
+pub mod platform_case_repository;
+pub mod platform_entry_repository;
 mod profile_repository;
 mod rate_limit_repository;
 mod session_repository;

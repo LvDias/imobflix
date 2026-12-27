@@ -16,14 +16,28 @@ import {
   valueNotFilled,
 } from "@/features/customers/shared/components/development-texts";
 import { reais } from "@/features/customers/shared/components/history-text";
-import type { ChosenPlan, DevelopmentSlots, FoundDevelopment } from "@/features/customers/shared/components/property-slots";
+import type { ChosenPlan, DealOfUnit, DevelopmentSlots, FoundDevelopment } from "@/features/customers/shared/components/property-slots";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
 import { useFailureReport } from "./failure-report";
 import { quoted, useText, WhatChanges } from "./what-changes";
+
+function dealOfUnit({ closed_on, id, linked_development: linked, loss_reason, version }: Deal): DealOfUnit | undefined {
+  if (!linked?.floor_plan || linked.is_removed || linked.floor_plan.is_removed) return undefined;
+  return {
+    id,
+    version,
+    is_open: !closed_on && !loss_reason,
+    is_closed: Boolean(closed_on),
+    development_id: linked.id,
+    floor_plan_id: linked.floor_plan.id,
+    unit_id: linked.unit_id ?? null,
+  };
+}
 
 export function DevelopmentLink({
   deal,
@@ -35,6 +49,9 @@ export function DevelopmentLink({
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const control = useSheet(headingRef);
+  const { canReadUnits } = usePropertyAccess();
+  const { reload, update } = useDealWrites(deal.id);
+  const withUnit = canReadUnits ? dealOfUnit(deal) : undefined;
   // Only the floor plan is missing: the search is skipped.
   const [start, setStart] = useState<FoundDevelopment | null>(null);
   const { closed_on, linked_development: linked } = deal;
@@ -67,6 +84,17 @@ export function DevelopmentLink({
           )}
           <PriceOfToday deal={deal} />
         </div>
+      )}
+      {withUnit && (
+        <slots.Unit
+          deal={withUnit}
+          onChoose={(version, unit_id) => update(version, { unit_id })}
+          onReload={async () => {
+            const current = await reload();
+            return current && dealOfUnit(current);
+          }}
+          headingRef={headingRef}
+        />
       )}
       {!closed_on && (
         <div className="flex flex-wrap gap-2">

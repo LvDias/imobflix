@@ -31,6 +31,7 @@ impl<D: PositionData> UpdatePositionUseCase<D> {
         actor: &Actor,
         request: UpdatePositionRequest<D>,
     ) -> Result<UpdatePositionResponse<D>, UseCaseError> {
+        actor.require_change()?;
         let before = self.desk.find(actor, request.book_id, request.id).await?;
         ensure_version(&before, request.version)?;
         let kept = before.data().card_id();

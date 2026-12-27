@@ -50,6 +50,7 @@ export function renderSignedIn(
   visits_enabled?: boolean,
   proposals_enabled?: boolean,
   contract_templates_enabled = false,
+  development_units_enabled = false,
 ) {
   const client = createQueryClient();
   client.setDefaultOptions({ ...client.getDefaultOptions(), queries: { retry: false } });
@@ -62,6 +63,7 @@ export function renderSignedIn(
     can_register_properties: properties_enabled && permissions.includes("property:write"),
     departures_enabled: true,
     developments_enabled,
+    development_units_enabled,
     rental_months_enabled,
     rental_fees_enabled: false,
     visits_enabled,

@@ -66,6 +66,8 @@ pub enum MissingItem {
     Photo,
     Address,
     ServiceArea,
+    /// Our team has to check the CRECI, for the first time or again.
+    CreciCheck,
 }
 
 /// Why a chosen property is out of the site in every purpose.

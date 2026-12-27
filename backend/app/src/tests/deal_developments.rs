@@ -9,13 +9,19 @@ use super::*;
 
 const EVERY_LIST_STARTED: &str = "2026-01-01";
 
-async fn sent(router: &Router, session: &str, method: &str, uri: &str, body: Value) -> Value {
+pub(super) async fn sent(
+    router: &Router,
+    session: &str,
+    method: &str,
+    uri: &str,
+    body: Value,
+) -> Value {
     let (status, answer) = call(router, session, method, uri, body).await;
     assert!((200..300).contains(&status), "{method} {uri}: {answer}");
     answer["data"].clone()
 }
 
-fn id(data: &Value) -> String {
+pub(super) fn id(data: &Value) -> String {
     data["id"].as_str().unwrap().into()
 }
 
@@ -25,7 +31,7 @@ fn plan(name: &str) -> Value {
 }
 
 /// A development with one floor plan, both at version 1, with the catalog at version 2.
-async fn launch(router: &Router, session: &str, name: &str) -> (String, String) {
+pub(super) async fn launch(router: &Router, session: &str, name: &str) -> (String, String) {
     let body = json!({
         "action_id": Uuid::now_v7(), "name": name, "developer_name": "Construtora Exemplo",
         "category": "apartment", "state": "GO", "city": "Goiânia", "district": "Setor Bueno",
@@ -45,12 +51,12 @@ fn price_list(plan: &str, catalog_version: i64, ends_on: Value) -> Value {
     })
 }
 
-fn card(number: u8, development: &str, plan: Option<&str>) -> Value {
+pub(super) fn card(number: u8, development: &str, plan: Option<&str>) -> Value {
     json!({ "name": "Ana Cliente", "whatsapp": format!("629000000{number:02}"),
         "development_id": development, "floor_plan_id": plan })
 }
 
-async fn linked(router: &Router, session: &str, card: Value) -> String {
+pub(super) async fn linked(router: &Router, session: &str, card: Value) -> String {
     let (status, created) = deal(router, session, card).await;
     assert_eq!(status, 201, "{created}");
     format!("/api/deals/{}", id(&created["data"]))
@@ -94,6 +100,7 @@ async fn a_launch_is_sold_from_the_card_to_the_closing(pool: PgPool) {
                 "id": tower, "name": "Torre Inventada", "developer_name": "Construtora Exemplo",
                 "is_removed": false,
                 "floor_plan": { "id": plan, "name": "2 quartos", "is_removed": false },
+                "unit_id": null,
                 "current_price": { "price_cents": 59_600_000, "state": "in_force", "ends_on": null },
             }),
         ),

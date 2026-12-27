@@ -29,6 +29,7 @@ impl UpdateEntryUseCase {
         actor: &Actor,
         request: UpdateEntryRequest,
     ) -> Result<UpdateEntryResponse, UseCaseError> {
+        actor.require_change()?;
         let entry = self
             .desk
             .find_to_change(actor, request.book_id, request.id)

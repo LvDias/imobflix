@@ -141,6 +141,7 @@ What the script copies from the current database:
 | Requests to erase data of a person | as they are now, with their terms and answers. A version from before `customers.erasure_requests` has no place for them, and they are lost. One that has the table without `departed_at` or `agreed_at` has no place for what they say: if any request has one of them, step 6 ends with `ERROR` and applies nothing |
 | Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost. One from before `customers.broker_requests` loses only the notices of what a person who left passed on, and one from before `property_id` in that table only the ones about a property. The notice of a property registered after the backup is lost with it |
 | Accounts that Imobflix suspended | as they are now. A version from before `auth.workspaces.suspended_at` has no place for them: if one is suspended, step 6 ends with `ERROR`, `an account is suspended`, and applies nothing. See "An account is suspended", below |
+| The checks of the CRECI, who is in our team, and who of it looked at each case and card | as they are now. The checks of somebody who signed up after the backup are lost with the sign-up. A version from before `auth.creci_checks` has no place for them: if somebody is barred, step 6 ends with `ERROR`, `a CRECI is barred`, and applies nothing. When it is the current database that has no place for them, and the backup has checks, it ends with `the backup has CRECI checks`. See "A CRECI is barred", below, for both |
 | Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing. The same for one that has `customers.departure_contacts` without `original_erased_at` or `document_hash`, if any customer who left has one of them |
 | Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back, and who was erased is no longer among the ones who arrived, on the page of who left. When the agency had already erased its copy, 30 days after the departure, they come back from the package of the backup, or from the original there; with neither, or when they or somebody of the same deal asked to be erased, they go to the list below. **Three limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and one whose copy the agency erased because the customer asked does not come back |
 | What a person who left recorded that a customer asked for | as it is now, open or answered. A version from before `customers.broker_requests` has no place for it: if any of them is a request to erase, answered or not, step 6 ends with `ERROR` and applies nothing. Only a correction is lost: read it in the copy of step 4 |
@@ -161,6 +162,8 @@ What the script copies from the current database:
 | Sites of brokers | on or off, look, templates and addresses as they are now: one turned off stays off, and no address of a site can be chosen by another account. A version from before `sites.addresses` would free them, and the script stops, with nothing changed |
 | Properties on the site of their broker | the ones on it now, with the photos chosen now: one taken off stays off. Price, areas and place are the ones of the property after the restore, and one with another city or district leaves the site until the broker checks it again |
 | Developments, developers, floor plans and price lists | all of them as they are now, also the ones registered after the backup: no old price is in force again, and what was removed stays removed. A deal goes back to the backup, with the development and the floor plan it had there. A version from before `properties.developments` has no place for them: they are only in the copy of step 4, the list below has their ids, and less than an hour after the Deploy the API erases their images for good |
+| Files of a development | as they are now, while the development exists. An erased one stays erased. A version from before `properties.development_files` has no place for them: they are only in the copy of step 4, no list below has them, and that version leaves them in the storage. The next version that has the table erases them there |
+| Units of a development and their reservations | all of them as they are now, also the ones registered after the backup, and a customer anonymized after it is in none of them. A deal goes back to the unit it had in the backup, unless it lost it since. A reservation of a deal registered after the backup stays, without the deal, and the broker answers it. A version from before `properties.units` has no place for them: they are only in the copy of step 4, and the list below has their ids |
 | Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |
 
 It ends with a list of what needs a person:
@@ -196,7 +199,8 @@ It ends with a list of what needs a person:
 | rental left without somebody | that customer was registered after the backup, and is lost: register them again and add them in "Corrigir". A rental with somebody anonymized does not change: keep the proof in the copy of step 4 |
 | rental to check who is in it | a merge was undone and the backup does not say which of the customers it was, so all of them are in it. Do the merge again if they are the same person, or take the wrong one out in "Corrigir". None of them can be anonymized before that |
 | `site that was lost, whose addresses are to be reserved` | its account was registered after the backup, and is lost. **Before step 7, reserve its addresses with the command of "The addresses of a lost site", below this table:** without it somebody else may choose one, and a card of the broker would open the site of that person. The broker signs up again and chooses another address |
-| `development that was lost` | the version has no developments, or its account was lost: it is only in the copy of step 4. Before the Deploy, decide whether to restore a version that has them, because their images are erased less than an hour after it. Otherwise register it again, with its floor plans and the price list that the developer confirms |
+| `development that was lost` | the version has no developments, or its account was lost: it is only in the copy of step 4. Before the Deploy, decide whether to restore a version that has them, because their images are erased less than an hour after it. Otherwise register it again, with its floor plans, its files and the price list that the developer confirms |
+| `unit of a development that was lost` | the version has no units: it is only in the copy of step 4. Register it again, and before anything else check its reservation with the developer |
 | property only for sale with a rental in force | in the backup it was only for sale. The restore made it for sale and rent, because of the rental: check the purpose and the prices |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
 
@@ -262,6 +266,27 @@ docker exec -i <postgres container> psql -U imobflix -d imobflix -At -v ON_ERROR
 There is one `UPDATE` for each broker who looked after a property of their own, with how many went back to them: `UPDATE 0` is a broker who was not lost, or who is not in the team again. The last line says how many still wait. With an `ERROR`, nothing was changed: ask for help. It can be run again when another person comes back.
 
 It only gives a property to the same e-mail, in the same account, and only when the old membership is not in the database at all. **A person who came back with another e-mail gets nothing:** do not change the command, ask for help. It never gives the property to the agency nor to anybody else, and the system does not record it: write down the day and the numbers. Customers of the property that somebody else brought stay hidden from the broker: the agency checks them.
+
+### A CRECI is barred
+
+When step 6 ends with `a CRECI is barred`, the restored database has no place for it, and what our team took off the air would come back. Nothing was applied. As in "An account is suspended", below, prefer a version that has `backend/crates/auth/migrations/20261231100000_creci_checks.sql`, with a backup made after it. **Only Luan decides to go on without it.** Then, with the site closed:
+
+1. Write down who is barred, only ids and days, outside the database. An empty day is somebody who was approved and changed the data after it:
+
+   ```
+   docker exec <postgres> psql -U imobflix -d imobflix_before -c "SELECT c.user_id, c.barred_at FROM auth.creci_checks c LEFT JOIN auth.broker_profiles p ON p.user_id = c.user_id WHERE c.barred_at IS NOT NULL OR (c.decision = 'approved' AND (c.full_name, c.professional_name, c.document_type, c.document, c.creci_number, c.creci_state, c.creci_type) IS DISTINCT FROM (p.full_name, p.professional_name, p.document_type, p.document, p.creci_number, p.creci_state, p.creci_type))"
+   ```
+
+2. Take the accounts of these people out of `BROKER_SITES_WORKSPACES`, in the panel. That version knows nothing else about them.
+3. Erase the checks **only in `imobflix_before`**, and run step 6 again. They stay in the copy of step 4:
+
+   ```
+   docker exec <postgres> psql -U imobflix -d imobflix_before -v ON_ERROR_STOP=1 -c "DELETE FROM auth.creci_checks"
+   ```
+
+If you give up and put `imobflix_before` back as the current database, ask for help first: its checks come back from that copy.
+
+**When it ends with `the backup has CRECI checks`,** it is the other way around: the site was on a version without `auth.creci_checks`, and the backup is from one that has it. Keeping the current data would erase the checks of the backup, and who was barred with them. Nothing was applied. **Only Luan decides to go on.** Do the same three steps with the database just restored, `-d imobflix`, in the place of `imobflix_before`: write down who is barred, take their accounts out of `BROKER_SITES_WORKSPACES`, erase the checks and run step 6 again. The checks stay in the backup file, and who was checked asks again. **The team is empty after it,** because the version that was on the air had none: add each person again, as in "After a restore" of `platform-team.md`.
 
 ### An account is suspended
 
@@ -471,7 +496,8 @@ Before giving anyone access back, ask the owner of each account [confirm with le
 - who is still on the team, with which role and finance access: whoever left is back in this database. End those memberships first;
 - which customers were erased on request since the backup, to erase them again;
 - which customers and properties were removed since the backup, because they are visible again. The codes of properties given after it will be given again, to other ones;
-- which developments and floor plans were removed since the backup, and what the price lists are now: an old one may be in force again.
+- which developments and floor plans were removed since the backup, and what the price lists are now: an old one may be in force again;
+- which units were reserved, released or sold since the backup, to check each one with the developer.
 
 Then the people. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account. This shows who is locked, with the `id` that the last command uses:
 

@@ -133,6 +133,12 @@ options!(DocumentKind {
     FloorPlan = "floor_plan",
     Other = "other",
 });
+options!(DevelopmentFileKind {
+    Book = "book",
+    PriceList = "price_list",
+    Specifications = "specifications",
+    Other = "other",
+});
 options!(AuthorizationField {
     Signers = "signers",
     GivenTo = "given_to",
@@ -220,6 +226,19 @@ options!(DevelopmentEventKind {
     PriceListAdded = "price_list_added",
     PriceListCorrected = "price_list_corrected",
     PriceListRemoved = "price_list_removed",
+});
+options!(UnitEventKind {
+    Added = "added",
+    Changed = "changed",
+    Checked = "checked",
+    Reserved = "reserved",
+    Renewed = "renewed",
+    Released = "released",
+    Replaced = "replaced",
+    Sold = "sold",
+    SaleUndone = "sale_undone",
+    Removed = "removed",
+    Restored = "restored",
 });
 options!(DevelopmentSection {
     Data = "data",

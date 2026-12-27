@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 use customers::{
     ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside,
-    Departed, DepartedProperty, DepartureProperty, ErasedProperties, Exported,
-    ExportedAuthorization, ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty,
-    ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental,
-    ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantMonth,
-    ExportedTenantReceipt, FileOutside, KeptOriginals, KeptPropertyFile, KeptPropertyPhotos,
-    OwnedProperties, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
-    PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
+    DealReservation, DealUnit, Departed, DepartedProperty, DepartureProperty, ErasedProperties,
+    Exported, ExportedAuthorization, ExportedLandlordMonth, ExportedLandlordTerms,
+    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment,
+    ExportedRental, ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer,
+    ExportedTenantMonth, ExportedTenantReceipt, FileOutside, KeptOriginals, KeptPropertyFile,
+    KeptPropertyPhotos, LeftUnits, OwnedProperties, OwnedProperty, PendingRental, PersonRental,
+    PersonRentalFile, PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
     PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyPackage, PropertyToCopy,
     RentalLink, RentalsOnTheWay, StoredFile,
 };
@@ -590,6 +590,49 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::developer_names(conn, workspace_id, development_ids).await
     }
 
+    async fn units_of(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        deal_ids: &[Uuid],
+        unit_ids: &[Uuid],
+    ) -> Result<Vec<DealUnit>, UseCaseError> {
+        let units = properties::units_of_deals(conn, workspace_id, deal_ids, unit_ids).await?;
+        let units = units.into_iter().map(|unit| DealUnit {
+            id: unit.id,
+            block: unit.block,
+            number: unit.number,
+            development_name: unit.development_name,
+            reservations: unit
+                .reservations
+                .into_iter()
+                .map(|one| DealReservation {
+                    id: one.id,
+                    deal_id: one.deal_id,
+                    created_at: one.created_at,
+                    ends_at: one.ends_at,
+                    closed_at: one.closed_at,
+                    closed_as: one.closed_as,
+                })
+                .collect(),
+        });
+        Ok(units.collect())
+    }
+
+    async fn leave_units(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        deal_ids: &[Uuid],
+        unit_ids: &[Uuid],
+    ) -> Result<LeftUnits, UseCaseError> {
+        let left = properties::leave_units(conn, workspace_id, deal_ids, unit_ids).await?;
+        Ok(LeftUnits {
+            unit_ids: left.unit_ids,
+            reservation_ids: left.reservation_ids,
+        })
+    }
+
     async fn list_rentals(
         &self,
         conn: &mut PgConnection,
@@ -795,6 +838,8 @@ impl OwnedProperties for PropertiesOfCustomers {
             pending_rentals: pending.collect(),
             erases_waiting_files,
             kept_on_the_way: None,
+            // Asked by the deals, with `units_of`.
+            leaving_units: Vec::new(),
         })
     }
 
