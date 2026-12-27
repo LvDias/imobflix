@@ -75,10 +75,11 @@ function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved:
     defaultValues: {
       title: draft.site_title ?? "",
       description: draft.site_description ?? "",
-      // Never chosen before, all of them start marked. One without an image is still being prepared, or failed.
+      // Never chosen before, all of them start marked. One without an image is still being prepared, or failed, and the
+      // server refuses it: it has no box to be unmarked.
       photos: photos.map(({ caption, images, is_chosen, photo_id }) => ({
         photo_id,
-        is_chosen: is_chosen || (version === 0 && images.length > 0),
+        is_chosen: images.length > 0 && (is_chosen || version === 0),
         caption: caption ?? "",
       })),
       is_checked: false,
@@ -170,6 +171,12 @@ function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved:
           <p className="text-sm font-semibold">
             {new_photos === 1 ? "1 foto nova não está no site." : `${new_photos} fotos novas não estão no site.`} Marque as que devem aparecer.
           </p>
+        )}
+        {/* Only of the server: the marks and the captions have their own place. */}
+        {errors.photos?.message && (
+          <div ref={focusOnMount} tabIndex={-1}>
+            <FormAlert>{errors.photos.message}</FormAlert>
+          </div>
         )}
         <ul className="grid gap-4 sm:grid-cols-2">
           {photos.map(({ images, photo_id }, index) => (

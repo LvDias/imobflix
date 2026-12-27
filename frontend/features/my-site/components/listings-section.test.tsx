@@ -171,6 +171,28 @@ describe("checking the texts", () => {
   });
 });
 
+it("does not send a photo without an image, and shows the refusal of the photos", async () => {
+  const [ready, failed] = draft().photos;
+  given = draft({ photos: [ready, { ...failed, images: [] }] });
+  open({ chosen: [listing()], checking: listing().property_id });
+  const why = "Uma das fotos não está mais no imóvel ou ainda não está pronta. Atualize a página.";
+  server.use(
+    http.put(
+      "*/api/site/listings/:id",
+      async ({ request }) => {
+        sent.push({ what: "refused", body: await request.json() });
+        return refuse(422, why, "photos", "validation_error");
+      },
+      { once: true },
+    ),
+  );
+  const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+  await userEvent.click(await sheet.findByRole("checkbox", { name: check }));
+  await click("Salvar", sheet);
+  expect((await sheet.findByText(why)).closest("[tabindex]")).toHaveFocus();
+  expect(sent[0].body).toMatchObject({ photos: [{ photo_id: ready.photo_id, caption: ready.caption }] });
+});
+
 it("shows, before the check, everything of the property that the site shows", async () => {
   open({ chosen: [listing()], checking: listing().property_id });
   server.use(
