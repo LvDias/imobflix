@@ -137,7 +137,7 @@ for (const [who, access] of Object.entries({
 })) {
   test(`${who}: status, headers and source are the ones of an address that does not exist`, async ({ request }) => {
     const cookie = access && `__Host-access=${access}`;
-    for (const rest of ["", "/creci", `/creci/${ana}`, "/nada-aqui"]) {
+    for (const rest of ["", "/creci", `/creci/${ana}`, "/creci/%E0%A4%A", "/nada-aqui"]) {
       const area = await answerTo(request, `/equipe${rest}`, { asked: "equipe", cookie });
       expect(area, rest).toEqual(await answerTo(request, `/ninguem${rest}`, { asked: "ninguem", cookie }));
       expect(area.status).toBe(404);

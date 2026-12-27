@@ -85,6 +85,10 @@
 		reverse_proxy imobflix-web:3000 {
 			# The site repeats it to the API, which counts the visits of each address. The default would end in EasyPanel's.
 			header_up X-Forwarded-For {client_ip}
+			# To a request with `RSC: 1` Next tells where it sent an address, and only for `/equipe` that says that
+			# the area exists.
+			header_down -X-Nextjs-Rewritten-Path
+			header_down -X-Nextjs-Rewritten-Query
 		}
 	}
 

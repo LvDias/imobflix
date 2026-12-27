@@ -5,8 +5,9 @@ export const outsiderHeader = "x-outsider";
 
 export function isTeamAddress(pathname: string) {
   try {
-    // Next also opens a page by its address with letters written as `%65`.
-    return /^\/equipe(\/|$)/.test(decodeURIComponent(pathname));
+    // Next also opens a page by its address with letters written as `%65`. Only the first part: what does not decode after it
+    // is of the area too.
+    return /^equipe(\/|$)/.test(decodeURIComponent(pathname.split("/")[1] ?? ""));
   } catch {
     return false;
   }
