@@ -891,7 +891,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; property_id is the one of a registered property, and development_id of a development, refused without property:read or while developments are turned off */
+        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; new_leads=true keeps only the open deals of who wrote through a form in the last days and nobody acted on since; property_id is the one of a registered property, and development_id of a development, refused without property:read or while developments are turned off */
         get: operations["listDeals"];
         put?: never;
         post: operations["createDeal"];
@@ -7393,6 +7393,13 @@ export interface components {
             value_cents?: number | null;
             /** Format: int64 */
             version: number;
+            /** @description Only in listDeals with new_leads: who wrote at waiting_since, who may not be the main customer of the deal. */
+            waiting_name?: string | null;
+            /**
+             * Format: date-time
+             * @description Only in listDeals with new_leads: when the person wrote, the first time that nobody acted on.
+             */
+            waiting_since?: string | null;
         };
         /** @description Of what `meta.total` counts, in all the pages. The lost ones are the rest. */
         DealCountsDto: {
@@ -17884,7 +17891,8 @@ export interface operations {
                 development_id?: string;
                 stage_id?: string;
                 stopped?: boolean;
-                sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped" | "open_first";
+                new_leads?: boolean;
+                sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped" | "open_first" | "longest_waiting";
             };
             header?: never;
             path?: never;
@@ -17892,7 +17900,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before */
+            /** @description OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before; longest_waiting is for new_leads */
             200: {
                 headers: {
                     [name: string]: unknown;

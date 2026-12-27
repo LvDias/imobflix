@@ -3,6 +3,7 @@ import {
   ArrivalsBlock,
   BirthdaysBlock,
   FirstCustomer,
+  NewLeadsBlock,
   NextSteps,
   DeparturesBlock,
   NoticesBlock,
@@ -50,6 +51,7 @@ export default function Page() {
       <RequestTermsBlock />
       <MyArrivalsBlock />
       <ErasuresBlock />
+      <NewLeadsBlock />
       <ArrivalsBlock />
       <PropertyArrivalsBlock />
       <RequestsBlock />
