@@ -30,7 +30,9 @@ function Watch() {
         if (event.type !== "updated" || event.action.type !== "error" || !area.isOfArea(event.query.queryKey)) return;
         if (refusalOf(event.action.error) !== "gone") return;
         const { query } = event;
-        if (query.state.data !== undefined) query.setState({ data: undefined, dataUpdatedAt: 0 });
+        // The draft is of a property of the account itself, and the form over it has what the person typed.
+        const isDraft = query.queryKey.includes("draft");
+        if (query.state.data !== undefined && !isDraft) query.setState({ data: undefined, dataUpdatedAt: 0 });
         const isOwn = query.queryKey[1] === participationKey[1];
         void queryClient.invalidateQueries({ queryKey: isOwn ? currentUserKey : participationKey });
       }),

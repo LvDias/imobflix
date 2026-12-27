@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { http, HttpResponse } from "msw";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -527,6 +528,24 @@ describe("in the record of the property", () => {
     renderAs(section());
     expect(await screen.findByText("Quem vê: todos os corretores.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Abrir em Meus no catálogo" })).toHaveAttribute("href", "/imoveis/catalogo/meus");
+  });
+
+  it("reads it again after a change of the property in the same page", async () => {
+    const { state } = serveDesk({ offered: [row()] });
+    const Changing = () => {
+      const [version, setVersion] = useState(flat.version);
+      return (
+        <>
+          <button onClick={() => setVersion(version + 1)}>Vender</button>
+          {section({ ...flat, version })}
+        </>
+      );
+    };
+    renderAs(<Changing />);
+    await screen.findByText("Quem vê: todos os corretores.");
+    state.offered = [];
+    await press("Vender");
+    expect(await screen.findByText("Este imóvel não está no catálogo.")).toBeInTheDocument();
   });
 
   it.each([

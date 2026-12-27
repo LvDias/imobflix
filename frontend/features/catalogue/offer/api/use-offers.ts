@@ -42,9 +42,10 @@ export const useRestored = () =>
   });
 
 // The list, and not the draft, whose reading is written in the audit. Null: it is not in the catalogue.
-export const useOfferOf = ({ code, id }: { code: string; id: string }, enabled: boolean) =>
+// By the version too: a price or a status changed in the same page changes it.
+export const useOfferOf = ({ code, id, version }: { code: string; id: string; version: number }, enabled: boolean) =>
   useQuery({
-    queryKey: [...deskKey, "of", id],
+    queryKey: [...deskKey, "of", id, version],
     queryFn: async ({ signal }) => {
       const { data } = await readDesk({ is_offered: true, search: code, page: 1, per_page: 20 }, signal);
       return data.find(({ property_id }) => property_id === id) ?? null;

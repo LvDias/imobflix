@@ -35,7 +35,8 @@ type Props = {
 };
 
 export function ListingForm({ Preview, ...props }: Props & { Preview?: Preview }) {
-  const mayOffer = useMayOffer();
+  // As it was when it opened: the other form would start without what was typed.
+  const [mayOffer] = useState(useMayOffer());
   return mayOffer && Preview ? <FormOfBoth {...props} Preview={Preview} /> : <SiteForm {...props} />;
 }
 
@@ -53,7 +54,9 @@ function FormOfBoth(props: Props & { Preview: Preview }) {
 function SaleForm(props: Props & { Preview: Preview }) {
   const { data, error } = useDeskDraft(props.id);
   // Read again under a form that is open, it does not take away what was typed.
-  return !data && error instanceof ApiError && error.status === 404 ? <SiteForm {...props} /> : <OfferForm {...props} />;
+  const [isOnlyOfSite, setOnlyOfSite] = useState(false);
+  if (!isOnlyOfSite && !data && error instanceof ApiError && error.status === 404) setOnlyOfSite(true);
+  return isOnlyOfSite ? <SiteForm {...props} /> : <OfferForm {...props} />;
 }
 
 function SiteForm({ id, onSaved, titleRef }: Props) {

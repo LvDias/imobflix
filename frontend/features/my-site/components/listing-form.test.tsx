@@ -1,8 +1,9 @@
 import { http, HttpResponse } from "msw";
 import { useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   checkLabel,
   draft as deskDraft,
@@ -11,7 +12,10 @@ import {
   renderAs,
   serveDesk,
 } from "@/features/catalogue/offer/components/test-support";
+import { CatalogueWatch } from "@/features/catalogue/shared/components/catalogue-watch";
 import { flat } from "@/features/properties/shared/test-support";
+import { deskDraftKey } from "@/lib/catalogue-keys";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import { ListingForm } from "./listing-form";
 import { draft, listing } from "./test-support";
@@ -103,4 +107,51 @@ it.each<[string, () => void]>([
   renderAs(<Form />, { site_enabled: true });
   expect(await screen.findByRole("textbox", { name: "Título no site" })).toBeInTheDocument();
   expect(screen.queryByText(/^Etapa/)).not.toBeInTheDocument();
+});
+
+describe("under a form that is open", () => {
+  const typed = "Casa clara";
+  const isDraft = (path: string) => path === `/api/catalogue/desk/${flat.id}`;
+
+  function OpenForm() {
+    const client = useQueryClient();
+    const turnOff = () => client.setQueryData<object>(currentUserKey, (user) => ({ ...user, catalogue_enabled: false }));
+    return (
+      <>
+        <CatalogueWatch />
+        <Form />
+        <button onClick={() => void client.refetchQueries({ queryKey: deskDraftKey(flat.id) })}>Ler de novo</button>
+        <button onClick={turnOff}>Desligar o catálogo</button>
+      </>
+    );
+  }
+
+  async function typeIn(name: string) {
+    renderAs(<OpenForm />, { site_enabled: true });
+    const title = await screen.findByRole("textbox", { name });
+    await userEvent.clear(title);
+    await userEvent.type(title, typed);
+  }
+
+  it("keeps what was typed when the account no longer takes part", async () => {
+    await typeIn("Título");
+    server.use(http.get("*/api/catalogue/desk/:id", () => refuse(404)));
+    await userEvent.click(screen.getByRole("button", { name: "Ler de novo" }));
+    expect(await screen.findByText("Não foi possível atualizar este imóvel.")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Título" })).toHaveValue(typed);
+  });
+
+  it("keeps what was typed when the catalogue is turned off", async () => {
+    await typeIn("Título");
+    await userEvent.click(screen.getByRole("button", { name: "Desligar o catálogo" }));
+    expect(screen.getByRole("textbox", { name: "Título" })).toHaveValue(typed);
+  });
+
+  it("keeps what was typed in the form of the site while the catalogue is asked again", async () => {
+    server.use(http.get("*/api/catalogue/desk/:id", () => refuse(404)));
+    await typeIn("Título no site");
+    await userEvent.click(screen.getByRole("button", { name: "Ler de novo" }));
+    await waitFor(() => expect(asked.filter(isDraft)).toHaveLength(2));
+    expect(screen.getByRole("textbox", { name: "Título no site" })).toHaveValue(typed);
+  });
 });

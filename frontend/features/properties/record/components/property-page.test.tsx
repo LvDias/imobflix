@@ -447,10 +447,10 @@ describe("in an agency", () => {
     expect(screen.queryByRole("button", { name: /Editar|Mudar situação|Enviar fotos/ })).not.toBeInTheDocument();
   });
 
-  it("forgets the properties of a customer that list the one the person does not see any more", async () => {
+  it.each(["contact-properties", "referred-properties"])("forgets the %s that list the one the person does not see any more", async (family) => {
     const { client } = openIn(captor);
     await section("Anotações internas");
-    const of = (id: string) => ["customers", "contact-properties", id];
+    const of = (id: string) => ["customers", family, id];
     const page = (id: string) => ({ pages: [{ data: [{ id }], meta: { page: 1, per_page: 20, total: 1 } }], pageParams: [1] });
     client.setQueryData(of("bia"), page(flat.id));
     client.setQueryData(of("caio"), page("outro"));
@@ -1192,6 +1192,7 @@ describe("a property that the API refuses after it was read", () => {
   ];
   const list = ["properties", "list", {}, 1, 20];
   const ofCustomer = ["customers", "contact-properties", "bia"];
+  const referred = ["customers", "referred-properties", "bia"];
   const contact = ["customers", "contact", "bia"];
   // A whole page, because the history on the screen reads it by pages.
   const before = { pages: [{ data: [], meta: { page: 1, per_page: 20, total: 0 } }], pageParams: [1] };
@@ -1204,7 +1205,7 @@ describe("a property that the API refuses after it was read", () => {
   ])("%s: takes away what was read, and it does not come back after a failure", async (_, answer, title, keepsOthers) => {
     const { client } = open();
     await section("Preços");
-    for (const key of [...readings(flat.id), ...readings("outro"), propertyKey("outro"), list, ofCustomer, contact]) {
+    for (const key of [...readings(flat.id), ...readings("outro"), propertyKey("outro"), list, ofCustomer, referred, contact]) {
       client.setQueryData(key, before);
     }
     server.use(http.get(at, answer));
@@ -1213,7 +1214,7 @@ describe("a property that the API refuses after it was read", () => {
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis");
     expect(screen.queryByRole("region", { name: "Preços" })).not.toBeInTheDocument();
     for (const key of [propertyKey(flat.id), ...readings(flat.id)]) expect(client.getQueryData(key), String(key)).toBeUndefined();
-    for (const key of [propertyKey("outro"), ...readings("outro"), list, ofCustomer]) {
+    for (const key of [propertyKey("outro"), ...readings("outro"), list, ofCustomer, referred]) {
       expect(client.getQueryData(key) !== undefined, String(key)).toBe(keepsOthers);
     }
     expect(client.getQueryData(contact)).toBeDefined();

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
@@ -107,7 +108,7 @@ const rental: Schemas["PropertyRentalDto"] = {
   created_at: "2026-01-01T12:00:00Z",
 };
 
-async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false, hasRental = true, isReferred = false, rentalNow = {} as Partial<typeof rental> } = {}) {
+async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false, hasRental = true, isReferred = false, features = {} as Partial<typeof owner>, rentalNow = {} as Partial<typeof rental> } = {}) {
   let isOnlyOwner = false;
   let undone: Partial<typeof rental> = {};
   let version = 1;
@@ -116,7 +117,7 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
   const addresses: string[] = [];
   page.on("request", (request) => addresses.push(request.url()));
   const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
-  const user = { ...owner, properties_enabled: true, can_register_properties: true, workspace: { ...owner.workspace, permissions } };
+  const user = { ...owner, ...features, properties_enabled: true, can_register_properties: true, workspace: { ...owner.workspace, permissions } };
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/api/", "");
@@ -441,6 +442,39 @@ for (const width of [320, 1280]) {
     }
   });
 }
+
+test("a property with every section on goes on working when one of them fails, at 320px", async ({ page }) => {
+  await serve(page, { isReferred: true, features: { catalogue_enabled: true, property_match_enabled: true, ad_texts_enabled: true } });
+  await page.route("**/api/profile", (route) => route.fulfill({ json: { data: savedProfile } }));
+  await page.route("**/api/properties/imovel/matching-contacts?*", (route) => {
+    const search = { purpose: "sale" as const, city: "Goiânia", state: "GO", districts: ["Centro"], categories: ["house" as const] };
+    const data: Schemas["MatchingContactDto"][] = [{ contact_id: bia.id, name: longName, search }];
+    return route.fulfill({ json: { data, is_available: true, meta: { page: 1, per_page: 10, total: 1 } } });
+  });
+  await page.route("**/api/properties/imovel/ad-texts", (route) => {
+    const text = { channel: "portal" as const, text: "palavracomprida".repeat(10), version: 1, has_changed_property: false, warnings: [] };
+    return route.fulfill({ json: { data: { source_hash: "0".repeat(64), texts: [text] } satisfies Schemas["PropertyAdTextsDto"] } });
+  });
+  let isBroken = true;
+  await page.route("**/api/catalogue/desk?*", (route) =>
+    isBroken
+      ? route.fulfill({ status: 500, json: { error: { code: "internal", message: "Erro" } } })
+      : route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
+  );
+  await open(page, "/imoveis/imovel", 320);
+  await openAll(page);
+  const catalogue = region(page, "Catálogo");
+  // Only after the reading was tried three times.
+  await expect(catalogue.getByText("Não foi possível carregar o estado no catálogo.")).toBeVisible({ timeout: 15_000 });
+  await expect(region(page, "Indicado por").getByRole("link", { name: longName, exact: true })).toBeVisible();
+  await expect(region(page, "Quem procura um imóvel como este").getByRole("link", { name: longName })).toBeVisible();
+  await expect(region(page, "Textos do anúncio").getByRole("button", { name: "Copiar texto do portal" })).toBeVisible();
+  await expectAccessible(page, 320);
+  isBroken = false;
+  await catalogue.getByRole("button", { name: "Tentar novamente" }).press("Enter");
+  await expect(catalogue.getByText("Este imóvel não está no catálogo.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Catálogo", exact: true })).toBeFocused();
+});
 
 test("writes to the owner from the property at 320px", async ({ page }) => {
   await serve(page);
