@@ -40,10 +40,11 @@ Turn a closed sale into money to receive, after the person checks amount, dates 
 
 ## Pending issues
 
-A deal reopened **after some of the commission was already received, or with an installment linked to a transfer** (criterion 84). Nothing is changed by itself. `issue_reason` says which: `received` or `transfer`.
+A deal reopened **after some of the commission was already received, or with an installment linked to a transfer** (criterion 84). Nothing is changed by itself. `issue_reason` says which: `received`, `transfer` or `passed_on`.
 
 - Row: `CircleAlert` "Negócio reaberto depois do recebimento", deal name, "Já recebido: R$ 4.000,00" and "Ainda aguardando: R$ 4.000,00". Text: "Nada foi alterado. Decida o que fazer com os lançamentos e marque como resolvida."
 - With `transfer`, nothing was received, so "Já recebido" is not shown: `CircleAlert` "Negócio reaberto com parcela ligada a uma transferência", deal name, "Ainda aguardando: R$ 8.000,00". Text: "Nada foi alterado, porque uma parcela está ligada a uma transferência. Desfaça a ligação, decida o que fazer com os lançamentos e marque como resolvida." Never the name, the amount or the book of the other side.
+- With `passed_on`, nothing was received and the partner already was paid: "Negócio reaberto depois do repasse ao parceiro" †.
 - "Ver lançamentos" opens the entries of this commission, where each can be cancelled or changed.
 - "Marcar como resolvida": `ConfirmDialog` (not destructive) "Marcar como resolvida?", "Os lançamentos ficam como estão agora.", "Marcar como resolvida". Toast "Pendência resolvida."
 - The same deal closed again shows a new commission in A revisar, even while this one is pending: "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Lançamentos e confirme aqui só o que falta receber." †, on the card and again in the sheet "Revisar comissão". It goes on after "Marcar como resolvida", while a settled entry of that commission is in the book: so it points to Lançamentos, and not to Pendências.
@@ -52,6 +53,28 @@ A deal reopened **after some of the commission was already received, or with an 
 
 Newest first, paginated: deal, amount, book, "1 de 3 recebidas", link to its entries. When something was received and it does not add up, with what still waits, to the amount confirmed (a tax, a split, a cancelled installment), "Recebido: R$ 2.500,00" † below the amount. An installment that is only late is not a difference. Those in books the person cannot see are not listed.
 
+## Partner
+
+In Confirmadas and in Pendências, for a sale made with another broker (`../partner-share.md`).
+
+- **Row:** "Parceiro: {nome}, CRECI-{UF} {número}" †, "A repassar, previsto para 30/12/2026" † or "Repassado em 22/12/2026" †, and in the amounts "Parte do parceiro: R$ 4.000,00" † and "Sua parte: R$ 6.000,00" †.
+- **Buttons:** without a partner, "Dividir com parceiro" †. While it is to be passed on, "Marcar como repassado" † and "Mudar parceiro" †. After it, only "Desfazer repasse" †. In Encerradas, a reopened one with a partner has only "Tirar parceiro" †.
+- **Sheet "Dividir com parceiro":** "Só para corretor com CRECI, e só quando você recebe a comissão inteira. Se o parceiro recebe direto do cliente, não registre aqui." †
+
+| Field | Behavior |
+|---|---|
+| "Nome do parceiro" † | up to 120 |
+| "Número do CRECI" and "Estado do CRECI" † | both are needed |
+| "Parte do parceiro em" † | "Porcentagem" or "Valor em reais"; the field below changes with it |
+| "Parte do parceiro em %" † or "Parte do parceiro em reais" † | up to 4 decimal places; never above the commission |
+| "Repassar em" † | starts today |
+| "Categoria do gasto" † | expense categories; starts on "Pessoas" when it exists |
+
+  Below the share, "Comissão", "Parte do parceiro" and "Sua parte" follow what is typed. At the end: "A parte do parceiro entra como um gasto a repassar no livro {nome}. Se você já lançou este gasto, cancele aquele lançamento antes, para não contar duas vezes." † Button "Salvar parceiro" †, toast "Parte do parceiro registrada." †
+- **"Tirar parceiro":** `ConfirmDialog` "Tirar o parceiro desta comissão?" †, "O gasto do repasse sai do livro, e o nome e o CRECI do parceiro são apagados." †, toast "Parceiro retirado." †
+- **Sheet "Marcar como repassado":** "O sistema só registra. Quem paga o parceiro é você." †, "Data do repasse" † ("O dia em que o dinheiro saiu da sua conta." †), and "Conta (opcional)" † only when the book has accounts. Toast "Repasse registrado." †
+- **"Desfazer repasse":** `ConfirmDialog` "Desfazer o repasse?" †, "O valor volta para A repassar. O dinheiro que você já pagou não muda." †, toast "Repasse desfeito." †, with the focus in the row.
+
 ## Closed
 
 "Encerradas" has the ones that will bring nothing in, with the reason as a badge:
@@ -59,7 +82,7 @@ Newest first, paginated: deal, amount, book, "1 de 3 recebidas", link to its ent
 | Reason | Text | Action |
 |---|---|---|
 | "Descartada" | "Descartada em 23/12/2026." | "Restaurar" → back to A revisar, toast "Comissão de volta em A revisar." |
-| "Negócio reaberto" | "O negócio foi reaberto em 23/12/2026." With entries created and none received, plus "Os lançamentos passaram para Cancelado." | none |
+| "Negócio reaberto" | "O negócio foi reaberto em 23/12/2026." With entries created and none received, plus "Os lançamentos passaram para Cancelado." | with a partner, "Tirar parceiro" |
 
 ## Layout
 

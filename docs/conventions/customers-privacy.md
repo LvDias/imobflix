@@ -102,6 +102,18 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 - **Never automatic:** nothing anonymizes by date or in a migration.
 - Audit: a merge writes `updated` (`merged_contact_id`), `deleted` (`merged_into_id`) and one `updated` per deal; an export writes `revealed`; anonymizing writes `deleted` with `anonymized` and the ids; restoring writes `updated` with `restored`, without the name or a number.
 
+## The partner of a commission
+
+The other broker of a sale (`finance-commissions.md`) is a person too, and is no customer: nothing above reaches them.
+
+- **What is kept:** the name, the number and the state of the CRECI, and what is theirs, only in `partner_*` of `finance.commissions`. Not the CPF, a phone, an e-mail or a bank account: do not ask for them.
+- **Who sees it:** only who opens the book of the commission. It is in no log, notice, search or export, and the chat has no tool that reads it.
+- **What is copied:** nothing. The entry of the share has the name of the property, and the audit says only that the data of the partner changed.
+- **How it is erased:** "Tirar parceiro", in the commission, erases the name and the CRECI at once, also when the deal was reopened, and removes the entry of the share from the book. After passing on, undo that first. With the whole account, it goes with the rows of the finance (`erase-account.sql`).
+- **To keep the expense without the person,** whoever has it already passed on takes the partner out and types the same expense in Lançamentos, without the name.
+- **After a restore,** a partner taken out after the backup is back: `restore-after-changes.md` lists the commission, to take them out again.
+- **There is no term** that erases it by itself [to confirm with the lawyer: for how long the record of a shared commission may, or must, be kept].
+
 ## Known limits
 
 - **An owner or admin can cancel the open request and then anonymize directly.** The customer was removed by the broker and does not go with them; both actions are audited.

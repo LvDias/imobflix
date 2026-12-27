@@ -1277,3 +1277,12 @@ Decided by the Maestro; the product owner may review it:
 - **The preview shows by itself,** also of an RG or a CNH, to who may open the file, and each one is in the audit apart from an opening. Decided by Luan, as told by the Maestro.
 - **It has its own limit, 300 per person per hour,** so that looking at a list does not use up the 60 openings.
 - **Memory limits for every PDF that is drawn,** also one just chosen: past them the icon stays. A plan with more than some 100 thousand strokes is one of these. They were measured in Chromium on a computer, and not on an iPhone.
+
+## 2026-12-27 — The partner's share of a commission
+
+Decided by who wrote it, from the rules that already existed; the product owner may review it:
+
+- **The whole commission stays income, and the share is an expense,** so the finance matches the statement of the bank and no total has a rule of its own. The example in figures is in `docs/product/partner-share.md`.
+- **Only a broker with a CRECI.** Paying anybody else waits for the answer of the council.
+- **The category starts on "Pessoas"** and can be changed. The system says nothing about taxes: whether the broker owes them on the whole amount or on their own part is a question for an accountant.
+- **Look at it again** when the council answers, when somebody shares a sale among three, or when the share has to be passed on in installments.
