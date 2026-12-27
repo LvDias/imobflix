@@ -39,7 +39,7 @@ In place of every page of the catalogue, for who has `workspace:write`:
 
 Without `workspace:write`: "O titular ou um administrador precisa entrar no catálogo primeiro." New rules: the same block, `h2` "As regras do catálogo mudaram", with the number kept.
 
-**Something of the profile is missing:** `TriangleAlert`, "O catálogo está fechado para você agora.", the reason and the way: "O CRECI do seu perfil não está ativo." + "Conferir CRECI"; "O CRECI do seu perfil não é o que conferimos." + "Falar com o suporte"; "O CRECI do seu perfil não passou na nossa conferência." † + "Ver no perfil" †, to the step CRECI of Perfil (`creci_check`); "Falta a foto no seu perfil." + "Ir para o perfil". Under it, only when there is something offered: "Seus imóveis também saíram do catálogo, e voltam quando isso for resolvido. Os endereços liberados foram encerrados: será preciso pedir de novo."
+**Something of the profile is missing:** `TriangleAlert`, "O catálogo está fechado para você agora.", the reason and the way: "O CRECI do seu perfil não está ativo." + "Conferir CRECI"; "O CRECI do seu perfil não é o que conferimos." + "Falar com o suporte"; "O CRECI do seu perfil não passou na nossa conferência." † + "Ver no perfil" †, to the step CRECI of Perfil (`creci_check`); "Falta a foto no seu perfil." + "Ir para o perfil". Under it, only when there is something offered: "Seus imóveis também saíram do catálogo, e voltam quando isso for resolvido. Os endereços liberados não abrem agora, e podem precisar de novo pedido." †: inside the 5 minutes of criterion 29 they open again by themselves.
 
 **Blocked by our team:** the same place, "O catálogo está fechado para você. Fale com o suporte." + "Falar com o suporte". No other reason. The rest of the product goes on.
 
@@ -64,7 +64,7 @@ What was read of the catalogue leaves the memory with the access, as the other d
 
 ## Início
 
-One block, "Catálogo", only with something new, up to 5 lines, oldest first. Loading and failing show nothing.
+One block, "Catálogo", for who has `workspace:write`, only with something new, up to 5 lines, oldest first. Loading and failing show nothing.
 
 | Line | Leads to |
 |---|---|
