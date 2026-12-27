@@ -31,6 +31,7 @@ UPDATE properties.properties SET title = 'Casa, Cidade', title_is_manual = false
        registry_number = NULL, registry_number_hash = NULL, anonymized_at = now(), version = 2 WHERE id = id('i', 4);
 DELETE FROM properties.ad_texts WHERE property_id = id('i', 4);
 UPDATE properties.ad_texts SET body = 'new', version = 2 WHERE property_id = id('i', 3);
+UPDATE properties.ad_texts SET body = NULL WHERE property_id = id('i', 2);
 UPDATE properties.properties SET street = NULL, private_notes = NULL, registry_number = NULL, registry_number_hash = NULL, version = 2 WHERE id = id('i', 2);
 UPDATE properties.properties SET title = 'new', street = 'new', private_notes = 'new', sale_price_cents = 200, version = 2 WHERE id = id('i', 3);
 INSERT INTO properties.price_changes

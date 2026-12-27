@@ -307,7 +307,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .await
         .unwrap();
     assert_eq!(last_code, 5);
-    // The texts of the ad are the ones of the backup, without the one of the property erased since.
+    // The texts of the ad are the ones of the backup, without the one of the property erased since nor the removed one.
     let texts: Vec<String> = sqlx::query_scalar(
         "SELECT concat_ws(' ', p.code_number, t.body) FROM properties.ad_texts t \
          JOIN properties.properties p ON p.id = t.property_id ORDER BY 1",
@@ -315,7 +315,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .fetch_all(&restored)
     .await
     .unwrap();
-    assert_eq!(texts, ["1 old", "2 old", "3 old"]);
+    assert_eq!(texts, ["1 old", "2", "3 old"]);
     let photos: Vec<(bool, i16, Option<String>)> = sqlx::query_as(
         "SELECT property_id = id('i', 2), position, caption FROM properties.photos \
          WHERE property_id IS NOT NULL ORDER BY position",
