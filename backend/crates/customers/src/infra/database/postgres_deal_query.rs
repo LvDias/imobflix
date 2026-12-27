@@ -19,7 +19,7 @@ use crate::application::queries::{
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Address, DealParty, PartyIdentity};
-use crate::enterprise::value_objects::{ContactType, PartyRole, StageKind, WhatsApp};
+use crate::enterprise::value_objects::{ContactType, FunnelKind, PartyRole, StageKind, WhatsApp};
 use crate::infra::database::{deals, departure_hold, leads};
 
 macro_rules! movement {
@@ -93,6 +93,7 @@ struct CardRow {
     version: i64,
     stage_id: Uuid,
     stage_kind: String,
+    funnel: String,
     contact_id: Uuid,
     customer_name: String,
     property_title: Option<String>,
@@ -137,6 +138,7 @@ impl TryFrom<CardRow> for DealCard {
             version: row.version,
             stage_id: row.stage_id,
             stage_kind: stored("stages.kind", StageKind::parse(&row.stage_kind))?,
+            funnel: stored("stages.funnel", FunnelKind::parse(&row.funnel))?,
             contact_id: row.contact_id,
             customer_name: row.customer_name,
             property_title: row.property_title,
@@ -323,6 +325,15 @@ pub(super) fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, fi
     if let Some(stage_id) = filter.stage_id {
         query.push(" AND d.stage_id = ").push_bind(stage_id);
     }
+    if let Some(funnel) = filter.funnel {
+        query
+            .push(
+                " AND EXISTS (SELECT 1 FROM customers.stages s \
+                 WHERE s.workspace_id = d.workspace_id AND s.id = d.stage_id AND s.funnel = ",
+            )
+            .push_bind(funnel.as_str())
+            .push(")");
+    }
     if let Some(stopped_since) = filter.stopped_since {
         query
             .push(
@@ -360,7 +371,7 @@ async fn cards(
     };
     let main_name = shown_name("c", "d.closed_on IS NOT NULL", scope);
     let sql = format!(
-        "SELECT d.id, d.version, d.stage_id, s.kind AS stage_kind, main.contact_id, \
+        "SELECT d.id, d.version, d.stage_id, s.kind AS stage_kind, s.funnel, main.contact_id, \
          main.name AS customer_name, d.property_title, d.floor_plan_id, d.value_cents, d.closing_id, d.closed_on, d.loss_reason, d.due_on, \
          (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) \
           ORDER BY l.name_key, l.id), '[]') FROM customers.deal_labels dl \

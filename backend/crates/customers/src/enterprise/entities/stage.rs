@@ -1,12 +1,14 @@
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::{SimpleStage, StageKind, text};
+use crate::enterprise::value_objects::{FunnelKind, SimpleStage, StageKind, text};
 
 const MAX_STAGES: usize = 20;
 const MAX_NAME: usize = 40;
 
-const FIRST_STAGES: [(StageKind, SimpleStage, &str, i32); 7] = [
+type FirstStage = (StageKind, SimpleStage, &'static str, i32);
+
+const SALE_STAGES: [FirstStage; 7] = [
     (StageKind::New, SimpleStage::Received, "Novo", 0),
     (StageKind::Open, SimpleStage::InContact, "Em contato", 1),
     (StageKind::Open, SimpleStage::Visit, "Visita", 2),
@@ -21,10 +23,32 @@ const FIRST_STAGES: [(StageKind, SimpleStage, &str, i32); 7] = [
     (StageKind::Lost, SimpleStage::NotAdvanced, "Perdido", 1001),
 ];
 
+const RENT_STAGES: [FirstStage; 8] = [
+    (StageKind::New, SimpleStage::Received, "Novo", 0),
+    (StageKind::Open, SimpleStage::InContact, "Em contato", 1),
+    (StageKind::Open, SimpleStage::Visit, "Visita", 2),
+    (StageKind::Open, SimpleStage::Proposal, "Proposta", 3),
+    (
+        StageKind::Open,
+        SimpleStage::Documentation,
+        "Análise cadastral",
+        4,
+    ),
+    (
+        StageKind::Documentation,
+        SimpleStage::Documentation,
+        "Contrato",
+        5,
+    ),
+    (StageKind::Closed, SimpleStage::Closed, "Alugado", 1000),
+    (StageKind::Lost, SimpleStage::NotAdvanced, "Perdido", 1001),
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stage {
     id: Uuid,
     workspace_id: Uuid,
+    funnel: FunnelKind,
     kind: StageKind,
     /// What the captor of a property reads, instead of the name.
     simple: SimpleStage,
@@ -33,13 +57,18 @@ pub struct Stage {
 }
 
 impl Stage {
-    pub fn first_of(workspace_id: Uuid) -> Vec<Self> {
-        FIRST_STAGES
-            .into_iter()
-            .map(|(kind, simple, name, position)| {
+    pub fn first_of(workspace_id: Uuid, funnel: FunnelKind) -> Vec<Self> {
+        let stages: &[FirstStage] = match funnel {
+            FunnelKind::Sale => &SALE_STAGES,
+            FunnelKind::Rent => &RENT_STAGES,
+        };
+        stages
+            .iter()
+            .map(|&(kind, simple, name, position)| {
                 Self::restore(
                     Uuid::now_v7(),
                     workspace_id,
+                    funnel,
                     kind,
                     simple,
                     name.to_string(),
@@ -52,6 +81,7 @@ impl Stage {
     pub fn restore(
         id: Uuid,
         workspace_id: Uuid,
+        funnel: FunnelKind,
         kind: StageKind,
         simple: SimpleStage,
         name: String,
@@ -60,6 +90,7 @@ impl Stage {
         Self {
             id,
             workspace_id,
+            funnel,
             kind,
             simple,
             name,
@@ -73,6 +104,10 @@ impl Stage {
 
     pub fn workspace_id(&self) -> Uuid {
         self.workspace_id
+    }
+
+    pub fn funnel(&self) -> FunnelKind {
+        self.funnel
     }
 
     pub fn kind(&self) -> StageKind {
@@ -95,15 +130,41 @@ impl Stage {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Funnel {
     workspace_id: Uuid,
+    kind: FunnelKind,
     stages: Vec<Stage>,
 }
 
 impl Funnel {
-    pub fn restore(workspace_id: Uuid, stages: Vec<Stage>) -> Self {
+    /// One funnel, out of every stage of the account.
+    pub fn restore(workspace_id: Uuid, kind: FunnelKind, mut stages: Vec<Stage>) -> Self {
+        stages.retain(|stage| stage.funnel == kind);
         Self {
             workspace_id,
+            kind,
             stages,
         }
+    }
+
+    /// The one that has this stage, and the one of sales when none has it.
+    pub fn with(workspace_id: Uuid, stage_id: Option<Uuid>, stages: Vec<Stage>) -> Self {
+        let has = |stage: &&Stage| Some(stage.id) == stage_id;
+        let kind = stages.iter().find(has).map(Stage::funnel);
+        Self::restore(workspace_id, kind.unwrap_or(FunnelKind::Sale), stages)
+    }
+
+    pub fn kind(&self) -> FunnelKind {
+        self.kind
+    }
+
+    /// The one of rentals has none where it is switched off.
+    pub fn require_stages(&self) -> Result<(), UseCaseError> {
+        if self.stages.is_empty() {
+            return Err(UseCaseError::validation(
+                "funnel",
+                "Esta conta não tem o funil de locação.",
+            ));
+        }
+        Ok(())
     }
 
     pub fn workspace_id(&self) -> Uuid {
@@ -131,6 +192,7 @@ impl Funnel {
         let stage = Stage::restore(
             Uuid::now_v7(),
             self.workspace_id,
+            self.kind,
             StageKind::Open,
             simple,
             name,
@@ -221,6 +283,7 @@ impl Funnel {
         stages.sort_by_key(|stage| stage.position);
         Self {
             workspace_id: self.workspace_id,
+            kind: self.kind,
             stages,
         }
     }
@@ -240,7 +303,8 @@ mod tests {
 
     fn funnel() -> Funnel {
         let workspace_id = Uuid::now_v7();
-        Funnel::restore(workspace_id, Stage::first_of(workspace_id))
+        let kind = FunnelKind::Sale;
+        Funnel::restore(workspace_id, kind, Stage::first_of(workspace_id, kind))
     }
 
     fn names(funnel: &Funnel) -> Vec<&str> {
@@ -250,6 +314,45 @@ mod tests {
     fn field(error: UseCaseError) -> Option<String> {
         assert_eq!(error.status().as_u16(), 422);
         error.body().error.field
+    }
+
+    #[test]
+    fn each_funnel_has_its_own_stages_and_a_change_stays_in_it() {
+        let workspace_id = Uuid::now_v7();
+        let every: Vec<Stage> = [FunnelKind::Sale, FunnelKind::Rent]
+            .into_iter()
+            .flat_map(|kind| Stage::first_of(workspace_id, kind))
+            .collect();
+        let rent = Funnel::restore(workspace_id, FunnelKind::Rent, every.clone());
+        assert_eq!(
+            names(&rent),
+            [
+                "Novo",
+                "Em contato",
+                "Visita",
+                "Proposta",
+                "Análise cadastral",
+                "Contrato",
+                "Alugado",
+                "Perdido"
+            ]
+        );
+        let (longer, added) = rent.added("Vistoria".into()).unwrap();
+        assert_eq!(added.funnel(), FunnelKind::Rent);
+        assert_eq!(longer.kind(), FunnelKind::Rent);
+        assert!(
+            longer
+                .stages()
+                .iter()
+                .all(|stage| stage.funnel() == FunnelKind::Rent)
+        );
+
+        let of = |id| Funnel::with(workspace_id, id, every.clone());
+        assert_eq!(of(Some(rent.stages()[2].id())), rent);
+        for id in [Some(every[1].id()), Some(Uuid::now_v7()), None] {
+            assert_eq!(of(id).kind(), FunnelKind::Sale);
+            assert_eq!(of(id).stages().len(), 7);
+        }
     }
 
     #[test]

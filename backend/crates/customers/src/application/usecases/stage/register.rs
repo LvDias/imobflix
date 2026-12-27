@@ -3,9 +3,11 @@ use std::sync::Arc;
 use crate::application::audit::stage_event;
 use crate::application::repositories::traits::StageRepository;
 use crate::enterprise::entities::{Funnel, Stage};
+use crate::enterprise::value_objects::FunnelKind;
 use shared_kernel::{Actor, AuditAction, UseCaseError};
 
 pub struct RegisterStageRequest {
+    pub funnel: FunnelKind,
     pub name: String,
 }
 
@@ -31,7 +33,8 @@ impl RegisterStageUseCase {
 
         let workspace_id = actor.workspace_id();
         let stages = self.stage_repository.list(workspace_id).await?;
-        let before = Funnel::restore(workspace_id, stages);
+        let before = Funnel::restore(workspace_id, request.funnel, stages);
+        before.require_stages()?;
         let (after, stage) = before.added(request.name)?;
         let event = stage_event(actor, AuditAction::Created, None, &stage)?;
         self.stage_repository
@@ -57,6 +60,7 @@ mod tests {
         let use_case = RegisterStageUseCase::new(repository.clone());
         let workspace_id = Uuid::now_v7();
         let request = || RegisterStageRequest {
+            funnel: FunnelKind::Sale,
             name: "Vistoria".into(),
         };
 
@@ -73,5 +77,29 @@ mod tests {
         assert_eq!(events[0].payload["entity"], "stage");
         assert_eq!(events[0].payload["action"], "created");
         assert_eq!(events[0].payload["changes"]["name"], json!("Vistoria"));
+    }
+
+    #[tokio::test]
+    async fn a_stage_of_rentals_leaves_the_ones_of_sales_as_they_are() {
+        let owner = actor(Uuid::now_v7(), &["workspace:write"]);
+        let request = || RegisterStageRequest {
+            funnel: FunnelKind::Rent,
+            name: "Vistoria".into(),
+        };
+        let repository = Arc::new(InMemoryStageRepository::with_rent());
+        let before = repository.list(owner.workspace_id()).await.unwrap();
+        let use_case = RegisterStageUseCase::new(repository.clone());
+        let stage = use_case.handle(&owner, request()).await.unwrap().data;
+        let after = repository.list(owner.workspace_id()).await.unwrap();
+        assert_eq!(after[..7], before[..7]);
+        assert_eq!(after[13], stage);
+        assert_eq!(
+            repository.events()[0].payload["changes"]["funnel"],
+            json!("rent")
+        );
+
+        let without = RegisterStageUseCase::new(Arc::new(InMemoryStageRepository::default()));
+        let refused = without.handle(&owner, request()).await.err().unwrap();
+        assert_eq!(refused.body().error.field.as_deref(), Some("funnel"));
     }
 }

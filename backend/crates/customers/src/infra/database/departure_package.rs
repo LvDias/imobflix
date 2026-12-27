@@ -92,6 +92,9 @@ struct PackagedDeal {
     due_on: Option<Date>,
     stage_name: String,
     stage_kind: String,
+    /// Absent in a package from before it, which is of the sales.
+    #[serde(default)]
+    funnel: Option<String>,
     /// Absent in a package from before it.
     #[serde(default)]
     simple_stage_since: Option<OffsetDateTime>,
@@ -460,7 +463,7 @@ async fn deal(
 ) -> Result<PackagedDeal, UseCaseError> {
     let mut deal: PackagedDeal = sqlx::query_as(
         "SELECT d.property_title, d.development, d.floor_plan, d.property_use, d.property_type, d.value_cents, \
-         d.due_on, s.name AS stage_name, s.kind AS stage_kind, d.simple_stage_since, \
+         d.due_on, s.name AS stage_name, s.kind AS stage_kind, s.funnel, d.simple_stage_since, \
          d.loss_reason, d.lost_on FROM customers.deals d \
          JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
          WHERE d.workspace_id = $1 AND d.id = $2",

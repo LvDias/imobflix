@@ -24,12 +24,13 @@ use crate::infra::http::contact_document::dto::ContactDocumentDto;
 use crate::infra::http::lead::LeadDto;
 use crate::infra::http::lead_form::dto::ContactConsentDto;
 use crate::infra::http::options::{
-    ContactProfileDto, ContactTypeDto, DataBlockDto, ErasureStatusDto, LeadSourceDto,
-    LegalBasisDto, LossReasonDto, MaritalStatusDto, OwnershipDto, PartyRoleDto, PropertyUseDto,
-    RequestStatusDto, iso_date,
+    ContactProfileDto, ContactTypeDto, DataBlockDto, ErasureStatusDto, FunnelKindDto,
+    LeadSourceDto, LegalBasisDto, LossReasonDto, MaritalStatusDto, OwnershipDto, PartyRoleDto,
+    PropertyUseDto, RequestStatusDto, iso_date,
 };
 use crate::infra::http::property_match::dto::PropertySearchDto;
 use crate::infra::http::referral::dto::ReferralStateDto;
+use crate::infra::http::stage::rental;
 
 #[derive(Deserialize, ToSchema)]
 #[schema(description = "The versions are the ones shown in the comparison")]
@@ -723,6 +724,9 @@ struct ExportedDealDto {
     id: Uuid,
     role: Option<PartyRoleDto>,
     stage: String,
+    /// Only when it is of the rental funnel, and then value_cents is the rent of a month.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    funnel: Option<FunnelKindDto>,
     property_title: Option<String>,
     development: Option<String>,
     /// Of the registered development, as it is now. Null when the deal is not linked to one.
@@ -760,6 +764,7 @@ impl ExportedDealDto {
                 .find(|party| party.contact_id == contact_id)
                 .map(|party| party.role.into()),
             stage: exported.stage,
+            funnel: rental(exported.funnel),
             property_title: deal.property.title,
             development: deal.property.development,
             developer: exported.developer,

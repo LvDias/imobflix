@@ -6,16 +6,17 @@ use uuid::Uuid;
 
 use super::assigned_users;
 use super::property_link::{
-    ONE_LINK, PLAN_WITHOUT_DEVELOPMENT, copy_of, development_to_link, price_of, property_to_link,
-    require_developments, sees_developments, typed_floor_plan, unit_to_link,
+    ONE_LINK, PLAN_WITHOUT_DEVELOPMENT, copy_of, development_to_link, no_link_in_a_rental,
+    price_of, property_to_link, require_developments, sees_developments, typed_floor_plan,
+    unit_to_link,
 };
 use crate::application::audit::deal_event;
 use crate::application::ports::{MemberDirectory, PropertyDirectory};
 use crate::application::repositories::traits::{
-    DealEdit, DealRepository, DevelopmentCopied, LinkCopied, PropertyCopied,
+    DealEdit, DealRepository, DevelopmentCopied, LinkCopied, PropertyCopied, StageRepository,
 };
-use crate::enterprise::entities::{Deal, DealData, DealParty, Property};
-use crate::enterprise::value_objects::{Fee, PropertyUse};
+use crate::enterprise::entities::{Deal, DealData, DealParty, Funnel, Property};
+use crate::enterprise::value_objects::{Fee, FunnelKind, PropertyUse};
 
 #[derive(Default)]
 pub struct DealChanges {
@@ -48,6 +49,7 @@ pub struct UpdateDealResponse {
 }
 
 pub struct UpdateDealUseCase {
+    stage_repository: Arc<dyn StageRepository>,
     deal_repository: Arc<dyn DealRepository>,
     members: Arc<dyn MemberDirectory>,
     properties: Arc<dyn PropertyDirectory>,
@@ -55,11 +57,13 @@ pub struct UpdateDealUseCase {
 
 impl UpdateDealUseCase {
     pub fn new(
+        stage_repository: Arc<dyn StageRepository>,
         deal_repository: Arc<dyn DealRepository>,
         members: Arc<dyn MemberDirectory>,
         properties: Arc<dyn PropertyDirectory>,
     ) -> Self {
         Self {
+            stage_repository,
             deal_repository,
             members,
             properties,
@@ -101,6 +105,20 @@ impl UpdateDealUseCase {
             .ok_or(UseCaseError::NotFound("deal"))?;
         if before.version() != request.version {
             return Err(UseCaseError::Conflict("deal".into()));
+        }
+        let links = [
+            changes.property_id,
+            changes.development_id,
+            changes.floor_plan_id,
+            changes.unit_id,
+        ];
+        if links.iter().any(|sent| matches!(sent, Some(Some(_)))) {
+            let workspace_id = actor.workspace_id();
+            let stages = self.stage_repository.list(workspace_id).await?;
+            let funnel = Funnel::with(workspace_id, Some(before.data().stage_id), stages);
+            if funnel.kind() == FunnelKind::Rent {
+                return Err(no_link_in_a_rental());
+            }
         }
         let receivers = changes.assignee_ids.clone().unwrap_or_default();
         let assignees = match changes.assignee_ids {
@@ -239,7 +257,9 @@ mod tests {
     use super::*;
     use crate::application::ports::RegisteredProperty;
     use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryPropertyDirectory};
-    use crate::application::repositories::fakes::InMemoryDealRepository;
+    use crate::application::repositories::fakes::{
+        InMemoryDealRepository, InMemoryStageRepository,
+    };
     use crate::test_support::{actor, buyer, deal_with, member, registered_property};
 
     #[tokio::test]
@@ -250,6 +270,7 @@ mod tests {
         let ana = member("Ana Inventada", true);
         let deals = Arc::new(InMemoryDealRepository::default().with(deal));
         let use_case = UpdateDealUseCase::new(
+            Arc::new(InMemoryStageRepository::default()),
             deals.clone(),
             Arc::new(InMemoryMemberDirectory::default().with(workspace_id, ana.clone())),
             Arc::new(InMemoryPropertyDirectory::default()),
@@ -310,6 +331,7 @@ mod tests {
         let left = member("Bia Inventada", false);
         let deals = Arc::new(InMemoryDealRepository::default().with(deal.clone()));
         let use_case = UpdateDealUseCase::new(
+            Arc::new(InMemoryStageRepository::default()),
             deals.clone(),
             Arc::new(InMemoryMemberDirectory::default().with(workspace_id, left.clone())),
             Arc::new(InMemoryPropertyDirectory::default()),
@@ -379,6 +401,7 @@ mod tests {
         };
         let deals = Arc::new(InMemoryDealRepository::default().with(deal));
         let use_case = UpdateDealUseCase::new(
+            Arc::new(InMemoryStageRepository::default()),
             deals.clone(),
             Arc::new(InMemoryMemberDirectory::default()),
             Arc::new(
@@ -469,6 +492,7 @@ mod tests {
             .with(Uuid::now_v7(), foreign.clone());
         let deals = Arc::new(InMemoryDealRepository::default().with(deal));
         let use_case = UpdateDealUseCase::new(
+            Arc::new(InMemoryStageRepository::default()),
             deals.clone(),
             Arc::new(InMemoryMemberDirectory::default()),
             Arc::new(directory),
@@ -508,5 +532,45 @@ mod tests {
             }
         }
         assert!(deals.events().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_rental_takes_no_registered_property_and_the_rest_changes() {
+        let workspace_id = Uuid::now_v7();
+        let stages = Arc::new(InMemoryStageRepository::with_rent());
+        let in_rent = stages.list(workspace_id).await.unwrap()[8].id();
+        let deal = deal_with(workspace_id, in_rent, vec![buyer(Uuid::now_v7())]);
+        let id = deal.id();
+        let property = registered_property();
+        let deals = Arc::new(InMemoryDealRepository::default().with(deal));
+        let use_case = UpdateDealUseCase::new(
+            stages,
+            deals.clone(),
+            Arc::new(InMemoryMemberDirectory::default()),
+            Arc::new(InMemoryPropertyDirectory::default().with(workspace_id, property.clone())),
+        );
+        let writer = actor(workspace_id, &["customer:write", "property:read"]);
+        let update = async |changes| {
+            let request = UpdateDealRequest {
+                id,
+                version: 1,
+                changes,
+            };
+            use_case.handle(&writer, request).await
+        };
+        let linked = DealChanges {
+            property_id: Some(Some(property.id)),
+            ..DealChanges::default()
+        };
+        let refused = update(linked).await.err().unwrap();
+        assert_eq!(refused.body().error.field.as_deref(), Some("property_id"));
+        assert!(deals.events().is_empty());
+        let rent = DealChanges {
+            property_id: Some(None),
+            value_cents: Some(Some(200_000)),
+            ..DealChanges::default()
+        };
+        let saved = update(rent).await.unwrap().data;
+        assert_eq!(saved.data().value_cents, Some(200_000));
     }
 }

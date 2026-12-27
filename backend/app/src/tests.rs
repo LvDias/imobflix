@@ -68,6 +68,7 @@ mod customer_ownership;
 mod customer_privacy;
 mod customer_proposals;
 mod customer_referrals;
+mod customer_rent_funnel;
 mod customer_visits;
 mod dashboard_numbers;
 mod deal_developments;
@@ -338,6 +339,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         property_visits_enabled: auth.property_visits_enabled(),
         property_match_enabled: auth.property_match_enabled(),
         proposals_enabled: auth.proposals_enabled(),
+        rent_funnel_enabled: auth.rent_funnel_enabled(),
         owner_notice_retention: None,
     }
 }

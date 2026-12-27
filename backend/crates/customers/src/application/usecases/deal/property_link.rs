@@ -13,6 +13,13 @@ const NO_DEVELOPMENT: &str = "Este empreendimento não está mais cadastrado.";
 pub const ONE_LINK: &str = "Escolha um imóvel ou um empreendimento, não os dois.";
 pub const PLAN_WITHOUT_DEVELOPMENT: &str = "Escolha primeiro o empreendimento desta planta.";
 
+pub fn no_link_in_a_rental() -> UseCaseError {
+    UseCaseError::validation(
+        "property_id",
+        "Por enquanto, um negócio de locação não é ligado ao cadastro de imóveis. Escreva o título do imóvel.",
+    )
+}
+
 pub async fn property_to_link(
     properties: &dyn PropertyDirectory,
     actor: &Actor,

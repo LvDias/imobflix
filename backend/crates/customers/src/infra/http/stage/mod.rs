@@ -17,8 +17,9 @@ use crate::application::usecases::stage::reorder::{ReorderStagesRequest, Reorder
 use crate::application::usecases::stage::update::{UpdateStageRequest, UpdateStageUseCase};
 use crate::context::CustomersContext;
 use crate::enterprise::entities::Stage;
+use crate::enterprise::value_objects::FunnelKind;
 use crate::infra::database::PostgresStageRepository;
-use crate::infra::http::options::{SimpleStageDto, StageKindDto};
+use crate::infra::http::options::{FunnelKindDto, SimpleStageDto, StageKindDto};
 
 #[derive(OpenApi)]
 #[openapi(paths(list_stages, create_stage, update_stage, reorder_stages, remove_stage))]
@@ -34,7 +35,10 @@ struct StageState {
 }
 
 pub fn router(context: &CustomersContext) -> Router {
-    let stages = Arc::new(PostgresStageRepository::new(context.pool.clone()));
+    let stages = Arc::new(PostgresStageRepository::new(
+        context.pool.clone(),
+        context.rent_funnel_enabled,
+    ));
     let state = StageState {
         list: Arc::new(ListStagesUseCase::new(stages.clone())),
         register: Arc::new(RegisterStageUseCase::new(stages.clone())),
@@ -54,10 +58,18 @@ pub struct StageDto {
     id: Uuid,
     name: String,
     kind: StageKindDto,
+    /// Only when it is of the rental funnel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    funnel: Option<FunnelKindDto>,
     /// What the captor of a linked property reads, instead of the name. Only in an agency, and only in
     /// /stages: the board leaves it out.
     #[serde(skip_serializing_if = "Option::is_none")]
     simple_stage: Option<SimpleStageDto>,
+}
+
+/// Sales are the rule, and go unsaid.
+pub fn rental(funnel: FunnelKind) -> Option<FunnelKindDto> {
+    (funnel == FunnelKind::Rent).then(|| funnel.into())
 }
 
 impl StageDto {
@@ -76,6 +88,7 @@ impl From<Stage> for StageDto {
             id: stage.id(),
             name: stage.name().to_string(),
             kind: stage.kind().into(),
+            funnel: rental(stage.funnel()),
             simple_stage: None,
         }
     }
@@ -112,6 +125,9 @@ impl StageListResponse {
 struct StageBody {
     #[serde(default)]
     name: String,
+    /// Without it, or null, sale. rent is refused while the account has no rental funnel.
+    #[serde(default)]
+    funnel: Option<FunnelKindDto>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -137,7 +153,7 @@ struct StageOrderBody {
     tag = "stage",
     operation_id = "listStages",
     responses(
-        (status = 200, description = "Every stage of the funnel, in order; never paginated, because a workspace has at most 20", body = StageListResponse),
+        (status = 200, description = "Every stage of the funnel of sales, in order, and then the ones of the funnel of rentals, for an account that has it; never paginated, because a funnel has at most 20", body = StageListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
     )
@@ -161,7 +177,7 @@ async fn list_stages(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 409, description = "Someone else changed the funnel meanwhile", body = ErrorBody),
-        (status = 422, description = "Invalid or repeated name, or 20 stages already", body = ErrorBody),
+        (status = 422, description = "Invalid or repeated name, 20 stages in that funnel already, or a rental funnel that the account does not have", body = ErrorBody),
     )
 )]
 async fn create_stage(
@@ -170,7 +186,10 @@ async fn create_stage(
     body: Result<Json<StageBody>, JsonRejection>,
 ) -> Result<(StatusCode, Json<StageResponse>), UseCaseError> {
     let Json(body) = body?;
-    let request = RegisterStageRequest { name: body.name };
+    let request = RegisterStageRequest {
+        funnel: body.funnel.map_or(FunnelKind::Sale, Into::into),
+        name: body.name,
+    };
     let response = state.register.handle(&actor, request).await?;
     Ok((
         StatusCode::CREATED,
@@ -218,10 +237,10 @@ async fn update_stage(
     operation_id = "reorderStages",
     request_body = StageOrderBody,
     responses(
-        (status = 200, description = "Every stage in the new order", body = StageListResponse),
+        (status = 200, description = "Every stage of that funnel in the new order", body = StageListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 409, description = "The list is not the current one: it must have every stage between the first and the closed one, each once", body = ErrorBody),
+        (status = 409, description = "The list is not the current one: it must have every stage of one funnel between the first and the closed one, each once", body = ErrorBody),
         (status = 422, description = "A fixed stage in the list", body = ErrorBody),
     )
 )]

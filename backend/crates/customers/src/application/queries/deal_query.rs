@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Deal, DealData, DealEnding, DealParty, Lead, PartyIdentity};
 use crate::enterprise::value_objects::{
-    LeadSource, MissingDealField, MissingPartyField, PartyRole, StageKind, WhatsApp,
+    FunnelKind, LeadSource, MissingDealField, MissingPartyField, PartyRole, StageKind, WhatsApp,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +33,8 @@ pub struct DealFilter {
     pub property_id: Option<Uuid>,
     pub development_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
+    /// None: the deals of both.
+    pub funnel: Option<FunnelKind>,
     pub stopped_since: Option<OffsetDateTime>,
     /// Only with an entry from a form after this that nobody acted on.
     pub new_since: Option<OffsetDateTime>,
@@ -87,6 +89,7 @@ pub struct DealCard {
     pub version: i64,
     pub stage_id: Uuid,
     pub stage_kind: StageKind,
+    pub funnel: FunnelKind,
     pub contact_id: Uuid,
     pub customer_name: String,
     pub property_title: Option<String>,
@@ -215,7 +218,11 @@ impl DealDetail {
             .filter(|detail| matches!(detail.party.role, PartyRole::Buyer | PartyRole::CoBuyer))
     }
 
+    /// Of a sale. A rental has none of it to confirm.
     pub fn missing_to_close(&self, data: &DealData) -> MissingToClose {
+        if self.card.funnel == FunnelKind::Rent {
+            return MissingToClose::default();
+        }
         let has_buyer = data
             .parties
             .iter()

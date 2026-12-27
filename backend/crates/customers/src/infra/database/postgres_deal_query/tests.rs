@@ -453,7 +453,7 @@ async fn only_activities_stage_changes_and_done_follow_ups_keep_a_deal_moving(po
     run(&pool, &follow_up("now()"), scene.workspace_id, deal.id()).await;
     assert!(!stopped().await);
 
-    let stages = PostgresStageRepository::new(pool.clone());
+    let stages = PostgresStageRepository::new(pool.clone(), false);
     let lost = stages.list(scene.workspace_id).await.unwrap()[6].id();
     run(
         &pool,
@@ -587,7 +587,7 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
 async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(pool: PgPool) {
     let workspace_id = Uuid::now_v7();
     let who = broker(workspace_id);
-    let stages = PostgresStageRepository::new(pool.clone())
+    let stages = PostgresStageRepository::new(pool.clone(), false)
         .list(workspace_id)
         .await
         .unwrap();

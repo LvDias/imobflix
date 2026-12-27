@@ -188,7 +188,7 @@ pub async fn insert_contact(pool: &PgPool, workspace_id: Uuid, name: &str) -> Co
 pub async fn insert_deal(pool: &PgPool, buyers: &[&Contact]) -> Deal {
     let workspace_id = buyers[0].workspace_id();
     let mut tx = pool.begin().await.unwrap();
-    let stages = stages::list(&mut tx, workspace_id).await.unwrap();
+    let stages = stages::list(&mut tx, workspace_id, false).await.unwrap();
     let position: i64 = sqlx::query_scalar(
         "SELECT coalesce(max(position), 0) + 1 FROM customers.deals WHERE stage_id = $1",
     )

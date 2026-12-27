@@ -52,6 +52,7 @@ options! {
         Other = "other",
     }
     LeadIntent { Buy = "buy", Sell = "sell" }
+    FunnelKind { Sale = "sale", Rent = "rent" }
     StageKind {
         New = "new",
         Open = "open",

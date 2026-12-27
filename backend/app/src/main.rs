@@ -261,6 +261,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         property_visits_enabled: auth.property_visits_enabled(),
         property_match_enabled: auth.property_match_enabled(),
         proposals_enabled: auth.proposals_enabled(),
+        rent_funnel_enabled: auth.rent_funnel_enabled(),
         owner_notice_retention: config.owner_notice_retention,
     };
     routines::start(

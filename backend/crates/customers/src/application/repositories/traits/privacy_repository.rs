@@ -10,7 +10,7 @@ use crate::enterprise::entities::{
     Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
     PropertySearch, Proposal, ReferralState, RequestStatus,
 };
-use crate::enterprise::value_objects::{Ownership, retention};
+use crate::enterprise::value_objects::{FunnelKind, Ownership, retention};
 
 pub type DealAudit<'a> =
     &'a (dyn Fn(&Deal, &Deal) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
@@ -510,6 +510,7 @@ pub struct ExportedDeal {
     /// The linked one and the ones it reserved, with only its own reservations.
     pub units: Vec<DealUnit>,
     pub stage: String,
+    pub funnel: FunnelKind,
     pub is_only_person: bool,
     pub checklist: Vec<Exported<(String, bool)>>,
 }

@@ -94,7 +94,7 @@ customers.ownership_requests: answered_at answered_by_member_id contact_id creat
 customers.property_searches: bedrooms_from categories city city_key contact_id district_keys districts has_other_author is_filled price_from_cents price_to_cents purpose recorded_by_user_id state updated_at version workspace_id
 customers.referrals: contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id
 customers.site_lead_notices: last_sent_at waiting_since workspace_id
-customers.stages: created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id
+customers.stages: created_at deleted_at funnel id kind name name_key position simple_stage updated_at workspace_id
 dashboards.dashboards: cards created_at id member_id name updated_at version workspace_id
 finance.account_balances: account_id amount_cents balance_on book_id created_at deleted_at id updated_at version workspace_id
 finance.account_moves: amount_cents book_id created_at deleted_at from_account_id id moved_on to_account_id workspace_id

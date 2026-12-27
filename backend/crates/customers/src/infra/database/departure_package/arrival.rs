@@ -20,7 +20,8 @@ use crate::enterprise::entities::{
     MAX_LABELS, PropertySearch,
 };
 use crate::enterprise::value_objects::{
-    ContactProfile, ContactType, LeadSource, Placement, RecordKind, WhatsApp, original_term,
+    ContactProfile, ContactType, FunnelKind, LeadSource, Placement, RecordKind, WhatsApp,
+    original_term,
 };
 use crate::infra::database::departure_requests::waits_to_be_erased;
 use crate::infra::database::postgres_departure_repository::people_of;
@@ -491,7 +492,7 @@ async fn arrive_deals(
     now: OffsetDateTime,
 ) -> Result<HashMap<Uuid, Uuid>, UseCaseError> {
     let departure_id = arriving.departed.departure_id;
-    let mut rows: Vec<(Uuid, Vec<u8>, Option<Uuid>)> = sqlx::query_as(
+    let rows: Vec<(Uuid, Vec<u8>, Option<Uuid>)> = sqlx::query_as(
         "SELECT deal_id, content, arrived_as FROM customers.departure_package_deals \
          WHERE departure_id = $1 AND deal_id = ANY ($2) AND content IS NOT NULL ORDER BY deal_id FOR UPDATE",
     )
@@ -502,8 +503,18 @@ async fn arrive_deals(
     if rows.is_empty() {
         return Ok(HashMap::new());
     }
-    // The stages before the deals, as who moves a card.
-    stages::list(conn, to.workspace_id).await?;
+    let mut rows = rows
+        .into_iter()
+        .map(|(deal_id, content, arrived_as)| {
+            let context = format!("customers.departure_package_deal:{departure_id}:{deal_id}");
+            Ok((deal_id, opened(encryption, &context, &content)?, arrived_as))
+        })
+        .collect::<Result<Vec<(Uuid, PackagedDeal, Option<Uuid>)>, UseCaseError>>()?;
+    let has_rental = rows
+        .iter()
+        .any(|(_, deal, _)| deal.funnel.as_deref() == Some(FunnelKind::Rent.as_str()));
+    // The stages before the deals, as who moves a card. A rental deal has to arrive somewhere, also with the switch off.
+    stages::list(conn, to.workspace_id, has_rental).await?;
     sqlx::query("SELECT FROM customers.stages WHERE workspace_id = $1 ORDER BY id FOR UPDATE")
         .bind(to.workspace_id)
         .execute(&mut *conn)
@@ -511,9 +522,7 @@ async fn arrive_deals(
     rows.sort_by_key(|(_, _, arrived_as)| *arrived_as);
     let origin_id = arriving.departed.contact_id;
     let mut arrived = HashMap::new();
-    for (deal_id, content, arrived_as) in rows {
-        let context = format!("customers.departure_package_deal:{departure_id}:{deal_id}");
-        let deal: PackagedDeal = opened(encryption, &context, &content)?;
+    for (deal_id, deal, arrived_as) in rows {
         let new_id = match arrived_as {
             Some(new_id) => {
                 sqlx::query(
@@ -580,13 +589,14 @@ async fn insert_deal(
 ) -> Result<Uuid, UseCaseError> {
     let id = Uuid::now_v7();
     let stage_id: Uuid = sqlx::query_scalar(
-        "SELECT id FROM customers.stages WHERE workspace_id = $1 AND deleted_at IS NULL \
+        "SELECT id FROM customers.stages WHERE workspace_id = $1 AND deleted_at IS NULL AND funnel = coalesce($4, 'sale') \
          AND CASE WHEN $2 = 'lost' THEN kind = 'lost' ELSE kind = 'new' OR (kind IN ('open', 'documentation') \
          AND name_key = customers.search_key($3)) END ORDER BY kind = 'new', position LIMIT 1",
     )
     .bind(to.workspace_id)
     .bind(&deal.stage_kind)
     .bind(&deal.stage_name)
+    .bind(&deal.funnel)
     .fetch_one(&mut *conn)
     .await?;
     let everything = Scope::everything_in(to.workspace_id);

@@ -12,10 +12,10 @@ use crate::enterprise::entities::{
     ContestReason, DataBlock, ErasureStatus, HoldReason, OwnerNoticeKind, RequestStatus, StayReason,
 };
 use crate::enterprise::value_objects::{
-    ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
-    LossReason, MaritalStatus, MissingDealField, MissingPartyField, Ownership, PartyRole,
-    PropertyUse, ProposalSide, RecordKind, SearchPurpose, SearchedCategory, SimpleStage, StageKind,
-    TemplateKind,
+    ContactProfile, ContactType, DocumentKind, FunnelKind, LabelColor, LeadIntent, LeadSource,
+    LegalBasis, LossReason, MaritalStatus, MissingDealField, MissingPartyField, Ownership,
+    PartyRole, PropertyUse, ProposalSide, RecordKind, SearchPurpose, SearchedCategory, SimpleStage,
+    StageKind, TemplateKind,
 };
 
 macro_rules! option_dtos {
@@ -74,6 +74,7 @@ option_dtos! {
     MaritalStatusDto = MaritalStatus { Single, Married, StableUnion, Divorced, Separated, Widowed }
     LegalBasisDto = LegalBasis { Consent, PreContract, LegitimateInterest }
     LabelColorDto = LabelColor { Gray, Red, Orange, Mustard, Green, Blue, Purple, Pink }
+    FunnelKindDto = FunnelKind { Sale, Rent }
     StageKindDto = StageKind { New, Open, Documentation, Closed, Lost }
     SimpleStageDto = SimpleStage { Received, InContact, Visit, Proposal, Documentation, Closed, NotAdvanced }
     LeadIntentDto = LeadIntent { Buy, Sell }

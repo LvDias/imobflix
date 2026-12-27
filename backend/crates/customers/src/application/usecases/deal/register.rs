@@ -5,8 +5,8 @@ use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
 use uuid::Uuid;
 
 use super::property_link::{
-    ONE_LINK, PLAN_WITHOUT_DEVELOPMENT, copy_of, development_to_link, price_of, property_to_link,
-    require_developments,
+    ONE_LINK, PLAN_WITHOUT_DEVELOPMENT, copy_of, development_to_link, no_link_in_a_rental,
+    price_of, property_to_link, require_developments,
 };
 use crate::application::attempt::Attempt;
 use crate::application::audit::{contact_event, deal_event, lead_event};
@@ -20,7 +20,7 @@ use crate::enterprise::entities::{
     Contact, ContactData, Deal, DealData, DealParty, Lead, LeadData, Property, Utm,
 };
 use crate::enterprise::value_objects::{
-    LeadIntent, LeadSource, Ownership, PartyRole, StageKind, WhatsApp,
+    FunnelKind, LeadIntent, LeadSource, Ownership, PartyRole, StageKind, WhatsApp,
 };
 
 pub enum CardCustomer {
@@ -79,6 +79,7 @@ pub struct RegisterDealUseCase {
     stage_repository: Arc<dyn StageRepository>,
     deal_repository: Arc<dyn DealRepository>,
     properties: Arc<dyn PropertyDirectory>,
+    rent_funnel_enabled: bool,
 }
 
 impl RegisterDealUseCase {
@@ -86,11 +87,13 @@ impl RegisterDealUseCase {
         stage_repository: Arc<dyn StageRepository>,
         deal_repository: Arc<dyn DealRepository>,
         properties: Arc<dyn PropertyDirectory>,
+        rent_funnel_enabled: bool,
     ) -> Self {
         Self {
             stage_repository,
             deal_repository,
             properties,
+            rent_funnel_enabled,
         }
     }
 
@@ -141,9 +144,21 @@ impl RegisterDealUseCase {
             .iter()
             .find(|stage| match request.stage_id {
                 Some(id) => stage.id() == id && stage.kind().is_open(),
-                None => stage.kind() == StageKind::New,
+                None => stage.funnel() == FunnelKind::Sale && stage.kind() == StageKind::New,
             })
             .ok_or_else(|| UseCaseError::validation("stage_id", "Escolha uma etapa aberta."))?;
+        if stage.funnel() == FunnelKind::Rent {
+            // The stages are still listed while a rental deal is left.
+            if !self.rent_funnel_enabled {
+                return Err(UseCaseError::validation(
+                    "stage_id",
+                    "O funil de locação não recebe negócios novos.",
+                ));
+            }
+            if link.iter().any(Option::is_some) {
+                return Err(no_link_in_a_rental());
+            }
+        }
         let (copied, price_cents, linked) = self.linked(actor, link).await?;
         let role = match request.intent {
             LeadIntent::Buy => PartyRole::Buyer,
@@ -280,6 +295,7 @@ mod tests {
                 stages.clone(),
                 deals.clone(),
                 Arc::new(InMemoryPropertyDirectory::default()),
+                true,
             ),
             stages,
             deals,
@@ -414,6 +430,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_rental_enters_only_with_the_switch_on_and_without_a_registered_property() {
+        let workspace_id = Uuid::now_v7();
+        let writer = actor(workspace_id, &["customer:write", "property:read"]);
+        let stages = Arc::new(InMemoryStageRepository::with_rent());
+        let list = stages.list(workspace_id).await.unwrap();
+        let deals = Arc::new(InMemoryDealRepository::default());
+        let use_case = |is_on| {
+            RegisterDealUseCase::new(
+                stages.clone(),
+                deals.clone(),
+                Arc::new(InMemoryPropertyDirectory::default()),
+                is_on,
+            )
+        };
+        let in_rent = || RegisterDealRequest {
+            stage_id: Some(list[7].id()),
+            ..quick()
+        };
+        let linked = RegisterDealRequest {
+            property_id: Some(Uuid::now_v7()),
+            ..in_rent()
+        };
+        for (is_on, request, field) in [
+            (false, in_rent(), "stage_id"),
+            (true, linked, "property_id"),
+        ] {
+            let error = use_case(is_on)
+                .handle(&writer, request)
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(error.body().error.field.as_deref(), Some(field));
+        }
+        assert!(deals.deals().is_empty());
+
+        let deal = use_case(true).handle(&writer, in_rent()).await;
+        assert_eq!(deal.unwrap().data.data().stage_id, list[7].id());
+        let sale = use_case(true).handle(&writer, quick()).await;
+        assert_eq!(sale.unwrap().data.data().stage_id, list[0].id());
+    }
+
+    #[tokio::test]
     async fn invalid_data_and_closed_stages_are_422_and_store_nothing() {
         let setup = setup();
         let writer = actor(setup.workspace_id, &["customer:write"]);
@@ -506,6 +564,7 @@ mod tests {
             Arc::new(InMemoryStageRepository::default()),
             deals.clone(),
             Arc::new(directory),
+            false,
         );
         let writer = actor(workspace_id, &["customer:write", "property:read"]);
         let with = |property_id, development_id, floor_plan_id| RegisterDealRequest {

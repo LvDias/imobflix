@@ -10,7 +10,8 @@ use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
     DealOutcome, DealRepository, HoldTakes, RequestsToErase, StageRepository,
 };
-use crate::enterprise::entities::{Deal, DealData, HistoryChange};
+use crate::enterprise::entities::{Deal, DealData, Funnel, HistoryChange};
+use crate::enterprise::value_objects::FunnelKind;
 use crate::enterprise::value_objects::text::{self, LONG};
 
 pub struct ReopenDealRequest {
@@ -63,7 +64,9 @@ impl ReopenDealUseCase {
             .closing()
             .ok_or_else(|| UseCaseError::Refused("Este negócio não está fechado.".into()))?;
         let stages = self.stage_repository.list(workspace_id).await?;
-        if !stages
+        let funnel = Funnel::with(workspace_id, Some(before.data().stage_id), stages);
+        if !funnel
+            .stages()
             .iter()
             .any(|stage| stage.id() == request.stage_id && stage.kind().is_open())
         {
@@ -79,10 +82,17 @@ impl ReopenDealUseCase {
             ..before.data().clone()
         })?;
         let payload = json!({ "deal_id": after.id(), "closing_id": closing.id });
-        let events = [
-            OutboxEvent::new(workspace_id, DEAL_REOPENED, payload),
-            deal_event(actor, AuditAction::Updated, Some(&before), &after)?,
-        ];
+        let mut events = Vec::new();
+        // Finance never knew of a rental: there is no commission to take back.
+        if funnel.kind() == FunnelKind::Sale {
+            events.push(OutboxEvent::new(workspace_id, DEAL_REOPENED, payload));
+        }
+        events.push(deal_event(
+            actor,
+            AuditAction::Updated,
+            Some(&before),
+            &after,
+        )?);
         let audit = |change| erasure_request_event(actor, "deal_reopened", change);
         let outcome = DealOutcome {
             actor,
