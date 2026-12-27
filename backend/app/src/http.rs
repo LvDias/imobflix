@@ -163,6 +163,10 @@ fn routes(
 ) -> Router {
     let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
     let departure = departure_route::router(pool.clone(), auth, customers.encryption.clone());
+    let contract_templates = match auth.contract_templates_enabled() {
+        true => customers::contract_templates_router(&customers),
+        false => Router::new(),
+    };
     let customers = customers::router(&customers);
     let finance = finance_context(&pool, auth);
     let assistant = assistant_context(pool.clone(), auth, finance.clone(), assistant);
@@ -194,6 +198,7 @@ fn routes(
         ))
         .merge(billing::router(pool))
         .merge(customers)
+        .merge(contract_templates)
         .merge(departure)
         .merge(finance::router(finance))
         .merge(properties)

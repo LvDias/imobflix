@@ -47,6 +47,7 @@ GRANT SELECT, INSERT, UPDATE ON
     customers.activities,
     customers.follow_ups,
     customers.labels,
+    customers.contract_templates,
     customers.deal_checklist_items,
     customers.contact_documents,
     customers.lead_forms,

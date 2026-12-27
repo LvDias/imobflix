@@ -26,6 +26,7 @@ services:
       SIGN_UP_OPEN: "true"
       PROPERTIES_ENABLED: "true"
       DEVELOPMENTS_ENABLED: "true"
+      CONTRACT_TEMPLATES_ENABLED: "true"
   web:
     container_name: !reset null
     image: imobflix-web:e2e

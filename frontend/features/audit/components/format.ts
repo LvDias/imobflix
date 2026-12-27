@@ -57,6 +57,7 @@ const entityLabels: Record<string, string> = {
   follow_up: "Follow-up",
   stage: "Etapa do funil",
   label: "Etiqueta",
+  contract_template: "Modelo de contrato",
   property: "Imóvel",
   property_photo: "Foto de imóvel",
   property_document: "Arquivo de imóvel",

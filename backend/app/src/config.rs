@@ -110,6 +110,7 @@ impl Config {
                     development,
                     env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
                 )?,
+                contract_templates_enabled: switch("CONTRACT_TEMPLATES_ENABLED")?,
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,
@@ -747,6 +748,7 @@ mod tests {
             "PROPERTIES_ENABLED",
             "DEVELOPMENTS_ENABLED",
             "RENTAL_MONTHS_ENABLED",
+            "CONTRACT_TEMPLATES_ENABLED",
         ] {
             assert!(keys.contains(&name), "{name}");
         }

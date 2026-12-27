@@ -96,6 +96,10 @@ options! {
         Purple = "purple",
         Pink = "pink",
     }
+    TemplateKind {
+        Contract = "contract",
+        Authorization = "authorization",
+    }
     LossReason {
         Price = "price",
         CreditDenied = "credit_denied",

@@ -16,6 +16,7 @@
 | `contact_labels`, `deal_labels` | C5 | C1, C2 |
 | `deal_checklist_items` | C5 | C2 ("3/7") |
 | `contact_documents` | C4 | C1 (criterion 10) |
+| `contract_templates` | the templates of contracts | only their own routes (`product/contract-templates.md`) |
 | `lead_forms`, `lead_form_consents`, `lead_submissions` | C7 | C1 (consents of a contact), C8 |
 
 - C8 (merge, export, anonymize) touches every table. **A new table or column fails a test of `PostgresPrivacyRepository` until it is treated there and in the list of `customers-privacy.md`.**

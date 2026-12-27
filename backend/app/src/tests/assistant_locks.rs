@@ -405,6 +405,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             json!({ "version": "1", "current_password": "Senha" }),
         ),
         ("labels", json!({ "color": "red", "name": "Vip" })),
+        (
+            "contract-templates",
+            json!({ "action_id": id, "kind": "contract", "name": "Venda", "text": "{valor}", "version": 1 }),
+        ),
         ("owners", json!({ "contact_ids": [id], "version": 1 })),
         ("captor", json!({ "member_id": id, "version": 1 })),
         ("side-requests", json!({ "belongs_to": "captor" })),

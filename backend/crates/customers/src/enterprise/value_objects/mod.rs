@@ -18,6 +18,7 @@ pub use missing::{MissingDealField, MissingPartyField};
 pub use options::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
     LossReason, MaritalStatus, PartyRole, PropertyUse, RecordKind, SimpleStage, StageKind,
+    TemplateKind,
 };
 pub use ownership::{Origin, Ownership};
 pub use placement::Placement;

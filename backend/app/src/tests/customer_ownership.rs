@@ -673,7 +673,12 @@ const SEARCHES: [(&str, &str, &str); 17] = [
 ];
 
 // Routes that carry nothing about one customer.
-const ABOUT_NO_CUSTOMER: [&str; 12] = [
+const ABOUT_NO_CUSTOMER: [&str; 17] = [
+    "GET /api/contract-templates",
+    "POST /api/contract-templates",
+    "GET /api/contract-templates/{id}",
+    "PUT /api/contract-templates/{id}",
+    "DELETE /api/contract-templates/{id}",
     "POST /api/owner-notices/seen",
     "POST /api/contacts",
     "POST /api/labels",

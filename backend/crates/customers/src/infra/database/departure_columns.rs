@@ -70,6 +70,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "birth_date city complement district document document_type marital_status profession rg rg_issuer state street street_number zip_code",
         stays: "anonymized_at assignee_member_id created_at deleted_at external_reference id legal_basis merged_into_id name_key notes owner_member_id ownership ownership_reviewed_as_repeated ownership_reviewed_at transferred_at updated_at version workspace_id",
     },
+    // The texts of the agency, about no customer. Who leaves copies one while they are in.
+    Decided {
+        table: "contract_templates",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "action_id created_at deleted_at id kind name text updated_at version workspace_id",
+    },
     Decided {
         table: "deal_assignees",
         goes: "",

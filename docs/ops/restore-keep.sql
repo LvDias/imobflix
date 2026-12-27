@@ -625,6 +625,8 @@ CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id I
 -- Every call, also of an account that was lost: the general ceiling adds them all.
 CALL pg_temp.replace_rows('assistant.model_calls');
 CALL pg_temp.replace_rows('assistant.spend_warnings');
+-- The same for the broker's own templates of contracts: a removed one, whose text was erased, stays removed.
+CALL pg_temp.replace_rows('customers.contract_templates', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
 -- The same for what each person arranged for themselves.
 CALL pg_temp.replace_rows('dashboards.dashboards', 'w.member_id IN (SELECT id FROM auth.members)');
 

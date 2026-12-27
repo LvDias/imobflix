@@ -11,8 +11,8 @@ use crate::application::repositories::traits::{
 use crate::application::repositories::traits::{ErasureChange, SettledErasure, SettlementKey};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
-    ContactDocument, Deal, DealData, DealEnding, DealParty, ErasureStatus, ErasureTarget, FollowUp,
-    Label, Lead, LeadForm, RequestStatus, Stage,
+    ContactDocument, ContractTemplate, Deal, DealData, DealEnding, DealParty, ErasureStatus,
+    ErasureTarget, FollowUp, Label, Lead, LeadForm, RequestStatus, Stage,
 };
 use crate::enterprise::value_objects::{LeadSource, PropertyUse, SiteAddress};
 
@@ -737,6 +737,23 @@ pub fn label_event(
         changes = changes.value("color", after.color().as_str());
     }
     AuditEntry::new(actor, action, "label", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn contract_template_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&ContractTemplate>,
+    after: &ContractTemplate,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new().value("kind", after.kind().as_str());
+    if before.map(ContractTemplate::name) != Some(after.name()) {
+        changes = changes.changed("name");
+    }
+    if before.map(ContractTemplate::text) != Some(after.text()) {
+        changes = changes.changed("text");
+    }
+    AuditEntry::new(actor, action, "contract_template", after.id(), changes)
+        .into_event(actor.workspace_id())
 }
 
 pub fn labels_assigned(

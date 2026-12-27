@@ -73,6 +73,11 @@ const TREATED: &[(&str, &str)] = &[
         "contacts",
         "anonymized_at assignee_member_id birth_date city complement contact_type created_at deleted_at district document document_type email external_reference first_contact_on id legal_basis marital_status merged_into_id name name_key notes owner_member_id ownership ownership_reviewed_as_repeated ownership_reviewed_at profession profiles rg rg_issuer source state street street_number transferred_at updated_at version whatsapp workspace_id zip_code",
     ),
+    // Texts of the account, linked to no customer.
+    (
+        "contract_templates",
+        "action_id created_at deleted_at id kind name text updated_at version workspace_id",
+    ),
     ("deal_assignees", "deal_id position user_id workspace_id"),
     (
         "deal_checklist_items",

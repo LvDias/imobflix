@@ -200,6 +200,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         sign_up_open: false,
         terms: TermsSchedule::parse("1.0@2027-01-15").unwrap(),
         properties_enabled: false,
+        contract_templates_enabled: false,
         agency_properties_enabled: true,
         ..config()
     };
@@ -242,6 +243,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"developments="off""#,
                 r#"rental_months="off""#,
                 r#"agency_properties="off""#,
+                r#"contract_templates="off""#,
                 r#"departure_packages="off""#,
                 r#"chat="off""#,
             ],
@@ -254,6 +256,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#" properties="on""#,
                 r#"developments="on""#,
                 r#"rental_months="on""#,
+                r#"contract_templates="on""#,
                 r#"departure_packages="on""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",

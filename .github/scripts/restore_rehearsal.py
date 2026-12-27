@@ -2058,7 +2058,7 @@ def main():
         return
     [commit, scenes] = sys.argv[1:]
     prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED",
-             "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED"])
+             "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED", "CONTRACT_TEMPLATES_ENABLED"])
     terminal = Terminal()
     deploy()
     if scenes == "account":

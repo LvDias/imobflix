@@ -43,7 +43,8 @@ MUST_HAVE_ROWS = {
     "customers.deal_checklist_items", "customers.activities", "customers.follow_ups", "finance.books", "finance.accounts",
     "finance.categories", "finance.entries", "finance.transfers", "finance.commissions",
 }
-SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled", "developments_enabled", "rental_months_enabled")
+SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled", "developments_enabled", "rental_months_enabled",
+            "contract_templates_enabled")
 
 
 def use_version(folder, image):

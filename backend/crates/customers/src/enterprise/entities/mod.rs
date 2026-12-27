@@ -3,6 +3,7 @@ mod checklist_item;
 mod closing_check;
 mod contact;
 mod contact_document;
+mod contract_template;
 mod data_block;
 mod deal;
 mod departure;
@@ -22,6 +23,7 @@ pub use checklist_item::{ChecklistItem, MAX_CHECKLIST_ITEMS, checklist_limit_rea
 pub use closing_check::PartyIdentity;
 pub use contact::{Address, Contact, ContactData};
 pub use contact_document::{ContactDocument, ContactDocumentData};
+pub use contract_template::{ContractTemplate, MAX_TEMPLATES, template_limit_reached};
 pub use data_block::DataBlock;
 pub use deal::{Closing, Deal, DealData, DealEnding, DealParty, Property};
 pub use departure::{

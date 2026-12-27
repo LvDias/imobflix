@@ -54,6 +54,7 @@ mod captor_notices;
 mod cleanup;
 mod closing_owners;
 mod commissions;
+mod contract_templates;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
@@ -347,6 +348,7 @@ fn auth_config() -> AuthConfig {
         developments_enabled: true,
         rental_months_enabled: true,
         agency_properties_enabled: false,
+        contract_templates_enabled: true,
         person_event_retention: None,
     }
 }
@@ -781,6 +783,8 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/checklist/{item_id}",
         "/api/labels",
         "/api/labels/{id}",
+        "/api/contract-templates",
+        "/api/contract-templates/{id}",
         "/api/lead-forms",
         "/api/lead-forms/{id}",
         "/api/lead-forms/{id}/key",

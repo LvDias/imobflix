@@ -5,6 +5,7 @@ mod broker_request_repository;
 mod checklist_repository;
 mod contact_document_repository;
 mod contact_repository;
+mod contract_template_repository;
 mod deal_repository;
 mod departure_notice_repository;
 mod departure_package_repository;
@@ -45,6 +46,7 @@ pub use contact_repository::{
     ContactFilter, ContactMatch, ContactOrigin, ContactRecord, ContactRepository, ContactSummary,
     ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RefusalDetail, RepeatedContact,
 };
+pub use contract_template_repository::{ContractTemplateRepository, ListedTemplate};
 pub use deal_repository::{
     DealAttempt, DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard,
     PropertyCopied, RequestsToErase,

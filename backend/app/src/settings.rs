@@ -93,6 +93,7 @@ pub fn log(
         developments = of_properties(auth.developments_enabled),
         rental_months = of_properties(auth.rental_months_enabled),
         agency_properties = of_properties(auth.agency_properties_enabled),
+        contract_templates = on(auth.contract_templates_enabled),
         agency_creation = on(auth.agency_creation_enabled),
         departures = on(auth.departures_enabled),
         departure_packages = on(departures.packages),

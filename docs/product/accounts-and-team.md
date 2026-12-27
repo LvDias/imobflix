@@ -403,6 +403,7 @@ The agency and the broker's individual account are treated here as two controlle
 | `contacts.notes` | stays: it has no author, and may hold matters of the agency or of other people | |
 | History: calls, messages, visits, proposals, notes written by the broker; follow-ups they were in charge of | goes, with text, except in a deal with someone left out (criterion 41) | Texts can still name third parties. The departure screen tells the broker |
 | History written by other people | only kind and date, without text or author | |
+| Templates of contracts (`contract-templates.md`) | stay | Texts of the agency, about no customer |
 | Automatic history (stages, value, participants) | goes, without people left out and without the names of members | |
 | Requests to erase, with the answers of the agency about its own 5 years of a closed deal and who gave them | stays | |
 | Closed deal, before or during the hold | stays; the broker keeps property and close date | The 5 years |

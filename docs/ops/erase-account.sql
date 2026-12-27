@@ -45,6 +45,7 @@ DO $$ DECLARE
         'finance.accounts', 'finance.cards', 'finance.categories', 'finance.books',
         'customers.arrivals', 'customers.broker_requests', 'customers.closing_owners',
         'customers.confirmed_erasures', 'customers.contact_data_facts', 'customers.contact_labels',
+        'customers.contract_templates',
         'customers.deal_assignees', 'customers.deal_checklist_items', 'customers.deal_labels',
         'customers.deal_parties', 'customers.departure_commissions', 'customers.departure_contests',
         'customers.departure_deals', 'customers.departure_fields', 'customers.departure_files',

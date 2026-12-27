@@ -263,6 +263,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
              UNION ALL SELECT 'spent ' || t::text FROM assistant.model_calls t \
              UNION ALL SELECT 'warned ' || t::text FROM assistant.spend_warnings t \
              UNION ALL SELECT 'dashboard ' || t::text FROM dashboards.dashboards t WHERE id <> id('db', 4) \
+             UNION ALL SELECT 'template ' || t::text FROM customers.contract_templates t WHERE id <> id('ct', 4) \
              UNION ALL SELECT 'conversation ' || t::text FROM assistant.conversations t WHERE id <> id('v', 4) \
              UNION ALL SELECT 'message ' || t::text FROM assistant.messages t WHERE conversation_id <> id('v', 4) \
              UNION ALL SELECT 'record ' || t::text FROM assistant.conversation_records t WHERE conversation_id <> id('v', 4) \
@@ -273,8 +274,15 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .unwrap()
     };
     let kept = chat(&restored).await;
-    assert_eq!(kept.len(), 19);
+    assert_eq!(kept.len(), 22);
     assert_eq!(kept, chat(&pool).await);
+    let of_a_lost_account =
+        "SELECT count(*) FROM customers.contract_templates WHERE id = id('ct', 4)";
+    let of_a_lost_account: i64 = sqlx::query_scalar(of_a_lost_account)
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(of_a_lost_account, 0);
     let conversations: Vec<bool> =
         sqlx::query_scalar("SELECT id IN (id('v', 2), id('v', 3)) FROM assistant.conversations")
             .fetch_all(&restored)

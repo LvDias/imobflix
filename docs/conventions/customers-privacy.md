@@ -83,6 +83,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `departure_losses` | nothing: who left is not merged | no | stays: ids, days and who of the operation decided, no data of the customer |
 | `departure_wait_emails` | nothing | no | nothing: the person who waits and the day, never a customer |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
+| `contract_templates` | no | no | nothing: texts of the account, linked to no customer. The screen asks for fields instead of data |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.
 
