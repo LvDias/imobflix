@@ -20,16 +20,16 @@ A character is one code point, as in every other text of the product.
 
 **The texts**
 
-1. In the record of a property, under "O imóvel", the row **"Textos do anúncio"** † has "Portal", "Instagram" and "WhatsApp", each with its text, its warnings, "Copiar texto do portal" † and "Editar". Without a text, "Criar texto" †.
+1. In the record of a property, under "O imóvel", the row **"Textos do anúncio"** † has "Portal", "Instagram" and "WhatsApp", each with its text, its warnings, "Copiar texto do portal" † and "Editar". Without a text, "Criar texto" †. While the property is being read again, or when that failed, neither button works: a text starts only from the property as it is now. A failure says so in the row, with "Tentar novamente".
 2. A new text starts from the data of the property: the same list of public fields of "Enviar no WhatsApp" (`text-to-send.ts`), signed with the name and the CRECI of who writes. The description is not in it, because a person writes it freely. Nothing is saved before "Salvar".
-3. The form shows how many characters there are and the limit. "Começar de novo com os dados do imóvel" † writes the start again over what is there, and "Desfazer" † brings that back.
+3. The form shows how many characters there are and the limit. "Começar de novo com os dados do imóvel" † writes the start again over what is there, and "Desfazer" † brings that back, until the person types again.
 4. Over the limit, or empty, the API refuses it (422) and the form keeps what was typed.
 5. **Only what was saved is copied,** so the search of 7 always came before. The text is in full on the page and can be selected.
 6. Copying writes in the clipboard inside the touch itself, without waiting for anything: Safari on an iPhone refuses it otherwise. When the browser refuses, "Não foi possível copiar. Selecione o texto e copie."
 
 **Warnings.** They never stop saving nor copying. The API works them out at each reading, with the property of that moment, and each one has the piece of the text it is about.
 
-7. **What may be private:** the search of the site (`broker-site.md`, 20): phone, e-mail, CPF or CNPJ, and the CEP, the street, the number, the condominium, the block and the unit of the property. It does not find the name of the owner, as there.
+7. **What may be private:** the search of the site (`broker-site.md`, 20): phone, e-mail, CPF or CNPJ, and the CEP, the street, the number, the condominium, the block and the unit of the property. **It does not find** the name of the owner, as there, nor the registry number, the complement, the floor, the reference points and the private notes.
 8. **A price that is not of the property:** an amount in R$, also "R$ 450 mil" and "R$ 1,2 milhão", that is not today's price, rent, condominium fee, IPTU or monthly total. A down payment is warned too. **Limit:** an amount without "R$" is not found.
 9. **A delivery date:** "entrega", "chaves", "conclusão" or "previsão" with a month or a year right after. An offer binds who makes it (CDC, art. 30 and 35).
 10. **Words that promise a gain,** such as "valorização", "lucro", "renda garantida" and "sem risco" (CDC, art. 37, § 1º), and **words that leave people out,** such as "somente casais", "não aceita crianças" and "boa aparência" (CDC, art. 37, § 2º: "a publicidade discriminatória de qualquer natureza"). https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm. The two lists are ours **[confirmar]**, and miss what is said in another way.
@@ -41,19 +41,20 @@ A character is one code point, as in every other text of the product.
 13. **The property changed after the text** (what the site may show of it, purpose, situation or description): "O imóvel mudou depois deste texto. Confira antes de copiar." † Saving it again, changed or not, says that it was checked. **Limit:** a version that adds a field to that list shows it once in every text.
 14. The text of each channel has its own version. In two tabs the second one gets 409 `conflict`, and so does who saves over a property that changed after the form opened. "Recarregar" keeps what was typed, and shows the text that is saved now.
 15. **A lost answer:** the same text sent again, for the same data of the property, answers with success and writes nothing.
+15a. **Removing:** "Apagar texto" † asks first, and then the text is gone for good, from the database too. The version that was read goes with it: 409 `conflict` when somebody else saved another one. Sent again after a lost answer, it answers with success. What an old tab still has never goes over a text written after the removal.
 
 **Who**
 
-16. Reading asks for `property:read` and writing for `property:write` too. In an agency, only who sees the whole record reads and writes the texts (the captor, and who manages the account); who sees the overview gets 404 to read and 403 to write. Of a property that is leaving with its broker, removed or erased, nobody writes.
+16. Reading asks for `property:read` and writing for `property:write` too. In an agency, only who sees the whole record reads and writes the texts (the captor, and who manages the account); who sees the overview gets 404 to read and 403 to write. Removing asks for the same as writing. Of a property that is leaving with its broker, removed or erased, nobody writes.
 17. Off, or with `PROPERTIES_ENABLED` off, the routes answer 404 and the row does not exist. What was saved stays, and is still erased by 19 to 22. `/api/me` says `ad_texts_enabled` only when it is on.
 18. The audit says who, which channel and when, and never the text. The assistant does not reach the routes.
 
 **The data**
 
 19. **Export to the owner of the property:** not included, as the texts of the site **[confirmar]**.
-20. **Erasure:** erased with the data of the property when nobody else owns it. With another owner it stays, and is one of the texts to be reviewed by hand. Merging customers changes nothing.
+20. **Erasure:** erased with the data of the property when nobody else owns it. With another owner it stays, and is one of the texts to be reviewed by hand. The screen that confirms it names them among what goes, while the texts are on. Merging customers changes nothing.
 21. **Departure:** the texts do not go with the broker, as the ones of the site; they stay with the original of the agency and are erased with it by the term. **Closing the account** erases them. A removed property keeps them, and brings them back when restored.
-22. **Restore:** the texts are the ones of the backup, except of a property that was erased after it. By `backup.md`, which only hides such a property, they go when its owner is erased again (step 8 there).
+22. **Restore:** the texts are the ones of the backup, so one that was corrected or removed since comes back as it was, except of a property that was erased after it. By `backup.md`, which only hides such a property, they go when its owner is erased again (step 8 there).
 
 ## What was decided here, for the owner to read
 
@@ -69,6 +70,9 @@ All of them wait: †. `Portal` stands for the three channels, and “…” for
 |---|---|
 | Row of the property | "Textos do anúncio" † · closed: "1 texto", "2 textos" †, and "O imóvel mudou" † before them |
 | In each channel | "Nenhum texto ainda." † · "Criar texto" † (read aloud: "Criar texto para Portal" †) · "Editar" (read aloud: "Editar texto: Portal" †) |
+| Removing | "Apagar texto" † (read aloud: "Apagar texto de Portal" †) · "Apagando…" † · "Apagar o texto de Portal?" † · "Ele sai do Imobflix e não pode ser restaurado. O que você já publicou continua lá." † · "Texto apagado." † · "Não deu para confirmar se o texto foi apagado." † and "confira o texto antes de repetir" † |
+| Property not read again | "Não foi possível atualizar o imóvel. Tente de novo para escrever." † |
+| Erasing a customer | "textos do anúncio" †, in the list that starts with "Sai:" |
 | Copy | "Copiar texto do portal" † · "Copiar texto do Instagram" † · "Copiar texto do WhatsApp" † |
 | Reading failed | "Não foi possível carregar os textos do anúncio." † · "Não foi possível atualizar os textos do anúncio." † |
 | Form | "Texto do anúncio: Portal" † · "Texto para Portal" † · "120 de 3.000 caracteres" † · "Começar de novo com os dados do imóvel" † · "Desfazer" † · "Texto salvo agora" † · "Escreva o texto." † |
