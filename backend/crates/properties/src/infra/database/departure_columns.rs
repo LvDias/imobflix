@@ -59,7 +59,7 @@ pub(super) const DECIDED: &[Decided] = &[
     ),
     stays(
         "catalogue_offer_photos",
-        "catalogue_key offer_id photo_id workspace_id",
+        "catalogue_key offer_id photo_id property_id workspace_id",
     ),
     stays(
         "catalogue_offers",

@@ -1,5 +1,10 @@
 SET LOCAL lock_timeout = '3s';
 
+-- The list of the catalogue is of one city, of all accounts.
+CREATE INDEX site_listings_place_idx ON properties.site_listings (state, properties.search_key(city));
+ALTER TABLE properties.site_listing_photos
+    ADD CONSTRAINT site_listing_photos_of_property_unique UNIQUE (workspace_id, property_id, photo_id);
+
 -- A property offered to the other brokers of the catalogue. It shows the copy of `site_listings`, on the site or not.
 -- Without a cascade from the copy: who erases it closes the offer first, and says so to who asked for the address.
 CREATE TABLE properties.catalogue_offers (
@@ -20,6 +25,7 @@ CREATE TABLE properties.catalogue_offers (
     restored_from TIMESTAMPTZ,
     version BIGINT NOT NULL CHECK (version > 0),
     UNIQUE (workspace_id, id),
+    UNIQUE (workspace_id, property_id, id),
     FOREIGN KEY (workspace_id, property_id) REFERENCES properties.site_listings (workspace_id, property_id)
 );
 
@@ -50,14 +56,19 @@ CREATE TABLE properties.catalogue_accesses (
 
 CREATE INDEX catalogue_accesses_reader_idx ON properties.catalogue_accesses (reader_workspace_id);
 
--- The name of a photo in the catalogue, never the one of the site.
+-- The name of a photo in the catalogue, never the one of the site. The two keys take the property, so a photo of another
+-- one, or of another account, never enters an offer.
 CREATE TABLE properties.catalogue_offer_photos (
     catalogue_key UUID PRIMARY KEY,
     workspace_id UUID NOT NULL,
     offer_id UUID NOT NULL,
-    photo_id UUID NOT NULL REFERENCES properties.site_listing_photos (photo_id) ON DELETE CASCADE,
+    property_id UUID NOT NULL,
+    photo_id UUID NOT NULL,
     UNIQUE (offer_id, photo_id),
-    FOREIGN KEY (workspace_id, offer_id) REFERENCES properties.catalogue_offers (workspace_id, id) ON DELETE CASCADE
+    CONSTRAINT catalogue_offer_photos_of_offer FOREIGN KEY (workspace_id, property_id, offer_id)
+        REFERENCES properties.catalogue_offers (workspace_id, property_id, id) ON DELETE CASCADE,
+    CONSTRAINT catalogue_offer_photos_of_copy FOREIGN KEY (workspace_id, property_id, photo_id)
+        REFERENCES properties.site_listing_photos (workspace_id, property_id, photo_id) ON DELETE CASCADE
 );
 
 CREATE INDEX catalogue_offer_photos_photo_idx ON properties.catalogue_offer_photos (photo_id);

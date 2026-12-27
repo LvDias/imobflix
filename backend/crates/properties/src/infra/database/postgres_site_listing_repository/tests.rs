@@ -243,8 +243,8 @@ impl Scene {
             .bind(property_id);
         let offer_id = offer_id.fetch_one(&self.api.pool).await.unwrap();
         sqlx::query(
-            "INSERT INTO properties.catalogue_offer_photos (catalogue_key, workspace_id, offer_id, photo_id) \
-             SELECT gen_random_uuid(), workspace_id, $1, photo_id FROM properties.site_listing_photos \
+            "INSERT INTO properties.catalogue_offer_photos (catalogue_key, workspace_id, offer_id, property_id, photo_id) \
+             SELECT gen_random_uuid(), workspace_id, $1, property_id, photo_id FROM properties.site_listing_photos \
              WHERE property_id = $2",
         )
         .bind(offer_id)

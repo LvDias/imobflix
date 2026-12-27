@@ -399,7 +399,7 @@ fn chosen(code: u32, account: Uuid, reader: Uuid) -> String {
 fn photographed(key: u32, code: u32, account: Uuid, of: u32) -> String {
     let [key, code, of] = [key, code, of].map(uuid);
     format!(
-        "INSERT INTO properties.catalogue_offer_photos VALUES ('{key}', '{account}', '{code}', '{of}')"
+        "INSERT INTO properties.catalogue_offer_photos VALUES ('{key}', '{account}', '{code}', '{of}', '{of}')"
     )
 }
 
@@ -410,6 +410,7 @@ async fn the_database_refuses_an_offer_that_does_not_make_sense(pool: PgPool) {
     for sql in [
         copied(1, ana),
         copied(2, ana),
+        copied(4, bia),
         offered(1, 1, ana),
         chosen(1, ana, bia),
         photographed(1, 1, ana, 1),
@@ -464,18 +465,26 @@ async fn the_database_refuses_an_offer_that_does_not_make_sense(pool: PgPool) {
             access(&format!("workspace_id = '{caio}'")),
             "catalogue_accesses_workspace_id_offer_id_fkey",
         ),
-        // A photo that is not in the copy of anybody.
+        // The photo of another property of the same account, with the property of the offer and with its own.
         (
-            photographed(2, 1, ana, 3),
-            "catalogue_offer_photos_photo_id_fkey",
+            format!(
+                "INSERT INTO properties.catalogue_offer_photos \
+                 VALUES ('{0}', '{ana}', '{id}', '{id}', '{0}')",
+                uuid(2)
+            ),
+            "catalogue_offer_photos_of_copy",
+        ),
+        (
+            photographed(2, 1, ana, 2),
+            "catalogue_offer_photos_of_offer",
         ),
         (
             photographed(2, 1, ana, 1),
             "catalogue_offer_photos_offer_id_photo_id_key",
         ),
         (
-            photographed(2, 1, bia, 2),
-            "catalogue_offer_photos_workspace_id_offer_id_fkey",
+            photographed(2, 1, bia, 4),
+            "catalogue_offer_photos_of_offer",
         ),
     ] {
         let refused = refused_by(&pool, &sql).await;
