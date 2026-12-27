@@ -9,7 +9,6 @@ import { CitiesField } from "./cities-field";
 import { FieldsGroup } from "./fields-group";
 import { SpecialtiesField } from "./specialties-field";
 import { StepForm, type StepProps } from "./step-form";
-import { neededToPublish } from "./steps";
 
 export function ServiceAreaStep(props: StepProps) {
   const { cities, neighborhoods, specialties } = props.profile.public;
@@ -41,9 +40,7 @@ export function ServiceAreaStep(props: StepProps) {
         <Controller
           control={form.control}
           name="cities"
-          render={({ field, fieldState }) => (
-            <CitiesField {...field} help={neededToPublish} error={fieldState.error?.message} />
-          )}
+          render={({ field, fieldState }) => <CitiesField {...field} error={fieldState.error?.message} />}
         />
         <Controller
           control={form.control}

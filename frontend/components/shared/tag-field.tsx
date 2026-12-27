@@ -63,7 +63,7 @@ export function TagField({
           <div className="flex gap-2 large-text:flex-wrap">
             {/* Enter in the open list chooses, and only then stops here. */}
             <div
-              className="min-w-0 flex-1"
+              className="min-w-0 flex-1 large-text:basis-full"
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || event.nativeEvent.isComposing || event.defaultPrevented) return;
                 event.preventDefault();

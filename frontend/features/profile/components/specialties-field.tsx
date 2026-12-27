@@ -28,7 +28,7 @@ const commonOf = (text: string) => common.find((name) => isSame(name, text));
 type Props = Omit<React.ComponentProps<typeof TagField>, "label" | "help" | "format" | "problemOf" | "suggestions">;
 
 /** The common ones are a touch away, and any other is written. The form has all of them in one list. */
-export function SpecialtiesField({ value, onChange, ...props }: Props) {
+export function SpecialtiesField({ value, onChange, onBlur, ...props }: Props) {
   const { items, draft } = value;
   const isFull = items.length >= 50;
   const chosen = items.filter(commonOf);
@@ -63,7 +63,21 @@ export function SpecialtiesField({ value, onChange, ...props }: Props) {
         {...props}
         label="Outra especialidade (opcional)"
         value={{ items: items.filter((item) => !commonOf(item)), draft }}
-        onChange={(own) => onChange({ items: [...chosen, ...own.items], draft: own.draft })}
+        onChange={(own) =>
+          onChange({
+            items: [
+              ...items.filter((item) => commonOf(item) || own.items.includes(item)),
+              ...own.items.filter((item) => !items.includes(item)),
+            ],
+            draft: own.draft,
+          })
+        }
+        onBlur={() => {
+          onBlur();
+          // What was typed and not added is saved too.
+          const typed = commonOf(draft);
+          if (typed && typed !== draft) onChange({ items, draft: typed });
+        }}
         // One of the common ones that is typed goes to its button.
         format={(text) => commonOf(text) ?? text}
         problemOf={(own) => {

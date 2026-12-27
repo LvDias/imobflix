@@ -137,11 +137,14 @@ describe("lists", () => {
     expect(within(list).getByText("Goiânia")).toBeInTheDocument();
     expect(input).toHaveValue("");
     await userEvent.type(input, "Cidade Inventada{Enter}");
+    // Another city has the same letters without the accent.
+    await userEvent.type(input, "iporã");
+    await userEvent.click(await screen.findByRole("option", { name: "Iporã PR" }));
     // Typed and not added: it is saved as the list writes it.
     await userEvent.type(input, "anapolis");
     await save();
     await waitFor(() => expect(api.bodies).toHaveLength(1));
-    expect(api.bodies[0].body.cities).toEqual(["Goiânia", "Cidade Inventada", "Anápolis"]);
+    expect(api.bodies[0].body.cities).toEqual(["Goiânia", "Cidade Inventada", "Iporã", "Anápolis"]);
   });
 
   it("chooses the common specialties by a touch and keeps the ones the person writes", async () => {
@@ -158,10 +161,10 @@ describe("lists", () => {
     expect(screen.getByRole("button", { name: "Alto padrão" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.type(other, "locacao{Enter}");
     expect(other).toHaveAccessibleDescription("Locação já está na lista.");
-    await userEvent.clear(other);
+    // Typed and not added, and already chosen: it goes once.
     await save();
     await waitFor(() => expect(api.bodies).toHaveLength(1));
-    expect([...(api.bodies[0].body.specialties as string[])].sort()).toEqual(["Alto padrão", "Imóveis de praia", "Locação"]);
+    expect(api.bodies[0].body.specialties).toEqual(["Locação", "Imóveis de praia", "Alto padrão"]);
   });
 
   it("focuses a new phone and goes back to the button after removing it", async () => {
