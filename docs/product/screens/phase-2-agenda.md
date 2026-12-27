@@ -70,6 +70,7 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 - **Today before late.** A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Passou da hora" †. The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
 - **"Clientes que chegaram ({N})"**, above the blocks, only in an individual account and only while there is one (`arrival=pending`): "Avise cada um e confira o cadastro." and "Ver clientes" → `/clientes?chegada=pendentes`.
 - **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right. With nothing on the right, "Para hoje" takes the width, up to `max-w-3xl`. It keeps to its half until every block on the right answered, and then grows once, to the right.
+- **"Contatos novos pelo site ({N})"** †, at the top, right after the requests to erase data: see "New leads" below.
 - **Only "Para hoje" says that it is empty.** Birthdays, stopped deals and charges are there only with something to say, or when their reading failed, as the blocks of properties. The next birthdays stay in Agenda. A block that leaves gives the focus to the title of the page only when the focus was in it.
 - **Nothing jumps.** A block that shows only when it has something may arrive late. Until its first answer, the blocks after it wait; a failure does not hold them.
 - **How many are not there.** The link to the whole list says it: "Ver imóveis (mais 4)" †.
@@ -87,6 +88,20 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 
   The block of charges stays for who has a book. While it is not known whether there are customers, the page shows the skeleton, not the empty blocks.
 - **No block for the role** (Financeiro, until Phase 3): shared empty state, "Disponível em breve", as in the placeholders.
+
+### New leads
+
+Who wrote through a form, the one that the broker pasted in their own site or the one of the site that we host, is seen first, with how long they have waited.
+
+1. **What is new:** a deal in an open stage with an entry from a form that nobody has acted on. Any open stage, because who already has an open deal joins it, wherever it is. A lead typed by a person, also with the source "Site", is not of this list: only a form gives an entry.
+2. **What ends it,** when it was recorded after the person wrote: a call, message, visit, proposal or note, on the deal or on the customer; a move to another stage, or the reopening of the deal; a follow-up created or completed, for the deal or for the customer. It counts by when it was recorded, not by the date typed in it. Opening the deal, or changing its value, people, labels or data, does not end it: the person still has no answer. Removing that record brings the lead back.
+3. **It also ends by itself** after the days that make a deal stopped (7). From there it is in "Negócios parados", which is where a deal without movement already goes, so nobody is lost and an old request does not stay forever before the ones of today. Who writes again starts again.
+4. **Out of the list:** a closed, lost or removed deal, and a customer who was erased, removed, or left with a broker.
+5. **How long:** since the first entry that nobody acted on, also when the person wrote again later: "Espera há 3 horas" †, in minutes, then hours, then days, always rounded down, and "Espera há menos de 1 minuto" †.
+6. **The block:** up to 5, who waits longest first, with the name, the link to the deal and how long, and "Mostrar mais", 5 at a time. Below the title, how it ends: "Anote a conversa ou marque um follow-up, e a pessoa sai daqui." † It is there only with somebody in it, or when the reading failed, because a silent failure would hide who waits. One person with two deals, to buy and to sell, is in two lines.
+7. **Who sees it:** the same as the list of deals. In an individual account, everyone with `customer:read`. In an agency, a broker sees only the deals in which they are in charge, and the owner and the admins see all.
+8. **No switch and no new table:** it only reads what is already kept, in a list that the person already sees, and without an entry from a form nothing shows. The site that we host keeps its own switch.
+9. Limit: writing on WhatsApp is not recorded by itself, so who answered there stays in the list until something is noted.
 
 ## Keyboard and screen readers
 
