@@ -248,7 +248,7 @@ impl AuthContext {
             .await
     }
 
-    /// The member of this person in the account. `None` for who left it.
+    /// The member of this person in the account. `None` for who left it. Only for the own account of who reads.
     pub async fn member_of(
         &self,
         workspace_id: Uuid,
@@ -260,6 +260,7 @@ impl AuthContext {
     }
 
     /// By member, everybody who was ever in the account, also who left. Empty when it only ever had one person.
+    /// Only for the own account of who reads: another one never learns who is in it.
     pub async fn member_names(
         &self,
         workspace_id: Uuid,
