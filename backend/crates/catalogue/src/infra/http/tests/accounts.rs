@@ -281,7 +281,7 @@ fn chosen(numbers: &[&str]) -> Value {
     let readers = numbers.iter();
     let readers = readers.map(|number| json!({ "state": "go", "number": number }));
     json!({
-        "version": 1, "title": null, "description": null, "photos": [], "is_checked": true,
+        "version": 1, "source_hash": "x", "title": null, "description": null, "photos": [], "is_checked": true,
         "is_on_site": false, "is_in_catalogue": true, "audience": "chosen",
         "readers": readers.collect::<Vec<_>>(), "confirms_partners": true,
     })
