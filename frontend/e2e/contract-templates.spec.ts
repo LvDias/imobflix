@@ -160,6 +160,20 @@ test("a page without a text to print goes to paper as before", async ({ page }) 
   await expect(page.getByText("Nenhum modelo ainda")).toBeVisible();
 });
 
+test("another page prints as before after a filled text was opened and closed", async ({ page }) => {
+  await serve(page);
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const sheet = await fill(page);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await page.getByRole("link", { name: "Configurações", exact: true }).filter({ visible: true }).first().click();
+  const row = page.getByRole("link", { name: /^Modelos de contrato/ });
+  await expect(row).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("body > [data-print]")).toHaveCount(0);
+  await expect(row).toBeVisible();
+});
+
 test("large text loses nothing in the templates and in the filled text", async ({ page }) => {
   await largeText(page);
   await serve(page);

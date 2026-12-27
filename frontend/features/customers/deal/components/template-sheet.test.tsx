@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { Activity } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { freezePage } from "@/components/shared/freeze-page";
 import { bia as biaContact } from "@/features/customers/contacts/components/test-support";
@@ -198,4 +199,21 @@ it("reads the list again when the chosen template was removed meanwhile", async 
   expect(sheet.getByLabelText("Modelo")).toHaveValue("");
   expect(sheet.getByRole("option", { name: "Locação (Contrato)" })).toBeInTheDocument();
   expect(sheet.queryByText("Não foi possível carregar o modelo.")).not.toBeInTheDocument();
+});
+
+it("drops the text for paper and the number when the page is left with the sheet open", async () => {
+  const place = (mode: "visible" | "hidden") => (
+    <Activity mode={mode}>
+      <TemplatesSection id="contratos" title="Contratos e autorizações" deal={openDeal} />
+    </Activity>
+  );
+  const { rerender } = renderSignedIn(place("visible"), owner);
+  await userEvent.click(screen.getByRole("button", { name: "Preencher um modelo" }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Preencher um modelo" }));
+  await userEvent.selectOptions(await sheet.findByLabelText("Modelo"), "Compra e venda (Contrato)");
+  await userEvent.click(await sheet.findByRole("button", { name: "Mostrar RG de Bia Inventada" }));
+  await waitFor(() => expect(onPaper()).toHaveTextContent("1234567"));
+  rerender(place("hidden"));
+  expect(onPaper()).toBeNull();
+  await waitFor(() => expect(document.body).not.toHaveTextContent("1234567"));
 });
