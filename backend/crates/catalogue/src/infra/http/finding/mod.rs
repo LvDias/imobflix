@@ -1,4 +1,11 @@
-use axum::response::Response;
+mod shown;
+
+use std::sync::Arc;
+
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
+use axum::http::header;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -6,14 +13,17 @@ use shared_kernel::{Actor, ErrorBody, UseCaseError};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
-use super::closed;
+use super::door;
 use super::options::{
     CatalogueAreaUnitDto, CatalogueCategoryDto, CatalogueHoldDto, CatalogueSortDto,
     CatalogueTaxPeriodDto,
 };
 use super::people::CatalogueBrokerDto;
 use super::request::SentAddressRequestDto;
+use crate::application::door::not_found;
+use crate::application::usecases::finding::{Finding, PhotoRoom};
 use crate::context::CatalogueContext;
+use crate::infra::database::PostgresCountingRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -24,7 +34,16 @@ use crate::context::CatalogueContext;
 ))]
 pub struct ApiDoc;
 
-pub fn router(_context: &CatalogueContext) -> Router {
+pub fn router(context: &CatalogueContext) -> Router {
+    let finding = Finding {
+        door: door(context),
+        brokers: context.ports.brokers.clone(),
+        offers: context.ports.offers.clone(),
+        limits: context.ports.limits.clone(),
+        counting: Arc::new(PostgresCountingRepository::new(context.pool.clone())),
+        numbers: context.switches.limits,
+        room: PhotoRoom::default(),
+    };
     Router::new()
         .route("/catalogue/places", get(list_catalogue_places))
         .route("/catalogue/offers", get(list_catalogue_offers))
@@ -33,6 +52,7 @@ pub fn router(_context: &CatalogueContext) -> Router {
             "/catalogue/offers/{offer_id}/photos/{catalogue_key}/{width}",
             get(get_catalogue_photo),
         )
+        .with_state(finding)
 }
 
 #[derive(Serialize, ToSchema)]
@@ -204,9 +224,12 @@ pub struct CatalogueOffersQuery {
     )
 )]
 async fn list_catalogue_places(
-    _actor: Actor,
+    State(finding): State<Finding>,
+    actor: Actor,
+    query: Result<Query<CataloguePlacesQuery>, QueryRejection>,
 ) -> Result<Json<CataloguePlacesResponse>, UseCaseError> {
-    closed()
+    let data = finding.places(&actor, || query?.0.asked()).await?.into();
+    Ok(Json(CataloguePlacesResponse { data }))
 }
 
 #[utoipa::path(
@@ -225,9 +248,12 @@ async fn list_catalogue_places(
     )
 )]
 async fn list_catalogue_offers(
-    _actor: Actor,
+    State(finding): State<Finding>,
+    actor: Actor,
+    query: Result<Query<CatalogueOffersQuery>, QueryRejection>,
 ) -> Result<Json<CatalogueOfferPageResponse>, UseCaseError> {
-    closed()
+    let shown = finding.list(&actor, || query?.0.asked()).await?;
+    Ok(Json(CatalogueOfferPageResponse::try_from(shown)?))
 }
 
 #[utoipa::path(
@@ -244,8 +270,14 @@ async fn list_catalogue_offers(
         (status = 429, description = "daily_limit_reached: the properties opened in the day or in the 30 days of the account", body = ErrorBody),
     )
 )]
-async fn get_catalogue_offer(_actor: Actor) -> Result<Json<CatalogueOfferResponse>, UseCaseError> {
-    closed()
+async fn get_catalogue_offer(
+    State(finding): State<Finding>,
+    actor: Actor,
+    offer_id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<CatalogueOfferResponse>, UseCaseError> {
+    let Path(offer_id) = offer_id.map_err(|_| not_found())?;
+    let data = finding.open(&actor, offer_id).await?.into();
+    Ok(Json(CatalogueOfferResponse { data }))
 }
 
 #[utoipa::path(
@@ -262,6 +294,12 @@ async fn get_catalogue_offer(_actor: Actor) -> Result<Json<CatalogueOfferRespons
         (status = 503, description = "Too many photos being read now", body = ErrorBody),
     )
 )]
-async fn get_catalogue_photo(_actor: Actor) -> Result<Response, UseCaseError> {
-    closed()
+async fn get_catalogue_photo(
+    State(finding): State<Finding>,
+    actor: Actor,
+    asked: Result<Path<(Uuid, Uuid, u32)>, PathRejection>,
+) -> Result<Response, UseCaseError> {
+    let Path(asked) = asked.map_err(|_| not_found())?;
+    let photo = finding.photo(&actor, asked).await?;
+    Ok(([(header::CONTENT_TYPE, "image/webp")], photo).into_response())
 }

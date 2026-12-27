@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use shared_kernel::UseCaseError;
+use shared_kernel::{OutboxEvent, UseCaseError};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,4 +24,14 @@ pub trait ParticipantRepository: Send + Sync {
         workspace_ids: &[Uuid],
         rules_version: i16,
     ) -> Result<BTreeSet<Uuid>, UseCaseError>;
+
+    /// Over the version before the one of `participant`; 1 is the first. `false`: somebody saved before. Who accepted and
+    /// when only change with the version of the rules.
+    async fn save(
+        &self,
+        participant: &Participant,
+        member_id: Uuid,
+        now: OffsetDateTime,
+        audit: &OutboxEvent,
+    ) -> Result<bool, UseCaseError>;
 }
