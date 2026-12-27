@@ -381,8 +381,9 @@ async fn an_income_of_the_same_amount_is_asked_about_as_far_as_the_kind_says(poo
 #[sqlx::test(migrations = false)]
 async fn a_fee_is_only_of_who_opens_its_book(pool: PgPool) {
     let scene = Scene::new(&pool).await;
+    let rental = Uuid::now_v7();
     let fee = scene
-        .new_fee(Uuid::now_v7(), RentalFeeKind::Administration, 12_903)
+        .new_fee(rental, RentalFeeKind::Administration, 12_903)
         .await;
     let uri = scene.uri(&fee).await;
     for who in [&scene.ana, &scene.bia, &scene.caio] {
@@ -403,6 +404,24 @@ async fn a_fee_is_only_of_who_opens_its_book(pool: PgPool) {
         (&hidden["data"], &hidden["counts"]["issues"]),
         (&json!([]), &json!(0))
     );
+    // Another one of that rental waits for it, and only who opens the book is told why.
+    let other = scene
+        .new_fee(rental, RentalFeeKind::Administration, 7_000)
+        .await;
+    let other = scene.uri(&other).await;
+    for (who, catalog, tells) in [
+        (&scene.bia, &scene.company, false),
+        (&scene.caio, &scene.branch, true),
+    ] {
+        let body = Scene::confirmation(catalog, 7_000);
+        let (status, refused) = scene.confirm(who, &other, body).await;
+        assert_eq!(
+            (status, &refused["error"]["code"]),
+            (409, &json!("refused"))
+        );
+        let told = refused["error"]["message"].as_str().unwrap();
+        assert_eq!(told.contains("pendência"), tells, "{told}");
+    }
     let resolved = json!({ "answer": "resolved", "amount": 0 });
     assert_eq!(
         scene.answer(&scene.bia, &uri, resolved.clone()).await.0,

@@ -190,7 +190,7 @@ Of 1.290,32 received, 129,03 enter the finance and 1.161,29 never do.
 - one review for each record, by a unique key in the database, and one live entry for each review, by another one;
 - the event says only that something changed, and who receives it asks for the state of now: repeated, late or out of order, it gives the same;
 - confirming carries the amount that the person saw. If it is another one by now, nothing is saved (409);
-- **while another fee or brokerage of the same rental is confirmed with an amount that is not the one of now, no other of that rental is confirmed** (409, "Antes, resolva a pendência desta locação" †). It is the receipt removed and recorded again, which is another record: without this the same month would have two entries;
+- **while another fee or brokerage of the same rental is confirmed with an amount that is not the one of now, no other of that rental is confirmed** (409, "Antes, resolva a pendência desta locação" †, or, when that one is in a book the person does not open, "Esta taxa não pode ser confirmada agora. Fale com o titular da conta." †). It is the receipt removed and recorded again, which is another record: without this the same month would have two entries;
 - the book already has an income with the same amount, up to 10 days from the day chosen, or 60 for the brokerage, which may also be the commission of a deal: nothing is saved until the person says that it is other money (409, as a commission does);
 - two people answering at once: one answer stays, and the other gets the state of now or 409.
 

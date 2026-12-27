@@ -6,7 +6,7 @@ use super::{RentalFeeDesk, RentalFeeDetails, changed};
 use crate::application::action::Action;
 use crate::application::entry_batch::EntryBatch;
 use crate::enterprise::entities::{
-    EarnedFee, Entry, EntryData, InstallmentPart, RentalFee, SimilarIncome,
+    Book, EarnedFee, Entry, EntryData, InstallmentPart, RentalFee, SimilarIncome,
 };
 use crate::enterprise::value_objects::{
     Amount, BookKind, EntryGroup, EntryOrigin, EntryStatus, Frequency, PaymentMethod,
@@ -79,9 +79,9 @@ impl ConfirmRentalFeeUseCase {
                 "Escolha um dia que já passou, ou hoje.",
             ));
         }
-        let (before, _) = self.desk.find(actor, request.id).await?;
+        let (before, books) = self.desk.find(actor, request.id).await?;
         let after = before.confirmed(Some(request.book_id), request.amount.cents(), request.now)?;
-        let earned = self.earned_alone(&before).await?;
+        let earned = self.earned_alone(&before, &books).await?;
         if earned.amount_cents != request.amount.cents() {
             return Err(changed());
         }
@@ -99,8 +99,12 @@ impl ConfirmRentalFeeUseCase {
     }
 
     /// A receipt removed and recorded again is another record, so while the first one is confirmed with an amount
-    /// that is not the one of now, the same month would enter twice.
-    async fn earned_alone(&self, fee: &RentalFee) -> Result<EarnedFee, UseCaseError> {
+    /// that is not the one of now, the same month would enter twice. Nobody is told of one in a book they do not open.
+    async fn earned_alone(
+        &self,
+        fee: &RentalFee,
+        books: &[Book],
+    ) -> Result<EarnedFee, UseCaseError> {
         let record = fee.record();
         let mut fees = self
             .desk
@@ -115,12 +119,20 @@ impl ConfirmRentalFeeUseCase {
             let now = earned.get(&other.record().record_id);
             other.record().amount_cents != Some(now.map_or(0, |now| now.amount_cents))
         };
-        if fees.iter().any(is_wrong) {
-            return Err(UseCaseError::Refused(
-                "Antes, resolva a pendência desta locação: outra taxa dela foi confirmada com um valor que mudou.".into(),
-            ));
+        let is_seen = |other: &RentalFee| {
+            let book_id = other.record().book_id;
+            book_id.is_none_or(|id| books.iter().any(|book| book.id() == id))
+        };
+        let mut wrong = fees.iter().filter(|other| is_wrong(other)).peekable();
+        if wrong.peek().is_none() {
+            return Ok(mine);
         }
-        Ok(mine)
+        let told = if wrong.any(is_seen) {
+            "Antes, resolva a pendência desta locação: outra taxa dela foi confirmada com um valor que mudou."
+        } else {
+            "Esta taxa não pode ser confirmada agora. Fale com o titular da conta."
+        };
+        Err(UseCaseError::Refused(told.into()))
     }
 
     async fn entry(

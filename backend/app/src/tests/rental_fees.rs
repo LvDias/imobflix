@@ -654,6 +654,49 @@ async fn coming_back_from_a_backup_never_doubles_an_entry_nor_loses_a_fee(pool: 
     }
 }
 
+/// Only one side goes back, with the real months: first the finance, then the receipt.
+#[sqlx::test(migrations = false)]
+async fn with_one_side_of_a_backup_back_the_fee_is_asked_again_and_the_entry_never_doubles(
+    pool: PgPool,
+) {
+    let scene = Scene::new(&pool, through_the_broker()).await;
+    let receipt = scene.receive(129_032, 0).await;
+    let fee = scene.list("to_review").await.remove(0);
+    let answer = scene.confirm(&fee, scene.confirmation(12_903)).await;
+    assert_eq!(answer.0, 200, "{}", answer.1);
+
+    // The backup is from before the receipt, for the finance: neither the review, nor the entry, nor who confirmed.
+    for lost in [
+        "DELETE FROM finance.entries WHERE origin = 'rental_fee'",
+        "DELETE FROM finance.actions WHERE operation = 'rental_fee.confirm'",
+        "DELETE FROM finance.rental_fees",
+    ] {
+        run(&pool, lost).await;
+    }
+    scene.publish_again(RENTAL_FEE_RECORDED, 2).await;
+    assert_eq!(scene.amounts("to_review").await, [12_903]);
+    assert_eq!(scene.entries().await.len(), 0);
+    let fee = scene.list("to_review").await.remove(0);
+    let answer = scene.confirm(&fee, scene.confirmation(12_903)).await;
+    assert_eq!(answer.0, 200, "{}", answer.1);
+
+    // Now the months are the ones of before the receipt, and the finance stays.
+    sqlx::query("DELETE FROM properties.rental_month_records WHERE id = $1")
+        .bind(receipt)
+        .execute(&pool)
+        .await
+        .unwrap();
+    scene.publish_again(RENTAL_FEE_RECORDED, 2).await;
+    assert_eq!(scene.amounts("to_review").await, [0_i64; 0]);
+    let issue = scene.list("issues").await.remove(0);
+    assert_eq!(
+        [&issue["amount"], &issue["confirmed_amount"]],
+        [&json!(0), &json!(12_903)]
+    );
+    assert_eq!(scene.entries().await.len(), 1);
+    scene.app.close().await;
+}
+
 struct Worth(Vec<(Uuid, i64)>);
 
 #[async_trait::async_trait]
