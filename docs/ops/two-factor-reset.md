@@ -13,12 +13,19 @@ For a person who lost both the phone and the recovery codes. There is no self-se
 
 ## 2. Reset
 
-Run with `psql`, replacing the e-mail with the one shown in the account (case does not matter; keep dots and anything after a `+`). It is one statement: it turns the feature off, ends every session, queues the e-mail that tells the person and writes the event in the record that only the person reads (Configurações → Segurança). No account gets an audit record.
+On the server, with the e-mail shown in the account (case does not matter; keep dots and anything after a `+`). **Somebody else chose this e-mail, and an address may carry commands for the server. Never put it inside a command.** Copy this line alone and press Enter. Nothing shows. Then type the e-mail, by hand, and press Enter:
 
-```sql
+```
+read -r E_MAIL
+```
+
+Now this one, changing only `<postgres>`, the container of the database. It is one statement: it turns the feature off, ends every session, queues the e-mail that tells the person and writes the event in the record that only the person reads (Configurações → Segurança). No account gets an audit record.
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -v email="$E_MAIL" -U imobflix -d imobflix <<'SQL'
 WITH reset AS (
     DELETE FROM auth.two_factors t USING auth.users u
-     WHERE t.user_id = u.id AND lower(u.email) = lower('pessoa@example.com')
+     WHERE t.user_id = u.id AND lower(u.email) = lower(:'email')
        AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL
     RETURNING t.id, t.user_id, u.email
 ), ended AS (
@@ -36,6 +43,7 @@ WITH reset AS (
 )
 SELECT reset.user_id, (SELECT count(*) FROM ended) AS sessions_ended, (SELECT count(*) FROM recorded) AS recorded
   FROM reset;
+SQL
 ```
 
 One row means it is done. No row means nothing changed: the e-mail is not the one of a verified account, or two-step verification is already off.
