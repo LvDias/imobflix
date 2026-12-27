@@ -131,6 +131,29 @@ impl PostgresUnitRepository {
         Ok(found.map(|found| found.unit))
     }
 
+    /// Whoever may reserve releases what has no deal any more, or nobody could.
+    async fn refuse_unseen_release(
+        &self,
+        conn: &mut PgConnection,
+        change: &UnitChange,
+        reservation: Option<Reservation>,
+    ) -> Result<(), UseCaseError> {
+        let deal_id = reservation
+            .filter(|one| one.deal != DealStanding::Gone && change.action == UnitAction::Release)
+            .and_then(|one| one.deal_id);
+        let Some(deal_id) = deal_id else {
+            return Ok(());
+        };
+        let seen = self.deals.seen(conn, &change.actor, &[deal_id]).await?;
+        match seen.is_empty() {
+            true => Err(UseCaseError::Refused(
+                "Esta reserva é de um negócio que você não vê. Só quem vê o negócio pode liberar."
+                    .into(),
+            )),
+            false => Ok(()),
+        }
+    }
+
     /// The deal comes before the development and the unit. The one of a renewal is read before it is held, and
     /// asked again with the unit locked.
     async fn hold_deal(
@@ -445,6 +468,8 @@ impl UnitRepository for PostgresUnitRepository {
         let before = self.read(&mut tx, workspace_id, None, change.ids).await?;
         let before = before.ok_or(UseCaseError::NotFound("unit"))?;
         let after = before.after(change.version, &change.action, change.at)?;
+        self.refuse_unseen_release(&mut tx, &change, before.record().reservation)
+            .await?;
         let (before, after) = (before.record(), after.record());
         let deal_of = |unit: &UnitRecord| unit.reservation.and_then(|one| one.deal_id);
         if held.is_some() && deal_of(after) != held {

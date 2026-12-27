@@ -293,6 +293,11 @@ async fn who_does_not_see_the_deal_is_told_only_that_the_unit_is_reserved(pool: 
         .message(&ana, "POST", &reservation, reserve(2, other, in_hours(12)))
         .await;
     assert_eq!(taken, "Esta unidade acabou de ser reservada.");
+    let release = format!("{reservation}?version=2");
+    let refused = api.message(&ana, "DELETE", &release, Value::Null).await;
+    assert!(refused.contains("negócio que você não vê"), "{refused}");
+    api.deals.hidden.lock().unwrap().clear();
+    api.ok(&ana, "DELETE", &release, Value::Null).await;
 }
 
 #[sqlx::test(migrations = false)]

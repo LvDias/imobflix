@@ -77,6 +77,12 @@ describe("each situation", () => {
       ["Renovar", "Liberar", "Marcar como vendida"],
     ],
     [
+      "of a deal that the person does not see",
+      reservedUnit(null, { situation: "expired" }),
+      ["Reserva vencida"],
+      ["Marcar como vendida"],
+    ],
+    [
       "of a deal that ended",
       reservedUnit(null, {
         situation: "deal_ended",

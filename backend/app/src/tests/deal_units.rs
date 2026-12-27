@@ -2,6 +2,7 @@ use super::deal_developments::{card, id, launch, linked, sent};
 use super::deal_properties::{buyer, close, read, spawn};
 use super::property_owners::{anonymize, contact, shown_to_go};
 use super::*;
+use crate::property_members::properties_context;
 
 const END: &str = "2999-01-05T14:00:00-03:00";
 
@@ -372,6 +373,52 @@ async fn a_unit_sold_by_a_closed_deal_is_reserved_for_nobody_else_until_it_is_an
     launch.sent("POST", &reservation, body).await;
     let taken = launch.shown(&unit).await;
     assert_eq!(taken, (json!("reserved"), json!(last(&other))));
+    app.close().await;
+}
+
+/// No role of an individual account is like this one today, so the actor is made here and the ports are the real ones.
+#[sqlx::test(migrations = false)]
+async fn who_does_not_see_the_deal_does_not_release_its_unit(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    let unit = launch.unit("101").await;
+    let deal = launch.deal(1, "Ana Cliente").await;
+    launch.reserve(&deal, &unit).await;
+
+    let (user_id, workspace_id): (Uuid, Uuid) =
+        sqlx::query_as("SELECT user_id, workspace_id FROM auth.members")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let permissions = [
+        "property:read",
+        "property:write",
+        "customer:read",
+        "customer:write",
+    ];
+    let permissions = permissions.map(String::from).to_vec();
+    let actor = Actor::new(user_id, workspace_id, permissions, Channel::Web);
+    let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+    let customers = customers_context(&app, &auth);
+    let context = properties_context(app.clone(), &auth, &customers, roomy());
+    let limited = ::properties::units_router(&context).layer(axum::Extension(actor));
+
+    let path = unit.strip_prefix("/api").unwrap();
+    let version = launch.version(&unit).await;
+    let release = format!("{path}/reservation?version={version}");
+    let (status, answer) = call(&limited, "", "DELETE", &release, Value::Null).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    assert!(!answer.to_string().contains(last(&deal)));
+    let still = launch.shown(&unit).await;
+    assert_eq!(still, (json!("reserved"), json!(last(&deal))));
+
+    // Without the deal, somebody has to be able to.
+    let removal = format!("{deal}?version={}", launch.version(&deal).await);
+    launch.sent("DELETE", &removal, Value::Null).await;
+    let (status, answer) = call(&limited, "", "DELETE", &release, Value::Null).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["data"]["situation"], "available");
     app.close().await;
 }
 

@@ -179,7 +179,9 @@ function UnitRow({
   const { floor, price_cents, reservation, situation } = unit;
   const price = price_cents ?? plan?.price?.price_cents;
   const asksForAnswer = situation === "expired" || situation === "deal_ended";
-  const answers = canReserve && reservation && situation !== "sold" && (
+  // An open deal without its id is one that the person does not see, and the API refuses the answer.
+  const isUnseen = reservation?.is_deal_open && !reservation.deal_id;
+  const answers = canReserve && reservation && !isUnseen && situation !== "sold" && (
     <>
       {reservation.is_deal_open && (
         <UnitButton unit={unit} onClick={(event) => show(event.currentTarget, "renew", unit)}>
