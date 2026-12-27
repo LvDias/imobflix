@@ -12,8 +12,8 @@ use crate::application::repositories::traits::{
 use crate::application::repositories::traits::{ErasureChange, SettledErasure, SettlementKey};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
-    ContactDocument, Deal, DealData, DealEnding, DealParty, ErasureStatus, ErasureTarget, FollowUp,
-    Label, Lead, LeadForm, RequestStatus, Stage,
+    ContactDocument, ContractTemplate, Deal, DealData, DealEnding, DealParty, ErasureStatus,
+    ErasureTarget, FollowUp, Label, Lead, LeadForm, RequestStatus, Stage,
 };
 use crate::enterprise::value_objects::{LeadSource, PropertyUse, SiteAddress};
 
@@ -574,6 +574,10 @@ fn deal_changes(before: Option<&Deal>, after: &Deal) -> AuditChanges {
             changes = changes.changed(field);
         }
     }
+    // Never which one: the audit stays when the customer of the deal is anonymized.
+    if old.and_then(|data| data.property.unit_id) != new.property.unit_id {
+        changes = changes.changed("unit");
+    }
     if old.and_then(|data| data.fee) != new.fee {
         changes = changes.changed("fee");
     }
@@ -695,6 +699,7 @@ fn activity_fields(activity: &Activity) -> Fields {
         kind,
         text,
         amount_cents,
+        proposal,
     } = &data.content
     else {
         return Vec::new();
@@ -709,6 +714,26 @@ fn activity_fields(activity: &Activity) -> Fields {
         ("occurred_at", json!(data.occurred_at.format(&Rfc3339).ok())),
         ("amount_cents", json!(amount_cents)),
         ("text", json!(text)),
+        (
+            "made_by",
+            json!(proposal.map(|proposal| proposal.made_by.as_str())),
+        ),
+        (
+            "valid_until",
+            json!(
+                proposal
+                    .and_then(|proposal| proposal.valid_until)
+                    .map(|day| day.to_string())
+            ),
+        ),
+        (
+            "proposal_status",
+            json!(proposal.map(|proposal| proposal.status.as_str())),
+        ),
+        (
+            "answers_id",
+            json!(proposal.and_then(|proposal| proposal.answers_id)),
+        ),
     ]
 }
 
@@ -772,6 +797,23 @@ pub fn label_event(
         changes = changes.value("color", after.color().as_str());
     }
     AuditEntry::new(actor, action, "label", after.id(), changes).into_event(actor.workspace_id())
+}
+
+pub fn contract_template_event(
+    actor: &Actor,
+    action: AuditAction,
+    before: Option<&ContractTemplate>,
+    after: &ContractTemplate,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new().value("kind", after.kind().as_str());
+    if before.map(ContractTemplate::name) != Some(after.name()) {
+        changes = changes.changed("name");
+    }
+    if before.map(ContractTemplate::text) != Some(after.text()) {
+        changes = changes.changed("text");
+    }
+    AuditEntry::new(actor, action, "contract_template", after.id(), changes)
+        .into_event(actor.workspace_id())
 }
 
 pub fn labels_assigned(

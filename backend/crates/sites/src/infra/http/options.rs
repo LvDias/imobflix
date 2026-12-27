@@ -46,7 +46,8 @@ option_dtos! {
     SiteTaxPeriodDto = TaxPeriod { Monthly, Yearly }
     /// `price_asc` and `price_desc`: the sale price or the rent, by the purpose of the page. `area_desc` without a category is the same as `newest`.
     SiteListingSortDto = ListingSort { Newest, PriceAsc, PriceDesc, AreaDesc }
-    SiteMissingItemDto = MissingItem { ProfessionalName, Document, Creci, Photo, Address, ServiceArea }
+    /// `creci_check`: our team has to check the CRECI, for the first time or again. The profile says why.
+    SiteMissingItemDto = MissingItem { ProfessionalName, Document, Creci, Photo, Address, ServiceArea, CreciCheck }
     /// Why the property is out in every purpose. `not_checked`: nobody checked the texts and photos of the site.
     SitePropertyHoldDto = PropertyHold { Sold, Rented, OffMarket, NoPhoto, NotChecked }
     /// Why one purpose is out. The other one may go on.

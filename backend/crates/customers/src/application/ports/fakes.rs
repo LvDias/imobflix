@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::{
     FloorPlanLink, Limit, Limits, LiveAccount, Member, MemberDirectory, PasswordCheck,
     PropertyDirectory, PropertyName, RegisteredDevelopment, RegisteredFloorPlan,
-    RegisteredProperty,
+    RegisteredProperty, RegisteredUnit,
 };
 use crate::application::repositories::traits::DevelopmentCopied;
 use crate::infra::database::PropertyLock;
@@ -173,6 +173,8 @@ pub struct InMemoryPropertyDirectory {
     properties: Vec<(Uuid, RegisteredProperty)>,
     /// With every floor plan of each one. None while they are turned off.
     developments: Option<Vec<InMemoryDevelopment>>,
+    /// With the id of each one. None while they are turned off.
+    units: Option<Vec<(Uuid, RegisteredUnit)>>,
 }
 
 type InMemoryDevelopment = (Uuid, RegisteredDevelopment, Vec<RegisteredFloorPlan>);
@@ -191,6 +193,11 @@ impl InMemoryPropertyDirectory {
     ) -> Self {
         let developments = self.developments.get_or_insert_default();
         developments.push((workspace_id, development, floor_plans));
+        self
+    }
+
+    pub fn with_unit(mut self, id: Uuid, unit: RegisteredUnit) -> Self {
+        self.units.get_or_insert_default().push((id, unit));
         self
     }
 
@@ -276,6 +283,28 @@ impl PropertyDirectory for InMemoryPropertyDirectory {
                 is_removed: plan.is_removed,
             });
         Ok(plans.collect())
+    }
+
+    fn has_units(&self) -> bool {
+        self.units.is_some()
+    }
+
+    async fn find_unit(
+        &self,
+        actor: &Actor,
+        development_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<RegisteredUnit>, UseCaseError> {
+        let mut developments = self.developments();
+        let plans = developments
+            .find(|(of, one, _)| *of == actor.workspace_id() && one.id == development_id)
+            .map(|(_, _, plans)| plans);
+        let is_of = |unit: &RegisteredUnit| {
+            plans.is_some_and(|plans| plans.iter().any(|plan| plan.id == unit.floor_plan_id))
+        };
+        let mut units = self.units.iter().flatten();
+        let found = units.find(|(unit_id, unit)| *unit_id == id && is_of(unit));
+        Ok(found.map(|(_, unit)| *unit))
     }
 }
 

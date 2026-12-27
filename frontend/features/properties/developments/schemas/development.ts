@@ -28,7 +28,7 @@ export const required = (message: string, max: number) =>
     const problem = text.trim() ? tooLong(text, max) : message;
     if (problem) context.addIssue({ code: "custom", message: problem });
   });
-const optional = (max: number) =>
+export const optional = (max: number) =>
   z.string().superRefine((text, context) => {
     const problem = tooLong(text, max);
     if (problem) context.addIssue({ code: "custom", message: problem });

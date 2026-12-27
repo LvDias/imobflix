@@ -17,7 +17,7 @@ pub use self::reading::{cents as read_cents, clean, date as read_date};
 use super::Entry;
 use crate::enterprise::value_objects::text::DESCRIPTION_MAX;
 use crate::enterprise::value_objects::{
-    EntryOrigin, EntryStatus, LineSituation, SimilarKind, StatementFormat,
+    EntryOrigin, EntryStatus, LineSituation, RentalFeeKind, SimilarKind, StatementFormat,
 };
 
 pub const SIMILAR_DAYS: i64 = 3;
@@ -163,7 +163,12 @@ impl From<&PaidInvoice> for Candidate {
 pub fn days_searched(entry: &Entry) -> Option<i64> {
     let data = entry.data();
     let is_searched = data.status != EntryStatus::Cancelled && data.card_id.is_none();
-    is_searched.then(|| SimilarKind::of(entry).days())
+    is_searched.then(|| match data.origin {
+        EntryOrigin::RentalFee(_) => {
+            RentalFeeKind::of_entry(&data.description).similar_within_days()
+        }
+        _ => SimilarKind::of(entry).days(),
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -448,6 +448,7 @@ impl Hidden {
         let context = PropertiesContext {
             agency_properties_enabled: true,
             referrals_enabled: true,
+            rental_fees_enabled: false,
             ..self.scene.api.context.clone()
         };
         self.open = crate::router(&context);
@@ -1302,6 +1303,7 @@ async fn a_file_already_sent_leaves_the_storage_when_the_captor_changed(pool: Pg
     let context = PropertiesContext {
         agency_properties_enabled: true,
         referrals_enabled: true,
+        rental_fees_enabled: false,
         storage: Arc::new(GivesMeanwhile {
             storage: hidden.scene.api.context.storage.clone(),
             pool: pool.clone(),

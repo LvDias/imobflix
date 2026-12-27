@@ -121,7 +121,10 @@ pub fn router(context: &PropertiesContext) -> Router {
         )),
         list: Arc::new(ListMonthsUseCase::new(desk.clone())),
         get: Arc::new(GetMonthUseCase::new(desk.clone())),
-        change: Arc::new(ChangeMonthUseCase::new(desk.clone())),
+        change: Arc::new(ChangeMonthUseCase::new(
+            desk.clone(),
+            context.rental_fees_enabled,
+        )),
         list_changes: Arc::new(ListMonthChangesUseCase::new(desk.clone())),
         list_of_account: Arc::new(ListAccountMonthsUseCase::new(desk.clone())),
         sum_account: Arc::new(SumAccountMonthsUseCase::new(desk.month_repository)),

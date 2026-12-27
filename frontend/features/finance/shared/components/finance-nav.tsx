@@ -10,6 +10,7 @@ import {
   CreditCard,
   Ellipsis,
   FileUp,
+  KeyRound,
   Landmark,
   Percent,
   ReceiptText,
@@ -26,7 +27,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { useCurrentUser } from "@/lib/session";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useBooks } from "../api/use-books";
-import { useChargeCount, useCommissionCounts } from "../api/use-counts";
+import { useChargeCount, useCommissionCounts, useRentalFeeCounts } from "../api/use-counts";
 import { useFinanceAddress } from "./use-finance-address";
 
 type FinancePlace = { label: string; path: string; icon: LucideIcon; inRow?: "always" | "wide" };
@@ -42,6 +43,7 @@ const places: FinancePlace[] = [
   { label: "Patrimônio", path: "/financeiro/patrimonio", icon: Landmark },
   { label: "Conciliação", path: "/financeiro/conciliacao", icon: Scale },
   { label: "Comissões", path: "/financeiro/comissoes", icon: Percent },
+  { label: "Taxas de aluguel", path: "/financeiro/taxas-de-aluguel", icon: KeyRound },
   { label: "Importar extrato", path: "/financeiro/importar", icon: FileUp },
   { label: "Ajustes", path: "/financeiro/ajustes", icon: Settings2 },
 ];
@@ -63,16 +65,20 @@ export function FinanceNav() {
   const seesBusiness = books.some(({ kind }) => kind === "business");
   const managesBooks = user?.workspace?.permissions.includes("finance:manage") ?? false;
   const seesCommissions = seesBusiness || managesBooks;
+  const seesFees = seesCommissions && user?.rental_fees_enabled === true;
   const { data: commissions } = useCommissionCounts(seesCommissions);
+  const { data: fees } = useRentalFeeCounts(seesFees);
   const isOpen = ({ path }: FinancePlace) =>
     path === "/financeiro" ? pathname === path : isActive(pathname, path);
   const counts: Record<string, number | undefined> = {
     "/financeiro/avisos": charges,
     "/financeiro/comissoes": commissions && commissions.to_review + commissions.issues,
+    "/financeiro/taxas-de-aluguel": fees && fees.to_review + fees.issues,
   };
   const visible = places.filter(({ path }) => {
     if (path === "/financeiro/conciliacao") return seesBusiness;
     if (path === "/financeiro/comissoes") return seesCommissions;
+    if (path === "/financeiro/taxas-de-aluguel") return seesFees;
     return true;
   });
   const inRow = ({ inRow }: FinancePlace) => inRow === "always" || (wide && inRow === "wide");

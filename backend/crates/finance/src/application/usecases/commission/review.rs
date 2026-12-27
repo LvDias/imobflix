@@ -36,6 +36,7 @@ impl ReviewCommissionUseCase {
         actor: &Actor,
         request: ReviewCommissionRequest,
     ) -> Result<ReviewCommissionResponse, UseCaseError> {
+        actor.require_change()?;
         let (before, _) = self.desk.find(actor, request.id).await?;
         let after = match request.step {
             ReviewStep::Discard => before.discarded(request.now),

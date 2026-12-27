@@ -6,7 +6,7 @@ use crate::application::audit::{developer_renamed, development_event, floor_plan
 use crate::application::repositories::traits::{FloorPlanChange, FloorPlanRepository};
 use crate::enterprise::entities::{FloorPlan, FloorPlanData, Overview};
 use crate::enterprise::value_objects::Availability;
-use crate::test_support::{actor, migrated, tower, two_bedrooms};
+use crate::test_support::{DealsOfUnits, actor, migrated, tower, two_bedrooms};
 
 mod price_lists;
 
@@ -30,7 +30,10 @@ impl Scene {
     fn of(pool: &PgPool) -> Self {
         Self {
             pool: pool.clone(),
-            repository: PostgresDevelopmentRepository::new(pool.clone()),
+            repository: PostgresDevelopmentRepository::new(
+                pool.clone(),
+                Arc::new(DealsOfUnits::default()),
+            ),
             plans: PostgresFloorPlanRepository::new(pool.clone()),
             ana: actor(Uuid::now_v7(), &[]),
             member_id: Uuid::now_v7(),

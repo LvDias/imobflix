@@ -90,7 +90,7 @@ async fn only_accounts_with_a_site(
     request: Request,
     next: Next,
 ) -> Result<Response, UseCaseError> {
-    door.require_account(actor.workspace_id())?;
+    door.require_account(&actor)?;
     Ok(next.run(request).await)
 }
 

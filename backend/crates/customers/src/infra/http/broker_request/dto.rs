@@ -191,6 +191,12 @@ pub struct AnswerBrokerRequestBody {
     /// Only when done erases: every one of erased_rental_files.
     #[serde(default)]
     erased_rental_file_ids: Vec<Uuid>,
+    /// Only when done erases: every one of leaving_units.
+    #[serde(default)]
+    leaving_unit_ids: Vec<Uuid>,
+    /// The reservation_ids of every line of leaving_units.
+    #[serde(default)]
+    leaving_reservation_ids: Vec<Uuid>,
 }
 
 impl AnswerBrokerRequestBody {
@@ -202,6 +208,8 @@ impl AnswerBrokerRequestBody {
                     property_ids: self.erased_property_ids,
                     authorization_ids: self.erased_authorization_ids,
                     rental_file_ids: self.erased_rental_file_ids,
+                    unit_ids: self.leaving_unit_ids,
+                    reservation_ids: self.leaving_reservation_ids,
                 },
             },
             BrokerRequestAnswerDto::Refused => BrokerRequestAnswer::Refused {

@@ -16,6 +16,7 @@ export const lossReasonLabels = {
 
 type Ownership = components["schemas"]["OwnershipDto"];
 type RequestStatus = components["schemas"]["RequestStatusDto"];
+type ProposalAnswer = components["schemas"]["ProposalAnswerDto"];
 
 const newOwner: Record<Ownership, string> = { agency: "a imobiliária", broker: "o responsável" };
 const requestStatus: Record<RequestStatus, string> = {
@@ -23,6 +24,12 @@ const requestStatus: Record<RequestStatus, string> = {
   accepted: "aceito",
   refused: "recusado",
   cancelled: "cancelado",
+};
+const proposalAnswer: Record<ProposalAnswer, string> = {
+  accepted: "aceita",
+  refused: "recusada",
+  withdrawn: "retirada",
+  open: "voltou a ficar aberta",
 };
 
 export type HistoryChange =
@@ -37,6 +44,7 @@ export type HistoryChange =
   | { kind: "deal_reopened"; reason?: string | null }
   | { kind: "ownership_requested"; to: Ownership }
   | { kind: "ownership_answered"; to: Ownership; status: RequestStatus }
+  | { kind: "proposal_answered"; status?: ProposalAnswer | null; amount_cents?: number | null }
   | { kind: "contact_edited" | "deal_edited"; fields: string[] }
   | { kind: "contact_merged" | "contact_assigned" | "referral_changed" | "referral_removed" };
 
@@ -83,6 +91,11 @@ export function historyText(change: HistoryChange) {
       return "Quem indicou este cliente mudou";
     case "referral_removed":
       return "Indicação removida";
+    case "proposal_answered": {
+      if (!change.status) return "Proposta respondida";
+      const amount = typeof change.amount_cents === "number" ? ` de ${reais(change.amount_cents)}` : "";
+      return `Proposta${amount}: ${proposalAnswer[change.status]}`;
+    }
     case "deal_edited":
       return dealEdited(change.fields);
   }

@@ -400,6 +400,25 @@ async fn a_line_is_offered_again_only_while_its_entry_waits(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_fee_of_a_rental_is_read_beyond_3_days(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    // The line is of 22/12/2026.
+    for (day, expected) in [
+        (date!(2026 - 12 - 11), LineSituation::New),
+        (date!(2026 - 12 - 12), LineSituation::Similar),
+    ] {
+        let fee = EntryData {
+            date: day,
+            status: EntryStatus::Settled,
+            origin: EntryOrigin::RentalFee(Uuid::now_v7()),
+            ..scene.awaited(Uuid::now_v7())
+        };
+        scene.store(fee).await;
+        assert_eq!(situations(&scene.upload(&credit("F1")).await), [expected]);
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_line_finds_its_entry_wherever_its_date_went_but_not_changed(pool: PgPool) {
     let scene = Scene::new(pool).await;
     let id = scene.upload(&ofx(1)).await.statement.id;

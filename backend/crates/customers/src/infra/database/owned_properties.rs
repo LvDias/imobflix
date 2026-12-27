@@ -6,11 +6,11 @@ use uuid::Uuid;
 
 use crate::application::ports::Member;
 use crate::application::repositories::traits::{
-    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside, Departed,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside, DealUnit, Departed,
     DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
-    ExportedProperty, ExportedRental, ExportedRentalTransfer, KeptOriginals, OwnedProperty,
-    PersonRental, PropertiesOnTheWay, PropertiesPreview, PropertyFile, PropertyFileArriving,
-    PropertyFileCopy, PropertyReferrals, PropertyToCopy,
+    ExportedProperty, ExportedRental, ExportedRentalTransfer, KeptOriginals, LeftUnits,
+    OwnedProperty, PersonRental, PropertiesOnTheWay, PropertiesPreview, PropertyFile,
+    PropertyFileArriving, PropertyFileCopy, PropertyReferrals, PropertyToCopy,
 };
 use crate::enterprise::entities::AgencyMember;
 
@@ -353,6 +353,25 @@ pub trait OwnedProperties: Send + Sync {
         workspace_id: Uuid,
         development_ids: &[Uuid],
     ) -> Result<Vec<(Uuid, String)>, UseCaseError>;
+
+    /// The units that these deals are linked to (`unit_ids`) or reserved, also in a closed reservation.
+    async fn units_of(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        deal_ids: &[Uuid],
+        unit_ids: &[Uuid],
+    ) -> Result<Vec<DealUnit>, UseCaseError>;
+
+    /// The deals, which the caller holds, leave every reservation. Asked after `erase_owner`: a unit is locked after
+    /// the properties.
+    async fn leave_units(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        deal_ids: &[Uuid],
+        unit_ids: &[Uuid],
+    ) -> Result<LeftUnits, UseCaseError>;
 
     /// The ones made to the person, also in a rental that they left.
     async fn export_rental_transfers(

@@ -814,7 +814,7 @@ async fn a_photo_kept_by_its_key_appears_only_while_its_property_does(pool: PgPo
     let id = scene.listed(&["sale"]).await;
     let key = scene.found(id).await.unwrap().photos[0].public_key;
     let keyed = async |account: Uuid| {
-        let keys = [key, Uuid::new_v4()];
+        let keys = [key, Uuid::now_v7()];
         scene.public.keyed_photos(account, &keys).await.unwrap()
     };
     let shown = keyed(scene.account()).await;

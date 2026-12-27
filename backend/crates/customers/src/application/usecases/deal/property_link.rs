@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::application::ports::{
     FloorPlanLink, PropertyDirectory, RegisteredDevelopment, RegisteredFloorPlan,
-    RegisteredProperty,
+    RegisteredProperty, RegisteredUnit,
 };
 use crate::enterprise::entities::Property;
 use crate::enterprise::value_objects::text::{SHORT, TITLE};
@@ -99,6 +99,24 @@ pub async fn development_to_link(
     Ok(development)
 }
 
+/// What the deal takes from a unit that is being linked. The caller already called `require_developments`.
+pub async fn unit_to_link(
+    properties: &dyn PropertyDirectory,
+    actor: &Actor,
+    link: [Option<Uuid>; 2],
+    id: Uuid,
+) -> Result<RegisteredUnit, UseCaseError> {
+    let refuse = |message| UseCaseError::validation("unit_id", message);
+    let [Some(development_id), Some(floor_plan_id)] = link else {
+        return Err(refuse("Escolha primeiro a planta desta unidade."));
+    };
+    properties
+        .find_unit(actor, development_id, id)
+        .await?
+        .filter(|unit| unit.floor_plan_id == floor_plan_id)
+        .ok_or_else(|| refuse("Esta unidade não está mais nesta planta."))
+}
+
 pub async fn linked_development(
     properties: &dyn PropertyDirectory,
     actor: &Actor,
@@ -158,6 +176,7 @@ pub fn copy_of(development: &RegisteredDevelopment, typed: Option<String>) -> Pr
         id: None,
         development_id: Some(development.id),
         floor_plan_id: plan.map(|plan| plan.id),
+        unit_id: None,
         title: Some(clipped(&title, TITLE)),
         development: Some(clipped(&development.name, SHORT)),
         floor_plan: plan.map(|plan| clipped(&plan.name, SHORT)).or(typed),

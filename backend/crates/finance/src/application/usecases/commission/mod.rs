@@ -14,14 +14,14 @@ use uuid::Uuid;
 
 use crate::application::action::Action;
 use crate::application::audit::{self, AuditField, FinanceEntity};
-use crate::application::book_access::{BookAccess, MANAGE_PERMISSION};
+use crate::application::book_access::BookAccess;
 use crate::application::entry_batch::EntryBatch;
 use crate::application::ports::{DealDirectory, DealName};
 use crate::application::repositories::traits::{
     CommissionChange, CommissionRepository, EntryListRepository, EntryRepository,
 };
 use crate::enterprise::entities::{Book, Commission, CommissionTotals, Entry};
-use crate::enterprise::value_objects::{Amount, BookKind, CommissionStatus, EntryOrigin};
+use crate::enterprise::value_objects::{Amount, CommissionStatus, EntryOrigin};
 
 const TITLE_MAX: usize = 150;
 
@@ -63,12 +63,7 @@ impl CommissionDesk {
     }
 
     async fn business_books(&self, actor: &Actor) -> Result<Vec<Book>, UseCaseError> {
-        let mut books = self.book_access.list(actor).await?;
-        books.retain(|book| book.kind() == BookKind::Business);
-        if books.is_empty() {
-            actor.require(MANAGE_PERMISSION)?;
-        }
-        Ok(books)
+        self.book_access.list_business(actor).await
     }
 
     async fn find(&self, actor: &Actor, id: Uuid) -> Result<(Commission, Vec<Book>), UseCaseError> {

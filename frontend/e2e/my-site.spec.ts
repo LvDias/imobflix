@@ -4,6 +4,7 @@ import { expectAccessible } from "./axe";
 import { answerOf } from "./broker-site-api";
 import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expectNothingLost, largeText } from "./large-text";
+import { templates } from "./site-templates-looks";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -193,6 +194,7 @@ async function serve(page: Page, { site: more, permissions, site_enabled = true,
       return say(site);
     }
     if (path === "/form") return say(form);
+    if (path === "/templates") return route.fulfill({ json: { data: { ready: templates, own: [], unreadable: [] } } });
     if (path === "/address-availability") return say({ is_available: true });
     if (path.startsWith("/listings/")) return say({ ...draftOf(rowOf()), ...texts.get(rowOf().property_id) });
     if (path === "/listings") {

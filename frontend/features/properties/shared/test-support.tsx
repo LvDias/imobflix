@@ -141,6 +141,7 @@ export function renderSignedIn(
   kind: "individual" | "agency" = "individual",
   // In an agency the API does not take a new property yet.
   can_register_properties = kind === "individual" && properties_enabled && permissions.includes("property:write"),
+  development_units_enabled = false,
 ) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
@@ -152,7 +153,9 @@ export function renderSignedIn(
     properties_enabled,
     can_register_properties,
     developments_enabled,
+    development_units_enabled,
     rental_months_enabled: false,
+    rental_fees_enabled: false,
     workspace: { id: "conta", role: "broker", permissions },
     workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind }],
   });

@@ -226,6 +226,7 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
       return reply({
         rentals: [],
         erased_rental_files: [],
+        leaving_units: [],
         deals_with_other_people: [],
         same_person: [],
         arrived_from: [],

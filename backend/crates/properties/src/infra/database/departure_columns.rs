@@ -79,6 +79,10 @@ pub(super) const DECIDED: &[Decided] = &[
         "created_at id name name_key version workspace_id",
     ),
     stays(
+        "development_files",
+        "content_type created_at development_id file_name id kind sent_by_member_id size_bytes storage_key workspace_id",
+    ),
+    stays(
         "development_history",
         "changed_at changed_by_member_id development_id floor_plan_id id kind price_list_id sections workspace_id",
     ),
@@ -214,6 +218,18 @@ pub(super) const DECIDED: &[Decided] = &[
     stays(
         "site_listings",
         "accepts_exchange accepts_financing available_from bathrooms bedrooms built_in category changed_at checked_at checked_by_member_id city code_number condominium_fee_cents description district floors furnished guarantees highlight_position is_checked is_chosen parking_spaces private_area private_bathroom property_id property_tax_cents property_tax_period published_at rent_cents rooms sale_price_cents seen_photo_ids source_text_hash state suites title total_area version workspace_id",
+    ),
+    stays(
+        "unit_history",
+        "changed_at changed_by_member_id from_ends_at id kind to_ends_at unit_id workspace_id",
+    ),
+    stays(
+        "unit_reservations",
+        "action_id closed_as closed_at created_at deal_id ends_at id reserved_by_member_id unit_id workspace_id",
+    ),
+    stays(
+        "units",
+        "action_id added_by_member_id block block_key checked_on created_at deleted_at development_id floor floor_plan_id id number number_key price_cents removed_by_member_id sold_at version workspace_id",
     ),
 ];
 

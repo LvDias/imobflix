@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ApiError } from "@/lib/api/client";
-import { currentUserKey, type useCurrentUser } from "@/lib/session";
+import { currentUserKey, useCurrentUser } from "@/lib/session";
 import type { MonthControl } from "../api/month-answers";
 import { useMonthMoves } from "../api/use-rental-months";
 import type { ControlChoices, ControlStart, MonthAmounts, MonthDetail, RecordKind } from "../schemas/month";
@@ -192,10 +192,14 @@ function billsText({ actions, amounts, deducted }: MonthDetail) {
 }
 
 // The same money may already be in Financeiro. One text at a time.
-function countedText(kind: RecordKind, values: Pick<RecordValues, "feeKind" | "reason">) {
+function countedText(kind: RecordKind, values: Pick<RecordValues, "feeKind" | "reason">, goesToReview: boolean) {
   if (isBrokerage(kind, values)) {
+    if (goesToReview) {
+      return "Vai para Financeiro, em Taxas de aluguel. Se você fechou esta locação em Negócios, a comissão já está em Comissões: confirme só uma das duas.";
+    }
     return "Se você fechou esta locação em Negócios, a comissão já está em Comissões: não lance de novo no Financeiro.";
   }
+  if (kind === "fee" && goesToReview) return "Vai para Financeiro, em Taxas de aluguel, para você confirmar.";
   return kind === "fee" ? "No Financeiro, lance este valor só se ele não veio pelo extrato." : undefined;
 }
 
@@ -207,7 +211,8 @@ function onlyLandlord(month: MonthDetail) {
   return first && others.length === 0 ? first.id : "";
 }
 
-// Nothing of the month goes to Financeiro by itself. Of a transfer, only of the last one, or the fee would be counted at each.
+// Without the reviews nothing of the month goes to Financeiro by itself. Of a transfer, only of the last one, or the fee would
+// be counted at each.
 function feeLeft({ amount, kind, reason }: NewRecord, { earnedFee, isToCheck, missing, toTransfer, way }: MonthDetail) {
   if (kind === "fee" && reason === "administration") {
     return "Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá.";
@@ -264,7 +269,8 @@ export function MonthRecordForm({
   const billsId = useId();
   const bills = kind === "transfer" ? billsText(month) : undefined;
   const countedId = useId();
-  const counted = countedText(kind, { feeKind, reason });
+  const goesToReview = useCurrentUser().data?.rental_fees_enabled === true;
+  const counted = countedText(kind, { feeKind, reason }, goesToReview);
 
   // It was given for the amount, the day and the person that were on the screen.
   function clearTick() {
@@ -295,7 +301,7 @@ export function MonthRecordForm({
       {...props}
       form={form}
       notice={texts.notice}
-      whatIsLeft={(values) => (seesFinances() ? feeLeft(toRecord(kind, month, values), month) : undefined)}
+      whatIsLeft={(values) => (seesFinances() && !goesToReview ? feeLeft(toRecord(kind, month, values), month) : undefined)}
       submitLabel={texts.submit}
       unconfirmed={() => unconfirmed}
       explain={explain}
@@ -536,6 +542,18 @@ const chargeTexts = {
   current: "De fevereiro",
 } satisfies Record<NonNullable<ControlChoices["charges"]>, string>;
 
+function controlText(way: ControlStart["way"], goesToReview: boolean) {
+  if (way === "account") {
+    const notIncome = "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua.";
+    return goesToReview
+      ? `${notIncome} A sua taxa e a comissão da locação vão para Financeiro, em Taxas de aluguel, e só entram no livro quando você confirmar.`
+      : `${notIncome} No Financeiro, lance só a sua taxa e, se houver, a comissão da locação.`;
+  }
+  return goesToReview
+    ? "Quando você registrar a sua taxa ou a comissão da locação, ela vai para Financeiro, em Taxas de aluguel, e só entra no livro quando você confirmar."
+    : "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato.";
+}
+
 export function RentalControlForm({
   start,
   save,
@@ -567,6 +585,7 @@ export function RentalControlForm({
   const { errors } = formState;
   const values = useWatch({ control }) as ControlValues;
   const { charges } = values;
+  const goesToReview = useCurrentUser().data?.rental_fees_enabled === true;
   const isAsked = hasOtherPayers(start, values);
   const asked = isAsked && controlSchema(start).safeParse(values).success;
   const moves = useMonthMoves(propertyId, recordId, asked ? { control: about, choices: toControl(start, values) } : undefined);
@@ -683,11 +702,7 @@ export function RentalControlForm({
       )}
       <MonthMoves ref={movesRef} moves={moves} isAsked={asked} />
       {!start.isOn && (
-        <p className="text-sm">
-          {start.way === "account"
-            ? "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação."
-            : "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato."}
-        </p>
+        <p className="text-sm">{controlText(start.way, goesToReview)}</p>
       )}
     </PropertyForm>
   );

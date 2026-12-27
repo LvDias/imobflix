@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{author_member_id, require_change};
+use super::{author_member_id, refuse_answered, require_change};
 use crate::application::audit::activity_event;
 use crate::application::repositories::traits::ActivityRepository;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityData};
@@ -17,6 +17,8 @@ pub struct UpdateActivityRequest {
     pub occurred_at: OffsetDateTime,
     pub text: Option<String>,
     pub amount_cents: Option<i64>,
+    /// Without it, a proposal with a state keeps its deadline.
+    pub valid_until: Option<Option<Date>>,
 }
 
 pub struct UpdateActivityResponse {
@@ -50,9 +52,30 @@ impl UpdateActivityUseCase {
         if before.version() != request.version {
             return Err(UseCaseError::Conflict("activity".into()));
         }
-        let ActivityContent::Record { target, .. } = before.data().content else {
+        let ActivityContent::Record {
+            target,
+            mut proposal,
+            ..
+        } = before.data().content.clone()
+        else {
             return Err(UseCaseError::NotFound("activity"));
         };
+        refuse_answered(&before)?;
+        match (&mut proposal, request.valid_until) {
+            (Some(_), _) if request.kind != RecordKind::Proposal => {
+                return Err(UseCaseError::Refused(
+                    "O tipo desta proposta não muda. Remova a proposta e registre de novo.".into(),
+                ));
+            }
+            (Some(proposal), Some(valid_until)) => proposal.valid_until = valid_until,
+            (None, Some(_)) => {
+                return Err(UseCaseError::validation(
+                    "proposal",
+                    "Este registro não tem prazo.",
+                ));
+            }
+            (_, None) => {}
+        }
         let data = ActivityData {
             author_id: before.data().author_id,
             occurred_at: request.occurred_at,
@@ -61,6 +84,7 @@ impl UpdateActivityUseCase {
                 kind: request.kind,
                 text: request.text,
                 amount_cents: request.amount_cents,
+                proposal,
             },
         };
         let after = before.updated(data, clock::now())?;
@@ -111,6 +135,7 @@ mod tests {
                 occurred_at: saved.data().occurred_at,
                 text: Some(text.into()),
                 amount_cents: None,
+                valid_until: None,
             };
             let result = use_case.handle(actor, request).await;
             result.map_err(|error| error.status().as_u16())

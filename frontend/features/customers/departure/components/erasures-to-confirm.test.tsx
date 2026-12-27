@@ -22,6 +22,7 @@ const items: components["schemas"]["ErasureItemsDto"] = {
   properties: [{ id: "casa", code: "IM-0001", title: "Casa", is_removed: false, has_left: false, has_other_owners: false }],
   erased_property_authorizations: [],
   erased_rental_files: [],
+  leaving_units: [],
   kept_property_authorizations: [],
   kept_property_files: [],
   kept_property_photos: [],
@@ -85,7 +86,7 @@ it.each([
   await confirm(dialog);
   expect(await screen.findByText("Confirmado. Os dados são apagados em seguida.")).toBeInTheDocument();
   expect(sent).toEqual([
-    { id, body: { current_password: "senha inventada", erased_property_ids: ["casa"], erased_authorization_ids: [], erased_rental_file_ids: [] } },
+    { id, body: { current_password: "senha inventada", erased_property_ids: ["casa"], erased_authorization_ids: [], erased_rental_file_ids: [], leaving_unit_ids: [], leaving_reservation_ids: [] } },
   ]);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect((await region()).getAllByRole("listitem")).toHaveLength(1);

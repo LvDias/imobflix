@@ -25,7 +25,7 @@ pub use error::{ErrorBody, ErrorDetail, UseCaseError};
 pub use file_preview::FilePreview;
 pub use outbox::{
     AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, PROPERTY_CAPTOR_TOLD,
-    WORKSPACE_CREATED,
+    RENTAL_FEE_CHANGED, RENTAL_FEE_RECORDED, WORKSPACE_CREATED,
 };
 pub use pagination::{PageMeta, PageRequest};
 pub use pasted_text::{pasted_line, without_invisible};

@@ -28,8 +28,15 @@ import { useRemovalLanding } from "@/components/shared/focus-next";
 import { historyText, reais, type HistoryChange } from "./history-text";
 import { LoadingRows } from "./loading-rows";
 import { LoadMore } from "./load-more";
+import { proposalState, proposalTitle, type ProposalState } from "./proposal-text";
 
-type RecordEntry = ActivityRecord & { type: "record"; version: number; can_edit: boolean };
+type RecordEntry = ActivityRecord & {
+  type: "record";
+  version: number;
+  can_edit: boolean;
+  // Of one with a state, which is changed only in the block of the deal.
+  proposal?: ProposalState | null;
+};
 type HistoryEntry = { type: "history"; occurred_at: string; change: HistoryChange };
 type SiteFormEntry = { type: "site_form"; occurred_at: string; form_name: string; text?: string | null };
 
@@ -50,13 +57,17 @@ const recordIcons: Record<RecordKind, LucideIcon> = {
 
 const rowSelector = "[data-entry]";
 
-function describe(entry: TimelineEntry, place: TimelinePlace) {
-  if (entry.type === "history") return { Icon: History, title: historyText(entry.change), text: undefined };
+function describe(
+  entry: TimelineEntry,
+  place: TimelinePlace,
+): { Icon: LucideIcon; title: string; state?: string; text?: string | null } {
+  if (entry.type === "history") return { Icon: History, title: historyText(entry.change) };
   if (entry.type === "site_form") {
     return { Icon: Globe, title: `Novo interesse pelo site: ${entry.form_name}`, text: entry.text };
   }
-  const { kind, amount_cents, text } = entry;
+  const { kind, amount_cents, proposal, text } = entry;
   const Icon = recordIcons[kind];
+  if (proposal) return { Icon, title: proposalTitle(proposal, amount_cents), state: proposalState(proposal), text };
   if (kind === "note") return { Icon, title: place === "deal" || entry.deal ? "Comentário" : "Anotação", text };
   const amount = kind === "proposal" && typeof amount_cents === "number" ? `: ${reais(amount_cents)}` : "";
   return { Icon, title: recordKindLabels[kind] + amount, text };
@@ -168,7 +179,7 @@ export function Timeline({
             {ofDay.map((entry) => (
               <li key={entry.id} id={`${listId}-${entry.id}`} data-entry tabIndex={-1}>
                 <EntryContent entry={entry} place={place} />
-                {entry.type === "record" && entry.can_edit && (
+                {entry.type === "record" && entry.can_edit && !entry.proposal && (
                   <EntryActions
                     label={`${describe(entry, place).title}, ${nearDay(date)} ${localDateTime(entry.occurred_at).time}`}
                     onEdit={() => {
@@ -210,13 +221,14 @@ export function Timeline({
 }
 
 function EntryContent({ entry, place }: { entry: TimelineEntry; place: TimelinePlace }) {
-  const { Icon, title, text } = describe(entry, place);
+  const { Icon, title, state, text } = describe(entry, place);
   const { time } = localDateTime(entry.occurred_at);
   return (
     <div className="flex gap-3">
       <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
       <div className="min-w-0 flex-1 space-y-1 text-sm">
         <p className="font-semibold wrap-anywhere">{title}</p>
+        {state && <p>{state}</p>}
         <p className="text-muted-foreground wrap-anywhere">
           {entry.author ?? "Sistema"} ·{" "}
           <time dateTime={entry.occurred_at} className="tabular-nums">

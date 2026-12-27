@@ -32,4 +32,4 @@ export function useShownItems(contactId: string, enabled = true) {
 
 // The parts of WhatHappensToProperties that a button says before it erases.
 export const erasedPropertiesParts = (id: string) =>
-  ["", "-authorizations", "-rentals", "-files"].map((part) => `${id}${part}`).join(" ");
+  ["", "-authorizations", "-rentals", "-units", "-files"].map((part) => `${id}${part}`).join(" ");

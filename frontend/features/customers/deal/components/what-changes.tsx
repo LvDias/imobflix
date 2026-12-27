@@ -32,8 +32,8 @@ export function WhatChanges({
       {shown.map(({ label, old, next }) => (
         <p key={label} className="wrap-anywhere">
           {label}: <span className="sr-only">de </span>
-          {old} <span aria-hidden>→</span>
-          <span className="sr-only"> para </span> {next}
+          {old} <span aria-hidden>→</span>{" "}
+          <span className="sr-only">para</span> {next}
         </p>
       ))}
       {value && <p className="tabular-nums">{value}</p>}

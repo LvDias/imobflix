@@ -36,7 +36,9 @@ use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{
     CAMERA, LATITUDE, holds, jpg, jpg_that_says, png_that_says, with_place,
 };
-use crate::test_support::{CustomersOf, SteadyMembers, actor, ample_space, migrated, photo_space};
+use crate::test_support::{
+    CustomersOf, DealsOfUnits, SteadyMembers, actor, ample_space, migrated, photo_space,
+};
 
 mod developments;
 
@@ -72,12 +74,14 @@ impl Api {
             followed_deals: Arc::new(InMemoryFollowedDeals::default()),
             owner_lock: Arc::new(CustomersOf(owners.clone())),
             member_lock: Arc::new(SteadyMembers),
+            reserved_deals: Arc::new(DealsOfUnits::default()),
             reveal_limit: Arc::new(InMemoryRevealLimit::default()),
             encryption: Encryption::from_hex(&"02".repeat(32)).unwrap(),
             storage: storage.clone(),
             photo_space: space.clone(),
             agency_properties_enabled: false,
             referrals_enabled: true,
+            rental_fees_enabled: false,
             is_delivery_paused: false,
         };
         let mut api = Self {

@@ -1672,3 +1672,55 @@ fn a_month_kept_whole_after_the_end_is_checked_and_never_hides_a_debt() {
         MonthSituation::Due
     );
 }
+
+/// The sums of docs/product/rentals-monthly.md, 27.4.
+#[test]
+fn each_receipt_earns_its_part_of_the_fee_and_a_new_one_never_moves_the_others() {
+    let [first, second, third] = [(); 3].map(|()| Uuid::now_v7());
+    let fees = |month: [i64; 2], movements: &[(Option<Uuid>, i64)]| {
+        account(month, &[]).fee_of_receipts(movements)
+    };
+    let short = [129_032, 12_903];
+    let both = [(Some(first), 50_000), (Some(second), 79_032)];
+    assert_eq!(fees(short, &both), [(first, 5_000), (second, 7_903)]);
+    assert_eq!(fees(short, &both[..1]), [(first, 5_000)]);
+    assert_eq!(fees(short, &both[1..]), [(second, 7_903)]);
+
+    // The rent went down after both, and what was paid in excess went back.
+    let round = [100_000, 10_000];
+    let back = [both[0], both[1], (None, 29_032)];
+    let expected = [(first, 5_000), (second, 5_000)];
+    assert_eq!(fees(round, &both), expected);
+    assert_eq!(fees(round, &back), expected);
+
+    // It goes back from the newest, and a later receipt has nothing to do with it.
+    let later = [back[0], back[1], back[2], (Some(third), 1_000)];
+    assert_eq!(
+        fees(round, &later),
+        [(first, 5_000), (second, 5_000), (third, 0)]
+    );
+    // The receipt that had been returned was removed afterwards.
+    let orphan = [both[0], (None, 60_000), (Some(third), 100_000)];
+    assert_eq!(fees(round, &orphan), [(first, 0), (third, 9_000)]);
+}
+
+#[test]
+fn the_fees_of_the_receipts_add_up_to_the_one_of_the_month() {
+    let [first, second, third] = [(); 3].map(|()| Uuid::now_v7());
+    for (owed, fee) in [(129_032, 12_903), (100_000, 9_999), (7, 3), (250_000, 0)] {
+        let month = account([owed, fee], &[]);
+        for paid in [1, owed / 3, owed / 2, owed, owed * 2] {
+            let movements = [
+                (Some(first), paid),
+                (Some(second), paid / 2 + 1),
+                (None, paid / 3),
+                (Some(third), 5),
+            ];
+            let total = paid + paid / 2 + 1 - paid / 3 + 5;
+            let fees = month.fee_of_receipts(&movements);
+            let sum: i64 = fees.iter().map(|(_, cents)| cents).sum();
+            assert_eq!(sum, month.earned_fee_cents(total), "{owed} {fee} {paid}");
+            assert!(fees.iter().all(|(_, cents)| *cents >= 0));
+        }
+    }
+}

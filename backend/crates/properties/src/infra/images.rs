@@ -664,6 +664,55 @@ pub mod tests {
         })
     }
 
+    fn png_chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let named = [&name[..], data].concat();
+        let size = u32::try_from(data.len()).unwrap().to_be_bytes();
+        [&size[..], &named, &crc32(&named).to_be_bytes()].concat()
+    }
+
+    fn webp_chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let size = u32::try_from(data.len()).unwrap().to_le_bytes();
+        let mut chunk = [&name[..], &size, data].concat();
+        chunk.resize(chunk.len().next_multiple_of(2), 0);
+        chunk
+    }
+
+    #[test]
+    fn a_portrait_of_a_png_or_a_webp_has_none_of_its_metadata_either() {
+        let photo = DynamicImage::from(halves(40, 30));
+        let place = [&b"MM\0\x2A\0\0\0\x08\0\0\0\0\0\0"[..], CAMERA, &LATITUDE].concat();
+        let comment = [&b"Comment\0"[..], CAMERA].concat();
+
+        let whole = png(&photo);
+        // After the signature and the header.
+        let (start, rest) = whole.split_at(33);
+        let texts = [png_chunk(b"tEXt", &comment), png_chunk(b"eXIf", &place)].concat();
+        let as_png = [start, &texts, rest].concat();
+
+        let mut whole = Cursor::new(Vec::new());
+        photo.write_to(&mut whole, ImageFormat::WebP).unwrap();
+        let whole = whole.into_inner();
+        // It says that there is EXIF and XMP, and the size less one.
+        let header = webp_chunk(b"VP8X", &[0b1100, 0, 0, 0, 39, 0, 0, 29, 0, 0]);
+        let chunks = [
+            b"WEBP".to_vec(),
+            header,
+            whole[12..].to_vec(),
+            webp_chunk(b"EXIF", &place),
+            webp_chunk(b"XMP ", CAMERA),
+        ];
+        let as_webp = webp_chunk(b"RIFF", &chunks.concat());
+
+        for sent in [as_png, as_webp] {
+            assert!(holds(&sent, CAMERA) && holds(&sent, &LATITUDE));
+            let versions = prepare_portrait(sent, &[160]).unwrap();
+            assert_eq!(sizes(&versions), [(40, 30)]);
+            for part in [CAMERA, &LATITUDE, b"Exif", b"EXIF", b"XMP"] {
+                assert!(!holds(&versions[0].webp, part), "{part:?}");
+            }
+        }
+    }
+
     #[test]
     fn a_portrait_has_one_version_for_each_width_and_none_of_its_metadata() {
         let versions = prepare_portrait(with_place(&jpg(400, 600), 1), &[160, 480]).unwrap();

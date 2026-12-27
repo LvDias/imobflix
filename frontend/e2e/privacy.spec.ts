@@ -138,7 +138,7 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
         { id: deal.id, property_title: deal.property_title, is_removed: false, has_left: false },
         { id: "removido", property_title: "Casa Exemplo Removida", is_removed: true, has_left: false },
       ];
-      return route.fulfill({ json: { data: { rentals: [], erased_rental_files: [], deals_with_other_people, properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [{ departure_id: "saida", contact_id: "la" }] } } });
+      return route.fulfill({ json: { data: { rentals: [], erased_rental_files: [], leaving_units: [], deals_with_other_people, properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [{ departure_id: "saida", contact_id: "la" }] } } });
     }
     if (action === "anonymize") {
       if (retained) return refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22" });
@@ -526,6 +526,37 @@ for (const [place, path, minutes] of [
     await expect(tab.getByRole("heading", { level: 1, name: "Configurações" })).toBeVisible();
   });
 }
+
+test("the fees of the rentals name no customer, and an erasure in another tab leaves them as they are", async ({ page, context }) => {
+  await serve(context);
+  await context.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, rental_fees_enabled: true } } }));
+  await context.route("**/api/finance/rental-fees?*", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: "taxa",
+            status: "to_review",
+            kind: "administration",
+            property_code: "IM-0042",
+            month: "2026-11",
+            happened_on: "2026-12-10",
+            amount: 25_000,
+          },
+        ],
+        meta: { page: 1, per_page: 20, total: 1 },
+        counts: { to_review: 1, issues: 0 },
+      } satisfies components["schemas"]["RentalFeeListResponse"],
+    }),
+  );
+  const tab = await context.newPage();
+  await open(tab, "/financeiro/taxas-de-aluguel", 1280);
+  const fee = tab.getByText("IM-0042 · novembro de 2026");
+  await expect(fee).toBeVisible();
+  await anonymize(page);
+  await expect(fee).toBeVisible();
+  expect(await tab.content()).not.toContain(longName);
+});
 
 test("going back to commissions after an erasure in the same tab does not show the old name", async ({ page, context }) => {
   await serve(context);

@@ -3,8 +3,8 @@ use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, U
 use uuid::Uuid;
 
 use crate::enterprise::entities::{
-    Authorization, Developer, Development, Document, FloorPlan, Photo, Property, PropertyData,
-    Rental, RentalFile,
+    Authorization, Developer, Development, DevelopmentFile, Document, FloorPlan, Photo, Property,
+    PropertyData, Rental, RentalFile, Unit, UnitAction,
 };
 use crate::enterprise::value_objects::PhotoOwner;
 
@@ -177,6 +177,35 @@ pub fn price_list_event(
     AuditEntry::new(actor, action, "price_list", id, changes).into_event(actor.workspace_id())
 }
 
+/// Never the number, a price nor a day.
+pub fn unit_event(
+    actor: &Actor,
+    action: AuditAction,
+    unit: &Unit,
+    changes: AuditChanges,
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = unit.record();
+    let changes = changes.value("development_id", json!(record.development_id));
+    AuditEntry::new(actor, action, "unit", record.id, changes).into_event(actor.workspace_id())
+}
+
+/// By the id of the unit, and never the one of the deal: the audit is not erased with a customer.
+pub fn reservation_event(
+    actor: &Actor,
+    unit: &Unit,
+    action: &UnitAction,
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = unit.record();
+    let done = match action {
+        UnitAction::Reserve { .. } => AuditAction::Created,
+        UnitAction::Release => AuditAction::Deleted,
+        _ => AuditAction::Updated,
+    };
+    let changes = AuditChanges::new().value("development_id", json!(record.development_id));
+    AuditEntry::new(actor, done, "unit_reservation", record.id, changes)
+        .into_event(actor.workspace_id())
+}
+
 pub fn photo_event(
     actor: &Actor,
     action: AuditAction,
@@ -224,6 +253,19 @@ pub fn document_event(
         .value("kind", record.kind.as_str())
         .value("property_id", json!(record.property_id));
     AuditEntry::new(actor, action, "property_document", record.id, changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn development_file_event(
+    actor: &Actor,
+    action: AuditAction,
+    file: &DevelopmentFile,
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = file.record();
+    let changes = AuditChanges::new()
+        .value("kind", record.kind.as_str())
+        .value("development_id", json!(record.development_id));
+    AuditEntry::new(actor, action, "development_file", record.id, changes)
         .into_event(actor.workspace_id())
 }
 

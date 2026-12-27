@@ -6,24 +6,24 @@ mod infra;
 pub use application::ports::{
     ErasureEmail, FloorPlanLink, Limit, Limits, ListedPrice, LiveAccount, LossEmail, LostBy,
     Member, MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory,
-    PropertyName, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty, RequestEmail,
-    SiteFormLimits, SiteLeadEmail, SiteLeadMailer, StuckBy, StuckProperty, WaitingEmail,
-    WaitingMailer,
+    PropertyName, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty, RegisteredUnit,
+    RequestEmail, SiteFormLimits, SiteLeadEmail, SiteLeadMailer, StuckBy, StuckProperty,
+    WaitingEmail, WaitingMailer,
 };
 pub use application::queries::{
     Group as NumberGroup, Measure, Numbers, Period, Total as NumberTotal,
 };
 pub use application::repositories::traits::{
     ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside,
-    Departed, DepartedProperty, DepartureProperty, ErasedProperties, Exported,
-    ExportedAuthorization, ExportedLandlordMonth, ExportedLandlordTerms, ExportedMadeReferral,
-    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedPropertyReferral,
-    ExportedRentAdjustment, ExportedRental, ExportedRentalFile, ExportedRentalMonth,
-    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, FileOutside, KeptOriginals,
-    KeptPropertyFile, KeptPropertyPhotos, OwnedProperty, PendingRental, PersonRental,
-    PersonRentalFile, PropertiesOnTheWay, PropertiesPreview, PropertyAuthorizations, PropertyFile,
-    PropertyFileArriving, PropertyReferral, PropertyReferrals, PropertyToCopy, RentalLink,
-    StoredFile,
+    DealReservation, DealUnit, Departed, DepartedProperty, DepartureProperty, ErasedProperties,
+    Exported, ExportedAuthorization, ExportedLandlordMonth, ExportedLandlordTerms,
+    ExportedMadeReferral, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
+    ExportedPropertyReferral, ExportedRentAdjustment, ExportedRental, ExportedRentalFile,
+    ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt,
+    FileOutside, KeptOriginals, KeptPropertyFile, KeptPropertyPhotos, LeftUnits, OwnedProperty,
+    PendingRental, PersonRental, PersonRentalFile, PropertiesOnTheWay, PropertiesPreview,
+    PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyReferral,
+    PropertyReferrals, PropertyToCopy, RentalLink, StoredFile,
 };
 pub use application::repositories::traits::{
     DevelopmentCopied, FilesOfProperty, LostPropertyFileRepository, LostReason, PropertyLoss,
@@ -59,12 +59,12 @@ pub use infra::database::{
     AccountManagers, FollowedDeal, HeldContact, LastAnonymized, NamedContact, NamedDeal,
     NamedInRecord, OwnedProperties, PropertiesLeaving, PropertyArrival, PropertyLock,
     PropertyPackage, RecordIds, RecordLock, RentalsOnTheWay, contact_names,
-    contact_names_in_record, deal_names, followed_deals, hold_contacts, hold_for_rental,
-    hold_for_write, hold_member_alone, lock_records, needs_answer_of, read_named_in_record,
-    records_seen,
+    contact_names_in_record, deal_names, followed_deals, has_open_deal, hold_contacts,
+    hold_for_rental, hold_for_write, hold_member_alone, hold_reserved_deal, lock_records,
+    needs_answer_of, read_named_in_record, records_seen, seen_deals, standing_of_reserved_deals,
 };
 pub use infra::events::CaptorToldConsumer;
-pub use infra::http::{ApiDoc, router};
+pub use infra::http::{ApiDoc, contract_templates_router, router};
 pub use infra::jobs::{
     DepartureSwitches, apply_erasures, broker_requests, clean_up, deliver_packages,
     departure_arrivals, departure_copies, departure_holds, departure_leftovers, departure_notices,

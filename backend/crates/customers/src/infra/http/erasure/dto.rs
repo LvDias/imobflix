@@ -13,12 +13,12 @@ use crate::enterprise::value_objects::retention;
 use crate::infra::http::options::{DataBlockDto, DocumentKindDto, ErasureStatusDto, iso_date};
 use crate::infra::http::privacy::dto::{
     ErasedPropertyAuthorizationsDto, ErasedRentalFileDto, KeptPropertyFileDto,
-    KeptPropertyPhotosDto, OwnedPropertyDto, PropertyAuthorizationCountDto,
+    KeptPropertyPhotosDto, LeavingUnitDto, OwnedPropertyDto, PropertyAuthorizationCountDto,
 };
 
 #[derive(ToSchema)]
 #[schema(
-    description = "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave"
+    description = "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The five lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave"
 )]
 #[allow(dead_code)]
 pub struct RequestErasureBody {
@@ -33,6 +33,10 @@ pub struct RequestErasureBody {
     erased_authorization_ids: Option<Vec<Uuid>>,
     /// Every one of erased_rental_files.
     erased_rental_file_ids: Option<Vec<Uuid>>,
+    /// Every one of leaving_units.
+    leaving_unit_ids: Option<Vec<Uuid>>,
+    /// The reservation_ids of every line of leaving_units.
+    leaving_reservation_ids: Option<Vec<Uuid>>,
     #[schema(value_type = Option<String>, format = Binary)]
     file: Option<Vec<u8>>,
 }
@@ -71,7 +75,9 @@ impl ErasureForm {
             | "document_id"
             | "erased_property_ids"
             | "erased_authorization_ids"
-            | "erased_rental_file_ids" => "target",
+            | "erased_rental_file_ids"
+            | "leaving_unit_ids"
+            | "leaving_reservation_ids" => "target",
             // Ignored, a misspelled item would ask for the whole customer.
             _ => return Err(UseCaseError::validation("target", "Escolha o que apagar.")),
         };
@@ -88,6 +94,8 @@ impl ErasureForm {
                 match list {
                     "erased_property_ids" => self.shown.property_ids.push(id),
                     "erased_authorization_ids" => self.shown.authorization_ids.push(id),
+                    "leaving_unit_ids" => self.shown.unit_ids.push(id),
+                    "leaving_reservation_ids" => self.shown.reservation_ids.push(id),
                     _ => self.shown.rental_file_ids.push(id),
                 }
             }
@@ -138,6 +146,12 @@ pub struct ConfirmErasureItemsBody {
     /// Every one of erased_rental_files.
     #[serde(default)]
     pub erased_rental_file_ids: Vec<Uuid>,
+    /// Every one of leaving_units.
+    #[serde(default)]
+    pub leaving_unit_ids: Vec<Uuid>,
+    /// The reservation_ids of every line of leaving_units.
+    #[serde(default)]
+    pub leaving_reservation_ids: Vec<Uuid>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -149,6 +163,8 @@ struct ErasureItemsDto {
     properties: Vec<OwnedPropertyDto>,
     erased_property_authorizations: Vec<ErasedPropertyAuthorizationsDto>,
     erased_rental_files: Vec<ErasedRentalFileDto>,
+    /// The units that lose the deals of the customer.
+    leaving_units: Vec<LeavingUnitDto>,
     kept_property_files: Vec<KeptPropertyFileDto>,
     kept_property_photos: Vec<KeptPropertyPhotosDto>,
     kept_property_authorizations: Vec<PropertyAuthorizationCountDto>,
@@ -171,6 +187,7 @@ impl From<ItemsToErase> for ErasureItemsResponse {
                 properties: all(items.properties),
                 erased_property_authorizations: all(inside.erased_authorizations),
                 erased_rental_files: all(inside.rental_files),
+                leaving_units: all(inside.leaving_units),
                 kept_property_files: all(inside.kept_files),
                 kept_property_photos: all(inside.kept_photos),
                 kept_property_authorizations: all(inside.kept_authorizations),

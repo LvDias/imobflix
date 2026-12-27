@@ -8,7 +8,7 @@ use super::{ContactConsent, KeptByRental, LabelTag};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
-    ReferralState, RequestStatus,
+    Proposal, ReferralState, RequestStatus,
 };
 use crate::enterprise::value_objects::{Ownership, retention};
 
@@ -58,6 +58,9 @@ pub struct Erased {
     pub storage_keys: Vec<String>,
     /// The other open requests about the customer, which ended with it.
     pub erasure_request_ids: Vec<Uuid>,
+    /// The ones that the deals left. Never in the audit, which would lead from a deal to its unit.
+    pub unit_ids: Vec<Uuid>,
+    pub reservation_ids: Vec<Uuid>,
 }
 
 /// What the preview said that would be erased, as who asks saw it.
@@ -66,36 +69,38 @@ pub struct ShownToErase {
     pub property_ids: Vec<Uuid>,
     pub authorization_ids: Vec<Uuid>,
     pub rental_file_ids: Vec<Uuid>,
+    pub unit_ids: Vec<Uuid>,
+    pub reservation_ids: Vec<Uuid>,
 }
 
 impl ShownToErase {
     /// Who asked did not see that one more goes, and it does not come back.
-    pub fn require(
-        &self,
-        property_ids: &[Uuid],
-        authorization_ids: &[Uuid],
-        rental_file_ids: &[Uuid],
-    ) -> Result<(), UseCaseError> {
+    pub fn require(&self, goes: &ShownToErase) -> Result<(), UseCaseError> {
         let was_shown = |goes: &[Uuid], shown: &[Uuid]| goes.iter().all(|id| shown.contains(id));
-        if was_shown(property_ids, &self.property_ids)
-            && was_shown(authorization_ids, &self.authorization_ids)
-            && was_shown(rental_file_ids, &self.rental_file_ids)
+        if was_shown(&goes.property_ids, &self.property_ids)
+            && was_shown(&goes.authorization_ids, &self.authorization_ids)
+            && was_shown(&goes.rental_file_ids, &self.rental_file_ids)
+            && was_shown(&goes.unit_ids, &self.unit_ids)
+            && was_shown(&goes.reservation_ids, &self.reservation_ids)
         {
             return Ok(());
         }
         Err(UseCaseError::Conflict(
-            "properties, authorizations or files of a rental changed since the preview".into(),
+            "properties, authorizations, files of a rental or units changed since the preview"
+                .into(),
         ))
     }
 }
 
 impl Erased {
     pub fn require_shown(&self, shown: &ShownToErase) -> Result<(), UseCaseError> {
-        shown.require(
-            &self.property_ids,
-            &self.authorization_ids,
-            &self.rental_file_ids,
-        )
+        shown.require(&ShownToErase {
+            property_ids: self.property_ids.clone(),
+            authorization_ids: self.authorization_ids.clone(),
+            rental_file_ids: self.rental_file_ids.clone(),
+            unit_ids: self.unit_ids.clone(),
+            reservation_ids: self.reservation_ids.clone(),
+        })
     }
 }
 
@@ -111,17 +116,21 @@ impl ItemsToErase {
         let alone = self.properties.iter().filter(|one| !one.has_other_owners);
         let authorizations = self.in_properties.erased_authorizations.iter();
         let files = self.in_properties.rental_files.iter();
+        let units = self.in_properties.leaving_units.iter();
+        let reservations = units.clone().flat_map(|unit| &unit.reservations);
         ShownToErase {
             property_ids: alone.map(|one| one.id).collect(),
             authorization_ids: authorizations.flat_map(|one| one.ids.clone()).collect(),
             rental_file_ids: files.map(|file| file.id).collect(),
+            unit_ids: units.map(|unit| unit.id).collect(),
+            reservation_ids: reservations.map(|one| one.id).collect(),
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnonymizeResult {
-    Anonymized(Erased),
+    Anonymized(Box<Erased>),
     OtherName,
     Retained {
         closed_on: Date,
@@ -293,6 +302,37 @@ pub struct PropertiesPreview {
     pub erases_waiting_files: bool,
     /// A rental of theirs in a property that did not arrive yet.
     pub kept_on_the_way: Option<KeptByRental>,
+    /// Of the deals that are erased with the person. The units stay, without the deals.
+    pub leaving_units: Vec<DealUnit>,
+}
+
+/// A unit that a deal is linked to or reserved, removed or not, with only the reservations of the deals asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DealUnit {
+    pub id: Uuid,
+    pub block: Option<String>,
+    pub number: String,
+    pub development_name: String,
+    pub reservations: Vec<DealReservation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DealReservation {
+    pub id: Uuid,
+    pub deal_id: Uuid,
+    pub created_at: OffsetDateTime,
+    pub ends_at: OffsetDateTime,
+    /// None while it is open, also after its end.
+    pub closed_at: Option<OffsetDateTime>,
+    /// As `properties` names it.
+    pub closed_as: Option<String>,
+}
+
+/// The ids that lost their deals.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LeftUnits {
+    pub unit_ids: Vec<Uuid>,
+    pub reservation_ids: Vec<Uuid>,
 }
 
 /// Without the content.
@@ -465,6 +505,8 @@ pub struct ExportedDeal {
     pub deal: Deal,
     /// Of the development the deal is linked to.
     pub developer: Option<String>,
+    /// The linked one and the ones it reserved, with only its own reservations.
+    pub units: Vec<DealUnit>,
     pub stage: String,
     pub is_only_person: bool,
     pub checklist: Vec<Exported<(String, bool)>>,
@@ -476,6 +518,7 @@ pub struct ExportedActivity {
     pub occurred_at: OffsetDateTime,
     pub text: Option<String>,
     pub amount_cents: Option<i64>,
+    pub proposal: Option<Proposal>,
 }
 
 pub struct ExportedFollowUp {

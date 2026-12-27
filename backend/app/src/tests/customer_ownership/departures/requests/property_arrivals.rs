@@ -69,7 +69,7 @@ impl Asked {
         stored
     }
 
-    fn with_space(&mut self, account_bytes: i64) {
+    pub(super) fn with_space(&mut self, account_bytes: i64) {
         self.context.properties = Arc::new(PropertiesOfCustomers {
             encryption: encryption(),
             photo_space: Some(PhotoSpace {
