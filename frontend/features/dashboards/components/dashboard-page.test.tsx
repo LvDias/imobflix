@@ -1052,6 +1052,15 @@ describe("several panels", () => {
     said.mockRestore();
   });
 
+  it("keeps the name of the panel that is being changed when it is erased in another place", async () => {
+    panels = two();
+    const client = open("?painel=b");
+    await userEvent.click(await screen.findByRole("button", { name: "Editar painel" }));
+    panels = [panels[0]];
+    await act(() => client.refetchQueries({ queryKey: ["dashboards", "panels"] }));
+    expect(openName()).toBe("Clientes");
+  });
+
   it("asks for a name before it sends", async () => {
     panels = two();
     open();

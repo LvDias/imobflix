@@ -34,7 +34,7 @@ export function DashboardPage() {
   const books = useBooks(seesFinance);
   const saved = useSavedPanels();
   // The panel that is being changed, whatever the address says meanwhile. Without an id it is the ready one.
-  const [editing, setEditing] = useState<{ id?: string }>();
+  const [editing, setEditing] = useState<{ id?: string; name: string }>();
   const isEditing = editing !== undefined;
   const [address, setAddress] = useQueryState("painel", parseAsString);
   const [chosenFirst, setChosenFirst] = useState<string>();
@@ -48,6 +48,7 @@ export function DashboardPage() {
   const first = panels.find(({ id }) => id === firstId) ?? panels.at(0) ?? null;
   const openId = editing ? editing.id : address;
   const panel = panels.find(({ id }) => id === openId) ?? first;
+  const name = panel?.name ?? "Painel";
   // Only the ready panel chooses one. An arranged panel already says which.
   const choosesCredit = Boolean(bookId) && saved.isSuccess && !panel;
   const { data: creditCards, isPending: isReadingCredit } = useCreditCards(choosesCredit ? bookId : undefined);
@@ -89,13 +90,13 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={panel?.name ?? "Painel"}
+        title={editing?.name ?? name}
         actions={
           isReady &&
           !isEditing && (
             <div className="flex flex-wrap gap-2 md:justify-end">
               {(entries.length > 0 || cards.length > 0) && (
-                <Button variant="outline" className="h-11 md:h-9" onClick={() => setEditing({ id: panel?.id })}>
+                <Button variant="outline" className="h-11 md:h-9" onClick={() => setEditing({ id: panel?.id, name })}>
                   <SlidersHorizontal aria-hidden />
                   Editar painel
                 </Button>
