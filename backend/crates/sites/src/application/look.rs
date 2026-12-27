@@ -123,7 +123,13 @@ pub fn arrange(
     if site.portrait.is_none() && chosen.contains(&Some(Picture::Portrait)) {
         notices.insert(0, LookNotice::NoPortrait);
     }
-    notices.dedup();
+    // Two blocks may have the same reason, and not one after the other.
+    let mut said = Vec::new();
+    notices.retain(|notice| {
+        let is_new = !said.contains(notice);
+        said.push(*notice);
+        is_new
+    });
     if let Some(up_to) = shown_up_to {
         highlights.items.truncate(up_to);
     }
@@ -256,6 +262,38 @@ mod tests {
             }
         }
         assert!(with_a_property > 0);
+    }
+
+    #[test]
+    fn each_reason_is_said_once_whatever_the_order_of_the_blocks() {
+        let mut look = Look::default();
+        look.home = vec![
+            HomeBlock::Search,
+            HomeBlock::Areas,
+            HomeBlock::Highlights {
+                size: HighlightsSize::Equal,
+                up_to: 3,
+            },
+            HomeBlock::Contact,
+        ];
+        let site = Site {
+            look,
+            portrait: Some(portrait()),
+            ..Site::not_saved(Uuid::nil(), Uuid::nil(), OffsetDateTime::UNIX_EPOCH)
+        };
+        let mut nowhere = broker();
+        nowhere.cities.clear();
+        nowhere.neighborhoods.clear();
+        let counts = ShownCounts {
+            total: 0,
+            purposes: Vec::new(),
+        };
+        let mut none = Highlights {
+            are_chosen: false,
+            items: Vec::new(),
+        };
+        let shown = arrange(&site, &nowhere, &counts, &mut none);
+        assert_eq!(shown.notices, [LookNotice::NoListings, LookNotice::NoAreas]);
     }
 
     #[test]
