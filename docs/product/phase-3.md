@@ -261,7 +261,8 @@ What `finance` does with each event is in criteria 78 to 85.
 
 ## Out of scope
 
-- Balance per bank account, transfers between accounts of the same book, one view adding PJ and PF, more than one currency.
+- Balance per bank account and transfers between accounts of the same book: out of this phase, and later written in `account-balances.md`, behind a variable.
+- One view adding PJ and PF, more than one currency.
 - Importing card invoices, partial payment of an invoice, refunds on a card (cancel or correct the purchase), suggested categories on import, undoing a whole import, splitting one statement line into two entries.
 - Entries created by themselves from a frequency, and unpaid charges in the cash flow.
 - Read-only access to a book, or access given by someone other than the owner.
