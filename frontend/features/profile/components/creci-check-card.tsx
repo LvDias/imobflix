@@ -162,7 +162,7 @@ export function CreciCheckCard({
             </Button>
           }
           title="Pedir a conferência do CRECI?"
-          description="Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar nome, número, estado, tipo e situação com a consulta do conselho. Cada abertura da foto fica registrada, e você vê a data aqui."
+          description="Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar nome, número, estado, tipo e situação com a consulta do conselho. Ela também vê a foto do seu perfil e parte do seu CPF ou CNPJ. Cada abertura da foto da carteira fica registrada, e você vê a data aqui."
           confirmLabel="Pedir conferência"
           destructive={false}
           onConfirm={() => void ask()}

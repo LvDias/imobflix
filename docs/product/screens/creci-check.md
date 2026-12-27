@@ -41,7 +41,7 @@ While the photo of the card is being sent or removed, the button gives its place
 "Pedir conferência" opens a `ConfirmDialog`, because it lets other people see a document:
 
 - Title: "Pedir a conferência do CRECI?"
-- "Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar nome, número, estado, tipo e situação com a consulta do conselho. Cada abertura da foto fica registrada, e você vê a data aqui." **[confirmar]**
+- "Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar nome, número, estado, tipo e situação com a consulta do conselho. Ela também vê a foto do seu perfil e parte do seu CPF ou CNPJ. Cada abertura da foto da carteira fica registrada, e você vê a data aqui." **[confirmar]**
 - "Cancelar", "Pedir conferência". Sending: "Pedindo…".
 - Done: toast "Pedido enviado.", and the focus goes to the title of the card.
 
