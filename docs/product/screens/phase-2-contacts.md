@@ -114,6 +114,16 @@ R1a of `../referral-and-reviews.md`, criteria 1 to 14. Both rows are there only 
 
 **"Indicações feitas"**, after "Arquivos": "{n} indicações · {n} deram certo", then the name (link), the date and the state, newest first, with "Carregar mais". None: "Nenhuma indicação para mostrar.", which does not say that there are others the reader does not see.
 
+**"Imóveis indicados"** †, right after it, only for who reads properties: the same counts and list, with the code and the title of the property (link). None: "Nenhum imóvel indicado para mostrar." †.
+
+**On the property,** the row "Indicado por" comes after "Proprietários", with the same sheet and texts (criterion 9 of the same document). What changes:
+
+- When it applies: "Este imóvel já estava cadastrado em {data}." †.
+- "O histórico do imóvel guarda quem trocou e quando, sem os nomes." †, "O histórico do imóvel guarda quem removeu e quando, sem o nome de quem indicou." † and, going back to valid, "A situação volta a vir do imóvel, e o motivo de não valer é apagado." †.
+- Refused: "Esta pessoa é proprietária do imóvel. Escolha outra." † under the search, and "Este cliente é quem indicou o imóvel. Remova a indicação antes." † in "Adicionar proprietário".
+- Who may not change the owners reads it without the buttons.
+- "Histórico": "Indicação" † in the list of what changed, and "Motivo: {texto}" † below.
+
 ### Dados e privacidade
 
 Last row, for everyone, with "Unir com outro cadastro", "Exportar dados" and "Anonimizar" for owner and admin (`phase-2-privacy.md`), and "Remover cliente" for everyone who can edit.

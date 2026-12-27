@@ -49,6 +49,23 @@ R1 and V1 do not depend on each other. V1 stays behind `REVIEWS_ENABLED`, off, u
 7. **It does not expire** with a long deal. After 12 months still "Em andamento", the record shows "Indicação de mais de 12 meses. Confira se ainda vale." [Q5]
 8. **On the record of who referred:** "Indicações feitas", with the count sent and the count of "Deu certo", and the list with name, date and state. It lists and counts only what the reader sees. In Clientes, the filter "Quem indicou alguém" follows the same rule.
 9. **On the property (R1b):** the same field, rules and list. The state follows its status: "Deu certo" when Vendido or Alugado, "Não avançou" when Fora do mercado, "Em andamento" otherwise. An owner is not the referrer of their own property: 422. **Who referred is not the captor:** they do not manage it, and see nothing in Imobflix. **On a property, the referral follows the owner:** only who sees the owner reads it. The others get no field at all, because who referred is often a relative or a neighbour of the owner.
+
+   The details, in the order of the criteria above:
+
+   - **9a. Who sees and who changes.** Read: `property:read`, `customer:read` and the whole record of the property, as its owners. Whoever only sees the overview gets the answer of a property that does not exist, and nothing in it says that there is a referral. Change: who may change the owners. So in the own property of a broker only that broker changes it, also when who manages the agency reads it. A removed or emptied property has none to read or change.
+   - **9b. The reader who does not see the record of who referred** has "Indicação registrada" and 409, as in 12. Who manages the agency reads "Cliente que saiu da imobiliária" of one who left with a broker, without the texts, and may change it.
+   - **9c. 422 when the owner is the referrer,** from both sides: choosing an owner as the referrer (`referrer_id`), and including the referrer among the owners (`contact_ids`). Both are checked with the property locked, so two tabs never leave both.
+   - **9d. Its own version.** The referral never raises the version of the property: an edit open in another tab is not refused by it. Two tabs on the referral are: 409.
+   - **9e. The date rule of 4** says "Este imóvel já estava cadastrado em {data}." †. The 12 months of 7 count while the state is "Em andamento".
+   - **9f. The history of the property** says that the referral changed or was removed, who and when, with the reason only for who sees every person it was about. Recording the first one says nothing, as on the customer.
+   - **9g. The list** is apart, "Imóveis indicados" †, on the record of who referred: code and title of the property, date and state, and the two counts. Only the properties whose whole record the reader opens. The filter "Quem indicou alguém" stays about customers.
+   - **9h. Merging (17)** moves the referrals to the record that stays. One whose referrer becomes an owner of that property is erased. The screen says it before confirming.
+   - **9i. Anonymizing (15).** Who referred: "Pessoa removida", without the note and the reasons, and the property no longer keeps who it was. The owner: when the property is emptied, because nobody else owns it, the referral and the reasons go with it; with another owner it stays, as the other texts of the property.
+   - **9j. Exporting (16).** The owner: for each property that the reader opens, that there was a referral, its date, its note and the reasons, never the name, and the texts only when the reader sees who they are about. Who referred: the dates and states, without the property. The screen shows the texts before the download, as in 16.
+   - **9k. Departure (18): the referral of a property does not go with it,** whoever recorded it, and nothing in the account of the broker says that there was one. It is less than 18 gives for a customer: the package of a property says who is in it in clear, and waits for each of them, and who referred is not one of them. It stays with the original, which nobody reads, and is erased with it at the end of the term. When only who referred leaves, 9b. Carrying it needs a place of its own in the package, to decide before the departures deliver anything.
+   - **9l. Who referred is not in the property:** it does not stop their removal, does not count as an owner, does not hold a departure and does not keep their data for 5 years.
+   - **9m. Going back to a backup** keeps the referrals of now, and does not bring back a reason that was erased since.
+   - **9n. No amount, anywhere.** Paying who referred a property waits for the council.
 10. The screen says once, under the field: "Só para o seu controle. O Imobflix não avisa quem indicou e não calcula pagamento."
 
 ### Who sees it
@@ -107,6 +124,7 @@ R1 and V1 do not depend on each other. V1 stays behind `REVIEWS_ENABLED`, off, u
 
 - R1: each state, also with a deal reopened and one closed before the referral; two people recording at the same time; the four pairs of who sees the customer and who sees the referrer, in an agency, field by field; merge of the two sides of one referral; anonymization of each side; isolation.
 - R1 in an agency: a reader who sees the customer and not the closed deal reads "Recebida"; a colleague reading a property gets no field.
+- R1b: each status of the property; the owner as the referrer, from both sides and at the same time; the four pairs of who sees the property and who sees the referrer; the team, another broker and another account on every route, on the list, its counts and the history; merge into an owner; anonymization of each side, with and without another owner; the export of each side; a departure with the property, and one with who referred; both restores.
 - V1: a person reviewed who left the account; the same sending repeated; a review erased during the 5 years and on a removed customer; the five invalid links with the same status and body; preview by a robot and then an answer; two answers at once; deal reopened with the page open; customer anonymized with the page open; a comment with HTML; a colleague, an assistant and another account reading the API; the token absent from logs, audit and `Referer`; limits under parallel requests.
 - Both: 360, 768 and 1280 px, light and dark, keyboard, axe.
 
