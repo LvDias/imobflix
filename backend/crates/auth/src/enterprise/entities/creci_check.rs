@@ -225,6 +225,15 @@ impl Outcome {
             Self::Refused(_) | Self::Suspended(_) => None,
         }
     }
+
+    /// Whether what depends on the check goes off. A bad photo says nothing of the registration.
+    pub fn bars(&self) -> bool {
+        match self {
+            Self::Approved { .. } => false,
+            Self::Refused(reason) => reason.code != CreciCheckReason::CardUnreadable,
+            Self::Suspended(_) => true,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -392,11 +401,10 @@ impl CreciCheck {
         if state != CreciCheckState::Waiting || version != self.version {
             return Err(changed());
         }
-        // A bad photo says nothing of the registration.
-        let bars = code != CreciCheckReason::CardUnreadable;
+        let outcome = Outcome::Refused(reason);
         Ok(Self {
-            barred_at: self.barred_at.or(bars.then_some(now)),
-            ..self.decided(Outcome::Refused(reason), team_user_id, now)
+            barred_at: self.barred_at.or(outcome.bars().then_some(now)),
+            ..self.decided(outcome, team_user_id, now)
         })
     }
 

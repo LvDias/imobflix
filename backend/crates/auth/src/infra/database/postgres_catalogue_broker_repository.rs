@@ -181,10 +181,8 @@ impl PostgresCatalogueBrokerRepository {
 
 /// Ends at once every address released to or by the account of this person (criterion 29), and nothing brings it back.
 ///
-/// Pending: nobody calls it. `PostgresPlatformCaseRepository::decide` has to, in its transaction and after the check is
-/// saved, when our team suspends, and when it refuses for a reason that writes `barred_at`. Never when the person changes
-/// the data by their own hand.
-#[allow(dead_code, reason = "the decision of our team has yet to call it")]
+/// Only for what our team decides, never when the person changes the data by their own hand. It locks the account, which
+/// comes after the login, the profile and the check.
 pub async fn raise_access_epoch(
     conn: &mut PgConnection,
     owner_user_id: Uuid,

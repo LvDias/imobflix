@@ -4,7 +4,7 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{insert_member, insert_rule_acceptance, lock_account, unless_duplicate};
+use super::{insert_member, insert_rule_acceptance, lock_account, lock_person, unless_duplicate};
 use crate::application::repositories::traits::{Acceptance, InvitationRepository};
 use crate::application::usecases::invitation::cancellation;
 use crate::enterprise::entities::{Invitation, InvitationData, Member, RuleAcceptance};
@@ -278,6 +278,7 @@ impl InvitationRepository for PostgresInvitationRepository {
         if accepted.rows_affected() == 0 {
             return Ok(Acceptance::NoLongerValid);
         }
+        lock_person(&mut tx, member.user_id()).await?;
         if !lock_account(&mut tx, member.workspace_id()).await? {
             return Ok(Acceptance::NoLongerValid);
         }

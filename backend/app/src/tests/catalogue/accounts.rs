@@ -1,5 +1,6 @@
 use super::super::catalogue_operation::block;
 use super::super::own_data::download;
+use super::super::platform_team::{ask, enter_the_team};
 use super::super::*;
 use super::scene::{Five, LIST, Scene, creci_of, raw};
 
@@ -291,6 +292,65 @@ async fn whoever_is_out_opens_and_shows_nothing_from_that_instant(pool: PgPool) 
             let expected = if is_of_our_team { 404 } else { 200 };
             assert_eq!(scene.open(&bruno, &request).await.0, expected, "{what}");
         }
+    }
+    scene.app.close().await;
+}
+
+/// Criterion 29: approved again before the routine runs. Our team suspends by its area; the approval, which needs the
+/// photo of the card, is written as that area stores it.
+#[sqlx::test(migrations = false)]
+async fn who_our_team_suspended_and_approved_again_does_not_get_the_address_back(pool: PgPool) {
+    let mut scene = Scene::new(&pool).await;
+    let [ana, bruno] = scene.ana_and_bruno().await;
+    let offer_id = scene.offer(&ana, json!({}), None).await.offer_id;
+    let cover = scene.cover(&bruno, offer_id).await;
+    let router = scene.router();
+    let caio = Person::insert(
+        &pool,
+        "caio@example.com",
+        "+5562900000003",
+        "39053344705",
+        "owner",
+    );
+    let caio = caio.await;
+    let team = enter_the_team(&pool, &router, &caio).await;
+    for account in [&ana, &bruno] {
+        let (person, by) = (account.person.user_id, caio.user_id);
+        let what = account.person.email;
+        scene
+            .run(&format!(
+                "INSERT INTO auth.creci_checks (user_id, full_name, professional_name, document_type, document, creci_number, \
+                 creci_state, creci_type, decision, source, decided_at, decided_by_user_id, check_again_on, version, \
+                 created_at, updated_at) \
+                 SELECT user_id, full_name, professional_name, document_type, document, creci_number, creci_state, creci_type, \
+                 'approved', 'council_search', now(), '{by}', current_date + 180, 1, now(), now() \
+                 FROM auth.broker_profiles WHERE user_id = '{person}'; \
+                 INSERT INTO auth.creci_check_events (id, user_id, team_user_id, event, creci_number, creci_state, source, \
+                 session_id, occurred_at) \
+                 SELECT gen_random_uuid(), user_id, '{by}', 'approved', creci_number, creci_state, 'council_search', \
+                 gen_random_uuid(), now() FROM auth.broker_profiles WHERE user_id = '{person}'"
+            ))
+            .await;
+        scene.forget_the_limits().await;
+        scene.forget_the_requests().await;
+        let request = scene.released(&ana, &bruno, offer_id).await;
+        assert_eq!(scene.open(&bruno, &request).await.0, 200, "{what}");
+
+        let uri = format!("/api/platform/creci-checks/{person}/suspension");
+        let reason = json!({ "reason": "reported" }).to_string();
+        let suspended = ask(&router, &team, "same-origin", "POST", &uri, &reason).await;
+        assert_eq!(suspended.0, 204, "{what}");
+        assert_eq!(scene.open(&bruno, &request).await.0, 404, "{what}");
+
+        scene
+            .run(&format!(
+                "UPDATE auth.creci_checks SET decision = 'approved', reason = NULL, source = 'council_search', \
+                 check_again_on = current_date + 180, barred_at = NULL, version = version + 1 WHERE user_id = '{person}'"
+            ))
+            .await;
+        assert!(scene.sees(&bruno, offer_id, &cover).await, "{what}");
+        assert_eq!(scene.open(&bruno, &request).await.0, 404, "{what}");
+        assert_eq!(scene.state_of(&request).await.0, "released", "{what}");
     }
     scene.app.close().await;
 }

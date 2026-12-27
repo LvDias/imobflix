@@ -569,7 +569,7 @@ Beside the rules above, which are criteria too:
 
 | What | Part |
 |---|---|
-| **Condition of the switch.** Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction; a barred CRECI does not take part, and reads the missing item `creci_check` | C, with the check of the CRECI of release 5. Who is barred is out: done. **Pending:** nobody calls `raise_access_epoch` of `postgres_catalogue_broker_repository.rs`. Until `PostgresPlatformCaseRepository::decide` calls it, in its transaction, an address released before opens again if our team approves that person again before the routine of criterion 29 ends it |
+| **Condition of the switch.** Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction; a barred CRECI does not take part, and reads the missing item `creci_check` | C, with the check of the CRECI of release 5. Done: who is barred is out, and `PostgresPlatformCaseRepository::decide` raises the number |
 | The consumer of the two events runs also with `CATALOGUE_ENABLED` off: a property is removed and erased all the same, and an event left there holds the erasure of its account | F, done in `dispatcher.rs` |
 | `BrokerDirectory::member_of` and `member_names`, over `auth.members`: the member that is not deleted, of this person in this account; and the names of all of them, also of who left, for `answered_by` | C |
 | `OfferDesk::properties_of_codes`, the property and the title of a request received, also after the offer was taken out; and `to_confirm`, how many offers wait after a plain restore | B1 |
@@ -581,7 +581,6 @@ Beside the rules above, which are criteria too:
 - "Conferir textos e fotos" is in `features/my-site`, and a feature never imports another. E1 moves that form to `components/shared/listing-copy/`, and both screens use it.
 - Everything goes in turned off, and the API refuses `CATALOGUE_ENABLED=true` outside `APP_ENV=development` until everything below is done:
     - part G, and part F with every test run;
-    - barring a CRECI, by our team, raises `access_epoch`;
     - the texts of "For the legal review" read, and the † texts read by the owner;
     - `CATALOGUE_WORKSPACES` with a company written with its J: `GO-12345-J`.
 - **When the API starts,** one round of the routine of criterion 29 runs before any answer. If it fails, or takes more than 30 seconds, the API starts with the catalogue off, says so in the log, and only another start turns it on: the rest of the CRM does not wait for it.

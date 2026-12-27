@@ -90,7 +90,7 @@ async fn lock_person(conn: &mut PgConnection, user_id: Uuid) -> Result<(), UseCa
         .ok_or(UseCaseError::Unauthorized)
 }
 
-/// Whether the account is open, and it stays so until the end of this transaction.
+/// Whether the account is open, and it stays so until the end of this transaction. Always after `lock_person`.
 async fn lock_account(conn: &mut PgConnection, workspace_id: Uuid) -> Result<bool, UseCaseError> {
     let is_open: Option<bool> = sqlx::query_scalar(
         "SELECT suspended_at IS NULL FROM auth.workspaces WHERE id = $1 FOR SHARE",
