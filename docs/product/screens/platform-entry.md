@@ -23,7 +23,8 @@ Let a person of our team open the area with one more proof of who they are, and 
 | Of the team, has to accept new Terms | `/novos-termos`, and back here. Who is not of the team is in the line above, also with new Terms to accept |
 | Of the team, without two-step verification, or with another enrolment than the one of the team | below |
 | Of the team, without a valid entry | the form |
-| Of the team, with a valid entry | the page asked for; `/equipe` alone goes to `/equipe/creci` |
+| Of the team, with a valid entry | the page asked for |
+| Of the team, at `/equipe` alone | `/equipe/creci` at once, before the form too |
 
 **The server asks first.** `proxy.ts`, for `/equipe` and everything under it, asks `GET /api/platform/entry` with the access cookie of the visitor before any page is chosen: a 200 or a 403 is somebody of the team. Everything else, an error or no answer in 2 seconds too, is sent to an address that does not exist, so the status, the headers and the source of the page are the ones of any unknown address. No other address asks this, and nothing here renews the session or redirects. The layout and each page ask again, in case a request gets past the proxy. The change of address is in `next.config.ts`, by a header that the proxy sets, because Next tells the visitor about a rewrite made in the proxy (`x-middleware-rewrite`). To a request with the header `RSC`, which the code of Next sends, it tells the new address all the same: Caddy takes those two headers out (`deploy/Caddyfile`). **Known limit:** with any access cookie, even an invented one, `/equipe` takes one trip to the API more than an unknown address, and whoever measures it sees the difference.
 

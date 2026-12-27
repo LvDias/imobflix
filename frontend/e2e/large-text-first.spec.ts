@@ -1634,7 +1634,7 @@ test("large text loses nothing while a person leaves the agency before the new t
   const account = { id: owner.workspace!.id, name: `Imobiliária ${"Exemplo".repeat(8)}` };
   const pending_terms = { ...outdatedUser.pending_terms!, owns_an_account: false, agencies_to_leave: [account] };
   const user: [RegExp, unknown] = [/^me$/, { data: { ...outdatedUser, departures_enabled: true, pending_terms } }];
-  await open(page, "/componentes/novos-termos", [user, ...ofTerms]);
+  await open(page, "/componentes/novos-termos", [user, toAnswer, ...ofTerms]);
   await expect(button(page, `Ver a saída de ${account.name}`)).toBeVisible();
   await expectNothingLost(page);
   await open(page, "/novos-termos/sair", [user, ...leaving("admin").slice(1)]);
