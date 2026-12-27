@@ -173,6 +173,20 @@ impl Scene {
         .unwrap()
     }
 
+    /// The only one, as a person removes it in the book.
+    async fn remove_entry(&self) {
+        let (id, version): (Uuid, i32) =
+            sqlx::query_as("SELECT id, version FROM finance.entries WHERE deleted_at IS NULL")
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+        let book = self.book.as_str().unwrap();
+        let uri = format!("/api/finance/books/{book}/entries/{id}?version={version}");
+        let (status, removed) =
+            call(&self.router, &self.session, "DELETE", &uri, Value::Null).await;
+        assert_eq!(status, 200, "{removed}");
+    }
+
     async fn publish_again(&self, event_type: &str, times: usize) {
         let payloads: Vec<Value> = sqlx::query_scalar(
             "SELECT payload FROM kernel.outbox WHERE event_type LIKE 'rental.fee%'",
@@ -330,31 +344,44 @@ async fn a_confirmation_against_a_change_of_the_month_leaves_no_wrong_amount_in_
     pool: PgPool,
 ) {
     let scene = Scene::new(&pool, through_the_broker()).await;
-    for _ in 0..20 {
+    let mut answers = Vec::new();
+    for round in 0..20 {
+        // Each side goes first in turn, from 1 ms to half a second ahead of the other.
+        let ahead = Duration::from_millis(1 << (round / 2));
+        let (before_confirming, before_removing) = match round % 2 {
+            0 => (Duration::ZERO, ahead),
+            _ => (ahead, Duration::ZERO),
+        };
         let receipt = scene.receive(129_032, 0).await;
         let fee = scene.list("to_review").await.remove(0);
         let removal = async {
+            tokio::time::sleep(before_removing).await;
             scene.remove(receipt).await;
             dispatch_all(&scene.app).await;
         };
-        let ((status, answer), ()) =
-            tokio::join!(scene.confirm(&fee, scene.confirmation(12_903)), removal);
+        let confirmation = async {
+            tokio::time::sleep(before_confirming).await;
+            scene.confirm(&fee, scene.confirmation(12_903)).await
+        };
+        let ((status, answer), ()) = tokio::join!(confirmation, removal);
         assert!([200, 409].contains(&status), "{status} {answer}");
+        assert_ne!(answer["error"]["code"], "similar_income", "{answer}");
+        answers.push(status);
         dispatch_all(&scene.app).await;
         assert_eq!(scene.amounts("to_review").await, [0_i64; 0]);
         let issues = scene.list("issues").await;
         assert_eq!(issues.len(), usize::from(status == 200));
         assert_eq!(scene.entries().await.len(), issues.len());
-        // For the next one, as a person would do in the book.
-        sqlx::query("UPDATE finance.entries SET deleted_at = now()")
-            .execute(&pool)
-            .await
-            .unwrap();
         for issue in issues {
+            scene.remove_entry().await;
             let resolved = json!({ "answer": "resolved", "amount": 0 });
             assert_eq!(scene.answer(&issue, resolved).await.0, 200);
         }
     }
+    assert!(
+        answers.contains(&200) && answers.contains(&409),
+        "both orders: {answers:?}"
+    );
     scene.app.close().await;
 }
 
