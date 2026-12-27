@@ -118,7 +118,7 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
     await test.step("somebody of the team enters with the password and the code", async () => {
       await area.goto(`${url}/equipe/creci`);
       await expect(heading(area, "Área da equipe")).toBeVisible();
-      expect((await team.request.get(`${url}/api/platform/creci-checks`)).status()).toBe(403);
+      expect((await team.request.get(`${url}/api/platform/creci-checks?list=waiting`)).status()).toBe(403);
       await area.getByLabel("Senha", { exact: true }).fill(bruno.password);
       await area.getByRole("textbox", { name: "Código do aplicativo" }).fill(await bruno.nextCode());
       await button(area, "Entrar na área").click();
@@ -193,7 +193,7 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
     });
 
     await test.step("who leaves the team loses the area at the next request", async () => {
-      expect((await team.request.get(`${url}/api/platform/creci-checks`)).status()).toBe(200);
+      expect((await team.request.get(`${url}/api/platform/creci-checks?list=waiting`)).status()).toBe(200);
       changeTeam("remove", bruno.email);
       await expectNoArea(team.request, url, id);
     });
