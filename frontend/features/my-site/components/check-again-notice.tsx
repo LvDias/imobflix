@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { components } from "@/lib/api/schema";
+import { useCurrentUser } from "@/lib/session";
 
 type Property = components["schemas"]["PropertyDto"];
 
@@ -12,7 +13,9 @@ const names = new Intl.ListFormat("pt-BR", { type: "disjunction" });
 
 // The district or the city changed: the site does not show it until somebody reads its texts again.
 export function CheckAgainNotice({ property: { id, site } }: { property: Property }) {
-  if (!site || site.is_checked) return null;
+  // The property goes on saying it after the account may not have a site any more.
+  const hasSite = useCurrentUser().data?.site_enabled;
+  if (!hasSite || !site || site.is_checked) return null;
   return (
     <Alert role="note">
       <TriangleAlert className="text-warning" aria-hidden />

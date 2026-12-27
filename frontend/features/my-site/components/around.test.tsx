@@ -31,7 +31,7 @@ it("on Início, tells what left the site only with it on", async () => {
   expect(screen.queryByText(/Imóveis que saíram do site/)).not.toBeInTheDocument();
 });
 
-it.each([
+it.each<[string, { permissions?: string[]; site_enabled?: boolean }]>([
   ["who only reads", { permissions: ["property:read"] }],
   ["an account without the site", { site_enabled: false }],
 ])("asks nothing and shows nothing to %s", async (_who, user) => {
@@ -40,6 +40,7 @@ it.each([
     <>
       <OffSiteBlock />
       <SiteSection id="site" title="Site" property={property} />
+      {!user.permissions && <CheckAgainNotice property={{ ...property, site: { is_checked: false, can_check: true, checkers: [] } }} />}
     </>,
     user,
   );
