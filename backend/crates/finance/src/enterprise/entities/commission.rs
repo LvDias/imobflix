@@ -216,6 +216,7 @@ impl fmt::Debug for Commission {
 #[derive(Clone, PartialEq, Eq)]
 pub struct SimilarIncome {
     pub id: Uuid,
+    pub book_id: Uuid,
     pub amount: Amount,
     pub date: Date,
     pub description: String,
@@ -251,14 +252,20 @@ impl SimilarIncome {
         let (_, nearest) = near
             .iter()
             .min_by_key(|(days, entry)| (*days, entry.id()))?;
-        Some(Self {
-            id: nearest.id(),
-            amount: nearest.data().amount,
-            date: nearest.data().date,
-            description: nearest.data().description.clone(),
-            status: nearest.data().status,
-            count: near.len(),
-        })
+        Some(Self::of(nearest, near.len()))
+    }
+
+    pub fn of(entry: &Entry, count: usize) -> Self {
+        let data = entry.data();
+        Self {
+            id: entry.id(),
+            book_id: entry.book_id(),
+            amount: data.amount,
+            date: data.date,
+            description: data.description.clone(),
+            status: data.status,
+            count,
+        }
     }
 }
 

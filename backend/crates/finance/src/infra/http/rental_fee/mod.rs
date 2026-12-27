@@ -112,7 +112,7 @@ async fn list_rental_fees(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "A book or a review this person cannot open, the reviews are off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "Nothing was saved. refused: already reviewed, worth nothing any more, or another fee of the same rental was confirmed with an amount that is not the one of now. conflict: the fee is another one by now, or the book or the category was removed. similar_income: the chosen book already has an income with this amount, up to 10 days from date, or 60 for the brokerage, that is of no other rental fee nor transfer", body = ConfirmCommissionErrorBody),
+        (status = 409, description = "Nothing was saved. refused: already reviewed, worth nothing any more, or another fee of the same rental was confirmed with an amount that is not the one of now. conflict: the fee is another one by now, or the book or the category was removed. similar_income: the chosen book already has an income with this amount, up to 10 days from date, or 60 for the brokerage, that is of no other rental fee nor transfer; or a removed record of the same rental, month and kind was resolved with its entry still in a book, whatever its amount, day and book. One income at a time: send the id of the last one", body = ConfirmCommissionErrorBody),
         (status = 422, description = "Nothing was saved. Fields book, category, account, amount or date", body = ErrorBody),
     )
 )]
@@ -132,7 +132,7 @@ async fn confirm_rental_fee(
         ConfirmRentalFeeResponse::SimilarIncome(similar) => {
             let body = ConfirmCommissionErrorBody::asking(
                 similar,
-                "Já existe uma receita deste valor no livro. \
+                "Já existe uma receita parecida no livro. \
                  Confira se é o dinheiro desta taxa antes de confirmar.",
             );
             (StatusCode::CONFLICT, Json(body)).into_response()

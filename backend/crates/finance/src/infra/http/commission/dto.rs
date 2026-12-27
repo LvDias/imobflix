@@ -325,6 +325,8 @@ impl SettleCommissionPartnerBody {
 #[derive(Serialize, ToSchema)]
 struct SimilarIncomeDto {
     id: Uuid,
+    /// Always the chosen one in a commission. The entry of a fee may be in another one that this person opens.
+    book_id: Uuid,
     amount: i64,
     #[serde(with = "business_date")]
     #[schema(value_type = String, format = Date)]
@@ -373,6 +375,7 @@ impl ConfirmCommissionErrorBody {
                 field: None,
                 similar_income: SimilarIncomeDto {
                     id: similar.id,
+                    book_id: similar.book_id,
                     amount: similar.amount.cents(),
                     date: similar.date,
                     description: similar.description,

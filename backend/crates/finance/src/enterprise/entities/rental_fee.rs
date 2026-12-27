@@ -2,7 +2,7 @@ use shared_kernel::UseCaseError;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::AWAITED_COMMISSION_DAYS;
+use super::{AWAITED_COMMISSION_DAYS, PAYMENT_DAYS};
 use crate::enterprise::value_objects::{RentalFeeKind, RentalFeeStatus};
 
 /// What a record of the months of a rental is worth now for the broker. There is no field for the rent, which
@@ -32,24 +32,38 @@ const MONTHS: [&str; 12] = [
     "dezembro",
 ];
 
-impl EarnedFee {
-    pub fn description(&self) -> String {
-        let what = match self.kind {
-            RentalFeeKind::Administration => "Taxa de administração",
-            RentalFeeKind::Brokerage => "Comissão da locação",
-        };
-        let month = MONTHS[usize::from(u8::from(self.month.month())) - 1];
-        let year = self.month.year();
-        format!("{what}, {}, {month} de {year}", self.property_code)
+impl RentalFeeKind {
+    const fn text(self) -> &'static str {
+        match self {
+            Self::Administration => "Taxa de administração",
+            Self::Brokerage => "Comissão da locação",
+        }
+    }
+
+    /// An entry only keeps the kind in its text, so one that was rewritten counts as an administration fee.
+    pub fn of_entry(description: &str) -> Self {
+        match description.starts_with(Self::Brokerage.text()) {
+            true => Self::Brokerage,
+            false => Self::Administration,
+        }
     }
 
     /// How far from it an income of the same amount may be the same money. The brokerage may also be the commission
     /// of a deal, planned for another day.
-    pub fn similar_within_days(&self) -> i64 {
-        match self.kind {
-            RentalFeeKind::Administration => 10,
-            RentalFeeKind::Brokerage => AWAITED_COMMISSION_DAYS,
+    pub const fn similar_within_days(self) -> i64 {
+        match self {
+            Self::Administration => PAYMENT_DAYS,
+            Self::Brokerage => AWAITED_COMMISSION_DAYS,
         }
+    }
+}
+
+impl EarnedFee {
+    pub fn description(&self) -> String {
+        let what = self.kind.text();
+        let month = MONTHS[usize::from(u8::from(self.month.month())) - 1];
+        let year = self.month.year();
+        format!("{what}, {}, {month} de {year}", self.property_code)
     }
 }
 
@@ -124,10 +138,16 @@ impl RentalFee {
         }))
     }
 
-    pub fn back_to_review(&self, worth_cents: i64) -> Result<Self, UseCaseError> {
-        self.ensure(RentalFeeStatus::Discarded)?;
+    /// Of a discarded one, or of a confirmed one that has nothing in the book: said by mistake to be already there,
+    /// or with its entry removed.
+    pub fn back_to_review(&self, worth_cents: i64, has_entry: bool) -> Result<Self, UseCaseError> {
+        if has_entry || self.0.status != RentalFeeStatus::Confirmed {
+            self.ensure(RentalFeeStatus::Discarded)?;
+        }
         Ok(self.changed(RentalFeeRecord {
             status: waiting(worth_cents),
+            book_id: None,
+            amount_cents: None,
             reviewed_at: None,
             ..self.0.clone()
         }))
@@ -226,7 +246,7 @@ mod tests {
             status(&discarded.reconciled(100)),
             RentalFeeStatus::Discarded
         );
-        let restored = discarded.back_to_review(0).unwrap();
+        let restored = discarded.back_to_review(0, false).unwrap();
         assert_eq!(status(&restored), RentalFeeStatus::Cancelled);
 
         let confirmed = waiting.confirmed(None, 5_000, NOW).unwrap();
@@ -242,6 +262,23 @@ mod tests {
         assert_eq!(resolved.record().amount_cents, Some(0));
         assert_eq!(status(&resolved.reconciled(0)), RentalFeeStatus::Confirmed);
         assert_eq!(status(&resolved.reconciled(1)), RentalFeeStatus::Issue);
+    }
+
+    #[test]
+    fn a_confirmed_one_without_an_entry_waits_again_as_if_nobody_had_answered() {
+        let confirmed = waiting_fee()
+            .confirmed(Some(Uuid::now_v7()), 5_000, NOW)
+            .unwrap();
+        let back = confirmed.back_to_review(4_000, false).unwrap();
+        let expected = RentalFeeRecord {
+            status: RentalFeeStatus::ToReview,
+            book_id: None,
+            amount_cents: None,
+            reviewed_at: None,
+            version: 3,
+            ..confirmed.record().clone()
+        };
+        assert_eq!(back.record(), &expected);
     }
 
     #[test]
@@ -262,10 +299,11 @@ mod tests {
             gone.discarded(NOW),
             confirmed.confirmed(None, 100, NOW),
             confirmed.discarded(NOW),
-            confirmed.back_to_review(100),
+            confirmed.back_to_review(100, true),
             confirmed.resolved(100, NOW),
             discarded.confirmed(None, 100, NOW),
-            fee.back_to_review(100),
+            confirmed.reconciled(0).back_to_review(100, false),
+            fee.back_to_review(100, false),
             fee.resolved(100, NOW),
         ] {
             assert!(matches!(refused, Err(UseCaseError::Refused(_))));

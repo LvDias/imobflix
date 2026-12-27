@@ -180,7 +180,7 @@ Of 1.290,32 received, 129,03 enter the finance and 1.161,29 never do.
 |---|---|---|
 | A revisar † | the record is worth something and nobody answered | "Confirmar", "Já está no Financeiro", "Descartar" |
 | (not shown) | worth 0 before any answer: a removed record, or a month without a fee. If it is worth something again, it comes back to A revisar | nothing |
-| Confirmada † | in the book, or said to be already there. It keeps the amount of that answer | see the entry |
+| Confirmada † | in the book, or said to be already there. It keeps the amount of that answer | see the entry. Without one in the book (said to be already there, or removed there), "Restaurar" |
 | Pendência † | confirmed, and the record is worth another amount now | correct the entry by hand, then "Marcar como resolvida" |
 | Descartada † | by the person | "Restaurar" |
 
@@ -191,7 +191,8 @@ Of 1.290,32 received, 129,03 enter the finance and 1.161,29 never do.
 - the event says only that something changed, and who receives it asks for the state of now: repeated, late or out of order, it gives the same;
 - confirming carries the amount that the person saw. If it is another one by now, nothing is saved (409);
 - **while another fee or brokerage of the same rental is confirmed with an amount that is not the one of now, no other of that rental is confirmed** (409, "Antes, resolva a pendência desta locação" †, or, when that one is in a book the person does not open, "Esta taxa não pode ser confirmada agora. Fale com o titular da conta." †). It is the receipt removed and recorded again, which is another record: without this the same month would have two entries;
-- the book already has an income with the same amount, up to 10 days from the day chosen, or 60 for the brokerage, which may also be the commission of a deal: nothing is saved until the person says that it is other money (409, as a commission does);
+- the book already has an income with the same amount, up to 10 days from the day chosen, or 60 for the brokerage, which may also be the commission of a deal: nothing is saved until the person says that it is other money (409, as a commission does). The entry of a removed record of the same rental counts here too, once its pending issue was marked as resolved: "Marcar como resolvida" does not look at the book, and the entry may still be there;
+- **when that removed record is of the same month and kind, its entry is always asked about,** also with another amount, on another day or in another book, and before any other income. In a book that the person does not open, the neutral refusal of above;
 - two people answering at once: one answer stays, and the other gets the state of now or 409.
 
 27.8. **The entry** is one income, settled on the day chosen (the one of the record is suggested, never after today), in a company book, with the category and, if they want, the account. Text: "Taxa de administração, IM-0042, janeiro de 2027" † or "Comissão da locação, IM-0042, janeiro de 2027" †. The month is the one of use. It is changed and removed in the book as any other. Its origin is of its own, `rental_fee`.

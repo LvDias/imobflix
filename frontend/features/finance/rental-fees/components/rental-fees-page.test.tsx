@@ -177,6 +177,22 @@ describe("the lists", () => {
     expect(sent).toEqual([{ path: "a/review", body: { answer: "to_review" } }]);
   });
 
+  it("restores a confirmed one only while nothing of it is in the book", async () => {
+    lists.confirmed = [
+      fee("a", inBook),
+      fee("b", { status: "confirmed", confirmed_amount: 25_000 }),
+      fee("c", { ...inBook, entry_on: null }),
+      fee("d", { status: "confirmed", confirmed_amount: 0, amount: 0 }),
+    ];
+    open("?ver=confirmadas");
+    await screen.findByText("O lançamento foi excluído no livro.");
+    const buttons = screen.getAllByRole("button", { name: /^Restaurar/ });
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([`Restaurar: ${name("b")}`, `Restaurar: ${name("c")}`]);
+    await press(`Restaurar: ${name("c")}`);
+    expect(await screen.findByText("Taxa de volta em A revisar.")).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "c/review", body: { answer: "to_review" } }]);
+  });
+
   it("shows the empty texts", async () => {
     lists.to_review = [];
     open();
@@ -273,6 +289,19 @@ describe("the answers", () => {
     expect(await screen.findByText(done)).toBeInTheDocument();
     expect(sent).toHaveLength(2);
     expect(sent[1]).toMatchObject({ path, body });
+  });
+
+  it("names the book and says that the amount is another one, when the entry of a removed record is asked about", async () => {
+    books = [company, branch];
+    const similar_income = { id: "antiga", book_id: "filial", amount: 20_000, date: "2027-01-05", description: "Taxa", status: "settled", count: 1 };
+    answer = () => refuse(409, "similar_income", "Já existe uma receita parecida.", { similar_income });
+    open();
+    const sheet = await openSheet();
+    await userEvent.selectOptions(sheet.getByLabelText("Categoria"), "Outras receitas");
+    await press("Confirmar taxa");
+    const question = await sheet.findByRole("group", { name: "Este dinheiro já está no livro?" });
+    expect(question).toHaveTextContent("O livro Filial Exemplo já tem uma receita parecida");
+    expect(question).toHaveTextContent("O valor no livro é outro: se for esta taxa, corrija o lançamento depois.");
   });
 
   it("saves nothing when the amount changed in the rental", async () => {

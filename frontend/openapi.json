@@ -19163,7 +19163,7 @@
             }
           },
           "409": {
-            "description": "Nothing was saved. refused: already reviewed, worth nothing any more, or another fee of the same rental was confirmed with an amount that is not the one of now. conflict: the fee is another one by now, or the book or the category was removed. similar_income: the chosen book already has an income with this amount, up to 10 days from date, or 60 for the brokerage, that is of no other rental fee nor transfer",
+            "description": "Nothing was saved. refused: already reviewed, worth nothing any more, or another fee of the same rental was confirmed with an amount that is not the one of now. conflict: the fee is another one by now, or the book or the category was removed. similar_income: the chosen book already has an income with this amount, up to 10 days from date, or 60 for the brokerage, that is of no other rental fee nor transfer; or a removed record of the same rental, month and kind was resolved with its entry still in a book, whatever its amount, day and book. One income at a time: send the id of the last one",
             "content": {
               "application/json": {
                 "schema": {
@@ -34747,7 +34747,7 @@
       },
       "AnswerRentalFeeBody": {
         "type": "object",
-        "description": "discarded: it does not enter the finance. to_review: a discarded one waits again. already_recorded: the money is already in the finance, and nothing is created. resolved: the person already corrected the book. The last two need amount, the one the person saw",
+        "description": "discarded: it does not enter the finance. to_review: a discarded one waits again, or a confirmed one that has no entry in the book. already_recorded: the money is already in the finance, and nothing is created. resolved: the person already corrected the book. The last two need amount, the one the person saw",
         "required": [
           "answer"
         ],
@@ -58419,6 +58419,7 @@
         "type": "object",
         "required": [
           "id",
+          "book_id",
           "amount",
           "date",
           "description",
@@ -58429,6 +58430,11 @@
           "amount": {
             "type": "integer",
             "format": "int64"
+          },
+          "book_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Always the chosen one in a commission. The entry of a fee may be in another one that this person opens."
           },
           "count": {
             "type": "integer",
