@@ -22,7 +22,8 @@ const views: [View, string, string, string][] = [
 
 const address = {
   visao: parseAsStringLiteral(["mes", "semana", "dia"]),
-  data: createParser({ parse: (value) => (isValidDate(value) ? value : null), serialize: String }),
+  // After the year 9999 the dates no longer compare as text, and the days of a period would never end.
+  data: createParser({ parse: (value) => (isValidDate(value) && value < "2200" ? value : null), serialize: String }),
 };
 
 // The same width as `md:`, which also follows the size of the text.
@@ -145,6 +146,7 @@ export function CalendarView({ assignee }: { assignee: string | undefined }) {
           day={day}
           today={now.date}
           events={events}
+          isLoaded={isLoaded}
           onOpenDay={(next) => void setAddress({ data: next }, { history: "replace" })}
         />
       )}

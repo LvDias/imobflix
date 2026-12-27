@@ -82,7 +82,7 @@ export function CalendarMonth({
   );
 }
 
-export function PhoneMonth({ days, day: chosen, today, events, onOpenDay: choose }: Month) {
+export function PhoneMonth({ days, day: chosen, today, events, isLoaded, onOpenDay: choose }: Month & { isLoaded: boolean }) {
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const ofDay = events.get(chosen) ?? [];
@@ -99,7 +99,7 @@ export function PhoneMonth({ days, day: chosen, today, events, onOpenDay: choose
                   type="button"
                   aria-pressed={day === chosen}
                   aria-current={day === today ? "date" : undefined}
-                  aria-label={`${dayText(day)}, ${countText(count).toLowerCase()}`}
+                  aria-label={isLoaded ? `${dayText(day)}, ${countText(count).toLowerCase()}` : dayText(day)}
                   className={cn(
                     "flex min-h-12 w-full flex-col items-center justify-center rounded-md text-sm tabular-nums focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                     day.slice(0, 7) !== chosen.slice(0, 7) && "text-muted-foreground",
@@ -124,7 +124,7 @@ export function PhoneMonth({ days, day: chosen, today, events, onOpenDay: choose
         <h3 id={id} ref={headingRef} tabIndex={-1} className="text-base font-semibold">
           {dayText(chosen)}
         </h3>
-        {ofDay.length === 0 && <p className="text-sm text-muted-foreground">Nenhum compromisso neste dia.</p>}
+        {isLoaded && ofDay.length === 0 && <p className="text-sm text-muted-foreground">Nenhum compromisso neste dia.</p>}
         {ofDay.length > 0 && (
           <ul className={listClass}>
             {ofDay.map((event) => {

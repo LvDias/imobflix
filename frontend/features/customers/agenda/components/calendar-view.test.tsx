@@ -77,6 +77,19 @@ describe("the calendar of the Agenda", () => {
     }
   });
 
+  it("opens today when the address has a date that no calendar reaches", async () => {
+    open("?visao=mes&data=9999-12-31");
+    await title("dezembro de 2026");
+  });
+
+  it("does not say that a day is empty before it knows", async () => {
+    server.use(http.get("*/api/contacts/birthdays", () => HttpResponse.json({}, { status: 400 })));
+    open("?visao=mes", { isWide: false });
+    await screen.findByText("Não foi possível carregar sua agenda.");
+    expect(screen.queryByText("Nenhum compromisso neste dia.")).not.toBeInTheDocument();
+    expect(button(today)).toBeInTheDocument();
+  });
+
   it("moves, says the new period and goes back to today, with the view in the address", async () => {
     const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
     open("", { onUrlUpdate });
