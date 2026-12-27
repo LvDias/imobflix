@@ -75,6 +75,7 @@ pub struct AuthConfig {
     pub auto_charges_enabled: bool,
     pub property_match_enabled: bool,
     pub proposals_enabled: bool,
+    pub rent_funnel_enabled: bool,
     pub proposals_on_home_enabled: bool,
     pub authorization_fee_hint_enabled: bool,
     pub morning_email_enabled: bool,
@@ -245,6 +246,10 @@ impl AuthContext {
 
     pub fn proposals_enabled(&self) -> bool {
         self.config.proposals_enabled
+    }
+
+    pub fn rent_funnel_enabled(&self) -> bool {
+        self.config.rent_funnel_enabled
     }
 
     pub fn proposals_on_home_enabled(&self) -> bool {

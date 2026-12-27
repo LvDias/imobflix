@@ -140,6 +140,7 @@ pub fn log(
         auto_charges = on(auth.auto_charges_enabled),
         property_match = of_properties(auth.property_match_enabled),
         proposals = on(auth.proposals_enabled),
+        rent_funnel = on(auth.rent_funnel_enabled),
         proposals_on_home = on(auth.proposals_enabled && auth.proposals_on_home_enabled),
         authorization_fee_hint = of_properties(auth.authorization_fee_hint_enabled),
         morning_email = on(auth.morning_email_enabled),

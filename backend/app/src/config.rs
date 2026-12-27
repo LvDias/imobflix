@@ -134,6 +134,7 @@ impl Config {
                 auto_charges_enabled: switch("AUTO_CHARGES_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
+                rent_funnel_enabled: switch("RENT_FUNNEL_ENABLED")?,
                 proposals_on_home_enabled: switch("PROPOSALS_ON_HOME_ENABLED")?,
                 authorization_fee_hint_enabled: switch("AUTHORIZATION_FEE_HINT_ENABLED")?,
                 morning_email_enabled: switch("MORNING_EMAIL_ENABLED")?,
@@ -1197,6 +1198,18 @@ mod tests {
     }
 
     #[test]
+    fn the_rental_funnel_is_off_until_somebody_turns_it_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains(" RENT_FUNNEL_ENABLED: ${RENT_FUNNEL_ENABLED:-false}"));
+        }
+        let example = include_str!("../../../.env.example");
+        assert!(example.contains("\nRENT_FUNNEL_ENABLED=false\n"));
+    }
+
+    #[test]
     fn the_search_by_the_owner_is_off_until_somebody_turns_it_on() {
         for compose in [
             include_str!("../../../deploy/compose.dev.yml"),
@@ -1264,6 +1277,7 @@ mod tests {
         ] {
             for name in [
                 "PROPOSALS_ENABLED",
+                "RENT_FUNNEL_ENABLED",
                 "PROPOSALS_ON_HOME_ENABLED",
                 "AUTHORIZATION_FEE_HINT_ENABLED",
             ] {

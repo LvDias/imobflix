@@ -391,6 +391,7 @@ fn auth_config() -> AuthConfig {
         auto_charges_enabled: true,
         property_match_enabled: true,
         proposals_enabled: false,
+        rent_funnel_enabled: false,
         proposals_on_home_enabled: false,
         authorization_fee_hint_enabled: false,
         morning_email_enabled: true,

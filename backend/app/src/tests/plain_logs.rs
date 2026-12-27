@@ -266,6 +266,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         proposals_enabled: true,
         contract_extra_fields_enabled: true,
         proposals_on_home_enabled: true,
+        rent_funnel_enabled: true,
         authorization_fee_hint_enabled: true,
         ..config()
     };
@@ -296,6 +297,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"auto_charges="off""#,
                 r#"property_match="off""#,
                 r#"proposals="off""#,
+                r#"rent_funnel="off""#,
                 r#"proposals_on_home="off""#,
                 r#"authorization_fee_hint="off""#,
                 r#"morning_email="off""#,
@@ -329,6 +331,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"auto_charges="on""#,
                 r#"property_match="on""#,
                 r#"proposals="on""#,
+                r#"rent_funnel="on""#,
                 r#"proposals_on_home="on""#,
                 r#"authorization_fee_hint="on""#,
                 r#"morning_email="on""#,
