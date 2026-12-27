@@ -70,7 +70,7 @@ export const neverOffered: Partial<Draft> = {
   version: 0,
 };
 
-export const refuse = (status: number, message = "Erro", field: string | null = null, code = "error") =>
+export const refuse = (status: number, message = "Erro", field: string | null = null, code = "not_found") =>
   HttpResponse.json({ error: { code, field, message } }, { status });
 
 /** The desk of one account. `sent` has what each write asked for, in order. */

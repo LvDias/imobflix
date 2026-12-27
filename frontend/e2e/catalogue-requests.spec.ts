@@ -44,12 +44,12 @@ const sentOnes: Sent[] = [
   { id: id(13), code: "IM-0079", offer_id: null, captor: null, reason: "customer", status: "cancelled", end_cause: "restore", asked_at: "2026-12-25T17:05:00Z", expires_at: "2027-01-01T17:05:00Z", ended_at: "2026-12-26T17:05:00Z", opened_on: [], version: 2 },
 ];
 
-const property = {
-  ...{ id: id(101), code: "IM-0001", version: 1, title: "Apartamento", automatic_title: "Apartamento", title_is_manual: false },
-  ...{ status: "available", purpose: "sale", category: "apartment", state: "GO", city: "Goiânia", district: "Setor Inventado" },
-  ...{ street, number: "1000", complement: "Fundos", block: "B", unit: "302", floor: 3, condominium_name: "Residencial Exemplo", zip_code: "74000000" },
-  ...{ total_area_unit: "square_meter", guarantees: [], reference_points: [], missing: [], can_manage: true, has_price_history: false },
-  ...{ created_at: "2026-12-01T15:00:00Z", updated_at: "2026-12-20T15:00:00Z" },
+const property: Schemas["PropertyDto"] = {
+  id: id(101), code: "IM-0001", version: 1, title: "Apartamento", automatic_title: "Apartamento", title_is_manual: false,
+  status: "available", purpose: "sale", category: "apartment", state: "GO", city: "Goiânia", district: "Setor Inventado",
+  street, number: "1000", complement: "Fundos", block: "B", unit: "302", floor: 3, condominium_name: "Residencial Exemplo", zip_code: "74000000",
+  total_area_unit: "square_meter", guarantees: [], reference_points: [], missing: [], can_manage: true, has_price_history: false,
+  created_at: "2026-12-01T15:00:00Z", updated_at: "2026-12-20T15:00:00Z",
 };
 
 async function serve(page: Page, { catalogue_enabled = true } = {}) {

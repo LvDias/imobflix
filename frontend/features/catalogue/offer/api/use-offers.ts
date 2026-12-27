@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { DeskRow } from "@/components/shared/listing-copy/holds";
-import { deskKey } from "@/components/shared/listing-copy/use-desk";
 import { api, ApiError } from "@/lib/api/client";
+import { deskKey } from "@/lib/catalogue-keys";
 
 export const maxOffers = 200;
 // The addresses of the photos last 10 minutes.

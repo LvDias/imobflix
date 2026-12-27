@@ -1,15 +1,17 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { CatalogueOnly } from "@/components/shared/page-permission";
 import { PropertyAreas } from "@/features/properties/shared/components/property-areas";
 import { ApiError } from "@/lib/api/client";
+import { offerKey, offersKey, participationKey } from "@/lib/catalogue-keys";
 import { server } from "@/test/server";
-import { participationKey } from "../api/use-catalogue";
 import { notFound, participation, refuse, renderCatalogue, serveParticipation } from "../test-support";
 import { limitText } from "../text";
 import { CatalogueFrame } from "./catalogue-frame";
+import { CatalogueWatch } from "./catalogue-watch";
 
 const route = vi.hoisted(() => ({ pathname: "/imoveis/catalogo", push: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.pathname, useRouter: () => ({ push: route.push }) }));
@@ -102,7 +104,7 @@ it("accepts only the text on the screen: rules newer than the page are refused",
     http.put("*/api/catalogue/participation", async ({ request }) => {
       sent.push((await request.json()) as (typeof sent)[number]);
       return HttpResponse.json(
-        { error: { code: "validation", field: "accepted_rules_version", message: "As regras mudaram. Recarregue a página." } },
+        { error: { code: "validation_error", field: "accepted_rules_version", message: "As regras mudaram. Recarregue a página." } },
         { status: 422 },
       );
     }),
@@ -144,20 +146,42 @@ it("when the account stops taking part, what was read leaves the memory", async 
   serveParticipation();
   const { client } = renderCatalogue(frame);
   expect(await screen.findByText("Página do catálogo")).toBeInTheDocument();
-  client.setQueryData(["catalogue", "offer", "um"], { title: "Casa" });
+  client.setQueryData(offerKey("um"), { title: "Casa" });
   serveParticipation({ is_open: false, missing: ["photo"] });
   await act(() => client.invalidateQueries({ queryKey: participationKey }));
   expect(await screen.findByText("Falta a foto no seu perfil.")).toBeInTheDocument();
-  await waitFor(() => expect(client.getQueryData(["catalogue", "offer", "um"])).toBeUndefined());
+  await waitFor(() => expect(client.getQueryData(offerKey("um"))).toBeUndefined());
+});
+
+// As the layout of the site has it: around every page.
+function Site() {
+  const [isInside, setInside] = useState(true);
+  return (
+    <>
+      <CatalogueWatch />
+      <button onClick={() => setInside(false)}>Agenda</button>
+      {isInside && frame}
+    </>
+  );
+}
+
+it("another page of the site does not make the list be read again", async () => {
+  serveParticipation();
+  const { client } = renderCatalogue(<Site />);
+  expect(await screen.findByText("Página do catálogo")).toBeInTheDocument();
+  client.setQueryData([...offersKey, "um"], { data: [] });
+  await userEvent.click(screen.getByRole("button", { name: "Agenda" }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(client.getQueryData([...offersKey, "um"])).toEqual({ data: [] });
 });
 
 it("the switch that goes off with the page open is a page not found", async () => {
   serveParticipation();
-  const { client } = renderCatalogue(frame);
+  const { client } = renderCatalogue(<Site />);
   expect(await screen.findByText("Página do catálogo")).toBeInTheDocument();
   server.use(
     http.get("*/api/catalogue/participation", notFound),
-    http.get("*/api/me", () => refuse(500, "internal")),
+    http.get("*/api/me", () => refuse(500, "internal_error")),
   );
   await act(() => client.invalidateQueries({ queryKey: participationKey }));
   expect(await screen.findByRole("heading", { level: 1, name: "Página não encontrada" })).toBeInTheDocument();

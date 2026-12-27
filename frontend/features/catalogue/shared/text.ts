@@ -4,9 +4,11 @@ import { formatMoney } from "@/components/shared/money";
 import { formatZipCode } from "@/components/shared/zip-code";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { brandName } from "@/lib/brand";
+
+export { brokerText, creciText } from "@/components/shared/listing-copy/broker-text";
 
 type Schemas = components["schemas"];
-export type Broker = Schemas["CatalogueBrokerDto"];
 export type City = Schemas["CatalogueCityDto"];
 export type Card = Schemas["CatalogueOfferCardDto"];
 export type Category = Schemas["CatalogueCategoryDto"];
@@ -38,10 +40,6 @@ export const reasonLabels: Record<Schemas["AddressRequestReasonDto"], string> = 
   evaluation: "Quero conhecer o imóvel antes de oferecer",
 };
 
-export const creciText = ({ is_company, number, state }: Broker["creci"]) =>
-  `CRECI-${state}\u00a0${number}${is_company ? "-J" : ""}`;
-export const brokerText = ({ creci, professional_name }: Broker) => `${professional_name} · ${creciText(creci)}`;
-
 export const cityText = ({ name, state }: City) => `${name} (${state})`;
 
 export const fullPrice = (cents: number) => `R$\u00a0${formatMoney(cents)}`;
@@ -65,6 +63,9 @@ export function mainFeatures(card: Card) {
     .filter(Boolean)
     .join(" · ");
 }
+
+// Who asked reads this cause, which is ours. Of the others, only that it ended.
+export const restoredText = `O ${brandName} voltou a uma cópia de segurança e encerrou os pedidos e os acessos.`;
 
 // The day, in São Paulo, of an instant that the API gives.
 export const dayOf = (instant: string | Date) => formatDay(localDateTime(instant).date);

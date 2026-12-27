@@ -12,15 +12,13 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PageNotFound } from "@/components/shared/page-not-found";
 import { useRefusal } from "@/components/shared/use-refused-record";
 import { ViewLink } from "@/components/shared/view-link";
+import { catalogueKey, participationKey } from "@/lib/catalogue-keys";
 import {
-  catalogueKey,
-  participationKey,
   useCatalogueAccess,
   useCatalogueNotices,
   useParticipation,
   type Participation,
 } from "../api/use-catalogue";
-import { CatalogueWatch } from "./catalogue-watch";
 import { ClosedBlock } from "./closed-block";
 import { EnterForm } from "./enter-form";
 
@@ -113,7 +111,6 @@ export function CatalogueFrame({ areas, children }: { areas: React.ReactNode; ch
 
   return (
     <div className="space-y-6">
-      <CatalogueWatch />
       {refusal === "gone" && <PageNotFound />}
       {refusal === "forbidden" && (
         <>

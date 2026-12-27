@@ -42,7 +42,7 @@ it.each<[Partial<SentRequest>, string]>([
   [{ status: "ended", ended_at: day }, "Seu acesso ao endereço terminou em 10/01/2027."],
   [
     { status: "cancelled", end_cause: "restore", ended_at: day },
-    "O Imobflix voltou a uma cópia de segurança e cancelou os pedidos. Se ainda precisar, peça de novo.",
+    "O Imobflix voltou a uma cópia de segurança e encerrou os pedidos e os acessos.",
   ],
 ])("who asked never reads why: %o", (request, text) => {
   expect(sentText(sent(request))).toBe(text);

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { catalogueKey, noticesKey, requestsKey } from "../../shared/api/use-catalogue";
+import { ownAddressKey, requestsKey, rereadRequests } from "@/lib/catalogue-keys";
 import type { FullAddress } from "../../shared/text";
 
 type Schemas = components["schemas"];
@@ -53,7 +53,7 @@ export const useSentRequests = (chosen: Situation | null, page: number) =>
 // Only what the other broker will read of the property, and only while the sheet is open.
 export const useOwnAddress = (propertyId: string) =>
   useQuery({
-    queryKey: [...catalogueKey, "own-address", propertyId],
+    queryKey: ownAddressKey(propertyId),
     queryFn: async ({ signal }): Promise<FullAddress> => {
       const property = await answer(api.GET("/api/properties/{id}", { params: { path: { id: propertyId } }, signal }));
       const { block, city, complement, condominium_name, district, floor, number, state, street, unit, zip_code } = property;
@@ -74,8 +74,6 @@ export function useRequestWrites() {
       answer(api.POST("/api/catalogue/requests/{id}/end", { ...of(id), body: { version } })),
     withdraw: ({ id, version }: SentRequest) =>
       answer(api.POST("/api/catalogue/requests/{id}/withdraw", { ...of(id), body: { version } })),
-    // Never the whole catalogue: each page of its list counts for the limit of the day.
-    reload: () =>
-      Promise.all([requestsKey, noticesKey, [...catalogueKey, "offer"]].map((queryKey) => client.invalidateQueries({ queryKey }))),
+    reload: () => rereadRequests(client),
   };
 }

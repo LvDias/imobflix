@@ -3,17 +3,14 @@ import { readAgain } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { changedByOffer, deskDraftKey, offerKey } from "@/lib/catalogue-keys";
 import { useCurrentUser } from "@/lib/session";
 import { hasPage, type DeskDraft, type DeskRow } from "./holds";
 
 type Schemas = components["schemas"];
 export type OfferChange = Omit<Schemas["SaveCatalogueOfferBody"], "version">;
 
-// Under the key of the catalogue, whose watch takes everything away with the access.
-export const deskKey = ["catalogue", "desk"];
-const draftKey = (id: string) => [...deskKey, "draft", id];
-// Closing an offer ends its requests. The list of "Encontrar" is not here: each page of it counts in the limit of the day.
-const changed = [deskKey, ["catalogue", "offer"], ["catalogue", "requests"], ["catalogue", "notices"], ["my-site"], ["properties"]];
+const changed = [...changedByOffer, ["my-site"], ["properties"]];
 
 export function useMayOffer() {
   const { data: user } = useCurrentUser();
@@ -23,7 +20,7 @@ export function useMayOffer() {
 // Each reading is written in the audit, so it is read when the sheet opens, and not at each return to the window.
 export const useDeskDraft = (id: string) =>
   useQuery({
-    queryKey: draftKey(id),
+    queryKey: deskDraftKey(id),
     queryFn: ({ signal }) =>
       answer(api.GET("/api/catalogue/desk/{property_id}", { params: { path: { property_id: id } }, signal })),
     staleTime: Infinity,
@@ -34,7 +31,7 @@ export const useDeskDraft = (id: string) =>
 export function useOfferedOn(draft: DeskDraft) {
   const id = draft.offer_id ?? "";
   return useQuery({
-    queryKey: ["catalogue", "offer", id],
+    queryKey: offerKey(id),
     queryFn: ({ signal }) => answer(api.GET("/api/catalogue/offers/{offer_id}", { params: { path: { offer_id: id } }, signal })),
     enabled: hasPage(draft),
   }).data?.offered_on;
@@ -83,6 +80,6 @@ export function useDeskWrites() {
         ),
       ),
     findBroker: (body: Schemas["CatalogueCreciBody"]) => answer(api.POST("/api/catalogue/brokers/search", { body })),
-    reloadDraft: (id: string) => readAgain<DeskDraft>(client, draftKey(id)),
+    reloadDraft: (id: string) => readAgain<DeskDraft>(client, deskDraftKey(id)),
   };
 }

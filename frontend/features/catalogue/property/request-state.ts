@@ -1,5 +1,5 @@
 import { businessDate, formatDay } from "@/components/shared/business-date";
-import { dayOf } from "../shared/text";
+import { dayOf, restoredText } from "../shared/text";
 import type { Offer } from "./api/use-offer";
 
 type RequestState = { kind: "none" | "open" | "released" | "closed"; text: string; canAsk: boolean };
@@ -33,9 +33,7 @@ export function requestState({ captor, request }: Pick<Offer, "captor" | "reques
     case "cancelled":
       if (end_cause === "date") return closed(lateRequest);
   }
-  if (end_cause === "restore") {
-    return closed("O Imobflix voltou a uma cópia de segurança e encerrou os pedidos e os acessos.");
-  }
+  if (end_cause === "restore") return closed(restoredText);
   if (status === "cancelled") return closed(`Seu pedido foi cancelado${ended_at ? ` em ${dayOf(ended_at)}` : ""}.`);
   const last = isOver && released_until ? formatDay(released_until) : ended_at && dayOf(ended_at);
   return closed(`Seu acesso ao endereço terminou${last ? ` em ${last}` : ""}.`);

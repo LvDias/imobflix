@@ -3,7 +3,7 @@ import { rereadAfter } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { noticesKey, offerKey, requestsKey } from "../../shared/api/use-catalogue";
+import { noticesKey, offerKey, requestsKey, rereadRequests } from "@/lib/catalogue-keys";
 
 type Schemas = components["schemas"];
 export type Offer = Schemas["CatalogueOfferDto"];
@@ -20,7 +20,7 @@ export const useOffer = (id: string, enabled: boolean) =>
 export function useRequestWrites(offerId: string) {
   const queryClient = useQueryClient();
   const queryKey = offerKey(offerId);
-  const reread = () => queryClient.invalidateQueries({ queryKey });
+  const reread = () => rereadRequests(queryClient);
   const settled = {
     onSuccess: (request: SentRequest) => {
       queryClient.setQueryData<Offer>(queryKey, (offer) => offer && { ...offer, request });

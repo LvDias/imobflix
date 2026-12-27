@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it } from "vitest";
 import type { components } from "@/lib/api/schema";
+import { noticesKey } from "@/lib/catalogue-keys";
 import { server } from "@/test/server";
 import { refuse, renderCatalogue } from "../../requests/components/test-support";
 import { CatalogueBlock } from "./catalogue-block";
@@ -52,7 +53,7 @@ it.each([
 ])("shows nothing with %s", async (_what, answer) => {
   serve(answer);
   const { client, container } = renderCatalogue(<CatalogueBlock />);
-  await waitFor(() => expect(client.getQueryState(["catalogue", "notices"])?.fetchStatus).toBe("idle"));
+  await waitFor(() => expect(client.getQueryState(noticesKey)?.fetchStatus).toBe("idle"));
   expect(asked).toBe(1);
   expect(container.textContent).toBe("");
   expect(screen.queryByRole("heading")).not.toBeInTheDocument();

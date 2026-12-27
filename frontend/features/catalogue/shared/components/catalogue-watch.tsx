@@ -5,15 +5,20 @@ import { useEffect } from "react";
 import { dropLeftBehind } from "@/components/shared/drop-left-behind";
 import { useAccessWatch } from "@/components/shared/use-access-watch";
 import { refusalOf } from "@/components/shared/use-refused-record";
-import { currentUserKey } from "@/lib/session";
-import { catalogueKey, participationKey } from "../api/use-catalogue";
+import { catalogueKey, participationKey } from "@/lib/catalogue-keys";
+import { currentUserKey, useCurrentUser } from "@/lib/session";
 
 const area = {
   isOfArea: ([name]: QueryKey) => name === catalogueKey[0],
   drop: (client: QueryClient) => dropLeftBehind(client, catalogueKey),
 };
 
+// In every page: in the ones of the catalogue alone, leaving them would drop the list, and each page of it counts in the day.
 export function CatalogueWatch() {
+  return useCurrentUser().data?.catalogue_enabled === true && <Watch />;
+}
+
+function Watch() {
   const queryClient = useQueryClient();
   useAccessWatch(area);
 

@@ -60,7 +60,7 @@ The steps only open after the address and the WhatsApp were read, both again at 
 
 - "IM-0042, de Ana Exemplo · CRECI-GO 00000", link to the property of the catalogue; the own reason and the day.
 - The states of "Endereço completo" in `catalogue-property.md`, with "Retirar pedido", "Falar com Ana Exemplo" and "Ver endereço", which leads there: the list never shows an address. Asking again is also done there, by the link of the title. Withdrawn: "Você retirou este pedido." †
-- Cancelled by the system, whatever the reason: "Seu pedido foi cancelado em 10/01/2027." Never why: it may be about the owner. A request that expired keeps "Seu pedido venceu sem resposta.", also when a new one closed it. The other exception is the restore, which is ours: "O Imobflix voltou a uma cópia de segurança e cancelou os pedidos. Se ainda precisar, peça de novo."
+- Cancelled by the system, whatever the reason: "Seu pedido foi cancelado em 10/01/2027." Never why: it may be about the owner. A request that expired keeps "Seu pedido venceu sem resposta.", also when a new one closed it. The other exception is the restore, which is ours: "O Imobflix voltou a uma cópia de segurança e encerrou os pedidos e os acessos.", as in the page of the property.
 - An offer that this account does not see now, whatever the reason: "Este imóvel não está no catálogo para você agora.", without a link. Never why.
 
 ## States

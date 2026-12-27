@@ -141,7 +141,7 @@ async function serve(page: Page, { rows: given = offered, catalogue_enabled, per
     if (place === "/participation") {
       const participation: Schemas["CatalogueParticipationDto"] = {
         ...{ is_open: true, is_blocked: false, missing: [], rules_version: 1, accepted_rules_version: 1 },
-        ...{ partner_whatsapp: "5562999990000", has_offers: true, version: 1 },
+        ...{ partner_whatsapp: "+5562999990000", has_offers: true, version: 1 },
       };
       return say(participation);
     }

@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
+import { flat } from "@/features/properties/shared/test-support";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
@@ -46,10 +47,11 @@ export const sent = (data: Partial<SentRequest> = {}): SentRequest => ({
   ...data,
 });
 
-export const refuse = (status: number, code = "error", message = "Erro", field: string | null = null) =>
+export const refuse = (status: number, code = status === 404 ? "not_found" : "internal_error", message = "Erro", field: string | null = null) =>
   HttpResponse.json({ error: { code, field, message } }, { status });
 
-export const ownProperty = {
+export const ownProperty: Schemas["PropertyDto"] = {
+  ...flat,
   id: propertyId,
   street: "Rua Inventada",
   number: "10",
@@ -73,7 +75,7 @@ export function serveRequests({
   receivedOnes = [],
   sentOnes = [],
   property = {},
-}: { receivedOnes?: ReceivedRequest[]; sentOnes?: SentRequest[]; property?: Partial<typeof ownProperty> | { street: null } } = {}) {
+}: { receivedOnes?: ReceivedRequest[]; sentOnes?: SentRequest[]; property?: Partial<Schemas["PropertyDto"]> } = {}) {
   const api = { received: receivedOnes, sent: sentOnes, written: [] as { action: string; body: unknown }[], lists: [] as string[] };
   const listOf = (request: Request, rows: { status: Schemas["AddressRequestStatusDto"] }[]) => {
     const { pathname, searchParams, search } = new URL(request.url);

@@ -16,7 +16,13 @@ export const captor: Schemas["CatalogueBrokerDto"] = {
   creci: { number: "00000", state: "GO", is_company: false },
 };
 
-const cover = { caption: "Sala", images: [{ url: "/api/catalogue/foto-1/640", width: 640, height: 480 }] };
+const photo = (place: number, caption: string | null = null): Schemas["CataloguePhotoDto"] => ({
+  caption,
+  images: [
+    { url: `/api/catalogue/offers/${offerId}/photos/0193e0a0-0000-7000-8000-00000000000${place}/640`, width: 640, height: 480 },
+  ],
+});
+const cover = photo(1, "Sala");
 
 export const card = (data: Partial<Schemas["CatalogueOfferCardDto"]> = {}): Schemas["CatalogueOfferCardDto"] => ({
   id: offerId,
@@ -48,7 +54,7 @@ export const offer = (data: Partial<Schemas["CatalogueOfferDto"]> = {}): Schemas
   holds: [],
   is_mine: false,
   offered_on: "2026-12-20",
-  photos: [cover, { caption: null, images: [{ url: "/api/catalogue/foto-2/640", width: 640, height: 480 }] }],
+  photos: [cover, photo(2)],
   request: null,
   ...data,
 });

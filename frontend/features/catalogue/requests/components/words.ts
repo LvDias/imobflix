@@ -4,7 +4,7 @@ import { isStale } from "@/components/shared/failure-text";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { brandName } from "@/lib/brand";
-import { dayOf as dayOfInstant } from "../../shared/text";
+import { dayOf as dayOfInstant, restoredText } from "../../shared/text";
 import type { ReceivedRequest, SentRequest } from "../api/use-requests";
 
 type Schemas = components["schemas"];
@@ -74,10 +74,7 @@ export function sentText(request: SentRequest) {
   }
   if (stage === "expired") return "Seu pedido venceu sem resposta.";
   if (stage === "withdrawn") return "Você retirou este pedido.";
-  if (end_cause === "restore") {
-    const what = stage === "ended" ? "encerrou os acessos" : "cancelou os pedidos";
-    return `O ${brandName} voltou a uma cópia de segurança e ${what}. Se ainda precisar, peça de novo.`;
-  }
+  if (end_cause === "restore") return restoredText;
   return stage === "ended"
     ? `Seu acesso ao endereço terminou em ${endedOn(request)}.`
     : `Seu pedido foi cancelado em ${endedOn(request)}.`;

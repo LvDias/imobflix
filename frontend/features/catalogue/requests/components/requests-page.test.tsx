@@ -2,9 +2,10 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, it, vi } from "vitest";
+import { catalogueKey, ownAddressKey, participationKey } from "@/lib/catalogue-keys";
 import { server } from "@/test/server";
 import { RequestsPage } from "./requests-page";
-import { offerId, ownProperty, received, refuse, renderCatalogue, sent, serveRequests } from "./test-support";
+import { offerId, ownProperty, propertyId, received, refuse, renderCatalogue, sent, serveRequests } from "./test-support";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/imoveis/catalogo/pedidos" }));
 
@@ -74,7 +75,7 @@ it("releases only after showing what the other broker reads, the term and the ma
   expect(await card(/^IM-0050/)).toHaveFocus();
   expect(screen.queryByText(/IM-0042/)).not.toBeInTheDocument();
   // The address left with the sheet, and is nowhere else.
-  await waitFor(() => expect(client.getQueryCache().find({ queryKey: ["catalogue", "own-address"], exact: false })).toBeUndefined());
+  await waitFor(() => expect(client.getQueryCache().find({ queryKey: ownAddressKey(propertyId) })).toBeUndefined());
   expect(document.body).not.toHaveTextContent("Rua Inventada");
   expect(document.title + window.location.href).not.toContain("Inventada");
 });
@@ -163,7 +164,7 @@ it.each([
   const sheet = await openRelease();
   await fillRelease(sheet);
   server.use(change());
-  await client.invalidateQueries({ queryKey: ["catalogue"] });
+  await client.invalidateQueries({ queryKey: catalogueKey });
   expect(await sheet.findByText(/^O endereço ou o seu WhatsApp para parceiros mudou\./)).toBeVisible();
   expect(sheet.queryByRole("button", { name: "Liberar" })).not.toBeInTheDocument();
   await press("Fechar", sheet);
@@ -176,7 +177,7 @@ it.each([
 it("shows no WhatsApp read before the sheet opened, also when it cannot be read again", async () => {
   serveRequests({ receivedOnes: [received()] });
   const { client } = renderCatalogue(<RequestsPage />);
-  client.setQueryData(["catalogue", "participation"], { partner_whatsapp: "+5562999993333" });
+  client.setQueryData(participationKey, { partner_whatsapp: "+5562999993333" });
   server.use(http.get("*/api/catalogue/participation", () => refuse(500), { once: true }));
   await press(/^Liberar endereço/);
   const sheet = within(await screen.findByRole("dialog", { name: "Liberar endereço" }));

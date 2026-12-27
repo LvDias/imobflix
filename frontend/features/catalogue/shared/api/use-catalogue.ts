@@ -3,17 +3,11 @@ import { rereadAfter } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { noticesKey, participationKey } from "@/lib/catalogue-keys";
 import { useCurrentUser } from "@/lib/session";
 
 type Schemas = components["schemas"];
 export type Participation = Schemas["CatalogueParticipationDto"];
-
-// Everything read of the catalogue starts with this key, and leaves the memory with the access.
-export const catalogueKey = ["catalogue"];
-export const participationKey = [...catalogueKey, "participation"];
-export const offerKey = (id: string) => [...catalogueKey, "offer", id];
-export const requestsKey = [...catalogueKey, "requests"];
-export const noticesKey = [...catalogueKey, "notices"];
 
 export function useCatalogueAccess() {
   const { data: user } = useCurrentUser();

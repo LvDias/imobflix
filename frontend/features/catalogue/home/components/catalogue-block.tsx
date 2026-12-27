@@ -5,7 +5,6 @@ import { useRef } from "react";
 import { HomeBlock, NoticeWait } from "@/components/shared/home-block";
 import type { components } from "@/lib/api/schema";
 import { useCatalogueAccess, useCatalogueNotices } from "../../shared/api/use-catalogue";
-import { CatalogueWatch } from "../../shared/components/catalogue-watch";
 
 const maxLines = 5;
 const requests = "/imoveis/catalogo/pedidos";
@@ -22,13 +21,7 @@ function lineOf({ kind, code, professional_name, request_id }: components["schem
 // Only with something new: loading and failing say nothing.
 export function CatalogueBlock() {
   const { canSee, canWrite } = useCatalogueAccess();
-  if (!canSee || !canWrite) return null;
-  return (
-    <>
-      <CatalogueWatch />
-      <Notices />
-    </>
-  );
+  return canSee && canWrite && <Notices />;
 }
 
 function Notices() {

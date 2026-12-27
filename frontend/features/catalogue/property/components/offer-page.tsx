@@ -6,6 +6,7 @@ import { BackLink } from "@/components/shared/back-link";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
+import { holdWords } from "@/components/shared/listing-copy/holds";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { PageHeader } from "@/components/shared/page-header";
@@ -84,26 +85,12 @@ export function OfferPage({ id }: { id: string }) {
   );
 }
 
-const outTexts: Record<Offer["holds"][number], string> = {
-  sold: "vendido",
-  rented: "alugado",
-  off_market: "fora do mercado",
-  no_authorization: "sem autorização de venda",
-  authorization_without_file: "falta o arquivo assinado",
-  partners_not_confirmed: "confirme a autorização",
-  no_price: "sem preço de venda",
-  no_photo: "sem foto",
-  not_checked: "falta conferir",
-  held: "em análise pelo Imobflix",
-  restored: "confirme para voltar",
-};
-
 function OwnBar({ offer: { holds } }: { offer: Offer }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background py-3 text-sm large-text:static! [@media(min-height:600px)]:sticky [@media(min-height:600px)]:top-14 [@media(min-height:600px)]:z-30 lg:[@media(min-height:600px)]:top-0">
       <div className="min-w-0 flex-1 basis-60">
         <p>É assim que outros corretores veem o seu imóvel.</p>
-        {holds.length > 0 && <p>Fora do catálogo agora: {holds.map((hold) => outTexts[hold]).join(", ")}.</p>}
+        {holds.length > 0 && <p>Fora do catálogo agora: {holds.map((hold) => holdWords[hold].reason).join(", ")}.</p>}
       </div>
       <Button asChild variant="outline" className="h-11 md:h-9">
         <Link href="/imoveis/catalogo/meus">Editar</Link>
