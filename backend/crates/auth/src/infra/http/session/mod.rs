@@ -265,7 +265,6 @@ impl CurrentUserDto {
         departures_enabled: bool,
         properties_enabled: bool,
         developments_enabled: bool,
-        development_units_enabled: bool,
         rental_months_enabled: bool,
         can_register_properties: bool,
     ) -> Self {
@@ -279,7 +278,7 @@ impl CurrentUserDto {
             departures_enabled,
             properties_enabled,
             developments_enabled,
-            development_units_enabled,
+            development_units_enabled: false,
             rental_months_enabled,
             can_register_properties,
             own_account_invitations_closed: false,
@@ -530,6 +529,7 @@ async fn get_current_user(
     let response = state.get_current_user.handle(&user, request).await?;
     let data = CurrentUserDto {
         own_account_invitations_closed,
+        development_units_enabled: state.development_units_enabled && is_individual,
         visits_enabled: state.visits_enabled,
         ..CurrentUserDto::new(
             response,
@@ -537,7 +537,6 @@ async fn get_current_user(
             state.departures_enabled,
             has_properties,
             state.developments_enabled && is_individual,
-            state.development_units_enabled && is_individual,
             state.rental_months_enabled && is_individual,
             can_register_properties,
         )
