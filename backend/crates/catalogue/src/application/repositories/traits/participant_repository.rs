@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
@@ -14,4 +16,11 @@ pub struct Participant {
 #[async_trait]
 pub trait ParticipantRepository: Send + Sync {
     async fn find(&self, workspace_id: Uuid) -> Result<Option<Participant>, UseCaseError>;
+
+    /// The ones among these that accepted this version of the rules.
+    async fn accepted(
+        &self,
+        workspace_ids: &[Uuid],
+        rules_version: i16,
+    ) -> Result<BTreeSet<Uuid>, UseCaseError>;
 }

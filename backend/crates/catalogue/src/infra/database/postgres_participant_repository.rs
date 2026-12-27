@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use sqlx::PgPool;
@@ -40,6 +42,22 @@ impl ParticipantRepository for PostgresParticipantRepository {
             version: row.version,
         }))
     }
+
+    async fn accepted(
+        &self,
+        workspace_ids: &[Uuid],
+        rules_version: i16,
+    ) -> Result<BTreeSet<Uuid>, UseCaseError> {
+        let accepted: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT workspace_id FROM catalogue.participants \
+             WHERE workspace_id = ANY ($1) AND rules_version = $2",
+        )
+        .bind(workspace_ids)
+        .bind(rules_version)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(accepted.into_iter().collect())
+    }
 }
 
 #[cfg(test)]
@@ -69,5 +87,10 @@ mod tests {
         };
         assert_eq!(repository.find(ana).await.unwrap(), Some(expected));
         assert_eq!(repository.find(caio).await.unwrap(), None);
+        assert_eq!(
+            repository.accepted(&[ana, caio], 1).await.unwrap(),
+            BTreeSet::from([ana])
+        );
+        assert!(repository.accepted(&[ana], 2).await.unwrap().is_empty());
     }
 }

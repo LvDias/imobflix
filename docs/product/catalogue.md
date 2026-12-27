@@ -50,7 +50,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
    - it is not **blocked** (criterion 33).
 2. The same rule serves to offer and to look. Who offers nothing may look. **[Q4]**
 3. **Not taking part:** no link, no request from the screens, and every route answers 404. An account that is in the list, and whose CRECI is not the one of its item, or that lacks an item of the profile, or is blocked, keeps only `GET /api/catalogue/participation`, which says what is missing, and nothing of anybody.
-4. **First time:** the person gives the "WhatsApp para parceiros" and accepts the rules of the catalogue, in one step. Both are asked once; a new version of the rules asks again. Text of the rules in `screens/catalogue-shared.md` **[confirmar]**.
+4. **First time:** the person gives the "WhatsApp para parceiros" and accepts the rules of the catalogue, in one step. Both are asked once; a new version of the rules asks again, and until an account accepts it, its offers are out for the others too. That ends no release and cancels no request. **[confirmar]** Text of the rules in `screens/catalogue-shared.md` **[confirmar]**.
 5. **Permissions:**
 
 | Action | Needs |

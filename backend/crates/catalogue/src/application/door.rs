@@ -60,15 +60,17 @@ impl CatalogueDoor {
         self.brokers.taking_part(&listed).await
     }
 
-    /// Everything but the participation asks for the rules of now to be accepted (criterion 36).
+    /// Everything but the participation asks for the rules of now to be accepted (criterion 36), also by the captor of
+    /// what is read. It ends no release: the routine of criterion 29 asks `taking_part`, which does not look at the rules.
     /// `permission` is asked only of who takes part: for the others, the catalogue does not exist.
     pub async fn enter(&self, actor: &Actor, permission: &str) -> Result<Entered, UseCaseError> {
         let workspace_id = actor.workspace_id();
-        let brokers = self.taking_part().await?;
+        let mut brokers = self.taking_part().await?;
+        let ids: Vec<_> = brokers.iter().map(|broker| broker.workspace_id).collect();
+        let accepted = self.participants.accepted(&ids, RULES_VERSION).await?;
+        brokers.retain(|broker| accepted.contains(&broker.workspace_id));
         let captors: Vec<_> = brokers.iter().map(|broker| broker.workspace_id).collect();
-        let participant = self.participants.find(workspace_id).await?;
-        let accepted = participant.is_some_and(|one| one.rules_version == RULES_VERSION);
-        if !accepted || !captors.contains(&workspace_id) {
+        if !captors.contains(&workspace_id) {
             return Err(not_found());
         }
         actor.require(permission)?;
@@ -184,7 +186,7 @@ mod tests {
 
         scene.participants.participants.lock().unwrap()[0].rules_version = RULES_VERSION - 1;
         assert_eq!(scene.enter(ana).await, None);
-        assert!(scene.enter(bruno).await.is_some());
+        assert_eq!(scene.enter(bruno).await, Some(vec![bruno]));
         scene.participants.participants.lock().unwrap()[0].rules_version = RULES_VERSION;
 
         scene.switches.is_enabled = false;

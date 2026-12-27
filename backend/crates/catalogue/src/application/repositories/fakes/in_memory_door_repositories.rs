@@ -35,4 +35,16 @@ impl ParticipantRepository for InMemoryParticipantRepository {
         let mut found = participants.iter();
         Ok(found.find(|one| one.workspace_id == workspace_id).cloned())
     }
+
+    async fn accepted(
+        &self,
+        workspace_ids: &[Uuid],
+        rules_version: i16,
+    ) -> Result<BTreeSet<Uuid>, UseCaseError> {
+        let participants = self.participants.lock().unwrap();
+        let accepted = participants.iter().filter(|one| {
+            one.rules_version == rules_version && workspace_ids.contains(&one.workspace_id)
+        });
+        Ok(accepted.map(|one| one.workspace_id).collect())
+    }
 }
