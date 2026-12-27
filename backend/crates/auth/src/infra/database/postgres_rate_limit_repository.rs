@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 
 use crate::application::repositories::traits::{LimitHit, RateLimitRepository};
@@ -16,6 +16,35 @@ impl PostgresRateLimitRepository {
     }
 }
 
+async fn lock(
+    conn: &mut PgConnection,
+    hit: &LimitHit,
+) -> Result<Vec<OffsetDateTime>, UseCaseError> {
+    let stored = sqlx::query_scalar(
+        "INSERT INTO auth.rate_limits (scope, subject_hash, hits) VALUES ($1, $2, '{}') \
+         ON CONFLICT (scope, subject_hash) DO UPDATE SET hits = rate_limits.hits RETURNING hits",
+    )
+    .bind(hit.limit.scope)
+    .bind(&hit.subject_hash)
+    .fetch_one(conn)
+    .await?;
+    Ok(stored)
+}
+
+async fn keep(
+    conn: &mut PgConnection,
+    hit: &LimitHit,
+    hits: Vec<OffsetDateTime>,
+) -> Result<(), UseCaseError> {
+    sqlx::query("UPDATE auth.rate_limits SET hits = $3 WHERE scope = $1 AND subject_hash = $2")
+        .bind(hit.limit.scope)
+        .bind(&hit.subject_hash)
+        .bind(hits)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 #[async_trait]
 impl RateLimitRepository for PostgresRateLimitRepository {
     async fn admit_all(
@@ -27,25 +56,11 @@ impl RateLimitRepository for PostgresRateLimitRepository {
         let mut refusals = Vec::new();
         let mut is_last = false;
         for hit in hits {
-            let stored: Vec<OffsetDateTime> = sqlx::query_scalar(
-                "INSERT INTO auth.rate_limits (scope, subject_hash, hits) VALUES ($1, $2, '{}') \
-                 ON CONFLICT (scope, subject_hash) DO UPDATE SET hits = rate_limits.hits RETURNING hits",
-            )
-            .bind(hit.limit.scope)
-            .bind(&hit.subject_hash)
-            .fetch_one(&mut *tx)
-            .await?;
+            let stored = lock(&mut tx, hit).await?;
             match hit.limit.admit(&stored, now) {
                 Ok(admitted) => {
                     is_last |= admitted.len() >= hit.limit.max;
-                    sqlx::query(
-                        "UPDATE auth.rate_limits SET hits = $3 WHERE scope = $1 AND subject_hash = $2",
-                    )
-                    .bind(hit.limit.scope)
-                    .bind(&hit.subject_hash)
-                    .bind(admitted)
-                    .execute(&mut *tx)
-                    .await?;
+                    keep(&mut tx, hit, admitted).await?;
                 }
                 Err(refusal) => refusals.push(refusal),
             }
@@ -53,6 +68,27 @@ impl RateLimitRepository for PostgresRateLimitRepository {
         longest_wait(refusals)?;
         tx.commit().await?;
         Ok(is_last)
+    }
+
+    async fn admit_new(
+        &self,
+        total: &LimitHit,
+        marks: &[LimitHit],
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        // First, so that two requests of the same subject wait for each other here.
+        let mut counted = lock(&mut tx, total).await?;
+        for mark in marks {
+            let stored = lock(&mut tx, mark).await?;
+            if let Ok(admitted) = mark.limit.admit(&stored, now) {
+                keep(&mut tx, mark, admitted).await?;
+                counted = total.limit.admit(&counted, now)?;
+            }
+        }
+        keep(&mut tx, total, counted).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn release_all(&self, hits: &[LimitHit], at: OffsetDateTime) -> Result<(), UseCaseError> {

@@ -51,6 +51,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 2. The same rule serves to offer and to look. Who offers nothing may look. **[Q4]**
 3. **Not taking part:** no link, no request from the screens, and every route answers 404. An account that is in the list, and whose CRECI is not the one of its item, or that lacks an item of the profile, or is blocked, keeps only `GET /api/catalogue/participation`, which says what is missing, and nothing of anybody.
 4. **First time:** the person gives the "WhatsApp para parceiros" and accepts the rules of the catalogue, in one step. Both are asked once; a new version of the rules asks again, and until an account accepts it, its offers are out for the others too. That ends no release and cancels no request. **[confirmar]** Text of the rules in `screens/catalogue-shared.md` **[confirmar]**.
+    **Before `RULES_VERSION` 2, decide what happens to a chosen broker who did not accept it yet:** they come only as a number in "Quem vê", and saving keeps only the ones sent (criterion 13), so it would take them out and end their release, against this criterion.
 5. **Permissions:**
 
 | Action | Needs |
@@ -132,7 +133,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
     - it is not waiting for the captor to confirm it after a plain restore (criterion 42);
     - the reader is in its audience.
 12. **"A autorização assinada permite que outros corretores ofereçam este imóvel."** The captor marks it when offering, never marked before. It is kept with the id of the authorization **and its signed file** (the `storage_key` of that day, never in an answer), the person and the day. Another authorization in its place, **or another file in the same one,** asks for it again, and until then the offer is out. **It also ends every released address and cancels the open requests** (criterion 29): the owner agreed under the other one. **[confirmar]** what the authorization has to say.
-13. **Audience:** "Todos os corretores do catálogo" or "Só quem eu escolher", up to 30 accounts for each offer. An account is chosen by its CRECI, number and state, both whole, compared without spaces, dots and case, and the answer is only the professional name. The same answer for a CRECI that does not exist, is not in the catalogue, or appears twice; twice counts only accounts that take part. 20 searches a day for each account. **Each CRECI that is new in "Quem vê" counts as one of the 20, also when saving and when confirming (criterion 42);** the ones already there do not. There is no list of brokers to look through. Who was chosen and does not take part now comes only as a number, and saving keeps only the ones sent.
+13. **Audience:** "Todos os corretores do catálogo" or "Só quem eu escolher", up to 30 accounts for each offer. An account is chosen by its CRECI, number and state, both whole, compared by the one rule of the check of the CRECI (`creci-review.md`): without spaces, dots, hyphen, case and the zeros on the left, and the letters count, and the answer is only the professional name. The same answer for a CRECI that does not exist, is not in the catalogue, or appears twice; twice counts only accounts that take part. 20 searches a day for each account. **Each CRECI that is new in "Quem vê" counts as one of the 20, also when saving and when confirming (criterion 42);** the ones already there do not, nor one that this account already searched that day, so searching for somebody, saving, and saving again after a refusal count once. The day of each one is kept only as a hash, by the limiter of `auth`. More than 20 new ones at once are refused before anything counts: "Você pode adicionar até 20 corretores novos por dia. Salve com menos e adicione os outros amanhã." † There is no list of brokers to look through. Who was chosen and does not take part now comes only as a number, and saving keeps only the ones sent.
 14. **In the step that publishes on the site** (S 20) the sheet gains "Onde aparece": "No meu site" and "No catálogo". For a property that was never published, both come marked, and the text says who sees each one before saving. **[Q1]** The confirmation of criterion 12 still has to be marked by hand, or "No catálogo" taken off.
     - **Each place is its own choice:** what is marked only "No catálogo" is not on the public site, neither its page nor its photos.
     - **Nothing that exists enters alone:** a property already on the site when the catalogue is turned on stays out of it until somebody offers it.
@@ -148,8 +149,8 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 | Happened | In the catalogue | When it is solved |
 |---|---|---|
 | Price or a feature changed | the new one shows | |
-| The city or the district changed | out, until the texts are checked again (criterion 17) | checked, it appears again |
-| Street, number, complement, block, unit, CEP or condominium changed | stays. **Released addresses end** and open requests are cancelled: nothing opens from that instant (criterion 29) | who needs the address asks again |
+| The city, the district or the state changed | a new city or district is out, until the texts are checked again (criterion 17). **Released addresses end** and open requests are cancelled (criterion 29) | checked, it appears again; the addresses do not open again |
+| Street, number, complement, block, unit, floor, CEP or condominium changed | stays. **Released addresses end** and open requests are cancelled: nothing opens from that instant (criterion 29) | who needs the address asks again |
 | Reservado | stays, with the mark, and takes no new request | |
 | Vendido, Alugado, Fora do mercado | out | back at Disponível, it appears again |
 | Sale authorization ended, expired, or lost its file | out | with it in force, it appears again |
@@ -161,7 +162,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 | An account left "Quem vê" | out for that account. **Its released address ends** and its open request is cancelled, at once (criterion 29). The others keep theirs | chosen again, it sees the offer; the address does not open again |
 | Plain restore of a backup | every offer is out. **Every released address ends** and every open request is cancelled (criterion 42) | the captor confirms, and the offer appears; the addresses do not open again |
 | Taken out of the catalogue | the offer is **closed** | only by offering again, with another id |
-| Property removed, or left the account | **closed**, with the copy erased | restored, it does not come back alone |
+| Property removed, or left the account | **closed**, with the copy erased. One that our team holds stays held, out of everywhere, and its requests and releases end the same (criterion 34) | restored, it does not come back alone |
 | Only owner anonymized | **closed**, erased in the same transaction | never |
 | Account erased | **closed** | never |
 
@@ -171,7 +172,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 
 ## 5. Finding
 
-22. **List:** 12 for each page. **State and city are required:** without them nothing is listed. The options are the cities with something that the reader may see.
+22. **List:** 12 for each page. **State and city are required:** without them nothing is listed. The options are the cities with something that the reader may see. Reading them passes every offer of the catalogue through the gate, which is good for some thousands; before 10,000, measure it.
 
 | Filter | In the address | Rule |
 |---|---|---|
@@ -213,12 +214,12 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 
 29. **Opening it** is an action with a record of its own, one line for each account and day, and an audit record in the account of who opens. The screen shows the address with "Endereço liberado para você até 26/01/2027. Não repasse." It leaves the memory of the page after 5 minutes, as the registry number does.
     - **The day and the audit record are stored before the address is answered:** if storing fails, no address leaves. In this order: (1) the address is read, in **one** statement with the gate, the number of the reader in the offer and the authorization of every day since the request, and with any of them old there is no address; (2) in one transaction, the row of the request is locked, its state and its three numbers are checked again, and the day and the audit are stored; (3) after the commit, the answer.
-    - **The release ends, and never opens again,** by: its date; "Encerrar acesso" of the captor; the closing of the offer; another authorization in the place of the one confirmed, or another signed file in it; a change of the owners; **a change of any address column of criterion 25** (`floor` is not one), also of a corrected typing; the asker taken out of "Quem vê"; or when either account no longer takes part. Who still needs the address asks again.
+    - **The release ends, and never opens again,** by: its date; "Encerrar acesso" of the captor; the closing of the offer; another authorization in the place of the one confirmed, or another signed file in it; a change of the owners; **a change of any part of the address that a release shows** (the columns of criterion 25, `floor`, `district`, `city` and `state`), also of a corrected typing; the asker taken out of "Quem vê"; or when either account no longer takes part. Who still needs the address asks again.
     - **At once, without any tolerance:** another authorization or another file in it, a change of the owners, a change of the address, leaving "Quem vê", and what **our team** does to either account: suspending the account, suspending or refusing the CRECI (release 5), blocking the catalogue. Undone one second later, the address still does not open. Two numbers do it, both only of the server:
-        - **of the reader in the offer,** `epoch` of `properties.catalogue_accesses`: a line for each account that asked for that offer. It goes up, in the same transaction, for **every** reader when the owners change, when an address column changes, when another authorization becomes the one in force for sale, when its signed file changes or when it is confirmed (criterion 12); and for **each one who is out of the new audience** when "Quem vê" changes, also from "Todos os corretores" to chosen ones;
+        - **of the reader in the offer,** `epoch` of `properties.catalogue_accesses`: a line for each account that asked for that offer. It goes up, in the same transaction, for **every** reader when the owners change, when a part of the address changes, `floor` too, when another authorization becomes the one in force for sale, when its signed file changes or when it is confirmed (criterion 12); and for **each one who is out of the new audience** when "Quem vê" changes, also from "Todos os corretores" to chosen ones;
         - **of the account,** `access_epoch` of `auth.workspaces`: it goes up in the transaction of the suspension of the account, of the suspension or refusal of the CRECI and of the block, also when a script does it. Lifting any of them does not bring it down.
       The request keeps the three numbers of when it was made: reader in the offer, captor and asker. It is only released, and only opens, while the three are equal. `property.offer_access_ended` in the outbox, with `offer_id`, `reader_workspace_id`, `epoch` (the number after it went up) and `cause`, lets its consumer write `cancelled` or `ended` afterwards. **It ends only the requests whose number of the reader is smaller than `epoch`:** the event may be late, and a request made after it is valid.
-    - **An authorization that takes the place by its first day** has no transaction. So opening and releasing also ask, `ReleasedAddress` and `OfferAccess::current` from the day of the request, that the authorization confirmed was the one in force on every day since the request: one that took its place, even for a day, ended the release.
+    - **An authorization that takes the place by its first day** has no transaction. So opening and releasing also ask, `ReleasedAddress` and `OfferAccess::current` from the day of the request, that the authorization confirmed was the one that counted on every day since the request: one that took its place, even for a day, ended the release. The same one that only ended, expired or is without its file ends nothing: the gate closes the address meanwhile, and it opens again when the authorization does (criterion 18).
     - **With a tolerance of up to 5 minutes, only for who leaves by their own will or for an item missing in the profile:** changing the profile or the situation of the CRECI, changing one of the checked data, or asking to close the account. A routine of `catalogue`, when the API starts and every 5 minutes, writes `cancelled` in what is open and `ended` in what is released with an account that does not take part now. The same routine closes what is past its date, an open request after `expires_at` and a release after `released_until`, with the cause `date`. Who leaves and is back between two rounds keeps the release, **also when somebody tried to open meanwhile:** that attempt reads the 404 and writes nothing. While they were out, nothing opened.
     - **Out of the list** (`CATALOGUE_WORKSPACES`) only changes when the API starts, and the first round of the routine ends **before the API answers anything**.
     - **With `CATALOGUE_ENABLED` off, no released address opens,** by any route. Nothing ends by it: when it is on again, the address opens if its date did not pass and nothing above happened meanwhile. The days that it was off are not given back. While it is off, the numbers go on going up and the routine goes on running, without counting the switch as a reason: otherwise who left and came back would have the whole time off as tolerance, and not 5 minutes. Emptying the list is not the way to turn it off: that ends the releases.
@@ -245,8 +246,8 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 | Different properties opened | 60 a day for each account | `CATALOGUE_OPENED_PER_DAY` |
 | Different properties opened | 400 in 30 days for each account | `CATALOGUE_OPENED_PER_30_DAYS` |
 | Results for a search | 120: page 11 does not exist, and the total above it is "mais de 120" | none |
-| Cover | only of a property shown or opened to the account that day | none |
-| Photos beyond the cover | only of a property that the account opened that day | none |
+| Cover | only of a property shown or opened to the account that day or the day before, so a page opened just before midnight keeps its photos | none |
+| Photos beyond the cover | only of a property that the account opened that day or the day before | none |
 | Largest photo | 1,024 px | none |
 | Photos sent at a time | **10, of the catalogue alone.** The 20 of S 38 are of the sites: visitors of a site never stop the catalogue, nor the other way | none |
 | Export, print page, list by captor, file | do not exist | |
@@ -267,7 +268,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 33. **Warning and block.**
     - At 80% of **any** number, of the day or of the 30 days, the API writes one line in the log, once for each account, number and day, with the id of the account, the name of the number and the total. So who stays every day just under the number of the day is seen by the one of the 30 days. A query of `docs/ops/` lists the accounts by the total of the 30 days.
     - **Who copies is blocked in the catalogue alone:** `catalogue.blocks`, written only by a script of `docs/ops/`. The API may only read it. A blocked account does not take part (criterion 1): it looks at nothing, its offers are out and its released addresses end. It does not depend on the list, does not touch the site nor the check of the CRECI, and ends only by the script. The person reads "O catálogo está fechado para você. Fale com o suporte." †
-34. **Holding one offer:** `held_at` in the offer, written only by a script of `docs/ops/`, as the suspension of an account: the API has no permission to change it. The captor reads "Fora: em análise pelo Imobflix." and the way to the support. **Holding and letting go each update, at once, the list of offers held kept outside the database** (criterion 42), with the id, the day and the last step. Applying it after a restore repeats the last step: it also lets go the one let go after the copy.
+34. **Holding one offer:** `held_at` in the offer, written only by a script of `docs/ops/`, as the suspension of an account: the API has no permission to change it. The captor reads "Fora: em análise pelo Imobflix." and the way to the support. **While it is held the captor does not take it out,** by any way: offered again, it would be another offer without the hold. The answer is "Este imóvel está em análise pelo Imobflix e não pode sair do catálogo agora." † Removing the property is always possible, and restoring it finds the offer still held, with the texts to check again. **Holding and letting go each update, at once, the list of offers held kept outside the database** (criterion 42), with the id, the day and the last step. Applying it after a restore repeats the last step: it also lets go the one let go after the copy.
 
 ## 8. Server
 
@@ -380,7 +381,7 @@ catalogue.blocks                            only read by the API
 | `GET /api/catalogue/places` | cities, and types and districts of one city |
 | `GET /api/catalogue/offers` | one page, with `total` up to 120 and `has_more` |
 | `GET /api/catalogue/offers/{offer_id}` | one offer, `is_mine`, and the own request to it |
-| `GET /api/catalogue/offers/{offer_id}/photos/{catalogue_key}/{width}` | WebP, streamed after the gate |
+| `GET /api/catalogue/offers/{offer_id}/photos/{catalogue_key}/{width}` | WebP, after the gate. Read whole: 1,024 px at most, and 10 at a time (criterion 31) |
 | `GET /api/catalogue/desk` | the own properties: offered, out with the reason, and what may be offered |
 | `GET`/`PUT`/`DELETE /api/catalogue/desk/{property_id}` | texts, photos and audience; offer or change; take out |
 | `POST /api/catalogue/desk/confirm` | after a plain restore, puts back the offers **to all** of the list sent, each with its `version`. One to chosen ones in the list: 422, and nothing changes |
@@ -402,7 +403,7 @@ catalogue.blocks                            only read by the API
 | Variable | Effect |
 |---|---|
 | `CATALOGUE_ENABLED` | needs `PROPERTIES_ENABLED`. Off: routes 404, nothing on screen and no released address opens; back on, the ones whose date did not pass open again (criterion 29). What was stored is still refreshed, closed, erased and restored |
-| `CATALOGUE_WORKSPACES` | the accounts of the list, separated by commas, each as `id:UF-number`, for example `…:GO-12345`, with the CRECI that our team looked at. A number of only zeros is refused. **An account whose CRECI is not the one of its item does not take part:** the profile is typed by the person. Empty: none. **`*` is refused, and the API does not start with it,** until release 5 is on. The same CRECI in two accounts is refused too: one of the two was not checked. An account enters after the steps of S 50, without opening the card |
+| `CATALOGUE_WORKSPACES` | the accounts of the list, separated by commas, each as `id:UF-number`, for example `…:GO-12345`, with the CRECI that our team looked at. **A company goes with "-J",** `…:GO-12345-J`, as the screens show it: without it the company does not take part, and with it a person of the same number may too. A number of only zeros is refused. **An account whose CRECI is not the one of its item does not take part:** the profile is typed by the person. Empty: none. **`*` is refused, and the API does not start with it,** until release 5 is on. The same CRECI in two accounts is refused too: one of the two was not checked. An account enters after the steps of S 50, without opening the card |
 | the five of criterion 31 | the numbers to begin with |
 
 ### Personal data
@@ -546,13 +547,14 @@ Beside the rules above, which are criteria too:
 
 | What | Part |
 |---|---|
-| Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction, and whether a barred CRECI takes part (it does not) | C, with the check of the CRECI of release 5 |
+| Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction, and whether a barred CRECI takes part (it does not) | C, with the check of the CRECI of release 5. **Pending:** `postgres_catalogue_broker_repository.rs` has `raise_access_epoch`, which nobody calls yet, and says in `find` where who is barred is told apart |
 | The consumer of `property.offer_closed` runs also with `CATALOGUE_ENABLED` off: a property is removed and erased all the same, and an event left there holds the erasure of its account | F |
 | `BrokerDirectory::member_of` and `member_names`, over `auth.members`: the member that is not deleted, of this person in this account; and the names of all of them, also of who left, for `answered_by` | C |
 | `OfferDesk::properties_of_codes`, the property and the title of a request received, also after the offer was taken out; and `to_confirm`, how many offers wait after a plain restore | B1 |
-| The missing item `creci_check`, of a CRECI that our team suspended or refused | C |
+| The missing item `creci_check`, of a CRECI that our team suspended or refused | C, with the check of the CRECI. **Pending:** the same `find` says where |
 | Ending every live request after the restore that keeps the data of now | T2, done in `restore-keep.sql` |
 | Going back to a version from before the catalogue and then forward again: the tables are new and empty, so the lists of blocked accounts and of offers held, kept outside the database, are applied again before the site opens | G |
+| **B2 is not turned on without B1:** only B1 raises the number of a reader when the authorization, an owner, the address or "Quem vê" changes. Without it, an address released before goes on opening after them | F |
 | `WAITING` in `backend/app/src/tests.rs`: it leaves with the consumers of the two events. **B1 is not turned on before that:** an event that nobody consumes stays in the queue, and holds the erasure of the account | F |
 | The two tests that say that every route is 404 prove little. Each part takes its routes out of them and puts in their place the accounts A to E of section 9 | A1, A2 |
 

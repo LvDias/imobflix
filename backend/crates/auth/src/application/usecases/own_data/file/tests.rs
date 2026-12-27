@@ -36,6 +36,7 @@ fn data(name: &str) -> OwnData {
             .map(|kind| PersonEvent::new(kind, Uuid::nil(), None, NOW))
             .to_vec(),
         dashboards: Vec::new(),
+        of_other_modules: Vec::new(),
     }
 }
 

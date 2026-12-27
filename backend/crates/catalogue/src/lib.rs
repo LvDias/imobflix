@@ -1,6 +1,3 @@
-// shortcut: every route still answers 404 and leaves the contract unread. It goes away with the last handler.
-#![allow(dead_code)]
-
 mod application;
 mod context;
 mod enterprise;
@@ -17,7 +14,10 @@ pub use application::ports::{
 };
 pub use application::switches::{CatalogueSwitches, Creci, ListedAccount, ReadingLimits};
 pub use context::{CatalogueContext, CataloguePorts};
+pub use infra::database::{OwnCatalogue, OwnRequest, own_catalogue};
+pub use infra::events::{OfferEndedConsumer, end_requests};
 pub use infra::http::{ApiDoc, router};
+pub use infra::jobs::{clean_up, erase_old_readings, keep_ending_requests};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

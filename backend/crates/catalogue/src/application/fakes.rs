@@ -30,6 +30,8 @@ pub struct InMemoryCatalogue {
     pub offers: Mutex<Vec<Offer>>,
     /// By offer, only of the ones to chosen accounts.
     pub audiences: Mutex<BTreeMap<Uuid, Vec<Uuid>>>,
+    /// How many times the captors of a page were read.
+    pub pages_of_captors: Mutex<u32>,
     /// By key, with the bytes of every width.
     pub photos: Mutex<BTreeMap<Uuid, Vec<u8>>>,
     pub addresses: Mutex<BTreeMap<Uuid, FullAddress>>,
@@ -38,7 +40,7 @@ pub struct InMemoryCatalogue {
     /// By account.
     pub desk: Mutex<Vec<(Uuid, DeskDraft)>>,
     /// Who searched, and for how many.
-    pub searches: Mutex<Vec<(Uuid, u32)>>,
+    pub searches: Mutex<Vec<(Uuid, Creci)>>,
 }
 
 fn locked<T>(value: &Mutex<T>) -> Result<MutexGuard<'_, T>, UseCaseError> {
@@ -94,16 +96,6 @@ impl BrokerDirectory for InMemoryCatalogue {
             })
         };
         Ok(brokers.iter().filter(is_listed).cloned().collect())
-    }
-
-    async fn by_creci(
-        &self,
-        listed: &[ListedAccount],
-        creci: &Creci,
-    ) -> Result<Option<Broker>, UseCaseError> {
-        let mut found = self.taking_part(listed).await?;
-        found.retain(|broker| broker.creci == *creci);
-        Ok(found.pop().filter(|_| found.is_empty()))
     }
 
     async fn member_of(
@@ -234,6 +226,21 @@ impl OfferReader for InMemoryCatalogue {
             code_number: offer.card.code_number,
             is_reserved: offer.card.is_reserved,
         }))
+    }
+
+    async fn captors_of(
+        &self,
+        reader: &CatalogueReader,
+        offer_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, OfferCaptor>, UseCaseError> {
+        *locked(&self.pages_of_captors)? += 1;
+        let mut captors = BTreeMap::new();
+        for id in offer_ids {
+            if let Some(captor) = self.captor_of(reader, *id).await? {
+                captors.insert(*id, captor);
+            }
+        }
+        Ok(captors)
     }
 }
 
@@ -410,8 +417,14 @@ impl CatalogueLimits for InMemoryCatalogue {
         Ok(())
     }
 
-    async fn creci_search(&self, workspace_id: Uuid, count: u32) -> Result<(), UseCaseError> {
-        locked(&self.searches)?.push((workspace_id, count));
+    async fn creci_search(&self, workspace_id: Uuid, crecis: &[Creci]) -> Result<(), UseCaseError> {
+        let mut searches = locked(&self.searches)?;
+        for creci in crecis {
+            let search = (workspace_id, creci.clone());
+            if !searches.contains(&search) {
+                searches.push(search);
+            }
+        }
         Ok(())
     }
 }

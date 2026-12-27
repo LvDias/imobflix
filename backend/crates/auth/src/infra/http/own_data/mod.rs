@@ -53,6 +53,7 @@ pub fn router(context: &AuthContext) -> Router {
             )),
             own_data_repository: own_data,
             own_dashboards: context.own_dashboards.clone(),
+            own_records: context.own_records.clone(),
             storage: context.storage.clone(),
             current_password: context.current_password_check(),
             codes: context.two_factor_codes(),

@@ -51,6 +51,7 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::catalogue_epoch::{self, Cause};
 use super::photo_row::{self, PhotoRow};
 use super::postgres_property_repository::insert_event;
 use super::postgres_registry_number_repository::context;
@@ -383,6 +384,8 @@ pub async fn move_owner(
     .bind(removed)
     .fetch_all(&mut *conn)
     .await?;
+    let cause = Cause::AuthorizationOrOwner;
+    catalogue_epoch::raise(conn, workspace_id, &moved, cause).await?;
     moved.extend(rentals::move_party(conn, workspace_id, [kept, removed]).await?);
     advance(conn, workspace_id, &moved, now).await?;
     authorizations::move_signer(conn, workspace_id, [kept, removed]).await
@@ -424,6 +427,9 @@ pub async fn erase_owner(
     .bind(&left)
     .fetch_all(&mut *conn)
     .await?;
+    // The ones that nobody else owns lose the offer in `empty`.
+    let cause = Cause::AuthorizationOrOwner;
+    catalogue_epoch::raise(conn, workspace_id, &shared, cause).await?;
     let party = rentals::erase_party(conn, workspace_id, contact_id).await?;
     let changed = [shared.as_slice(), &party.property_ids].concat();
     advance(conn, workspace_id, &changed, now).await?;

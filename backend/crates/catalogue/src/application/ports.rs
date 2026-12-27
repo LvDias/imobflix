@@ -42,7 +42,8 @@ pub struct Broker {
     pub professional_name: String,
     pub creci: Creci,
     pub is_company: bool,
-    pub cities: Vec<City>,
+    /// As typed in the profile, which has no state for them.
+    pub cities: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,13 +77,6 @@ pub trait BrokerDirectory: Send + Sync {
     ///
     /// The first two are the join of `PostgresPublicBrokerRepository::profile`, in `auth`.
     async fn taking_part(&self, listed: &[ListedAccount]) -> Result<Vec<Broker>, UseCaseError>;
-
-    /// `None` for one that does not exist, does not take part, or is of two of them.
-    async fn by_creci(
-        &self,
-        listed: &[ListedAccount],
-        creci: &Creci,
-    ) -> Result<Option<Broker>, UseCaseError>;
 
     /// The member of this person in the own account, for the columns of who did it. `None` for who left it.
     async fn member_of(
@@ -284,11 +278,19 @@ pub trait OfferReader: Send + Sync {
         width: u32,
     ) -> Result<Option<Vec<u8>>, UseCaseError>;
 
+    /// Also of an offer of the reader: who asks for the address refuses the own one.
     async fn captor_of(
         &self,
         reader: &CatalogueReader,
         offer_id: Uuid,
     ) -> Result<Option<OfferCaptor>, UseCaseError>;
+
+    /// The same for the offers of a page, in one reading. One that the reader does not see is not in the answer.
+    async fn captors_of(
+        &self,
+        reader: &CatalogueReader,
+        offer_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, OfferCaptor>, UseCaseError>;
 }
 
 /// The columns of criterion 25, read from the property at each opening and never stored.
@@ -509,8 +511,8 @@ pub struct AccessNumber {
     pub epoch: i64,
     /// Of the last time that it went up.
     pub cause: Option<EpochCause>,
-    /// The authorization confirmed was the one in force on every day since the one asked about. One that takes the place
-    /// by its first day raises no number.
+    /// The authorization confirmed was the one that counted on every day since the one asked about, in force or not. One
+    /// that takes the place by its first day raises no number.
     pub had_authorization: bool,
 }
 
@@ -530,12 +532,15 @@ pub trait OfferAccess: Send + Sync {
     ) -> Result<Option<AccessNumber>, UseCaseError>;
 }
 
+/// The number of `auth`, which counts it.
+pub const CRECIS_PER_DAY: usize = 20;
+
 /// Over the limiter of `auth`. Past the number, `UseCaseError` says until when.
 #[async_trait]
 pub trait CatalogueLimits: Send + Sync {
     /// 30 a minute for each person: the pages of the list and the options of its filters, together.
     async fn page_of_list(&self, user_id: Uuid) -> Result<(), UseCaseError>;
 
-    /// 20 a day for each account.
-    async fn creci_search(&self, workspace_id: Uuid, count: u32) -> Result<(), UseCaseError>;
+    /// `CRECIS_PER_DAY` for each account, all of them or none. One that it searched today does not count again.
+    async fn creci_search(&self, workspace_id: Uuid, crecis: &[Creci]) -> Result<(), UseCaseError>;
 }

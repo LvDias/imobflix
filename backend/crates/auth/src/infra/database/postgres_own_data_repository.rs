@@ -270,6 +270,7 @@ impl OwnDataRepository for PostgresOwnDataRepository {
             sessions: self.sessions(user_id, now).await?,
             events,
             dashboards: Vec::new(),
+            of_other_modules: Vec::new(),
         }))
     }
 

@@ -14,6 +14,15 @@ pub struct CatalogueContext {
     pub ports: CataloguePorts,
 }
 
+impl CatalogueContext {
+    /// For what is not a route, and asks who takes part also while the catalogue is off.
+    pub(crate) fn as_if_on(&self) -> Self {
+        let mut context = self.clone();
+        context.switches.is_enabled = true;
+        context
+    }
+}
+
 #[derive(Clone)]
 pub struct CataloguePorts {
     pub brokers: Arc<dyn BrokerDirectory>,

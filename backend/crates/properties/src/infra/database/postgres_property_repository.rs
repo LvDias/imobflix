@@ -7,6 +7,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::captor_notice::{Told, tell_captor};
+use super::catalogue_epoch;
 use super::ownership;
 use super::postgres_rental_repository::has_rental_in_force;
 use super::postgres_side_request_repository::cancel_open;
@@ -563,10 +564,11 @@ impl PropertyRepository for PostgresPropertyRepository {
         if change.kind == HistoryKind::Removed {
             let member_id = Some(change.member_id);
             cancel_open(&mut tx, after.workspace_id, &[after.id], member_id).await?;
-            site_listing_copy::erase(&mut tx, after.workspace_id, &[after.id]).await?;
+            site_listing_copy::remove(&mut tx, after.workspace_id, after.id).await?;
         }
         site_listing_copy::refresh(&mut tx, after.workspace_id, after.id).await?;
         let (before, after) = (&change.before, &change.after);
+        catalogue_epoch::raise_moved(&mut tx, before, after).await?;
         record_event(&mut tx, change.kind, before, after, change.member_id).await?;
         let prices = before.data().price_changes(after.data());
         let sections = before.data().changed_sections(after.data());
