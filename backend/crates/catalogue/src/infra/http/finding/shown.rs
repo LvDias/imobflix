@@ -125,7 +125,7 @@ impl From<ShownOffer> for CatalogueOfferDto {
             furnished: offer.furnished,
             private_bathroom: offer.private_bathroom,
             photos: photos.map(|one| photo(offer_id, one)).collect(),
-            captor_cities: captor.cities.into_iter().map(Into::into).collect(),
+            captor_cities: captor.cities,
             offered_on: offer.offered_on.to_string(),
             is_mine,
             holds: holds.map(Into::into).collect(),

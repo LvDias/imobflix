@@ -162,7 +162,7 @@ pub struct CatalogueOfferDto {
     /// The cover is the first.
     photos: Vec<CataloguePhotoDto>,
     /// Where the captor works.
-    captor_cities: Vec<CatalogueCityDto>,
+    captor_cities: Vec<String>,
     /// The day that it came to the catalogue.
     #[schema(format = Date)]
     offered_on: String,

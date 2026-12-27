@@ -10,7 +10,7 @@ use time::macros::date;
 use super::*;
 use crate::application::door::{ACT, LOOK};
 use crate::application::ports::{
-    AreaUnit, Broker, CataloguePhoto, Category, City, DeskDraft, DeskOffer, DeskRow, ImageSize,
+    AreaUnit, Broker, CataloguePhoto, Category, DeskDraft, DeskOffer, DeskRow, ImageSize,
     MissingItem, Offer, OfferAudience, OfferCard,
 };
 use crate::application::switches::{Creci, ReadingLimits};
@@ -130,10 +130,7 @@ impl World {
                 professional_name: format!("Pessoa Inventada {at}"),
                 creci,
                 is_company: false,
-                cities: vec![City {
-                    state: "GO".into(),
-                    name: "Goiânia".into(),
-                }],
+                cities: vec!["goiânia".into()],
             });
             let accepted = sqlx::query(
                 "INSERT INTO catalogue.participants VALUES ($1, '+5562900000001', 1, now(), $1, 1)",

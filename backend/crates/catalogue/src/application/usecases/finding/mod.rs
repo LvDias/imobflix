@@ -75,11 +75,13 @@ impl Finding {
         self.limits.page_of_list(actor.user_id()).await?;
         let places = self.offers.places(&entered.reader, city.as_ref()).await?;
         let own = captor(&entered.brokers, actor.workspace_id())?;
-        let mut of_profile = own.cities.iter();
-        let first_city = of_profile
-            .find(|city| places.cities.contains(city))
-            .or(places.cities.first())
-            .cloned();
+        let named = |name: &String| {
+            let name = name.to_lowercase();
+            let mut cities = places.cities.iter();
+            cities.find(|city| city.name.to_lowercase() == name)
+        };
+        let first_city = own.cities.iter().find_map(named);
+        let first_city = first_city.or(places.cities.first()).cloned();
         Ok(ShownPlaces { places, first_city })
     }
 

@@ -39606,7 +39606,7 @@
               "captor_cities": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/CatalogueCityDto"
+                  "type": "string"
                 },
                 "description": "Where the captor works."
               },

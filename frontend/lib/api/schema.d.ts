@@ -6583,7 +6583,7 @@ export interface components {
             /** Format: int32 */
             built_in?: number | null;
             /** @description Where the captor works. */
-            captor_cities: components["schemas"]["CatalogueCityDto"][];
+            captor_cities: string[];
             /** Format: int64 */
             condominium_fee_cents?: number | null;
             description?: string | null;

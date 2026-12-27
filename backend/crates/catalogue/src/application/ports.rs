@@ -42,7 +42,8 @@ pub struct Broker {
     pub professional_name: String,
     pub creci: Creci,
     pub is_company: bool,
-    pub cities: Vec<City>,
+    /// As typed in the profile, which has no state for them.
+    pub cities: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
