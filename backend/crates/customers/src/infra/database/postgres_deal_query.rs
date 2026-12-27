@@ -112,6 +112,7 @@ struct CardRow {
     possible_duplicate: bool,
     held_until: Option<Date>,
     contact_role: Option<String>,
+    waiting_name: Option<String>,
     waiting_since: Option<OffsetDateTime>,
     last_movement_at: OffsetDateTime,
     updated_at: OffsetDateTime,
@@ -162,6 +163,7 @@ impl TryFrom<CardRow> for DealCard {
                 .contact_role
                 .map(|role| stored("deal_parties.role", PartyRole::parse(&role)))
                 .transpose()?,
+            waiting_name: row.waiting_name,
             waiting_since: row.waiting_since,
             last_movement_at: row.last_movement_at,
             updated_at: row.updated_at,
@@ -349,9 +351,11 @@ async fn cards(
     ids: &[Uuid],
     filter: &DealFilter,
 ) -> Result<Vec<DealCard>, UseCaseError> {
-    let waiting_since = match filter.new_since {
-        Some(_) => format!("(SELECT min(l.received_at){UNANSWERED})"),
-        None => "NULL::timestamptz".into(),
+    let [waiting_name, waiting_since] = match filter.new_since {
+        Some(_) => ["c.name", "l.received_at"].map(|column| {
+            format!("(SELECT {column}{UNANSWERED} ORDER BY l.received_at, l.id LIMIT 1)")
+        }),
+        None => ["NULL::text", "NULL::timestamptz"].map(String::from),
     };
     let main_name = shown_name("c", "d.closed_on IS NOT NULL", scope);
     let sql = format!(
@@ -371,7 +375,7 @@ async fn cards(
           AND h.deal_id = d.id AND h.status = 'held') AS held_until, \
          (SELECT p.role FROM customers.deal_parties p WHERE p.workspace_id = d.workspace_id \
           AND p.deal_id = d.id AND p.contact_id = $3) AS contact_role, \
-         {waiting_since} AS waiting_since, \
+         {waiting_name} AS waiting_name, {waiting_since} AS waiting_since, \
          {LAST_MOVEMENT} AS last_movement_at, d.updated_at \
          FROM unnest($2::uuid[]) WITH ORDINALITY AS picked (id, place) \
          JOIN customers.deals d ON d.id = picked.id AND d.workspace_id = $1 AND d.deleted_at IS NULL \

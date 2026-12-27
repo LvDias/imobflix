@@ -30,6 +30,7 @@ pub fn card(stage_kind: StageKind, last_movement_at: OffsetDateTime) -> DealCard
         possible_duplicate: false,
         held_until: None,
         contact_role: None,
+        waiting_name: None,
         waiting_since: None,
         last_movement_at,
         updated_at: last_movement_at,

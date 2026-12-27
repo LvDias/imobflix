@@ -49,6 +49,7 @@ export const stoppedDeal = (id: string, days: number): Schemas["DealCardDto"] =>
 export const newLead = (id: string, waited: number): Schemas["DealCardDto"] => ({
   ...stoppedDeal(id, 0),
   stopped_days: null,
+  waiting_name: `Cliente ${id}`,
   waiting_since: new Date(Date.now() - waited).toISOString(),
 });
 

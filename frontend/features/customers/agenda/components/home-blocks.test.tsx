@@ -476,6 +476,13 @@ describe("Início", () => {
       expect(block.compareDocumentPosition(today)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
+    it("names who wrote, and not the main customer of the deal", async () => {
+      serveLeads((request) => pageOf(request, [{ ...newLead("0", minute), property_title: null, waiting_name: "Vendedora Inventada" }]));
+      home();
+      const block = await screen.findByRole("region", { name: "Contatos novos pelo site (1)" });
+      expect(within(block).getByRole("listitem")).toHaveTextContent("Vendedora InventadaNegócio de Cliente 0Espera há 1 minuto");
+    });
+
     it("is not there with nobody waiting, and is not asked for who does not see customers", async () => {
       const asked = serveLeads((request) => pageOf(request, []));
       const none = home();

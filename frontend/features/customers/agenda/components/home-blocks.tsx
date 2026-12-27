@@ -319,7 +319,7 @@ export function NewLeadsBlock() {
       <ul ref={listRef} className="divide-y">
         {leads.data?.rows.map((deal) => (
           <li key={deal.id} tabIndex={-1} className="space-y-1 py-3 text-sm">
-            <p className="text-base font-semibold wrap-anywhere md:text-sm">{deal.customer.name}</p>
+            <p className="text-base font-semibold wrap-anywhere md:text-sm">{deal.waiting_name ?? deal.customer.name}</p>
             <p>
               <DealLink
                 deal={{ id: deal.id, property_title: deal.property_title || `Negócio de ${deal.customer.name}` }}

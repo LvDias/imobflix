@@ -104,7 +104,8 @@ pub struct DealCard {
     pub held_until: Option<Date>,
     /// Of the customer of `DealFilter::contact_id`, and only in the list.
     pub contact_role: Option<PartyRole>,
-    /// The first entry that nobody acted on. Only in the list with `DealFilter::new_since`.
+    /// Who wrote the first entry that nobody acted on, and when. Only in the list with `DealFilter::new_since`.
+    pub waiting_name: Option<String>,
     pub waiting_since: Option<OffsetDateTime>,
     pub last_movement_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,

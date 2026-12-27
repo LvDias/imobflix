@@ -6,7 +6,7 @@ use time::Duration;
 use super::*;
 use crate::application::audit::{duplicate_dismissed, lead_form_event};
 use crate::application::ports::fakes::InMemoryPropertyDirectory;
-use crate::application::queries::{DealFilter, DealQuery, DealSort};
+use crate::application::queries::{DealCard, DealFilter, DealQuery, DealSort};
 use crate::application::repositories::traits::{LeadFormRepository, SiteSubmission};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactData, Lead, LeadData, LeadForm, Utm};
@@ -349,7 +349,11 @@ struct NewLeads {
 }
 
 impl NewLeads {
-    async fn seen_by(&self, scope: Scope) -> Vec<(Uuid, OffsetDateTime)> {
+    async fn cards(&self) -> Vec<DealCard> {
+        self.cards_of(Scope::everything_in(self.workspace_id)).await
+    }
+
+    async fn cards_of(&self, scope: Scope) -> Vec<DealCard> {
         let filter = DealFilter {
             new_since: Some(clock::now() - Duration::days(7)),
             ..DealFilter::default()
@@ -359,6 +363,11 @@ impl NewLeads {
         let (cards, totals) = self.query.list(scope, &filter, sort, page).await.unwrap();
         assert_eq!(totals.total, cards.len() as u64);
         cards
+    }
+
+    async fn seen_by(&self, scope: Scope) -> Vec<(Uuid, OffsetDateTime)> {
+        self.cards_of(scope)
+            .await
             .iter()
             .map(|card| (card.id, card.waiting_since.unwrap()))
             .collect()
@@ -522,6 +531,37 @@ async fn a_follow_up_of_one_deal_keeps_the_lead_of_the_other_deal_of_the_person(
         let sql = "UPDATE customers.follow_ups SET deleted_at = now() WHERE workspace_id = $1 AND deal_id = $2";
         new.run(sql, purchase).await;
         assert_eq!(new.ids().await, [purchase, sale]);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_name_is_of_who_wrote_and_not_of_the_main_customer(pool: PgPool) {
+    let (site, new) = new_leads(&pool).await;
+    let main = insert_contact(&pool, new.workspace_id, "Ana Inventada").await;
+    sqlx::query("UPDATE customers.contacts SET whatsapp = '+5562900000009' WHERE id = $1")
+        .bind(main.id())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let writer = insert_contact(&pool, new.workspace_id, "Bia Inventada").await;
+    let deal = insert_deal(&pool, &[&main, &writer]).await;
+    for (role, intent) in [("co_buyer", LeadIntent::Buy), ("seller", LeadIntent::Sell)] {
+        sqlx::query("UPDATE customers.deal_parties SET role = $1 WHERE contact_id = $2")
+            .bind(role)
+            .bind(writer.id())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let lead = site.lead(KNOWN, intent);
+        site.repository.receive(&lead).await.unwrap();
+        let [card] = &new.cards().await[..] else {
+            panic!("one deal");
+        };
+        assert_eq!(card.id, deal.id());
+        assert_eq!(card.customer_name, "Ana Inventada");
+        assert_eq!(card.waiting_name.as_deref(), Some("Bia Inventada"));
+        let sql = "UPDATE customers.leads SET deleted_at = now() WHERE workspace_id = $1 AND deal_id = $2";
+        new.run(sql, deal.id()).await;
     }
 }
 

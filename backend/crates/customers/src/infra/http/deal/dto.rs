@@ -132,6 +132,9 @@ pub struct DealCardDto {
     /// Only in listDeals with contact_id: the role of that customer in this deal.
     #[serde(skip_serializing_if = "Option::is_none")]
     contact_role: Option<PartyRoleDto>,
+    /// Only in listDeals with new_leads: who wrote at waiting_since, who may not be the main customer of the deal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    waiting_name: Option<String>,
     /// Only in listDeals with new_leads: when the person wrote, the first time that nobody acted on.
     #[serde(
         with = "time::serde::rfc3339::option",
@@ -174,6 +177,7 @@ impl From<CardView> for DealCardDto {
             possible_duplicate: card.possible_duplicate,
             held_until: card.held_until.map(|date| date.to_string()),
             contact_role: card.contact_role.map(Into::into),
+            waiting_name: card.waiting_name,
             waiting_since: card.waiting_since,
             is_late: view.is_late,
             stopped_days: view.stopped_days,

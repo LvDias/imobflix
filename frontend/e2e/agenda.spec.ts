@@ -59,6 +59,7 @@ const newLeads = [51 * 60, 26 * 60, 200, 45, 1, 0].map((minutes, index) => ({
   customer: { contact_id: `novo-${index}`, name: `Visitante Inventado de Nome Bastante Comprido ${index}` },
   property_title: index === 1 ? null : `Apartamento Exemplo ${index}`,
   stopped_days: null,
+  waiting_name: `Visitante Inventado de Nome Bastante Comprido ${index}`,
   waiting_since: new Date(Date.UTC(2026, 11, 22, 15) - minutes * 60_000).toISOString(),
 }));
 

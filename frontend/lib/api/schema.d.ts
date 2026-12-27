@@ -7245,6 +7245,8 @@ export interface components {
             value_cents?: number | null;
             /** Format: int64 */
             version: number;
+            /** @description Only in listDeals with new_leads: who wrote at waiting_since, who may not be the main customer of the deal. */
+            waiting_name?: string | null;
             /**
              * Format: date-time
              * @description Only in listDeals with new_leads: when the person wrote, the first time that nobody acted on.

@@ -41401,6 +41401,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "waiting_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only in listDeals with new_leads: who wrote at waiting_since, who may not be the main customer of the deal."
+          },
           "waiting_since": {
             "type": [
               "string",
