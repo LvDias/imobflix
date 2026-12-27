@@ -29,8 +29,9 @@ const liftedClass =
   "data-lifted:absolute data-lifted:z-20 data-lifted:min-h-min data-lifted:border-ring data-lifted:shadow-xl data-lifted:transition-none data-lifted:[grid-area:auto]";
 
 /** The one category or stage of a card. The name comes from the lists of now, is never saved, and leaves with the access. */
-function useOnlyOne({ filter }: Card) {
-  const { book_id, category_id, stage_id } = filter ?? {};
+function useOnlyOne({ filter }: Card, isShown: boolean) {
+  // Without access nothing is asked: a refusal would also drop what the other pages keep.
+  const { book_id, category_id, stage_id } = (isShown && filter) || {};
   const categories = useCategories(category_id && book_id ? book_id : undefined);
   const stages = useStages(Boolean(stage_id));
   const nameIn = (list: { id: string; name: string }[] | undefined, id: string) => list?.find((each) => each.id === id)?.name;
@@ -74,8 +75,7 @@ export function PanelCardBox({
   const period = numbers?.state === "ok" && card.source !== "credit_card" && periodText(numbers, card);
   // Resumo, in Financeiro, has numbers with these names that also add what is still pending.
   const settled = period && card.source === "finance_results" && (card.filter?.with_pending ? "efetivado e pendente" : "efetivado");
-  const chosenOne = useOnlyOne(card);
-  const onlyOne = (numbers ? numbers.state === "ok" : Boolean(tools)) && chosenOne;
+  const onlyOne = useOnlyOne(card, numbers ? numbers.state === "ok" : Boolean(tools));
   const hasFile = !tools && (card.kind === "formula" ? result?.state === "ready" : card.kind === "numbers" && !isReading && numbers?.state === "ok");
   // Written at the click, from what is on the screen, and kept nowhere.
   function download() {

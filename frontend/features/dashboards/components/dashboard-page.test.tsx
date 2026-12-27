@@ -1032,11 +1032,14 @@ describe("only a part of the numbers", () => {
     expect(screen.getByLabelText("Categoria")).toHaveDisplayValue("Como está agora");
   });
 
-  it("without access says nothing of the category", async () => {
+  it("without access says nothing of the category, and does not ask for its name", async () => {
+    const names = vi.fn(() => HttpResponse.json({ error: { code: "forbidden", message: "Sem acesso" } }, { status: 403 }));
     panels = [panelOf([spent({ category_id: "marketing" })])];
     answers = [{ ...ok, id: "a", state: "no_access", unit: null, columns: [] }];
     open();
+    server.use(http.get("*/api/finance/books/:book/catalog", names));
     await waitFor(async () => expect(await card("Gastos")).toHaveTextContent(/^GastosVocê não tem mais acesso a estes dados\.$/));
+    expect(names).not.toHaveBeenCalled();
   });
 
   it("offers a category only where one fits, and lets it go with its book", async () => {
