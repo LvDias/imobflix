@@ -1,10 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { broker, list, renderSignedIn } from "../../shared/test-support";
-import type { Development, FloorPlan } from "../api/use-developments";
+import { developmentKey, type Development, type FloorPlan } from "../api/use-developments";
 import { inventado, twoBedrooms } from "../test-support";
 import { DevelopmentPage } from "./development-page";
 
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 function open(development: Partial<Development> = {}, permissions = ["property:read"]) {
-  const data = { ...inventado, floor_plans: [twoBedrooms, store], price_list: january, price_lists_count: 1, ...development };
+  const data: Development = { ...inventado, floor_plans: [twoBedrooms, store], price_list: january, price_lists_count: 1, ...development };
   server.use(
     http.get("*/api/developments/places", () => HttpResponse.json({ data: [] })),
     http.get("*/api/developers", () => list([])),
@@ -45,7 +45,12 @@ function open(development: Partial<Development> = {}, permissions = ["property:r
       if (request.method !== "GET") writes.push(`${request.method} ${request.url}`);
     }),
   );
-  renderSignedIn(<DevelopmentPage id={inventado.id} />, permissions, true, true);
+  const { client } = renderSignedIn(<DevelopmentPage id={inventado.id} />, permissions, true, true);
+  // As when the page reads the development again.
+  return (floor_plans: FloorPlan[]) =>
+    act(async () => {
+      client.setQueryData(developmentKey(inventado.id), { ...data, floor_plans });
+    });
 }
 const name = `Simular parcelas ${twoBedrooms.name}`;
 async function openSheet() {
@@ -70,7 +75,7 @@ it("lets who only reads simulate from the price list, with nothing sent and noth
   expect(await sheet.findByText("Informe de 1 a 600 parcelas.")).toBeInTheDocument();
   await waitFor(() => expect(count).toHaveFocus());
   await userEvent.type(count, "36{Enter}");
-  const result = sheet.getByRole("status");
+  const result = sheet.getAllByRole("status").at(-1)!;
   await waitFor(() => expect(result).toHaveTextContent("36 de R$ 2.500,00"));
   expect(result).toHaveTextContent("Total das parcelasR$ 90.000,00");
   expect(result).toHaveTextContent("Saldo a pagarR$ 446.000,00");
@@ -103,6 +108,33 @@ it.each<[string, Partial<Development>, string]>([
   const sheet = await openSheet();
   expect(sheet.getByRole("note")).toHaveTextContent(text);
 });
+
+it.each<[string, FloorPlan[]]>([
+  ["lost its price", [{ ...twoBedrooms, price: null }, store]],
+  ["was removed", [store]],
+])("does not simulate the old price of a floor plan that %s", async (_, plans) => {
+  const readAgain = open();
+  const sheet = await openSheet();
+  await userEvent.type(sheet.getByLabelText("Quantas parcelas"), "36{Enter}");
+  expect(await sheet.findByText("36 de R$ 2.500,00")).toBeInTheDocument();
+  await readAgain(plans);
+  expect(await sheet.findByText("Esta planta não tem mais preço na tabela.")).toBeInTheDocument();
+  expect(sheet.queryByText(/R\$/)).not.toBeInTheDocument();
+  expect(sheet.queryByRole("button", { name: "Simular" })).not.toBeInTheDocument();
+});
+
+it.each([["down_payment_cents"], ["installment_cents"], ["price_cents"]] as const)(
+  "starts over when the %s of the list changed",
+  async (changed) => {
+    const readAgain = open();
+    const sheet = await openSheet();
+    await userEvent.type(sheet.getByLabelText("Quantas parcelas"), "36{Enter}");
+    expect(await sheet.findByText("36 de R$ 2.500,00")).toBeInTheDocument();
+    await readAgain([{ ...twoBedrooms, price: { ...twoBedrooms.price!, [changed]: 7_000_000 } }, store]);
+    await waitFor(() => expect(sheet.getByLabelText("Quantas parcelas")).toHaveValue(""));
+    expect(sheet.queryByText("36 de R$ 2.500,00")).not.toBeInTheDocument();
+  },
+);
 
 it("is under Mais ações for who edits", async () => {
   open({}, broker);

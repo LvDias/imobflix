@@ -26,7 +26,6 @@ import {
 } from "../schemas/installments";
 
 type Price = NonNullable<FloorPlan["price"]>;
-export type PricedPlan = Pick<FloorPlan, "id" | "name"> & { price: Price };
 
 export function InstallmentSimulation({
   development,
@@ -34,7 +33,7 @@ export function InstallmentSimulation({
   ...sheet
 }: {
   development: Development;
-  plan: PricedPlan;
+  plan: Pick<FloorPlan, "id" | "name" | "price">;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus: (event: Event) => void;
@@ -44,7 +43,10 @@ export function InstallmentSimulation({
   return (
     <FormSheet {...sheet} title={`Simular parcelas: ${name}`}>
       <div className="space-y-2 text-sm tabular-nums">
-        <p className="text-base font-semibold">Preço na tabela: R$ {formatMoney(price.price_cents)}</p>
+        {price && <p className="text-base font-semibold">Preço na tabela: R$ {formatMoney(price.price_cents)}</p>}
+        <p role="status" className="empty:sr-only">
+          {!price && "Esta planta não tem mais preço na tabela."}
+        </p>
         {list && <p className="text-muted-foreground">Tabela de {daysText(list)}</p>}
         {notice && (
           <Alert role="note">
@@ -53,12 +55,19 @@ export function InstallmentSimulation({
           </Alert>
         )}
       </div>
-      {/* Another price starts over: the result would be of the old one. */}
-      <SimulationForm key={`${id}-${price.price_cents}`} price={price} />
-      <p className="text-sm">
-        É só uma simulação, sem juros nem correção. O que vale é a tabela da construtora: confirme com ela os valores e
-        como o saldo é pago. Nada aqui é salvo nem enviado.
-      </p>
+      {price && (
+        <>
+          {/* Other amounts start over: the fields and the result would be of the old ones. */}
+          <SimulationForm
+            key={[id, price.price_cents, price.down_payment_cents, price.installment_cents].join()}
+            price={price}
+          />
+          <p className="text-sm">
+            É só uma simulação, sem juros nem correção. O que vale é a tabela da construtora: confirme com ela os valores
+            e como o saldo é pago. Nada aqui é salvo nem enviado.
+          </p>
+        </>
+      )}
     </FormSheet>
   );
 }

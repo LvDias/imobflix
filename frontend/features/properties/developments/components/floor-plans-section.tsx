@@ -26,7 +26,7 @@ import type { Availability } from "../schemas/floor-plan";
 import type { DevelopmentDealSlots } from "./deal-slots";
 import { availabilityLabels, FloorPlanForm, type PlanRecord } from "./floor-plan-form";
 import { FloorPlanImages } from "./floor-plan-images";
-import { InstallmentSimulation, type PricedPlan } from "./installment-simulation";
+import { InstallmentSimulation } from "./installment-simulation";
 import type { PriceListEditor } from "./price-list-form";
 import { PriceListSummary } from "./price-list-summary";
 
@@ -45,7 +45,6 @@ export type SendSlots = {
   Notices: React.ComponentType<{ development: Development }>;
 };
 
-const hasPrice = (plan: FloorPlan): plan is FloorPlan & PricedPlan => Boolean(plan.price);
 const canSend = ({ availability }: FloorPlan) => availability !== "unavailable";
 
 type PlanEditor = {
@@ -113,10 +112,10 @@ export function FloorPlansSection({
   const [images, setImages] = useState<{ open: boolean; plan: FloorPlan }>();
   const imagesOpener = useRef<HTMLElement>(null);
   const planOfImages = plans.find((plan) => plan.id === images?.plan.id) ?? images?.plan;
-  const [simulation, setSimulation] = useState<{ open: boolean; plan: PricedPlan }>();
+  const [simulation, setSimulation] = useState<{ open: boolean; plan: FloorPlan }>();
   const simulationOpener = useRef<HTMLElement>(null);
-  // A plan that left, or lost its price, must not take the open sheet away.
-  const simulated = plans.filter(hasPrice).find((plan) => plan.id === simulation?.plan.id) ?? simulation?.plan;
+  // A plan that left has no price any more either, and must not take the open sheet away.
+  const simulated = plans.find((plan) => plan.id === simulation?.plan.id) ?? (simulation && { ...simulation.plan, price: null });
 
   return (
     <RecordSection
@@ -151,7 +150,7 @@ export function FloorPlansSection({
                 setImages({ open: true, plan });
               }}
               onSimulate={
-                hasPrice(plan)
+                plan.price
                   ? (opener) => {
                       simulationOpener.current = opener;
                       setSimulation({ open: true, plan });
