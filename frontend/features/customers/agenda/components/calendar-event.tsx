@@ -2,6 +2,7 @@
 
 import { Cake, CalendarCheck, Check, CircleAlert, Clock, MapPin } from "lucide-react";
 import Link from "next/link";
+import { Fragment } from "react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { failureText } from "@/components/shared/failure-text";
@@ -72,11 +73,13 @@ function FollowUpCard({
   const Kind = visit ? MapPin : CalendarCheck;
   const text = visit ? `Visita: ${placeOf(action)}` : action;
   const isOfAnother = !reader.isPending && assignee?.id !== reader.id;
+  // First what is on the screen, in the same order: who speaks to the page says what is read there.
   const label = [
     time,
     state?.text,
-    visit ? text : `Follow-up: ${text}`,
+    text,
     contact.name,
+    !visit && "Follow-up",
     isOfAnother && (assignee ? `Responsável: ${assignee.name}` : "Sem responsável"),
     dayText(due_on),
   ];
@@ -89,12 +92,14 @@ function FollowUpCard({
       {state && <state.icon className={cn("size-3.5 shrink-0", state.className)} aria-hidden />}
       <span className="min-w-0 flex-1">
         {lines.map((parts, index) => (
-          <span
-            key={index}
-            className={cn("block truncate tabular-nums", index === 0 && state?.className, followUp.is_completed && "line-through")}
-          >
-            {parts.filter(Boolean).join(" · ")}
-          </span>
+          <Fragment key={index}>
+            {index > 0 && " "}
+            <span
+              className={cn("block truncate tabular-nums", index === 0 && state?.className, followUp.is_completed && "line-through")}
+            >
+              {parts.filter(Boolean).join(" · ")}
+            </span>
+          </Fragment>
         ))}
       </span>
     </>
