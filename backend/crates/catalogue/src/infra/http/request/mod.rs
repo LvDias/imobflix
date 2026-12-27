@@ -1,15 +1,29 @@
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
+
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use shared_kernel::{Actor, ErrorBody, PageMeta, UseCaseError};
-use time::OffsetDateTime;
+use shared_kernel::{Actor, ErrorBody, PageMeta, PageRequest, UseCaseError};
+use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
-use super::people::CatalogueBrokerDto;
-use super::{closed, closed_to};
+use super::people::{CatalogueBrokerDto, CatalogueCreciDto};
+use crate::application::door::not_found;
+use crate::application::ports::Broker;
+use crate::application::repositories::traits::Situation;
+use crate::application::usecases::request::{
+    AddressRequests, Ask, Opened, ReceivedRequest, Release, SentRequest,
+};
 use crate::context::CatalogueContext;
+use crate::enterprise::entities::{EndCause, Reason, Status};
+use crate::infra::database::{PostgresParticipantRepository, PostgresRequestRepository};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -24,7 +38,16 @@ use crate::context::CatalogueContext;
 ))]
 pub struct ApiDoc;
 
-pub fn router(_context: &CatalogueContext) -> Router {
+pub(super) fn requests(context: &CatalogueContext) -> AddressRequests {
+    AddressRequests::new(
+        super::door(context),
+        context.ports.clone(),
+        Arc::new(PostgresParticipantRepository::new(context.pool.clone())),
+        Arc::new(PostgresRequestRepository::new(context.pool.clone())),
+    )
+}
+
+pub fn router(context: &CatalogueContext) -> Router {
     Router::new()
         .route(
             "/catalogue/offers/{offer_id}/requests",
@@ -52,6 +75,85 @@ pub fn router(_context: &CatalogueContext) -> Router {
             "/catalogue/requests/{id}/address",
             post(open_released_address),
         )
+        .with_state(requests(context))
+}
+
+macro_rules! same_words {
+    ($dto:ident = $option:ident { $($variant:ident),+ $(,)? }) => {
+        impl From<$option> for $dto {
+            fn from(option: $option) -> Self {
+                match option {
+                    $($option::$variant => Self::$variant),+
+                }
+            }
+        }
+    };
+}
+
+same_words!(
+    AddressRequestReasonDto = Reason {
+        Customer,
+        Visit,
+        Evaluation
+    }
+);
+same_words!(
+    AddressRequestStatusDto = Status {
+        Open,
+        Released,
+        Refused,
+        Withdrawn,
+        Cancelled,
+        Ended
+    }
+);
+same_words!(
+    AddressRequestEndCauseDto = EndCause {
+        Captor,
+        OfferClosed,
+        AuthorizationOrOwner,
+        Address,
+        Audience,
+        Participation,
+        AccountErased,
+        Restore,
+        Date,
+    }
+);
+
+impl From<AddressRequestReasonDto> for Reason {
+    fn from(dto: AddressRequestReasonDto) -> Self {
+        match dto {
+            AddressRequestReasonDto::Customer => Self::Customer,
+            AddressRequestReasonDto::Visit => Self::Visit,
+            AddressRequestReasonDto::Evaluation => Self::Evaluation,
+        }
+    }
+}
+
+impl From<AddressRequestSituationDto> for Situation {
+    fn from(dto: AddressRequestSituationDto) -> Self {
+        match dto {
+            AddressRequestSituationDto::Open => Self::Open,
+            AddressRequestSituationDto::Released => Self::Released,
+            AddressRequestSituationDto::Closed => Self::Closed,
+        }
+    }
+}
+
+pub(super) fn code(number: i32) -> String {
+    format!("IM-{number:04}")
+}
+
+fn broker_dto(broker: Broker) -> CatalogueBrokerDto {
+    CatalogueBrokerDto {
+        professional_name: broker.professional_name,
+        creci: CatalogueCreciDto {
+            number: broker.creci.number().into(),
+            state: broker.creci.state().into(),
+            is_company: broker.is_company,
+        },
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -139,6 +241,38 @@ pub struct SentAddressRequestDto {
     version: i64,
 }
 
+impl From<SentRequest> for SentAddressRequestDto {
+    fn from(SentRequest { request, captor }: SentRequest) -> Self {
+        let can_ask_again_on = request.can_ask_again_on();
+        let (captor, captor_whatsapp) = captor
+            .map(|captor| (broker_dto(captor.broker), captor.whatsapp))
+            .unzip();
+        Self {
+            id: request.id,
+            offer_id: captor.is_some().then_some(request.offer_id),
+            code: code(request.property_code),
+            captor,
+            reason: request.reason.into(),
+            status: request.status.into(),
+            // Any other cause is news of the captor or of the owner.
+            end_cause: match request.end_cause {
+                Some(EndCause::Restore) => Some(SentRequestEndCauseDto::Restore),
+                Some(EndCause::Date) => Some(SentRequestEndCauseDto::Date),
+                _ => None,
+            },
+            asked_at: request.asked_at,
+            expires_at: request.expires_at,
+            answered_at: request.answered_at,
+            released_until: request.released_until.map(|day| day.to_string()),
+            ended_at: request.ended_at,
+            can_ask_again_on: can_ask_again_on.map(|day| day.to_string()),
+            captor_whatsapp: captor_whatsapp.flatten(),
+            opened_on: request.opened_on.iter().map(Date::to_string).collect(),
+            version: request.version,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct SentAddressRequestResponse {
     data: SentAddressRequestDto,
@@ -188,6 +322,37 @@ pub struct ReceivedAddressRequestDto {
     version: i64,
 }
 
+impl From<ReceivedRequest> for ReceivedAddressRequestDto {
+    fn from(received: ReceivedRequest) -> Self {
+        let request = received.request;
+        let (property_id, property_title) = received
+            .property
+            .map(|property| (property.property_id, property.title))
+            .unzip();
+        Self {
+            id: request.id,
+            property_id,
+            property_title,
+            code: code(request.property_code),
+            asker_name: request.asker_name,
+            asker_creci: request.asker_creci,
+            asker_whatsapp: request.asker_whatsapp,
+            is_asker_erased: request.asker_workspace_id.is_none(),
+            reason: request.reason.into(),
+            status: request.status.into(),
+            end_cause: request.end_cause.map(Into::into),
+            asked_at: request.asked_at,
+            expires_at: request.expires_at,
+            answered_at: request.answered_at,
+            answered_by: received.answered_by,
+            released_until: request.released_until.map(|day| day.to_string()),
+            ended_at: request.ended_at,
+            opened_on: request.opened_on.iter().map(Date::to_string).collect(),
+            version: request.version,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct ReceivedAddressRequestResponse {
     data: ReceivedAddressRequestDto,
@@ -217,6 +382,26 @@ pub struct ReleasedAddressDto {
     district: String,
     city: String,
     state: String,
+}
+
+impl From<Opened> for ReleasedAddressDto {
+    fn from(opened: Opened) -> Self {
+        let address = opened.address;
+        Self {
+            released_until: opened.released_until.to_string(),
+            street: address.street,
+            street_number: address.street_number,
+            complement: address.complement,
+            block: address.block,
+            unit: address.unit,
+            floor: address.floor,
+            condominium_name: address.condominium_name,
+            zip_code: address.zip_code,
+            district: address.district,
+            city: address.city,
+            state: address.state,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -258,6 +443,27 @@ pub struct ReleaseCatalogueAddressBody {
     owner_agreed_version: i16,
 }
 
+type SentId = Result<Path<Uuid>, PathRejection>;
+type SentQuery = Result<Query<AddressRequestsQuery>, QueryRejection>;
+type SentVersion = Result<Json<AddressRequestVersionBody>, JsonRejection>;
+
+/// An id that is not one is of nothing that exists.
+fn id_of(id: SentId) -> Result<Uuid, UseCaseError> {
+    id.map(|Path(id)| id).map_err(|_| not_found())
+}
+
+fn page_of(query: SentQuery) -> Result<(Option<Situation>, PageRequest), UseCaseError> {
+    let Query(query) = query?;
+    let page = PageRequest::new(query.page, None)?;
+    Ok((query.situation.map(Into::into), page))
+}
+
+fn version_of(id: SentId, body: SentVersion) -> Result<(Uuid, i64), UseCaseError> {
+    let id = id_of(id)?;
+    let Json(body) = body?;
+    Ok((id, body.version))
+}
+
 #[utoipa::path(
     post,
     path = "/catalogue/offers/{offer_id}/requests",
@@ -276,9 +482,24 @@ pub struct ReleaseCatalogueAddressBody {
     )
 )]
 async fn ask_for_catalogue_address(
+    State(requests): State<AddressRequests>,
     actor: Actor,
+    offer_id: SentId,
+    body: Result<Json<AskForCatalogueAddressBody>, JsonRejection>,
 ) -> Result<(StatusCode, Json<SentAddressRequestResponse>), UseCaseError> {
-    closed_to(&actor)
+    let ask = id_of(offer_id).and_then(|offer_id| {
+        let Json(body) = body?;
+        Ok(Ask {
+            offer_id,
+            action_id: body.action_id,
+            reason: body.reason.into(),
+        })
+    });
+    let data = requests.ask(&actor, ask).await?.into();
+    Ok((
+        StatusCode::CREATED,
+        Json(SentAddressRequestResponse { data }),
+    ))
 }
 
 #[utoipa::path(
@@ -296,9 +517,15 @@ async fn ask_for_catalogue_address(
     )
 )]
 async fn list_sent_address_requests(
-    _actor: Actor,
+    State(requests): State<AddressRequests>,
+    actor: Actor,
+    query: SentQuery,
 ) -> Result<Json<SentAddressRequestPageResponse>, UseCaseError> {
-    closed()
+    let page = requests.list_sent(&actor, page_of(query)).await?;
+    Ok(Json(SentAddressRequestPageResponse {
+        data: page.items.into_iter().map(Into::into).collect(),
+        meta: page.meta,
+    }))
 }
 
 #[utoipa::path(
@@ -316,9 +543,16 @@ async fn list_sent_address_requests(
     )
 )]
 async fn list_received_address_requests(
-    _actor: Actor,
+    State(requests): State<AddressRequests>,
+    actor: Actor,
+    query: SentQuery,
 ) -> Result<Json<ReceivedAddressRequestPageResponse>, UseCaseError> {
-    closed()
+    let page = requests.list_received(&actor, page_of(query)).await?;
+    Ok(Json(ReceivedAddressRequestPageResponse {
+        data: page.items.into_iter().map(Into::into).collect(),
+        meta: page.meta,
+        waiting: page.waiting,
+    }))
 }
 
 #[utoipa::path(
@@ -338,9 +572,16 @@ async fn list_received_address_requests(
     )
 )]
 async fn withdraw_address_request(
+    State(requests): State<AddressRequests>,
     actor: Actor,
+    id: SentId,
+    body: SentVersion,
 ) -> Result<Json<SentAddressRequestResponse>, UseCaseError> {
-    closed_to(&actor)
+    let data = requests
+        .withdraw(&actor, version_of(id, body))
+        .await?
+        .into();
+    Ok(Json(SentAddressRequestResponse { data }))
 }
 
 #[utoipa::path(
@@ -360,9 +601,22 @@ async fn withdraw_address_request(
     )
 )]
 async fn release_catalogue_address(
+    State(requests): State<AddressRequests>,
     actor: Actor,
+    id: SentId,
+    body: Result<Json<ReleaseCatalogueAddressBody>, JsonRejection>,
 ) -> Result<Json<ReceivedAddressRequestResponse>, UseCaseError> {
-    closed_to(&actor)
+    let sent = id_of(id).and_then(|id| {
+        let Json(body) = body?;
+        let release = Release {
+            version: body.version,
+            days: body.days,
+            owner_agreed_version: body.owner_agreed_version,
+        };
+        Ok((id, release))
+    });
+    let data = requests.release(&actor, sent).await?.into();
+    Ok(Json(ReceivedAddressRequestResponse { data }))
 }
 
 #[utoipa::path(
@@ -382,9 +636,13 @@ async fn release_catalogue_address(
     )
 )]
 async fn refuse_address_request(
+    State(requests): State<AddressRequests>,
     actor: Actor,
+    id: SentId,
+    body: SentVersion,
 ) -> Result<Json<ReceivedAddressRequestResponse>, UseCaseError> {
-    closed_to(&actor)
+    let data = requests.refuse(&actor, version_of(id, body)).await?.into();
+    Ok(Json(ReceivedAddressRequestResponse { data }))
 }
 
 #[utoipa::path(
@@ -404,9 +662,13 @@ async fn refuse_address_request(
     )
 )]
 async fn end_address_access(
+    State(requests): State<AddressRequests>,
     actor: Actor,
+    id: SentId,
+    body: SentVersion,
 ) -> Result<Json<ReceivedAddressRequestResponse>, UseCaseError> {
-    closed_to(&actor)
+    let data = requests.end(&actor, version_of(id, body)).await?.into();
+    Ok(Json(ReceivedAddressRequestResponse { data }))
 }
 
 #[utoipa::path(
@@ -423,7 +685,10 @@ async fn end_address_access(
     )
 )]
 async fn open_released_address(
+    State(requests): State<AddressRequests>,
     actor: Actor,
+    id: SentId,
 ) -> Result<Json<ReleasedAddressResponse>, UseCaseError> {
-    closed_to(&actor)
+    let data = requests.open(&actor, id_of(id)).await?.into();
+    Ok(Json(ReleasedAddressResponse { data }))
 }

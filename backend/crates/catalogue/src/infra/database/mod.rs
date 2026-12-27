@@ -6,3 +6,4 @@ mod postgres_request_repository;
 pub use postgres_block_repository::PostgresBlockRepository;
 pub use postgres_counting_repository::PostgresCountingRepository;
 pub use postgres_participant_repository::PostgresParticipantRepository;
+pub use postgres_request_repository::PostgresRequestRepository;

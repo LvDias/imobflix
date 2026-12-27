@@ -251,6 +251,7 @@ fn only_these_files_reach_another_account() {
                 "crates/catalogue/src/infra/database/postgres_block_repository.rs",
                 "crates/catalogue/src/infra/database/postgres_counting_repository.rs",
                 "crates/catalogue/src/infra/database/postgres_participant_repository.rs",
+                "crates/catalogue/src/infra/database/postgres_request_repository.rs",
                 "crates/properties/src/infra/database/catalogue_epoch.rs",
                 "crates/properties/src/infra/database/catalogue_gate.rs",
                 "crates/properties/src/infra/database/postgres_catalogue_desk_repository.rs",

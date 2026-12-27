@@ -1,3 +1,4 @@
+use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Serialize;
@@ -5,15 +6,18 @@ use shared_kernel::{Actor, ErrorBody, UseCaseError};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
-use super::closed;
+use super::request::{code, requests};
+use crate::application::usecases::request::{AddressRequests, NewsKind, Notices};
 use crate::context::CatalogueContext;
 
 #[derive(OpenApi)]
 #[openapi(paths(get_catalogue_notices))]
 pub struct ApiDoc;
 
-pub fn router(_context: &CatalogueContext) -> Router {
-    Router::new().route("/catalogue/notices", get(get_catalogue_notices))
+pub fn router(context: &CatalogueContext) -> Router {
+    Router::new()
+        .route("/catalogue/notices", get(get_catalogue_notices))
+        .with_state(requests(context))
 }
 
 /// `asked`: somebody asked for the address of an own property. `released`: a request of the account was.
@@ -46,6 +50,25 @@ pub struct CatalogueNoticesDto {
     lines: Vec<CatalogueNoticeDto>,
 }
 
+impl From<Notices> for CatalogueNoticesDto {
+    fn from(notices: Notices) -> Self {
+        let lines = notices.lines.into_iter().map(|news| CatalogueNoticeDto {
+            kind: match news.kind {
+                NewsKind::Asked => CatalogueNoticeKindDto::Asked,
+                NewsKind::Released => CatalogueNoticeKindDto::Released,
+            },
+            request_id: news.request_id,
+            code: code(news.code_number),
+            professional_name: news.professional_name,
+        });
+        Self {
+            offers_to_confirm: notices.offers_to_confirm,
+            waiting_requests: notices.waiting_requests,
+            lines: lines.collect(),
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct CatalogueNoticesResponse {
     data: CatalogueNoticesDto,
@@ -64,7 +87,9 @@ pub struct CatalogueNoticesResponse {
     )
 )]
 async fn get_catalogue_notices(
-    _actor: Actor,
+    State(requests): State<AddressRequests>,
+    actor: Actor,
 ) -> Result<Json<CatalogueNoticesResponse>, UseCaseError> {
-    closed()
+    let data = requests.notices(&actor).await?.into();
+    Ok(Json(CatalogueNoticesResponse { data }))
 }

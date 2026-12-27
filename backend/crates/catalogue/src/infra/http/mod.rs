@@ -40,7 +40,7 @@ pub fn router(context: &CatalogueContext) -> Router {
 }
 
 /// What every route passes first, but for the participation.
-fn door(context: &CatalogueContext) -> CatalogueDoor {
+pub(super) fn door(context: &CatalogueContext) -> CatalogueDoor {
     CatalogueDoor::new(
         Arc::new(context.switches.clone()),
         context.ports.brokers.clone(),
