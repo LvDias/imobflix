@@ -187,26 +187,34 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
       await expect(page.getByText(reason).first()).toBeVisible();
     });
 
-    await test.step("with the switch off nobody has it, not even the team, and Caddy hides where Next sent the address", async () => {
-      await expectNoArea(team.request, `${webUrl}/api`, webUrl, id);
-      for (const path of ["/equipe/creci", "/nenhum/creci"]) {
-        const headers = (await team.request.get(webUrl + path, { headers: { RSC: "1" } })).headers();
-        expect(Object.keys(headers).filter((name) => name.includes("rewritten")), path).toEqual([]);
-      }
-      const asNext = (first: string) => answerTo(team.request, `${webUrl}/${first}/creci`, { asked: first, RSC: "1" });
-      const [hidden, unknown] = [await asNext("equipe"), await asNext("nenhum")];
-      // The bodies are never equal: Next writes the id of each request in them.
-      expect({ ...hidden, text: "" }).toEqual({ ...unknown, text: "" });
-      for (const { text } of [hidden, unknown]) expect(text).not.toMatch(/\(platform\)|_unknown|x-outsider/);
-      expect((await get<Schemas["ProfileDto"]>(context, "/profile")).creci_check ?? null).toBeNull();
-      const body = { identification_version: 1, creci_version: 2, consent_version: 1 };
-      expect((await call(context, "POST", "/profile/creci-check-requests", body)).status).toBe(404);
-    });
-
     await test.step("who leaves the team loses the area at the next request", async () => {
       expect((await team.request.get(`${apiUrl}/platform/creci-checks`)).status()).toBe(200);
       changeTeam("remove", bruno.email);
       await expectNoArea(team.request, apiUrl, siteUrl, id);
     });
   });
+});
+
+// On the common stack, behind Caddy, as in production.
+test("with the switch off nobody has the area of the team, not even the team, and Caddy hides where Next sent the address", async ({
+  context,
+  newContext,
+}) => {
+  await signUpOwner(context, "Ana");
+  const { id } = await get<Schemas["CurrentUserDto"]>(context, "/me");
+  const team = await newContext();
+  await joinTeam(team);
+  await expectNoArea(team.request, `${webUrl}/api`, webUrl, id);
+  for (const path of ["/equipe/creci", "/nenhum/creci"]) {
+    const headers = (await team.request.get(webUrl + path, { headers: { RSC: "1" } })).headers();
+    expect(Object.keys(headers).filter((name) => name.includes("rewritten")), path).toEqual([]);
+  }
+  const asNext = (first: string) => answerTo(team.request, `${webUrl}/${first}/creci`, { asked: first, RSC: "1" });
+  const [hidden, unknown] = [await asNext("equipe"), await asNext("nenhum")];
+  // The bodies are never equal: Next writes the id of each request in them.
+  expect({ ...hidden, text: "" }).toEqual({ ...unknown, text: "" });
+  for (const { text } of [hidden, unknown]) expect(text).not.toMatch(/\(platform\)|_unknown|x-outsider/);
+  expect((await get<Schemas["ProfileDto"]>(context, "/profile")).creci_check ?? null).toBeNull();
+  const body = { identification_version: 1, creci_version: 2, consent_version: 1 };
+  expect((await call(context, "POST", "/profile/creci-check-requests", body)).status).toBe(404);
 });
