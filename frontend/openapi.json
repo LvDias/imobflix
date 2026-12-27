@@ -59168,9 +59168,8 @@
           },
           {
             "type": "object",
-            "description": "open when the answer was undone.",
+            "description": "open when the answer was undone. Null, with the amount, when a broker who left answered the proposal of a colleague.",
             "required": [
-              "status",
               "kind"
             ],
             "properties": {
@@ -59188,7 +59187,14 @@
                 ]
               },
               "status": {
-                "$ref": "#/components/schemas/ProposalAnswerDto"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ProposalAnswerDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }

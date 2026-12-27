@@ -403,9 +403,11 @@ CALL pg_temp.copy_rows('customers.leads', '{workspace_id,contact_id,deal_id}',
     'w.deleted_at IS NOT NULL OR w.contact_id IN (SELECT id FROM was_customers.contacts WHERE anonymized_at IS NOT NULL)');
 CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id,action_id,action_user_id}',
     $$(w.body IS NULL OR w.deleted_at IS NOT NULL) AND w.kind <> 'proposal'$$);
--- The state of a proposal stays as in the backup: only some rows are copied, and they could leave two accepted in one deal.
-CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id,action_id,action_user_id,details}',
-    $$(w.body IS NULL OR w.deleted_at IS NOT NULL) AND w.kind = 'proposal'$$);
+-- Of a proposal, only the removal and the emptied text. The rest stays as in the backup: a state and an amount of
+-- different days would make a proposal that never existed.
+UPDATE customers.activities t SET body = CASE WHEN w.body IS NULL THEN NULL ELSE t.body END, deleted_at = w.deleted_at
+  FROM was_customers.activities w
+ WHERE w.id = t.id AND w.kind = 'proposal' AND (w.body IS NULL OR w.deleted_at IS NOT NULL);
 -- What holds a deal at a departure. A version from before this table has no place for it.
 DO $$ BEGIN
     IF to_regclass('customers.hold_facts') IS NOT NULL THEN

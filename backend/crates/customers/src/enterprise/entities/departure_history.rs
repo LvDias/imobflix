@@ -16,6 +16,8 @@ pub struct EntryAtDeparture {
     pub was_written_by_the_broker: bool,
     /// The deal also has someone who does not go.
     pub has_someone_left_out: bool,
+    /// Of an answer: the broker also registered the proposal.
+    pub answers_own_proposal: bool,
 }
 
 impl EntryAtDeparture {
@@ -51,7 +53,11 @@ impl EntryAtDeparture {
                 }
             }
             HistoryChange::ProposalAnswered { .. } if self.was_written_by_the_broker => {
-                EntryFate::Goes
+                if self.answers_own_proposal {
+                    EntryFate::Goes
+                } else {
+                    EntryFate::OnlyKindAndDate
+                }
             }
             // Someone left out, a colleague, or a matter of the agency.
             HistoryChange::PartyAdded { .. }
@@ -90,6 +96,7 @@ mod tests {
         EntryAtDeparture {
             was_written_by_the_broker: by_the_broker,
             has_someone_left_out: left_out,
+            answers_own_proposal: false,
         }
         .fate(content, |id| id == MINE)
     }
@@ -124,15 +131,23 @@ mod tests {
             assert_eq!(fate(&proposal, by_the_broker, left_out), record);
             assert_eq!(fate(&lost, by_the_broker, left_out), loss);
             let answer = history(HistoryChange::ProposalAnswered {
-                status: ProposalStatus::Accepted,
+                proposal_id: Some(MINE),
+                status: Some(ProposalStatus::Accepted),
                 amount_cents: Some(1),
             });
-            let answered = if by_the_broker {
-                Goes
-            } else {
-                EntryFate::Stays
-            };
-            assert_eq!(fate(&answer, by_the_broker, left_out), answered);
+            for (answers_own_proposal, whole) in [(true, Goes), (false, OnlyKindAndDate)] {
+                let at_departure = EntryAtDeparture {
+                    was_written_by_the_broker: by_the_broker,
+                    has_someone_left_out: left_out,
+                    answers_own_proposal,
+                };
+                let answered = if by_the_broker {
+                    whole
+                } else {
+                    EntryFate::Stays
+                };
+                assert_eq!(at_departure.fate(&answer, |_| true), answered);
+            }
         }
     }
 

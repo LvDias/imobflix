@@ -9,7 +9,7 @@ use crate::application::repositories::traits::{
     ActivityRepository, ProposalAnswer, TimelineFilter, TimelineItem,
 };
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget};
+use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget, HistoryChange};
 
 #[derive(Default)]
 pub struct InMemoryActivityRepository {
@@ -147,9 +147,23 @@ impl ActivityRepository for InMemoryActivityRepository {
         Ok(())
     }
 
-    async fn has_answered(&self, _: Scope, attempt: Attempt) -> Result<bool, UseCaseError> {
+    async fn has_answered(
+        &self,
+        _: Scope,
+        attempt: Attempt,
+        proposal_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
         let attempts = self.attempts.lock().unwrap();
-        Ok(attempts.iter().any(|(first, _)| *first == attempt))
+        Ok(self.activities().iter().any(|activity| {
+            attempts.contains(&(attempt, activity.id()))
+                && matches!(
+                    activity.data().content,
+                    ActivityContent::History {
+                        change: HistoryChange::ProposalAnswered { proposal_id: Some(id), .. },
+                        ..
+                    } if id == proposal_id
+                )
+        }))
     }
 
     async fn answer(

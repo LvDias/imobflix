@@ -508,6 +508,37 @@ async fn a_repeated_proposal_in_an_agency_holds_the_deal_once(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_counter_offer_in_an_agency_holds_the_deal_for_who_registered_it(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let [author_member, colleague_member] = [Uuid::now_v7(), Uuid::now_v7()];
+    let author = actor(workspace_id, BROKER).in_agency(author_member);
+    let colleague = actor(workspace_id, BROKER).in_agency(colleague_member);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let first = offered(&app, &author, deal).await;
+    let counter = offer(deal, "owner", 110, json!({ "id": first, "version": 1 }));
+    let (status, counter) = send(&app, &colleague, "POST", "/activities", counter).await;
+    assert_eq!(status, 201, "{counter}");
+
+    let mut facts: Vec<(Uuid, Option<Uuid>, Uuid, bool)> = sqlx::query_as(
+        "SELECT deal_id, activity_id, member_id, ended_at IS NULL FROM customers.hold_facts",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let id = |id: &str| Some(id.parse::<Uuid>().unwrap());
+    let counter = id(counter["data"]["id"].as_str().unwrap());
+    let mut expected = [
+        (deal, id(&first), author_member, true),
+        (deal, counter, colleague_member, true),
+    ];
+    facts.sort();
+    expected.sort();
+    assert_eq!(facts, expected);
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn the_same_action_at_the_same_time_registers_one_record(pool: PgPool) {
     let broker = actor(Uuid::now_v7(), BROKER);
     let app = app(&pool, &[(&broker, "Rui Inventado")]).await;
@@ -725,7 +756,10 @@ async fn two_answers_at_the_same_time_leave_one_and_a_lost_one_is_repeated(pool:
     let before = (stored(&pool).await, answers_told(&pool).await);
     assert_eq!(answer(&rui, &id, lost.clone()).await, one);
     assert_eq!((stored(&pool).await, answers_told(&pool).await), before);
-    assert_eq!(answer(&colleague, &id, lost).await.0, 409);
+    assert_eq!(answer(&colleague, &id, lost.clone()).await.0, 409);
+    let another = offered(&app, &rui, deal).await;
+    assert_eq!(answer(&rui, &another, lost).await.0, 404);
+    assert!(states(&app, &rui, deal).await.contains(&"open".to_string()));
 
     let reader = actor(rui.workspace_id(), &["customer:read"]);
     assert_eq!(answer(&reader, &id, answer_with(2, "open")).await.0, 403);
@@ -868,6 +902,69 @@ async fn a_counter_offer_and_the_answer_it_gives_are_saved_together(pool: PgPool
     assert_eq!(send(&app, &rui, "DELETE", &counter, json!({})).await.0, 200);
     assert_eq!(post(&undo, answer_with(2, "open")).await.0, 200);
     assert_eq!(states(&app, &rui, deal).await, ["open"]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_accepted_proposal_is_in_the_first_page_even_when_it_is_the_oldest(pool: PgPool) {
+    let rui = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, rui.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let mut ids = Vec::new();
+    for minutes in [40, 30, 20] {
+        let mut body = offer(deal, "buyer", 100, Value::Null);
+        body["occurred_at"] = json!(minutes_ago(minutes));
+        let (status, made) = send(&app, &rui, "POST", "/activities", body).await;
+        assert_eq!(status, 201, "{made}");
+        ids.push(made["data"]["id"].clone());
+    }
+    let page = async |page: u8| {
+        let uri = format!("/deals/{deal}/timeline?type=proposal&per_page=1&page={page}");
+        let (status, listed) = send(&app, &rui, "GET", &uri, json!({})).await;
+        assert_eq!(status, 200, "{listed}");
+        listed["data"][0]["id"].clone()
+    };
+    assert_eq!(
+        [page(1).await, page(2).await],
+        [ids[2].clone(), ids[1].clone()]
+    );
+    let uri = format!("/activities/{}/answer", ids[0].as_str().unwrap());
+    let accepted = send(&app, &rui, "POST", &uri, answer_with(1, "accepted")).await;
+    assert_eq!(accepted.0, 200, "{}", accepted.1);
+    assert_eq!(
+        [page(1).await, page(2).await, page(3).await],
+        [ids[0].clone(), ids[2].clone(), ids[1].clone()]
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_fast_clock_stops_no_proposal_and_still_stops_a_line(pool: PgPool) {
+    let rui = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, rui.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let post = async |mut body: Value| {
+        body["occurred_at"] = json!(minutes_ago(-5));
+        send(&app, &rui, "POST", "/activities", body).await
+    };
+
+    let (status, first) = post(offer(deal, "buyer", 100, Value::Null)).await;
+    assert_eq!(status, 201, "{first}");
+    let answers = json!({ "id": first["data"]["id"], "version": 1 });
+    let (status, counter) = post(offer(deal, "owner", 110, answers)).await;
+    assert_eq!(status, 201, "{counter}");
+    let is_past: bool =
+        sqlx::query_scalar("SELECT bool_and(occurred_at <= now()) FROM customers.activities")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(is_past);
+    let line = json!({ "deal_id": deal, "kind": "proposal", "amount_cents": 1 });
+    let (status, refused) = post(line).await;
+    assert_eq!(
+        (status, &refused["error"]["field"]),
+        (422, &json!("occurred_at"))
+    );
 }
 
 #[sqlx::test(migrations = "./migrations")]

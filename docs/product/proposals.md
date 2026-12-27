@@ -25,7 +25,7 @@ Sending, signing or a document of the proposal; reminder of the deadline; propos
 1. "Registrar proposta", in the block "Propostas" of the deal, asks: who made it (buyer or owner), the amount, the conditions (optional, up to 2,000 characters) and the deadline (optional [R]).
 2. The deadline is a day of São Paulo, and that day still counts. It is never before the day of the proposal.
 3. More than one can be open at the same time [R]: a buyer may improve an offer before the answer. Nothing is withdrawn alone.
-4. The same form sent twice, or without an answer, registers one proposal.
+4. The proposal is of the moment it is registered. The form shows no date, so a device with a fast clock registers it at the time of the server. The same form sent twice, or without an answer, registers one proposal.
 5. The state is **open**, **accepted**, **refused**, **withdrawn** or **countered**. An open one whose deadline passed reads as **expired**: this is calculated when it is read, and nothing writes it.
 
 ### Answering
@@ -35,7 +35,7 @@ Sending, signing or a document of the proposal; reminder of the deadline; propos
 8. An expired one can still be answered, or have its deadline changed [R]: the answer may have come in time and been written down later.
 9. **One accepted at a time** in a deal. Accepting another answers 409, also when two people accept two of them at the same moment. The first one has to be undone.
 10. Two people answering the same proposal at the same time: the first counts, and the second reads 409 and the current state.
-11. An answer sent again because the reply was lost is saved once and gives the same result, also when both arrive together.
+11. An answer sent again because the reply was lost is saved once and gives the same result, also when both arrive together. The same code on another proposal answers nothing: 404.
 12. **"Desfazer resposta"** takes an accepted, refused or withdrawn one back to open. A countered one goes back only after its counter-offer was removed.
 13. Who may register in the deal may answer and undo, also the proposal that a colleague registered [R]. Changing or removing one is still only of its author, the owner or an admin.
 14. Only an open one is changed or removed. An answered one has to be undone first, also by a page from before this change. Who made it and the kind never change: remove it and register again.
@@ -55,7 +55,7 @@ Sending, signing or a document of the proposal; reminder of the deadline; propos
 ### Departure of a broker
 
 21. Both kinds hold a deal in progress, once, for who registered them. **The state changes nothing in it** [R]: a refused, withdrawn, countered or expired one goes on holding as a line of today does, and undoing holds nothing anew. Removing it ends the hold of its author, as today. So the commission of a deal held by a proposal is asked and answered in the same way.
-22. What goes with the broker is as in every record: theirs goes with amount, deadline and state, and with the conditions only when nobody of the deal is left out; the one of a colleague goes only as kind and day, without a state. The answers written by the broker go; the ones of the others stay. The tie between an offer and its counter-offer does not go: it is an id of the agency.
+22. What goes with the broker is as in every record: theirs goes with amount, deadline and state, and with the conditions only when nobody of the deal is left out; the one of a colleague goes only as kind and day, without a state. An answer that the broker gave goes whole when the proposal is theirs. When it is of a colleague, or was removed, only its kind and day go, with neither amount nor outcome: "Proposta respondida" †. The answers given by the others stay. The tie between an offer and its counter-offer does not go: it is an id of the agency.
 
 ### Access, privacy and records
 

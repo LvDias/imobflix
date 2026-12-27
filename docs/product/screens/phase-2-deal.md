@@ -35,12 +35,12 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 - **Row:** "Proposta do comprador: R$ 480.000,00" or "Contraproposta do proprietário: …"; the state and the deadline, "Aberta. Prazo: até 10/01/2027", "Prazo vencido em 10/01/2027", "Aceita", "Recusada", "Retirada", "Teve contraproposta"; who registered it and the day; the conditions.
 - **On an open one:** "Registrar resposta", and "Editar" ("Editar proposta", toast "Proposta salva.") and "Remover" for who may. A deadline before the day of the proposal: "O prazo não pode ser antes do dia da proposta.".
 - **"Registrar resposta":** "O que aconteceu?" with "Foi aceita", "Foi recusada", "Quem fez desistiu", "Teve contraproposta" ("Diga o que aconteceu com a proposta."). The last one opens the amount, the conditions and the deadline below. Toast "Resposta registrada.".
-- **On an answered one:** "Desfazer resposta", in a `ConfirmDialog`: "Desfazer esta resposta?", "A proposta volta a ficar aberta. O histórico guarda o que foi feito.". Toast "A proposta voltou a ficar aberta.".
+- **On an answered one:** "Desfazer resposta", in a `ConfirmDialog`: "Desfazer esta resposta?", "A proposta volta a ficar aberta. O histórico guarda o que foi feito.". Toast "A proposta voltou a ficar aberta.". While its counter-offer is there, no button, and "Para desfazer a resposta, remova a contraproposta antes.".
 - **On the accepted one,** while the deal is not closed and its amount is another: "O valor do negócio continua o mesmo: nada muda sozinho." and "Usar este valor no negócio". Toast "Valor do negócio atualizado.".
 - **Order:** accepted, open, expired. The rest behind "Ver as outras (N)" / "Esconder as outras". Empty: "Nenhuma proposta registrada.". With more than 100: "Só as propostas mais novas aparecem aqui. As outras estão no histórico.".
 - **Remover:** "Remover esta proposta?", "Ela sai da linha do tempo. Não dá para desfazer.". Toast "Proposta removida.".
 - **Changed elsewhere:** in a sheet, as every form; in a button, "Esta proposta mudou em outro lugar. A página já mostra a versão atual.".
-- **In the timeline:** the same title and state. It is changed only in this block. An answer reads "Proposta de R$ 480.000,00: aceita" ("recusada", "retirada", "voltou a ficar aberta").
+- **In the timeline:** the same title and state. It is changed only in this block. An answer reads "Proposta de R$ 480.000,00: aceita" ("recusada", "retirada", "voltou a ficar aberta"), and "Proposta respondida" when only its kind came with a broker who left.
 
 ### Falta para fechar (C39, C41)
 

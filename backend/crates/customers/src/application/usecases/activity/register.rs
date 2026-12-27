@@ -72,9 +72,15 @@ impl RegisterActivityUseCase {
                 return Ok(RegisterActivityResponse { data });
             }
         }
+        let now = clock::now();
+        // The form of a proposal shows no date to correct when the clock of the device is fast.
+        let occurred_at = match request.proposal {
+            Some(_) => request.occurred_at.min(now),
+            None => request.occurred_at,
+        };
         let data = ActivityData {
             author_id: Some(actor.user_id()),
-            occurred_at: request.occurred_at,
+            occurred_at,
             content: ActivityContent::Record {
                 target: request.target,
                 kind: request.kind,
@@ -88,7 +94,7 @@ impl RegisterActivityUseCase {
                 }),
             },
         };
-        let data = Activity::new(actor.workspace_id(), data, clock::now())?;
+        let data = Activity::new(actor.workspace_id(), data, now)?;
         let event = activity_event(actor, AuditAction::Created, None, &data)?;
         if let Some((before, version)) = answered {
             let before = before.filter(|before| is_counter_offer(&data, before));

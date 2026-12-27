@@ -1750,6 +1750,42 @@ async fn a_restored_backup_keeps_one_accepted_proposal_after_another_was_accepte
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+#[sqlx::test(migrations = false)]
+async fn a_restored_proposal_never_mixes_the_state_and_the_amount_of_two_days(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    let accepted = "INSERT INTO customers.activities \
+             (id, workspace_id, deal_id, kind, body, amount_cents, details, occurred_at, created_at, updated_at) \
+         SELECT id('v', n), id('a', 1), id('d', 1), 'proposal', body, 48000000, \
+             jsonb_build_object('proposal', jsonb_build_object('made_by', 'buyer', 'status', status)), now(), now(), now() \
+         FROM (VALUES (11, NULL, 'accepted'), (12, 'Entrada', 'open')) p (n, body, status)";
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, accepted).await;
+    }
+    let since = "UPDATE customers.activities SET amount_cents = 49000000, body = NULL, version = version + 1, \
+             details = jsonb_set(details, '{proposal,status}', '\"open\"') WHERE id IN (id('v', 11), id('v', 12))";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let left: Vec<(String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT details -> 'proposal' ->> 'status', amount_cents, body FROM customers.activities \
+         WHERE id IN (id('v', 11), id('v', 12)) ORDER BY details -> 'proposal' ->> 'status'",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    let expected = ["accepted", "open"].map(|status| (status.to_owned(), 48_000_000, None));
+    assert_eq!(left, expected);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 /// A version from before `has_other_author` loses it, and the migration that creates it finds it again by `version`:
 /// a referral that somebody else may have written in never goes with a broker.
 #[sqlx::test(migrations = false)]

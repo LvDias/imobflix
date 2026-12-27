@@ -95,6 +95,6 @@ An id inside a body that is not in this workspace is always 422 on its field, ne
 
 ## Known limits
 
-- The block of proposals reads the 100 newest of the deal, and says so when there are more.
+- The block of proposals reads the accepted one and then the newest of the deal, up to 100 (the order of `type=proposal`), and says so when there are more.
 - When the timeline itself answers 404 (contact removed meanwhile), "Recarregar" in the sheet says "Não foi possível recarregar. Tente de novo." instead of that the contact was removed. Nothing is written.
 - In a deal with "Mostrar" on, a record that leaves the filter would be called no longer editable by "Recarregar".

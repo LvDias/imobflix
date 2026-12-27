@@ -125,16 +125,23 @@ impl ActivityRepository for PostgresActivityRepository {
                  AND c.transferred_at IS NOT NULL AND NOT {is_named}) THEN NULL ELSE body END AS body,"
             ),
         );
+        let only_proposals = filter == Some(TimelineFilter::Proposals);
         let matching = format!(
             "FROM customers.activities t WHERE workspace_id = $1 AND deleted_at IS NULL AND {about} \
              AND ($3::boolean IS NULL OR (kind = ANY ($4)) = $3) AND {visible} \
              AND ($7 OR kind NOT IN {HISTORY_KINDS}){}",
-            if filter == Some(TimelineFilter::Proposals) {
+            if only_proposals {
                 " AND kind = 'proposal' AND details -> 'proposal' IS NOT NULL"
             } else {
                 ""
             }
         );
+        // With more proposals than one page, the accepted one is still seen.
+        let accepted_first = if only_proposals {
+            "details -> 'proposal' ->> 'status' = 'accepted' DESC, "
+        } else {
+            ""
+        };
         let only_records = filter.map(|filter| filter != TimelineFilter::History);
         let total: i64 =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {matching}")))
@@ -154,7 +161,7 @@ impl ActivityRepository for PostgresActivityRepository {
               WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_name, \
              (SELECT d.property_title FROM customers.deals d \
               WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title \
-             {matching} ORDER BY occurred_at DESC, id DESC LIMIT $8 OFFSET $9"
+             {matching} ORDER BY {accepted_first}occurred_at DESC, id DESC LIMIT $8 OFFSET $9"
         )))
         .bind(workspace_id)
         .bind(id)
@@ -246,14 +253,21 @@ impl ActivityRepository for PostgresActivityRepository {
         Ok(())
     }
 
-    async fn has_answered(&self, scope: Scope, attempt: Attempt) -> Result<bool, UseCaseError> {
+    async fn has_answered(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+        proposal_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
         Ok(sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM customers.activities WHERE workspace_id = $1 AND action_id = $2 \
-             AND action_user_id = $3 AND kind = 'proposal_answered')",
+             AND action_user_id = $3 AND kind = 'proposal_answered' \
+             AND details -> 'proposal_answer' ->> 'proposal_id' = $4::uuid::text)",
         )
         .bind(scope.workspace_id())
         .bind(attempt.action_id)
         .bind(attempt.user_id)
+        .bind(proposal_id)
         .fetch_one(&self.pool)
         .await?)
     }

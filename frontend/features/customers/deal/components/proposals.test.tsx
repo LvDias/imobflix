@@ -87,6 +87,7 @@ describe("proposals", () => {
       offer("vencida", "expired", { proposal: { made_by: "buyer", valid_until: "2026-12-21", status: "expired" } }),
       offer("aberta", "open", { proposal: { made_by: "owner", valid_until: "2027-01-10", status: "open", answers_id: "x" } }),
       offer("recusada", "refused"),
+      offer("mais velha", "open", { proposal: { made_by: "buyer", valid_until: "2027-01-05", status: "open" } }),
       offer("aceita", "accepted"),
     ];
     open();
@@ -94,6 +95,7 @@ describe("proposals", () => {
     expect(rows.map((row) => row.querySelectorAll("p")[1]?.textContent)).toEqual([
       "Aceita",
       "Aberta. Prazo: até 10/01/2027",
+      "Aberta. Prazo: até 05/01/2027",
       "Prazo vencido em 21/12/2026",
     ]);
     expect(screen.getByText("Contraproposta do proprietário: R$ 480.000,00")).toBeInTheDocument();
@@ -165,6 +167,25 @@ describe("proposals", () => {
     ]);
   });
 
+  it("leaves the focus on the heading after an answer, and on the proposal after undoing it", async () => {
+    const saved = (status: "accepted" | "open", version: number) => () => {
+      proposals = [offer("aberta", status, { version })];
+      return HttpResponse.json({ data: {} });
+    };
+    proposals = [offer("aberta", "open")];
+    answers(saved("accepted", 2), saved("open", 3));
+    open();
+    await press(/^Registrar resposta/);
+    await userEvent.click(screen.getByRole("radio", { name: "Foi aceita" }));
+    await save();
+    await closed();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Propostas" })).toHaveFocus());
+    await press(/^Desfazer resposta/);
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Desfazer resposta" }));
+    expect(await screen.findByText("A proposta voltou a ficar aberta.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/^Aberta/).closest("li")).toHaveFocus());
+  });
+
   it("sends the same code after a lost answer", async () => {
     proposals = [offer("aberta", "open")];
     answers(() => refuse(502));
@@ -221,6 +242,23 @@ describe("proposals", () => {
       body: { action_id: expect.any(String), version: 2, status: "open" },
     });
     expect(screen.queryByRole("button", { name: /^Desfazer resposta/ })).not.toBeInTheDocument();
+  });
+
+  it("asks to remove the counter-offer before undoing the answer, while there is one", async () => {
+    const first = offer("primeira", "countered");
+    const counter = { made_by: "owner", valid_until: null, status: "open", answers_id: "primeira" } as const;
+    const why = "Para desfazer a resposta, remova a contraproposta antes.";
+    proposals = [offer("contra", "open", { proposal: counter }), first];
+    const page = open();
+    await press("Ver as outras (1)");
+    expect(screen.getByText(why)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Desfazer resposta/ })).not.toBeInTheDocument();
+    page.unmount();
+    proposals = [first];
+    open();
+    await press("Ver as outras (1)");
+    expect(screen.getByRole("button", { name: /^Desfazer resposta/ })).toBeInTheDocument();
+    expect(screen.queryByText(why)).not.toBeInTheDocument();
   });
 
   it("offers the accepted amount to the deal, and only when the person asks", async () => {
