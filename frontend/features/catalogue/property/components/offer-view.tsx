@@ -1,3 +1,5 @@
+"use client";
+
 import { useId } from "react";
 import { formatDay } from "@/components/shared/business-date";
 import { propertyStatuses } from "@/components/shared/property-text";
