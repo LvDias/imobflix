@@ -381,6 +381,7 @@ fn auth_config() -> AuthConfig {
         property_match_enabled: true,
         proposals_enabled: false,
         proposals_on_home_enabled: false,
+        authorization_fee_hint_enabled: false,
         person_event_retention: None,
         creci_review: Some(auth::CreciReviewAccounts::All),
     }

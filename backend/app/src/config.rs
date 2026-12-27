@@ -129,6 +129,7 @@ impl Config {
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
                 proposals_on_home_enabled: switch("PROPOSALS_ON_HOME_ENABLED")?,
+                authorization_fee_hint_enabled: switch("AUTHORIZATION_FEE_HINT_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
@@ -1211,12 +1212,16 @@ mod tests {
     }
 
     #[test]
-    fn the_proposals_with_a_state_are_off_until_somebody_turns_them_on() {
+    fn the_proposals_and_the_fee_of_the_authorization_are_off_until_somebody_turns_them_on() {
         for compose in [
             include_str!("../../../deploy/compose.dev.yml"),
             include_str!("../../../deploy/compose.prod.yml"),
         ] {
-            for name in ["PROPOSALS_ENABLED", "PROPOSALS_ON_HOME_ENABLED"] {
+            for name in [
+                "PROPOSALS_ENABLED",
+                "PROPOSALS_ON_HOME_ENABLED",
+                "AUTHORIZATION_FEE_HINT_ENABLED",
+            ] {
                 assert!(
                     compose.contains(&format!("\n      {name}: ${{{name}:-false}}\n")),
                     "{name}"

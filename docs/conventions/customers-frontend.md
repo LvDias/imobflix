@@ -86,6 +86,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **Version:** the sheet reads the deal again when it opens and closes with the version of that reading. Only its own change of participants moves it on, so a change by someone else always ends in 409 and "Recarregar".
 - **What is missing** is the `missing` of the deal in the cache. A save of a person reads the deal again; a 422 `closing_incomplete` writes its list there.
 - **Forms side by side:** each buyer has a `<form>` beside the main one, and `FormSheetFooter` takes `form` (the id of the main one) because it stands outside it. `onTyping` tells the footer that a buyer has something typed.
+- **Fee of the authorization:** `AuthorizationFee`, only with `authorization_fee_hint_enabled`, reads the authorizations of the linked property, as who sees documents already does, and offers the agreed fee of the one in force for sale. It fills nothing by itself, and a failed reading shows nothing.
 - **Refusals:** `useEnding` closes the sheet on 403, 404 and 409 `refused`, with the reason in a toast; anything else stays in the sheet.
 
 ## Settings (W6)
