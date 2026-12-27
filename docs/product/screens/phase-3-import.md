@@ -107,6 +107,7 @@ Rules: `../undo-import.md`. Every text here is †. Only in step 1, under the fo
 - The button opens the sheet "Desfazer importação", with "{conta}, {data e hora}". It reads everything again each time it opens:
   - "Vão para Cancelado (98)": description, day and amount with its sign. "Voltam para Aguardando (1)": the same, with "Volta para {data}, R$ …, {conta | sem conta}". More than 10 in a list: the first 10 and "Mostrar mais {N}", 50 at a time.
   - "Os cancelados saem dos totais, das metas e dos saldos. Depois, você pode importar o mesmo arquivo de novo."
+  - Only with `rental_fees_enabled`: "Uma taxa de aluguel que você marcou como “Já está no Financeiro” por causa destes lançamentos continua confirmada: em Taxas de aluguel, toque em Restaurar nela."
   - Buttons "Desfazer importação" / "Desfazendo…" and "Voltar". Toast "Importação desfeita."
 - **Blocked:** "Esta importação não pode ser desfeita, e nada mudou. Os lançamentos abaixo mudaram depois dela.", then "Mudaram depois da importação (2)", with each one and why: "Foi alterado.", "Foi excluído.", "Está em uma transferência.", "A comissão dele mudou: o negócio foi reaberto ou a parte do parceiro mudou." Then "Corrija os outros em Lançamentos.", and no button to undo.
 - **Changed while the sheet was open:** nothing is undone, and the sheet reads again and shows the ones that stop it. In the very moment of the undoing it is the usual 409, with "Recarregar", which closes the sheet.

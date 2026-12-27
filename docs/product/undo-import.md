@@ -60,4 +60,5 @@ Undoing a part of an import; undoing what was undone (the same file is imported 
 - An entry changed after the import stops the whole undoing for ever, even for one word of its note.
 - The cancelled entries still keep their account, category and book from being removed, as any cancelled entry does.
 - After the undoing, a repeated request of the first confirmation, from a tab that never got its answer, still says that the extract was imported.
-- Undoing 5.000 entries writes them one by one while the book waits: not measured.
+- A rental fee answered with "Já está no Financeiro" keeps no link to the income that the person had in mind. Undoing the import cancels that income, and the fee stays confirmed with no entry. Nothing can find it, so with the rental fees on the sheet always says it, and says to use "Restaurar" in "Taxas de aluguel".
+- Undoing 5.000 entries makes the book wait: not measured.

@@ -5,6 +5,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
 import { SheetClose } from "@/components/ui/sheet";
+import { useCurrentUser } from "@/lib/session";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { WriteFailure } from "../../shared/components/record-form";
 import { RowsSkeleton } from "../../shared/components/rows";
@@ -25,6 +26,7 @@ const reasons: Record<NonNullable<ImportedEntry["blocked_by"]>, string> = {
 
 export function UndoImport({ bookId, one, onClose }: { bookId: string; one: ConfirmedImport; onClose: () => void }) {
   const query = useConfirmedImport(bookId, one.id);
+  const { data: user } = useCurrentUser();
   const { element, act, error, unconfirmed, pending, reloading } = useRecordAction(onClose, "Importações feitas");
   return (
     <div ref={element} className="space-y-6 text-sm">
@@ -54,6 +56,12 @@ export function UndoImport({ bookId, one, onClose }: { bookId: string; one: Conf
                   <p>
                     Os cancelados saem dos totais, das metas e dos saldos. Depois, você pode importar o mesmo arquivo de novo.
                   </p>
+                  {user?.rental_fees_enabled && (
+                    <p>
+                      Uma taxa de aluguel que você marcou como “Já está no Financeiro” por causa destes lançamentos continua
+                      confirmada: em Taxas de aluguel, toque em Restaurar nela.
+                    </p>
+                  )}
                 </>
               )}
               <div className="grid gap-2 border-t pt-4 sm:grid-cols-2">
