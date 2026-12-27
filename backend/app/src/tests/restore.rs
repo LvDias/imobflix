@@ -1699,6 +1699,49 @@ async fn a_restored_backup_brings_back_no_text_of_a_visit_erased_since(pool: PgP
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+/// Without conditions, a proposal is copied as if it had been emptied: its state must not come along.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_keeps_one_accepted_proposal_after_another_was_accepted(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    let proposals = "INSERT INTO customers.activities \
+             (id, workspace_id, deal_id, kind, body, amount_cents, details, occurred_at, created_at, updated_at) \
+         SELECT id('v', n), id('a', 1), id('d', 1), 'proposal', body, 100, \
+             jsonb_build_object('proposal', jsonb_build_object('made_by', 'buyer', 'status', status)), now(), now(), now() \
+         FROM (VALUES (11, 'Entrada', 'accepted'), (12, NULL, 'open'), (13, NULL, 'open')) p (n, body, status)";
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, proposals).await;
+    }
+    let since = "UPDATE customers.activities SET details = jsonb_set(details, '{proposal,status}', '\"open\"') \
+             WHERE id = id('v', 11); \
+         UPDATE customers.activities SET details = jsonb_set(details, '{proposal,status}', '\"accepted\"') \
+             WHERE id = id('v', 12); \
+         UPDATE customers.activities SET deleted_at = now() WHERE id = id('v', 13)";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let left: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT details -> 'proposal' ->> 'status', deleted_at IS NOT NULL FROM customers.activities \
+         WHERE kind = 'proposal' ORDER BY array_position(ARRAY[id('v', 11), id('v', 12), id('v', 13)], id)",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    let expected = [("accepted", false), ("open", false), ("open", true)];
+    assert_eq!(
+        left,
+        expected.map(|(status, gone)| (status.to_owned(), gone))
+    );
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 /// A version from before `has_other_author` loses it, and the migration that creates it finds it again by `version`:
 /// a referral that somebody else may have written in never goes with a broker.
 #[sqlx::test(migrations = false)]
