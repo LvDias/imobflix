@@ -273,7 +273,8 @@ describe("purpose and privacy", () => {
     serve(newProfile);
     renderPage(`?etapa=${slug}`);
     await screen.findByRole("button", { name: /^Salvar e/ });
-    const headings = screen.getAllByRole("heading", { level: 3 });
+    // A closed row is inside a group that is already marked.
+    const headings = screen.getAllByRole("heading", { level: 3 }).filter((heading) => !heading.querySelector("button"));
     expect(headings.map((heading) => heading.lastElementChild?.textContent)).toEqual(badges);
   });
 });
