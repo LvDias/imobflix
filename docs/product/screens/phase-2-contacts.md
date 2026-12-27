@@ -72,7 +72,7 @@ Rows: property, stage, role of this person, value, date. Link to the card. Empty
 
 ### Follow-ups
 
-Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
+Open ones as in `phase-2-agenda.md`, with "Novo follow-up" and, with `VISITS_ENABLED`, "Marcar visita" (`../visits.md`).
 
 ### Linha do tempo
 

@@ -52,7 +52,7 @@ Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the she
 
 `FormSheet` "Anonimizar {nome}", for when the person asks for their data to be removed. In an agency, for a customer that somebody else brought, "Pedir para apagar" takes its place: `phase-4-erasure-requests.md`.
 
-- "Apaga de vez:" nome, contatos, documentos, endereço, nascimento, anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups.
+- "Apaga de vez:" nome, contatos, documentos, endereço, nascimento, anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups. The place and the note of a visit are text of a follow-up.
 - "Continua:" os negócios, com valor, datas e etapa, em nome de "Pessoa removida". "A descrição, o checklist e os comentários também são apagados quando não há outra pessoa no negócio."
 - When `GET /contacts/{id}/anonymize` brings deals, two lists with links, each only if it has items: "Nestes negócios há outra pessoa. Textos, arquivos e follow-ups dela ficam; confira se citam quem pediu." † and, for the removed ones, without link, "Estes negócios removidos serão apagados, mesmo com outra pessoa neles.". A deal that left the agency (`has_left`) reads "{título} (saiu da imobiliária)" †, without a link; when all of them left, the title of the list ends with "ficam e podem citar quem pediu." †.
 - Always, one sentence: "Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.". Then "Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.": erasing one record does not erase the other. It is linked to the field by `aria-describedby`.

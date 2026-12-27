@@ -1277,3 +1277,11 @@ Decided by the Maestro; the product owner may review it:
 - **The preview shows by itself,** also of an RG or a CNH, to who may open the file, and each one is in the audit apart from an opening. Decided by Luan, as told by the Maestro.
 - **It has its own limit, 300 per person per hour,** so that looking at a list does not use up the 60 openings.
 - **Memory limits for every PDF that is drawn,** also one just chosen: past them the icon stays. A plan with more than some 100 thousand strokes is one of these. They were measured in Chromium on a computer, and not on an iPhone.
+
+## 2026-12-27 — A visit is a follow-up with a mark
+
+**Assumed while writing `docs/product/visits.md`; Luan may revisit:**
+
+- **Three columns in `customers.follow_ups`, and not a table of visits.** Why: access, hand-over, merge, erasure, departure, restore and the agenda already work for follow-ups, and a visit needs the same in all of them. A page or a version from before it still shows "Visita: {lugar}". The cost: a visit has one property and no list of its own.
+- **The hour is required, cancelling keeps a trace, and only a visit that happened is of the kind "Visita" in the timeline.**
+- **No reminder, external calendar or route.** The brief does not ask for them.
