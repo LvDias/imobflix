@@ -24,6 +24,15 @@ impl GetSiteUseCase {
 
     pub async fn handle(&self, actor: &Actor) -> Result<GetSiteResponse, UseCaseError> {
         let own = self.door.open(actor).await?;
+        // Here and not where it is read, or each visit to the site would write it.
+        if own.site.is_look_unreadable || own.site.is_previous_look_unreadable {
+            tracing::warn!(
+                site_id = %own.site.id,
+                is_look = own.site.is_look_unreadable,
+                is_previous_look = own.site.is_previous_look_unreadable,
+                "a stored look of a site cannot be read"
+            );
+        }
         if own.site.version > 0 {
             let event = site_read(actor, &own.site, ReadPart::MySite)?;
             self.sites.record(&event).await?;

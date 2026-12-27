@@ -112,13 +112,14 @@ function Block(block: Look["home"][number]) {
   }
 }
 
-// The home on a phone, drawn from the arrangement itself: it can never show what the template does not have.
+// The home on a phone, drawn from the arrangement itself: it can never show what the template does not have. The pages of the
+// panel do not have `site.css`, so the light background is here: without it, in the dark theme, dark ink lies on a dark page.
 export function TemplateDrawing({ look, accent, className }: { look: Look; accent: Site["accent"]; className?: string }) {
   return (
     <span
       aria-hidden
       style={{ "--site-accent": accents[accent] } as React.CSSProperties}
-      className={cn("site flex aspect-9/16 min-h-0! w-full flex-col gap-3 overflow-hidden border p-2.5", className)}
+      className={cn("site flex aspect-9/16 bg-background min-h-0! w-full flex-col gap-3 overflow-hidden border p-2.5", className)}
     >
       <span className="flex items-center gap-1">
         <span className="size-2 rounded-full bg-foreground/45" />

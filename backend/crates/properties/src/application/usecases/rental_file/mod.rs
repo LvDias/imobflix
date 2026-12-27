@@ -1,4 +1,5 @@
 pub mod list;
+pub mod preview;
 pub mod remove;
 pub mod reveal;
 pub mod send;

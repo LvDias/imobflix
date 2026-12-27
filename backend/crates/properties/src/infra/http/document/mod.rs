@@ -11,7 +11,7 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use shared_kernel::{
-    Actor, ErrorBody, MAX_FILE_BYTES, UploadedFile, UseCaseError, file_name_of_headers,
+    Actor, ErrorBody, FilePreview, MAX_FILE_BYTES, UploadedFile, UseCaseError, file_name_of_headers,
 };
 use utoipa::OpenApi;
 use uuid::Uuid;
@@ -23,6 +23,9 @@ use self::dto::{
 use super::property::{desk, property_id};
 use crate::application::usecases::document::DocumentDesk;
 use crate::application::usecases::document::list::{ListDocumentsRequest, ListDocumentsUseCase};
+use crate::application::usecases::document::preview::{
+    PreviewDocumentRequest, PreviewDocumentUseCase,
+};
 use crate::application::usecases::document::register::{
     RegisterDocumentRequest, RegisterDocumentUseCase,
 };
@@ -41,7 +44,8 @@ use crate::infra::database::PostgresDocumentRepository;
     list_property_documents,
     register_property_document,
     remove_property_document,
-    reveal_property_document
+    reveal_property_document,
+    preview_property_document
 ))]
 pub struct ApiDoc;
 
@@ -51,6 +55,7 @@ struct DocumentState {
     register: Arc<RegisterDocumentUseCase>,
     remove: Arc<RemoveDocumentUseCase>,
     reveal: Arc<RevealDocumentUseCase>,
+    preview: Arc<PreviewDocumentUseCase>,
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
@@ -64,7 +69,8 @@ pub fn router(context: &PropertiesContext) -> Router {
         list: Arc::new(ListDocumentsUseCase::new(desk.clone())),
         register: Arc::new(RegisterDocumentUseCase::new(desk.clone())),
         remove: Arc::new(RemoveDocumentUseCase::new(desk.clone())),
-        reveal: Arc::new(RevealDocumentUseCase::new(desk, limit)),
+        reveal: Arc::new(RevealDocumentUseCase::new(desk.clone(), limit.clone())),
+        preview: Arc::new(PreviewDocumentUseCase::new(desk, limit)),
     };
     Router::new()
         .route(
@@ -80,6 +86,10 @@ pub fn router(context: &PropertiesContext) -> Router {
         .route(
             "/properties/{id}/documents/{document_id}/reveals",
             post(reveal_property_document),
+        )
+        .route(
+            "/properties/{id}/documents/{document_id}/previews",
+            post(preview_property_document),
         )
         .with_state(state)
 }
@@ -223,4 +233,29 @@ async fn reveal_property_document(
     let request = RevealDocumentRequest { property_id, id };
     let response = state.reveal.handle(&actor, request).await?;
     Ok(Json(PropertyFileLinkResponse::new(response.data)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/{id}/documents/{document_id}/previews",
+    tag = "property document",
+    operation_id = "previewPropertyDocument",
+    params(("id" = Uuid, Path), ("document_id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "The file itself, for the page to draw it small; writes an audit record of its own before the first byte", body = String, content_type = "application/octet-stream"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 429, description = "More than 300 previews in an hour, counted with the ones of customers' files and apart from the openings, with Retry-After", body = ErrorBody),
+        (status = 502, description = "Storage unavailable", body = ErrorBody),
+    )
+)]
+async fn preview_property_document(
+    State(state): State<DocumentState>,
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+) -> Result<FilePreview, UseCaseError> {
+    let (property_id, id) = document_ids(ids)?;
+    let request = PreviewDocumentRequest { property_id, id };
+    Ok(state.preview.handle(&actor, request).await?.data)
 }

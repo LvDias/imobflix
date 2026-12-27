@@ -3,12 +3,13 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { inDoubt } from "@/components/shared/in-doubt";
 import { Toaster } from "@/components/ui/sonner";
 import { templates } from "@/e2e/site-templates-looks";
 import { server } from "@/test/server";
 import { readPreviewAddress } from "../preview/address";
 import { PreviewShell } from "../preview/preview-shell";
-import type { MySite } from "./api";
+import { doubt, type MySite } from "./api";
 import { TemplateRow } from "./template-row";
 import { TemplatesPage } from "./templates-page";
 import { noticeTexts } from "./words";
@@ -32,6 +33,7 @@ const mine: MySite = {
   whatsapp: null,
   look: templates[0].look,
   look_name: "Vitrine",
+  is_look_unreadable: false,
   has_previous_look: false,
   look_notices: [],
   has_active_form: true,
@@ -63,6 +65,7 @@ function open(page: React.ReactNode, pathname = "/meu-site/previa/apresentacao")
   );
 }
 
+const unreadable = /Não deu para ler o modelo salvo no seu site, e por isso ele aparece com o modelo Vitrine\./;
 const use = () => screen.findByRole("button", { name: "Usar no meu site" });
 
 beforeEach(() => {
@@ -93,6 +96,17 @@ describe("the choice", () => {
     expect(links[0]).toHaveTextContent("No seu site");
   });
 
+  it("says that the saved one could not be read, before another one is chosen", async () => {
+    const { unmount } = open(<TemplatesPage />);
+    expect(await screen.findAllByRole("link")).toHaveLength(4);
+    expect(screen.queryByText(unreadable)).not.toBeInTheDocument();
+    unmount();
+
+    serve({ ...mine, is_look_unreadable: true });
+    open(<TemplatesPage />);
+    expect(await screen.findByText(unreadable)).toBeInTheDocument();
+  });
+
   it("reads again what failed", async () => {
     server.use(http.get("*/api/site/templates", () => refuse(500, "internal")));
     open(<TemplatesPage />);
@@ -100,6 +114,46 @@ describe("the choice", () => {
     serve(mine);
     await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findAllByRole("link")).toHaveLength(4);
+  });
+});
+
+describe("the links inside the preview", () => {
+  it("leaves an e-mail to the browser", async () => {
+    let wasTaken: boolean | undefined;
+    window.addEventListener(
+      "click",
+      (event) => {
+        wasTaken = event.defaultPrevented;
+        event.preventDefault();
+      },
+      { once: true },
+    );
+    open(<PreviewShell><a href="mailto:suporte@exemplo.com">Avisar</a></PreviewShell>);
+    await userEvent.click(screen.getByRole("link", { name: "Avisar" }));
+    expect(wasTaken).toBe(false);
+    expect(place.push).not.toHaveBeenCalled();
+  });
+
+  it("opens a page of the site by the router", async () => {
+    open(<PreviewShell><a href="/meu-site/previa/bairros/imoveis">Ver a primeira página</a></PreviewShell>);
+    await userEvent.click(screen.getByRole("link", { name: "Ver a primeira página" }));
+    expect(place.push).toHaveBeenCalledExactlyOnceWith("/meu-site/previa/bairros/imoveis");
+  });
+
+  it("goes to the content of the site, and not to the one of the page behind it", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    open(
+      <>
+        <main id="conteudo" tabIndex={-1}>Atrás</main>
+        <PreviewShell>
+          <a href="#conteudo">Pular para o conteúdo</a>
+          <main id="conteudo" tabIndex={-1}>Site</main>
+        </PreviewShell>
+      </>,
+    );
+    await userEvent.click(screen.getByRole("link", { name: "Pular para o conteúdo" }));
+    expect(screen.getByText("Site")).toHaveFocus();
+    expect(place.push).not.toHaveBeenCalled();
   });
 });
 
@@ -178,7 +232,23 @@ describe("using a template", () => {
     expect(place.push).not.toHaveBeenCalled();
   });
 
-  it("an answer that arrives after the preview closed is still said, and opens nothing", async () => {
+  it("after a lost answer, a refusal does not say that somebody else changed it", async () => {
+    const replies = [() => HttpResponse.error(), () => refuse(409, "conflict")];
+    server.use(http.put(lookUrl, () => replies.shift()!()));
+    open(<PreviewShell>pages</PreviewShell>);
+    await userEvent.click(await use());
+    expect(await screen.findByText(/Não deu para confirmar/)).toBeInTheDocument();
+    await userEvent.click(await use());
+    expect(await screen.findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+    expect(screen.getByText(/Não deu para confirmar/)).toBeInTheDocument();
+    expect(screen.queryByText(/alterados em outro lugar/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["", false, /não foi salva/i],
+    [", also when an earlier one was lost", true, /Não deu para confirmar/],
+  ])("an answer that arrives after the preview closed is still said, and opens nothing%s", async (_name, wasLost, text) => {
+    if (wasLost) inDoubt.add(doubt);
     let finish = () => {};
     server.use(
       http.put(lookUrl, async () => {
@@ -200,7 +270,7 @@ describe("using a template", () => {
     rerender(screenOf(false));
     await waitFor(() => finish());
     finish();
-    expect(await screen.findByText(/não foi salva/i)).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
     expect(place.push).not.toHaveBeenCalled();
   });
 });
@@ -228,6 +298,19 @@ describe("the row “Modelo”", () => {
     await userEvent.click(screen.getByRole("button", { name: "Voltar ao anterior" }));
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.queryByText("Modelo trocado.")).not.toBeInTheDocument();
+  });
+
+  it("says that the saved one could not be read, before going back writes over it", async () => {
+    await openRow({ ...mine, is_look_unreadable: true, has_previous_look: true });
+    expect(screen.getByText(unreadable)).toBeInTheDocument();
+  });
+
+  it("a refusal after a lost answer does not say that nothing was saved", async () => {
+    inDoubt.add(doubt);
+    server.use(http.post(undoUrl, () => refuse(409, "conflict")));
+    await openRow(changed);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar ao anterior" }));
+    expect(await screen.findByText(/Não deu para confirmar se o modelo foi trocado/)).toBeInTheDocument();
   });
 
   it("two presses go back only once, also from two places", async () => {

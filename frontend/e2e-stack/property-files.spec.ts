@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { address, choose, expectOpens, picture, statuses } from "./files";
 import { databaseDump, webUrl } from "./stack";
+import { onePage, scan } from "../e2e/one-page";
 import { openAll } from "../e2e/record-rows";
 import { auditRecords, call, expect, get, heading, newPhone, region, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
@@ -52,6 +53,58 @@ test("a file and a signed authorization are sent with their progress, and open i
     });
     await expect(files.getByRole("listitem")).toHaveCount(1);
     await expectOpens(page, files.getByRole("button", { name: `Abrir ${plan.name} (nova aba)` }), plan);
+  });
+
+  // Behind the same Caddy as in the site, whose policy the worker follows.
+  await test.step("the preview of a PDF", async () => {
+    const files = region(page, "Arquivos");
+    await files.getByLabel("Tipo do documento").selectOption("Planta");
+    const blue = { name: "planta-azul.pdf", mimeType: "application/pdf", buffer: onePage("0 0 1 rg 0 0 200 300 re f") };
+    await choose(page, files.getByRole("button", { name: "Escolher arquivo" }), blue);
+    // The one of the frame where it was chosen, and not of the list.
+    await expect(files.locator("canvas").and(page.locator(":not(li *)"))).toBeVisible();
+    await expect(files.getByRole("listitem")).toHaveCount(2);
+    await files.getByLabel("Tipo do documento").selectOption("Planta");
+    await choose(page, files.getByRole("button", { name: "Escolher arquivo" }), {
+      ...blue, name: "planta-digitalizada.pdf", buffer: onePage(scan),
+    });
+    await expect(files.getByRole("listitem")).toHaveCount(3);
+  });
+
+  await test.step("the previews of the saved files, only with the block open, once each and in the audit", async () => {
+    // Each file was asked for when its line was first seen.
+    for (const item of await region(page, "Arquivos").getByRole("listitem").all()) await item.scrollIntoViewIfNeeded();
+    const previews = async () => (await auditRecords(context)).filter(({ action }) => action === "previewed").length;
+    await expect.poll(previews, { timeout: 30_000 }).toBe(3);
+    const asked: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/previews")) asked.push(request.url());
+    });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Abrir tudo", exact: true })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(asked).toEqual([]);
+
+    await openAll(page);
+    const files = region(page, "Arquivos");
+    const line = (name: string) => files.getByRole("listitem").filter({ hasText: name });
+    for (const name of ["planta-inventada.png", "planta-azul.pdf", "planta-digitalizada.pdf"]) {
+      await line(name).scrollIntoViewIfNeeded();
+      if (name !== "planta-digitalizada.pdf") await expect(line(name).locator("canvas")).toBeVisible();
+    }
+    await expect.poll(() => asked.length).toBe(3);
+    await expect.poll(() => page.workers().length).toBe(0);
+    await expect(line("planta-digitalizada.pdf").locator("canvas")).toBeHidden();
+
+    await page.getByRole("button", { name: "Fechar tudo", exact: true }).click();
+    await expect(line("planta-azul.pdf")).toBeHidden();
+    await openAll(page);
+    await line("planta-azul.pdf").scrollIntoViewIfNeeded();
+    await expect(line("planta-azul.pdf").locator("canvas")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(new Set(asked).size).toBe(3);
+    expect(asked).toHaveLength(3);
+    await expect.poll(previews, { timeout: 30_000 }).toBe(6);
   });
 
   const section = region(page, "Autorização para anunciar");

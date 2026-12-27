@@ -38,6 +38,7 @@ pub use application::usecases::broker_form::show::{
     ShowBrokerFormRequest, ShowBrokerFormUseCase, ShownBrokerForm,
 };
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
+pub use application::usecases::contact_document::preview::PREVIEWS_PER_PERSON;
 pub use application::usecases::contact_document::reveal::OPENINGS_PER_PERSON;
 pub use application::usecases::dashboard::CustomerNumbersUseCase;
 pub use application::usecases::departure::lost_files::{

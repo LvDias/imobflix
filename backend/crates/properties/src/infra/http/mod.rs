@@ -78,10 +78,15 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
         "/properties/{id}/authorizations/{authorization_id}/file/reveals",
     ),
     ("POST", "/properties/{id}/documents/{document_id}/reveals"),
+    ("POST", "/properties/{id}/documents/{document_id}/previews"),
     ("POST", "/properties/{id}/registry-number/reveals"),
     (
         "POST",
         "/properties/{id}/rentals/{rental_id}/files/{file_id}/reveals",
+    ),
+    (
+        "POST",
+        "/properties/{id}/rentals/{rental_id}/files/{file_id}/previews",
     ),
     // These write, each one by `WriteDoor`.
     ("POST", "/properties"),

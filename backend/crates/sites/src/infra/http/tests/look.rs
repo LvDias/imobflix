@@ -1,14 +1,16 @@
 use serde_json::{Value, json};
 use shared_kernel::AuditEntry;
+use utoipa::OpenApi;
 use uuid::Uuid;
 
-use super::Scene;
+use super::{ApiDoc, Scene};
 use crate::application::fakes::{listing, owner, rent, sale};
 use crate::application::ports::ImageSize;
 use crate::enterprise::entities::{Portrait, PortraitSize, Site};
 use crate::enterprise::value_objects::ReadyLook;
 
 const SITE: &str = "/public/sites/ana-exemplo";
+const OF_THE_SCENES: &str = include_str!("../../../../../../../frontend/e2e/site-templates.json");
 
 fn put_listings(scene: &Scene, count: i32, width: u32) {
     scene.world.listings.lock().unwrap().clear();
@@ -146,6 +148,7 @@ async fn what_there_is_not_to_show_leaves_no_empty_place() {
         (4, 1920, "first_large", true, vec![]),
         (3, 1920, "first_large", false, vec!["few_listings"]),
         (2, 1920, "equal", false, vec!["few_listings"]),
+        (2, 1023, "equal", false, vec!["few_listings"]),
         (1, 1920, "first_large", false, vec!["few_listings"]),
         (0, 1920, "first_large", false, vec!["no_listings"]),
     ] {
@@ -284,6 +287,13 @@ async fn the_same_template_again_saves_nothing_and_an_old_page_is_refused() {
         let refused = scene.as_ana("PUT", "/site/look", body.clone()).await;
         assert_eq!(refused.error().0, 422, "{body}");
     }
+    let undo = "/site/look/undo";
+    for body in [json!({}), json!({ "version": 2, "ready": "districts" })] {
+        let refused = scene.as_ana("POST", undo, body.clone()).await;
+        assert_eq!(refused.error().0, 422, "{body}");
+    }
+    let doc = serde_json::to_value(ApiDoc::openapi()).unwrap();
+    assert!(doc["paths"][undo]["post"]["responses"]["422"].is_object());
     assert_eq!(scene.sites.site(scene.ana), Some(site));
 }
 
@@ -306,6 +316,14 @@ async fn the_templates_are_the_four_and_the_first_is_of_a_new_site() {
         (&mine["version"], &mine["look"]),
         (&json!(0), &ready[0]["look"])
     );
+}
+
+#[tokio::test]
+async fn the_scenes_have_the_templates_of_the_server() {
+    let scene = Scene::new();
+    let templates = scene.as_ana("GET", "/site/templates", json!({})).await;
+    let of_the_scenes: Value = serde_json::from_str(OF_THE_SCENES).unwrap();
+    assert_eq!(templates.data()["ready"], of_the_scenes);
 }
 
 #[tokio::test]

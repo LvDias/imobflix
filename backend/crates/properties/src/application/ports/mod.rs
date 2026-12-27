@@ -68,6 +68,7 @@ pub struct UnseenPerson {
 pub trait RevealLimit: Send + Sync {
     async fn reserve(&self, actor: &Actor) -> Result<(), UseCaseError>;
     async fn reserve_opening(&self, actor: &Actor) -> Result<(), UseCaseError>;
+    async fn reserve_preview(&self, actor: &Actor) -> Result<(), UseCaseError>;
 }
 
 #[async_trait]

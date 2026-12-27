@@ -9,6 +9,7 @@ import { bia, renderSignedIn } from "@/features/customers/shared/components/test
 import { currentUserKey } from "@/lib/session";
 import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
+import "@/test/nothing-seen";
 import type { MonthControl } from "../api/month-answers";
 import type { PropertyOwner } from "../api/use-property";
 import type { Rental, RentalChange, RentalProperty, RentalSituation } from "../api/use-rentals";

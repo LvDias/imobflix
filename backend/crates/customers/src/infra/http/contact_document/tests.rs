@@ -133,6 +133,48 @@ async fn a_file_is_sent_listed_opened_and_removed(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_preview_is_the_file_itself_which_the_browser_never_opens_as_a_page(pool: PgPool) {
+    let app = app(&pool).await;
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let contact = insert_contact(&pool, broker.workspace_id(), "Ana Inventada").await;
+    let upload = format!(
+        "/contact-documents?kind=identity&contact_id={}",
+        contact.id()
+    );
+    let photo = [&[0xFF, 0xD8, 0xFF, 0xE0], "<script>rg</script>".as_bytes()].concat();
+    for (file, content_type) in [(PDF.to_vec(), "application/pdf"), (photo, "image/jpeg")] {
+        let name = Some("rg-da-ana.html");
+        let (_, sent) = send(&app, &broker, "POST", &upload, name, file.clone()).await;
+        let id = sent["data"]["id"].as_str().unwrap();
+        let request = Request::post(format!("/contact-documents/{id}/previews"));
+        let response = app
+            .clone()
+            .layer(Extension(broker.clone()))
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), 200);
+        let headers = [
+            "content-type",
+            "content-length",
+            "content-disposition",
+            "x-content-type-options",
+            "cache-control",
+        ]
+        .map(|name| response.headers()[name].to_str().unwrap().to_string());
+        let size = file.len().to_string();
+        assert_eq!(
+            headers,
+            [content_type, &size, "attachment", "nosniff", "no-store"]
+        );
+        assert!(!format!("{:?}", response.headers()).contains("ana"));
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(body, file);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn files_need_the_permission_and_stay_in_their_workspace(pool: PgPool) {
     let app = app(&pool).await;
     let ana = actor(Uuid::now_v7(), BROKER);
@@ -149,6 +191,7 @@ async fn files_need_the_permission_and_stay_in_their_workspace(pool: PgPool) {
         ("GET", format!("/contact-documents?{owner}"), 200),
         ("POST", upload.clone(), 404),
         ("POST", format!("/contact-documents/{id}/reveals"), 404),
+        ("POST", format!("/contact-documents/{id}/previews"), 404),
         ("DELETE", format!("/contact-documents/{id}"), 404),
     ] {
         let (status, _) = send(&app, &assistant, method, &uri, name, PDF).await;

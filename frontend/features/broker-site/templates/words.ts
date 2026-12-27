@@ -30,12 +30,16 @@ export function sayDrawing(look: Template["look"]) {
   return `${has.filter(Boolean).join(", ")}.`;
 }
 
+// Before another choice, or going back, writes over it.
+export const sayUnreadable = (shown: string) =>
+  `Não deu para ler o modelo salvo no seu site, e por isso ele aparece com o modelo ${shown}. Se você trocar, não dá para voltar ao que estava salvo.`;
+
 type Notice = { text: string; link?: { href: string; label: string } };
 const profile = { href: "/configuracoes/perfil", label: "Ver perfil" };
 
 export const noticeTexts: Record<MySite["look_notices"][number]["kind"], Notice> = {
   no_portrait: { text: "A sua foto não aparece: o site está sem ela." },
-  no_listings: { text: "A busca e os destaques não aparecem: ainda não há imóvel no site." },
+  no_listings: { text: "Os imóveis não aparecem: ainda não há nenhum no site." },
   few_listings: { text: "A busca não aparece: ela começa com 4 imóveis no site." },
   small_first_photo: { text: "O primeiro destaque não fica grande: a foto dele é pequena." },
   no_presentation: { text: "“Sobre você” não aparece: falta a apresentação no seu perfil.", link: profile },

@@ -10,7 +10,7 @@ use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use shared_kernel::{Actor, ErrorBody, UseCaseError, file_name_of_headers};
+use shared_kernel::{Actor, ErrorBody, FilePreview, UseCaseError, file_name_of_headers};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
@@ -21,6 +21,9 @@ use self::dto::{
 use crate::application::usecases::contact_document::PERMISSION;
 use crate::application::usecases::contact_document::list::{
     ListContactDocumentsRequest, ListContactDocumentsUseCase,
+};
+use crate::application::usecases::contact_document::preview::{
+    PreviewContactDocumentRequest, PreviewContactDocumentUseCase,
 };
 use crate::application::usecases::contact_document::register::{
     RegisterContactDocumentRequest, RegisterContactDocumentUseCase,
@@ -40,7 +43,8 @@ use crate::infra::database::PostgresContactDocumentRepository;
     list_contact_documents,
     register_contact_document,
     remove_contact_document,
-    reveal_contact_document
+    reveal_contact_document,
+    preview_contact_document
 ))]
 pub struct ApiDoc;
 
@@ -50,6 +54,7 @@ struct ContactDocumentState {
     register: Arc<RegisterContactDocumentUseCase>,
     remove: Arc<RemoveContactDocumentUseCase>,
     reveal: Arc<RevealContactDocumentUseCase>,
+    preview: Arc<PreviewContactDocumentUseCase>,
 }
 
 pub fn router(context: &CustomersContext) -> Router {
@@ -66,6 +71,11 @@ pub fn router(context: &CustomersContext) -> Router {
             storage.clone(),
         )),
         reveal: Arc::new(RevealContactDocumentUseCase::new(
+            documents.clone(),
+            storage.clone(),
+            context.limits.clone(),
+        )),
+        preview: Arc::new(PreviewContactDocumentUseCase::new(
             documents,
             storage.clone(),
             context.limits.clone(),
@@ -82,6 +92,10 @@ pub fn router(context: &CustomersContext) -> Router {
         .route(
             "/contact-documents/{id}/reveals",
             post(reveal_contact_document),
+        )
+        .route(
+            "/contact-documents/{id}/previews",
+            post(preview_contact_document),
         )
         .with_state(state)
 }
@@ -233,4 +247,32 @@ async fn reveal_contact_document(
     Ok(Json(RevealContactDocumentResponse {
         data: ContactDocumentLinkDto { url: response.data },
     }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/contact-documents/{id}/previews",
+    tag = "contact document",
+    operation_id = "previewContactDocument",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "The file itself, for the page to draw it small; writes an audit record of its own before the first byte", body = String, content_type = "application/octet-stream"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+        (status = 429, description = "More than 300 previews in an hour, counted apart from the openings, with Retry-After", body = ErrorBody),
+        (status = 502, description = "Storage unavailable", body = ErrorBody),
+    )
+)]
+async fn preview_contact_document(
+    State(state): State<ContactDocumentState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<FilePreview, UseCaseError> {
+    let id = document_id(id)?;
+    let response = state
+        .preview
+        .handle(&actor, PreviewContactDocumentRequest { id })
+        .await?;
+    Ok(response.data)
 }

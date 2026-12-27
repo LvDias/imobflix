@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use shared_kernel::{Document, DocumentType, Encryption, UseCaseError, clock};
 use sqlx::postgres::PgArguments;
 use sqlx::query::Query;
-use sqlx::{PgConnection, Postgres};
+use sqlx::{Connection, PgConnection, Postgres};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -337,6 +337,13 @@ pub async fn find_all(
         .collect()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strength {
+    Update,
+    /// Lets others write rows that point to the customer.
+    NoKeyUpdate,
+}
+
 /// Removed from the screens, but with the data still stored. A merged one goes with the other.
 pub const STILL_STORED: &str = "merged_into_id IS NULL AND anonymized_at IS NULL";
 
@@ -430,6 +437,41 @@ pub async fn find_anonymized(
         .await?
         .map(|row| Ok((row.into_contact(encryption)?, anonymized_at)))
         .transpose()
+}
+
+/// These customers and every record merged into them, in one statement by id. A write that also changes the merged ones
+/// calls it before it holds any of them. After waiting for a merge there is one more record: it lets them go and starts
+/// again, because taking that one now could be out of the order.
+pub async fn hold_with_merged(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    ids: &[Uuid],
+    strength: Strength,
+) -> Result<(), UseCaseError> {
+    let whole = "SELECT id FROM customers.contacts \
+         WHERE workspace_id = $1 AND (id = ANY ($2) OR merged_into_id = ANY ($2)) ORDER BY id";
+    let holding = match strength {
+        Strength::Update => format!("{whole} FOR UPDATE"),
+        Strength::NoKeyUpdate => format!("{whole} FOR NO KEY UPDATE"),
+    };
+    loop {
+        let mut attempt = conn.begin().await?;
+        let held: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(holding.as_str()))
+            .bind(workspace_id)
+            .bind(ids)
+            .fetch_all(&mut *attempt)
+            .await?;
+        let now: Vec<Uuid> = sqlx::query_scalar(whole)
+            .bind(workspace_id)
+            .bind(ids)
+            .fetch_all(&mut *attempt)
+            .await?;
+        if now.iter().all(|id| held.contains(id)) {
+            attempt.commit().await?;
+            return Ok(());
+        }
+        attempt.rollback().await?;
+    }
 }
 
 pub async fn hold(conn: &mut PgConnection, scope: Scope, ids: &[Uuid]) -> Result<(), UseCaseError> {

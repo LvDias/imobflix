@@ -10,7 +10,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::confirmed_erasures;
-use super::contacts::{self, STILL_STORED};
+use super::contacts::{self, STILL_STORED, Strength};
 use super::departure_package::request::{
     forget_that_it_was_told, hold, is_waiting_for_a_copy, waits_for_a_property,
 };
@@ -1367,13 +1367,21 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         audit: SettledAudit<'_>,
     ) -> Result<Option<SettledErasure>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        // Also a customer already removed: the person asked, and the data is still there.
-        let (workspace_id, contact_id, is_anonymized): (Uuid, Uuid, bool) = sqlx::query_as(
-            "SELECT c.workspace_id, c.id, c.anonymized_at IS NOT NULL FROM customers.contacts c \
-             JOIN customers.erasure_requests r ON r.workspace_id = c.workspace_id \
-             AND r.contact_id = c.id WHERE r.id = $1 FOR UPDATE OF c",
+        // A merge is refused while the request is open, so it stays about the same customer.
+        let (workspace_id, contact_id): (Uuid, Uuid) = sqlx::query_as(
+            "SELECT workspace_id, contact_id FROM customers.erasure_requests WHERE id = $1",
         )
         .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        contacts::hold_with_merged(&mut tx, workspace_id, &[contact_id], Strength::Update).await?;
+        // Also a customer already removed: the person asked, and the data is still there.
+        let is_anonymized: bool = sqlx::query_scalar(
+            "SELECT anonymized_at IS NOT NULL FROM customers.contacts \
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(contact_id)
         .fetch_one(&mut *tx)
         .await?;
         let row = lock_request(&mut tx, workspace_id, id).await?;

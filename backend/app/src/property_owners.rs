@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use customers::{HeldContact, Limits, NamedContact, OPENINGS_PER_PERSON, REVEALS_PER_PERSON};
+use customers::{
+    HeldContact, Limits, NamedContact, OPENINGS_PER_PERSON, PREVIEWS_PER_PERSON, REVEALS_PER_PERSON,
+};
 use properties::{
     Entering, HeldCustomer, NamedCustomer, OwnerContact, OwnerDirectory, OwnerLock, RevealLimit,
     UnseenPerson,
@@ -150,5 +152,10 @@ impl RevealLimit for RevealsOfCustomers {
     async fn reserve_opening(&self, actor: &Actor) -> Result<(), UseCaseError> {
         let person = actor.user_id().to_string();
         self.0.reserve(&[(OPENINGS_PER_PERSON, &person)]).await
+    }
+
+    async fn reserve_preview(&self, actor: &Actor) -> Result<(), UseCaseError> {
+        let person = actor.user_id().to_string();
+        self.0.reserve(&[(PREVIEWS_PER_PERSON, &person)]).await
     }
 }

@@ -9,6 +9,7 @@ import { RecordSection } from "@/components/shared/record-section";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
+import "@/test/nothing-seen";
 import { RentalFiles } from "./rental-files";
 
 type RentalFile = components["schemas"]["PropertyRentalFileDto"];

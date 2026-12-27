@@ -1,5 +1,6 @@
 pub mod clean_up;
 pub mod list;
+pub mod preview;
 pub mod register;
 pub mod remove;
 pub mod reveal;

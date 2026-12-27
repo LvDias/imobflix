@@ -435,7 +435,6 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
     let acceptance = json!({ "text_version": 1 });
     let personal_books = json!({ "enabled": true });
     let dashboard = json!({ "name": "Painel", "cards": [] });
-    let site = sites::any_body();
     let mut refused = 0;
     let mut wrong = Vec::new();
     for (method, path) in operations() {
@@ -449,6 +448,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             continue;
         }
         let of_path = |(name, _): &&(&str, Value)| path.split('/').any(|part| part == *name);
+        let site = sites::any_body(&path);
         let body = match path.as_str() {
             "/api/assistant" => Some(&choice),
             "/api/assistant/acceptances" => Some(&acceptance),

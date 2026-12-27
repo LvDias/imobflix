@@ -10,7 +10,9 @@ use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use shared_kernel::{Actor, ErrorBody, MAX_FILE_BYTES, UseCaseError, file_name_of_headers};
+use shared_kernel::{
+    Actor, ErrorBody, FilePreview, MAX_FILE_BYTES, UseCaseError, file_name_of_headers,
+};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
@@ -24,6 +26,9 @@ use crate::application::usecases::property::{WRITE, require_documents};
 use crate::application::usecases::rental_file::RentalFileDesk;
 use crate::application::usecases::rental_file::list::{
     ListRentalFilesRequest, ListRentalFilesUseCase,
+};
+use crate::application::usecases::rental_file::preview::{
+    PreviewRentalFileRequest, PreviewRentalFileUseCase,
 };
 use crate::application::usecases::rental_file::remove::{
     RemoveRentalFileRequest, RemoveRentalFileUseCase,
@@ -42,7 +47,8 @@ use crate::infra::database::{PostgresRentalFileRepository, PostgresRentalReposit
     list_property_rental_files,
     send_property_rental_file,
     remove_property_rental_file,
-    reveal_property_rental_file
+    reveal_property_rental_file,
+    preview_property_rental_file
 ))]
 pub struct ApiDoc;
 
@@ -52,6 +58,7 @@ struct RentalFileState {
     send: Arc<SendRentalFileUseCase>,
     remove: Arc<RemoveRentalFileUseCase>,
     reveal: Arc<RevealRentalFileUseCase>,
+    preview: Arc<PreviewRentalFileUseCase>,
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
@@ -69,7 +76,8 @@ pub fn router(context: &PropertiesContext) -> Router {
         list: Arc::new(ListRentalFilesUseCase::new(desk.clone())),
         send: Arc::new(SendRentalFileUseCase::new(desk.clone())),
         remove: Arc::new(RemoveRentalFileUseCase::new(desk.clone())),
-        reveal: Arc::new(RevealRentalFileUseCase::new(desk, limit)),
+        reveal: Arc::new(RevealRentalFileUseCase::new(desk.clone(), limit.clone())),
+        preview: Arc::new(PreviewRentalFileUseCase::new(desk, limit)),
     };
     Router::new()
         .route(
@@ -85,6 +93,10 @@ pub fn router(context: &PropertiesContext) -> Router {
         .route(
             "/properties/{id}/rentals/{rental_id}/files/{file_id}/reveals",
             post(reveal_property_rental_file),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/files/{file_id}/previews",
+            post(preview_property_rental_file),
         )
         .with_state(state)
 }
@@ -227,4 +239,33 @@ async fn reveal_property_rental_file(
     };
     let response = state.reveal.handle(&actor, request).await?;
     Ok(Json(PropertyFileLinkResponse::new(response.data)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/{id}/rentals/{rental_id}/files/{file_id}/previews",
+    tag = "property rental",
+    operation_id = "previewPropertyRentalFile",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), ("file_id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "The file itself, for the page to draw it small; writes an audit record of its own before the first byte", body = String, content_type = "application/octet-stream"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 429, description = "More than 300 previews in an hour, counted with the ones of customers' files and apart from the openings, with Retry-After", body = ErrorBody),
+        (status = 502, description = "Storage unavailable", body = ErrorBody),
+    )
+)]
+async fn preview_property_rental_file(
+    State(state): State<RentalFileState>,
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid, Uuid)>, PathRejection>,
+) -> Result<FilePreview, UseCaseError> {
+    let (property_id, rental_id, id) = in_path(ids)?;
+    let request = PreviewRentalFileRequest {
+        property_id,
+        rental_id,
+        id,
+    };
+    Ok(state.preview.handle(&actor, request).await?.data)
 }
