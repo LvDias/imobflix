@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect } from "vitest";
+import { creciNumber } from "@/components/shared/listing-copy/broker-text";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { flat } from "@/features/properties/shared/test-support";
@@ -107,7 +108,7 @@ export function serveDesk({ offered = [], others = [], opened = draft() }: { off
     }),
     http.post("*/api/catalogue/brokers/search", async ({ request }) => {
       const { number } = (await request.json()) as Schemas["CatalogueCreciBody"];
-      const found = [bruno, carla].find(({ creci }) => creci.number === number);
+      const found = [bruno, carla].find(({ creci }) => creciNumber(creci) === number);
       return found ? HttpResponse.json({ data: found }) : refuse(404);
     }),
     http.get("*/api/catalogue/offers/:id", () => refuse(404)),

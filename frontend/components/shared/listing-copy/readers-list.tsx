@@ -23,7 +23,7 @@ function searchFailure(error: unknown) {
   return error instanceof Error ? failureText(error) : "";
 }
 
-const isSame = (one: Broker["creci"], other: Broker["creci"]) =>
+export const isSame = (one: Broker["creci"], other: Broker["creci"]) =>
   one.number === other.number && one.state === other.state && one.is_company === other.is_company;
 
 // The names in "Só quem eu escolher", inside the `FormProvider` of a form with `readers`. There is no list to look

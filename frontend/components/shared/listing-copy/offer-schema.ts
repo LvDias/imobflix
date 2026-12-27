@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Broker } from "./broker-text";
+import { creciNumber, type Broker } from "./broker-text";
 import { copySchema } from "./copy-schema";
 
 export const maxReaders = 30;
@@ -27,4 +27,4 @@ export const offerSchema = (asksPartners: boolean) =>
 export type OfferValues = z.input<ReturnType<typeof offerSchema>>;
 export type CheckedOffer = z.output<ReturnType<typeof offerSchema>>;
 
-export const crecisOf = (readers: Broker[]) => readers.map(({ creci: { number, state } }) => ({ number, state }));
+export const crecisOf = (readers: Broker[]) => readers.map(({ creci }) => ({ number: creciNumber(creci), state: creci.state }));
