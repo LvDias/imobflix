@@ -53,10 +53,34 @@ A character is one code point, as in every other text of the product.
 19. **Export to the owner of the property:** not included, as the texts of the site **[confirmar]**.
 20. **Erasure:** erased with the data of the property when nobody else owns it. With another owner it stays, and is one of the texts to be reviewed by hand. Merging customers changes nothing.
 21. **Departure:** the texts do not go with the broker, as the ones of the site; they stay with the original of the agency and are erased with it by the term. **Closing the account** erases them. A removed property keeps them, and brings them back when restored.
-22. **Restore:** the texts are the ones of the backup, except of a property that was erased after it.
+22. **Restore:** the texts are the ones of the backup, except of a property that was erased after it. By `backup.md`, which only hides such a property, they go when its owner is erased again (step 8 there).
 
 ## What was decided here, for the owner to read
 
 - Three channels, one text each. Another portal with another text is another request.
 - Warnings are never a reason to refuse: in the site there is a checkbox, because the product publishes it; here the broker does.
 - The authorization to announce is not repeated here: its row and "Enviar no WhatsApp" already say it.
+
+## Every new text, for the owner to read
+
+All of them wait: †. `Portal` stands for the three channels, and “…” for the piece of the text.
+
+| Where | Text † |
+|---|---|
+| Row of the property | "Textos do anúncio" † · closed: "1 texto", "2 textos" †, and "O imóvel mudou" † before them |
+| In each channel | "Nenhum texto ainda." † · "Criar texto" † (read aloud: "Criar texto para Portal" †) · "Editar" (read aloud: "Editar texto: Portal" †) |
+| Copy | "Copiar texto do portal" † · "Copiar texto do Instagram" † · "Copiar texto do WhatsApp" † |
+| Reading failed | "Não foi possível carregar os textos do anúncio." † · "Não foi possível atualizar os textos do anúncio." † |
+| Form | "Texto do anúncio: Portal" † · "Texto para Portal" † · "120 de 3.000 caracteres" † · "Começar de novo com os dados do imóvel" † · "Desfazer" † · "Texto salvo agora" † · "Escreva o texto." † |
+| After saving | "Texto salvo." † · "Texto salvo. Confira os avisos antes de copiar." † |
+| Refused by the API | "Este imóvel foi removido ou ficou sem os dados do proprietário." † |
+| Warning: property changed | "O imóvel mudou depois deste texto. Confira antes de copiar." † |
+| Warning: private data | "Parece ter telefone “…”. Confira se pode sair no anúncio." † (the names of the data are the ones of the site) |
+| Warning: price | "Cita um valor que não está na ficha do imóvel: “…”. Confira se o preço mudou." † |
+| Warning: delivery | "Cita uma data de entrega: “…”. O que o anúncio promete pode ser cobrado de você." † |
+| Warning: gain | "Pode prometer ganho: “…”. Só escreva o que você consegue provar." † |
+| Warning: people | "Pode deixar pessoas de fora: “…”. Descreva o imóvel, e não quem pode morar nele." † |
+| Warning: CRECI | "Falta o número do seu CRECI. Ele é obrigatório em todo anúncio." † |
+| Warning: portal | "Portais podem recusar um texto com menos de 50 caracteres." † |
+| Warning: Instagram | "O Instagram aceita até 30 hashtags por publicação." † · "O Instagram aceita até 20 menções com @ por publicação." † |
+| Auditoria | "Texto de anúncio" † |
