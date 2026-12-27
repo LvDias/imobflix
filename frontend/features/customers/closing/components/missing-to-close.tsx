@@ -195,7 +195,7 @@ export function MissingToClose({
                   className="h-11 md:h-9"
                   onClick={() => {
                     setAdding(true);
-                    requestAnimationFrame(() => searchRef.current?.focus());
+                    afterRedraw(() => searchRef.current?.focus());
                   }}
                 >
                   Adicionar comprador
