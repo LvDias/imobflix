@@ -68,7 +68,6 @@ export function OfferView({ offer, children }: { offer: Offer; children?: React.
   const charges = chargesOf(offer);
   const { captor } = offer;
   const accepts = [offer.accepts_financing && "Aceita financiamento", offer.accepts_exchange && "Aceita permuta"].filter(Boolean);
-  const cities = offer.captor_cities.map(({ name }) => name);
   return (
     <div className="space-y-6">
       <div className="space-y-2">
@@ -107,7 +106,7 @@ export function OfferView({ offer, children }: { offer: Offer; children?: React.
             <div className="space-y-1 text-sm wrap-anywhere">
               <p>{captor.professional_name}</p>
               <p>{creciText(captor.creci)}</p>
-              {cities.length > 0 && <p>Atende em {inWords.format(cities)}.</p>}
+              {offer.captor_cities.length > 0 && <p>Atende em {inWords.format(offer.captor_cities)}.</p>}
             </div>
           </Part>
           {children}
