@@ -212,6 +212,10 @@ for (const isPhone of [false, true]) {
 
     await site.getByRole("link", { name: /^Fachada/ }).first().click();
     await expect(site.getByRole("dialog").getByText("Fachada").first()).toBeVisible();
+    // The photos show some milliseconds before Escape is theirs: until then it closes the preview. Nobody is that fast.
+    const preview = page.locator("[role=dialog]", { has: page.locator("#titulo-da-previa") });
+    await expect(preview).toHaveCSS("pointer-events", "none");
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
     await page.keyboard.press("Escape");
     await expect(site.getByRole("dialog", { name: /Fotos/ })).toHaveCount(0);
 
