@@ -171,7 +171,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 
 ## 5. Finding
 
-22. **List:** 12 for each page. **State and city are required:** without them nothing is listed. The options are the cities with something that the reader may see.
+22. **List:** 12 for each page. **State and city are required:** without them nothing is listed. The options are the cities with something that the reader may see. Reading them passes every offer of the catalogue through the gate, which is good for some thousands; before 10,000, measure it.
 
 | Filter | In the address | Rule |
 |---|---|---|

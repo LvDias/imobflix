@@ -27,12 +27,15 @@ use crate::enterprise::value_objects::{Category, PhotoVersion, TaxPeriod};
 pub fn offered_properties(context: &PropertiesContext) -> OfferedProperties {
     let offers = PostgresOfferedPropertyRepository {
         pool: context.pool.clone(),
+        now: clock::now,
     };
     OfferedProperties::new(Arc::new(offers), context.storage.clone())
 }
 
 struct PostgresOfferedPropertyRepository {
     pool: PgPool,
+    /// Another one only in a test of midnight.
+    now: fn() -> OffsetDateTime,
 }
 
 /// Criterion 7, one by one and never by the list of the site.
@@ -230,11 +233,12 @@ fn order(filter: &OfferedFilter) -> &'static str {
     }
 }
 
-fn today() -> Date {
-    clock::business_date(clock::now())
-}
-
 impl PostgresOfferedPropertyRepository {
+    /// Of the account, whatever the time zone of the server and of the database.
+    fn today(&self) -> Date {
+        clock::business_date((self.now)())
+    }
+
     /// The photos are of the same moment as the offers that passed the gate.
     async fn reading(&self) -> Result<Transaction<'static, Postgres>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
@@ -252,6 +256,8 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         viewer: &CatalogueViewer,
         city: Option<&OfferedCity>,
     ) -> Result<OfferedPlaces, UseCaseError> {
+        // shortcut: it passes every offer of the catalogue through the gate, good for some thousands. Before 10,000,
+        // read the cities one by one from the index of the city.
         let sql = format!(
             "WITH seen AS MATERIALIZED (SELECT l.state, l.city, l.district, l.category, {PLACE} AS is_here \
                {} AND o.workspace_id <> $1) \
@@ -266,7 +272,7 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         let rows: Vec<(String, String, String)> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(viewer.workspace_id())
             .bind(viewer.captors())
-            .bind(today())
+            .bind(self.today())
             .bind(city.map(|city| &city.state))
             .bind(city.map(|city| &city.name))
             .fetch_all(&self.pool)
@@ -306,7 +312,7 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         let mut rows: Vec<CardRow> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(viewer.workspace_id())
             .bind(viewer.captors())
-            .bind(today())
+            .bind(self.today())
             .bind(&filter.city.state)
             .bind(&filter.city.name)
             .bind(filter.category.map(Category::as_str))
@@ -352,7 +358,7 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         let row: Option<OfferRow> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(viewer.workspace_id())
             .bind(viewer.captors())
-            .bind(today())
+            .bind(self.today())
             .bind(offer_id)
             .fetch_optional(&mut *tx)
             .await?;
@@ -379,7 +385,7 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         let row: Option<PhotoRow> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(viewer.workspace_id())
             .bind(viewer.captors())
-            .bind(today())
+            .bind(self.today())
             .bind(offer_id)
             .bind(catalogue_key)
             .fetch_optional(&self.pool)
@@ -399,7 +405,7 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         let row: Option<(Uuid, i32, bool)> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(viewer.workspace_id())
             .bind(viewer.captors())
-            .bind(today())
+            .bind(self.today())
             .bind(offer_id)
             .fetch_optional(&self.pool)
             .await?;
@@ -429,7 +435,7 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         let row: Option<AddressRow> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(viewer.workspace_id())
             .bind(viewer.captors())
-            .bind(today())
+            .bind(self.today())
             .bind(offer_id)
             .bind(asked_on)
             .bind(reader_epoch)

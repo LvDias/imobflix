@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 use shared_kernel::Storage;
 use time::Duration;
+use time::macros::datetime;
 
 use super::super::site_listing_copy::{PRIVATE, PUBLIC};
 use super::*;
@@ -47,6 +48,10 @@ const SCENE: &str = "\
       SELECT pg_temp.id(n + 1000000), :a, pg_temp.id(n), pg_temp.id(n), pg_temp.id(n) \
       FROM generate_series(:from, :to) n; \
     DROP FUNCTION pg_temp.id(bigint);";
+
+fn today() -> Date {
+    clock::business_date(clock::now())
+}
 
 fn id(number: u128) -> Uuid {
     Uuid::from_u128(number)
@@ -660,4 +665,30 @@ async fn thousands_of_offers_make_ten_pages(pool: PgPool) {
         plan.to_string().contains("site_listings_place_idx"),
         "{plan}"
     );
+}
+
+/// Criterion 56. The last day ends at midnight of Goiânia, which is 03:00 in UTC.
+#[sqlx::test(migrations = false)]
+async fn the_last_day_ends_at_midnight_of_goiania(pool: PgPool) {
+    let mut scene = Scene::new(&pool).await;
+    scene.offers((1, 1), "Goiânia").await;
+    scene.asked(1).await;
+    let day = "authorizations SET starts_on = '2026-06-01', ends_on = '2026-06-10'";
+    scene.run(&of_ana(&scene, day)).await;
+    let clocks: [(fn() -> OffsetDateTime, bool); 2] = [
+        (|| datetime!(2026-06-11 02:59:59 UTC), true),
+        (|| datetime!(2026-06-11 03:00:00 UTC), false),
+    ];
+    for (now, is_open) in clocks {
+        let offers = PostgresOfferedPropertyRepository {
+            pool: pool.clone(),
+            now,
+        };
+        scene.offered = OfferedProperties::new(Arc::new(offers), scene.api.storage.clone());
+        assert_eq!(scene.holds(&scene.bia, 1).await.is_some(), is_open);
+        let page = scene.page(&scene.bia, &anything()).await;
+        assert_eq!(page.len(), usize::from(is_open));
+        let asked_on = datetime!(2026-06-05 12:00 UTC).date();
+        assert_eq!(scene.address(asked_on, 0).await.is_some(), is_open);
+    }
 }
