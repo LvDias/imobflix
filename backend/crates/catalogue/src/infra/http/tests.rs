@@ -31,7 +31,7 @@ fn context() -> CatalogueContext {
     }
 }
 
-/// Each route of the contract is there: without the account 401, for another channel a change is 403, and the rest is
+/// Each route that waits for its handler is there: without the account 401, for another channel a change is 403, and the rest is
 /// the 404 of who does not take part.
 #[tokio::test]
 async fn every_route_of_the_contract_answers_as_to_who_does_not_take_part() {
@@ -40,6 +40,10 @@ async fn every_route_of_the_contract_answers_as_to_who_does_not_take_part() {
     let mut asked = 0;
     let contract = serde_json::to_value(ApiDoc::openapi()).unwrap();
     for (path, operations) in contract["paths"].as_object().unwrap() {
+        // Written: each has its own tests, with the accounts of section 9.
+        if path.contains("/requests") || path.ends_with("/notices") {
+            continue;
+        }
         let parts = path.split('/').map(|part| match part {
             "{width}" => "320".into(),
             part if part.starts_with('{') => Uuid::now_v7().to_string(),
@@ -61,5 +65,5 @@ async fn every_route_of_the_contract_answers_as_to_who_does_not_take_part() {
             asked += 1;
         }
     }
-    assert_eq!(asked, 22);
+    assert_eq!(asked, 13);
 }
