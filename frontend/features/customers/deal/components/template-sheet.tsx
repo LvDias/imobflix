@@ -166,7 +166,8 @@ function Filled({
         </div>
         <FilledText pieces={pieces} className="rounded-md border p-4 text-sm leading-relaxed" />
         <p className="text-sm text-muted-foreground">
-          Leia tudo antes de usar. O texto preenchido não fica guardado no Imobflix.
+          Leia tudo antes de usar. O Imobflix não confere se este texto serve para o caso. O texto preenchido não fica
+          guardado no Imobflix.
         </p>
         <div className="flex flex-wrap gap-2">
           <CopyButton key={plain} text={plain}>

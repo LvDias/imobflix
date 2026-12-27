@@ -68,6 +68,7 @@ it("fills, asks for each protected number by itself, and copies and prints what 
   const sheet = await choose();
   expect(await sheet.findByText("________ [não mostrado: CPF de Bia Inventada]")).toBeInTheDocument();
   expect(sheet.getByText("2 campos em branco, marcados no texto.")).toBeInTheDocument();
+  expect(sheet.getByText(/O Imobflix não confere se este texto serve para o caso\./)).toBeInTheDocument();
   expect(reveals).toEqual([]);
 
   await user.click(sheet.getByRole("button", { name: "Mostrar CPF de Bia Inventada" }));
