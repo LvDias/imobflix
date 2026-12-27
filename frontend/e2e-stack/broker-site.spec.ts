@@ -3,7 +3,7 @@ import type { BrowserContext } from "@playwright/test";
 import { answerTo } from "../e2e/answer-to";
 import { fillProfile, registerAuthorized } from "./broker";
 import { photosOf } from "./files";
-import { openAt, webUrl, withCheckedSites, withSite } from "./stack";
+import { webUrl, withCheckedSites, withSite } from "./stack";
 import { call, expect, get, heading, joinTeam, newPhone, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
 type MySite = Schemas["MySiteDto"];
@@ -13,9 +13,9 @@ test.describe.configure({ timeout: 240_000 });
 const consent = "Autorizo Ana Exemplo a me responder sobre imóveis.";
 
 /** Asks one of the servers that started for the test, which must accept it. */
-const askAt = (context: BrowserContext, apiUrl: string) => async <Data>(method: string, path: string, data?: object) => {
-  const headers = { Origin: webUrl, ...(await shownAccount(context)) };
-  const response = await context.request.fetch(`${apiUrl}${path}`, { method, data, headers });
+const askAt = (context: BrowserContext, url: string) => async <Data>(method: string, path: string, data?: object) => {
+  const headers = { Origin: url, ...(await shownAccount(context)) };
+  const response = await context.request.fetch(`${url}/api${path}`, { method, data, headers });
   expect(response.ok(), `${method} ${path} ${response.status()}`).toBe(true);
   const isJson = response.headers()["content-type"]?.includes("json");
   return (isJson ? ((await response.json()) as { data: Data }).data : undefined) as Data;
@@ -39,15 +39,14 @@ test("a site opens with the real API, shows a property, takes a request for cont
   const account = (await shownAccount(context))["X-Workspace-Id"];
   const address = `ana-${account.slice(-12)}`;
 
-  await withSite(account, async ({ apiUrl, siteUrl }) => {
-    const ask = askAt(context, apiUrl);
+  await withSite(account, async (url) => {
+    const ask = askAt(context, url);
     const mine = () => ask<MySite>("GET", "/site");
     const turn = async (is_on: boolean) => ask<MySite>("PUT", "/site/state", { is_on, version: (await mine()).version });
 
     const visitor = await newContext();
-    await openAt(visitor, { apiUrl, siteUrl });
     const page = await visitor.newPage();
-    const statusOf = async (path: string) => (await page.goto(`${webUrl}/corretor/${path}`))!.status();
+    const statusOf = async (path: string) => (await page.goto(`${url}/corretor/${path}`))!.status();
 
     await test.step("off, it is as one that never existed", async () => {
       await prepareSite(ask, address, property);
@@ -89,7 +88,7 @@ test("a site opens with the real API, shows a property, takes a request for cont
       expect((await turn(false)).state).toBe("off");
       expect(await statusOf(address)).toBe(404);
       expect(await statusOf(`${address}/imoveis`)).toBe(404);
-      expect((await context.request.get(new URL(images!, apiUrl).href)).status()).toBe(404);
+      expect((await context.request.get(new URL(images!, url).href)).status()).toBe(404);
     });
   });
   // The API of the stack has the switch off, as production.
@@ -121,9 +120,9 @@ test("a site is on the air only while our team has the CRECI checked", async ({ 
   const bruno = await joinTeam(team);
   const { request } = await newContext();
 
-  await withCheckedSites(account, async ({ apiUrl, siteUrl }) => {
-    const ask = askAt(context, apiUrl);
-    const decide = askAt(team, apiUrl);
+  await withCheckedSites(account, async (url) => {
+    const ask = askAt(context, url);
+    const decide = askAt(team, url);
     const caseUrl = `/platform/creci-checks/${id}`;
     const requestCheck = async () => {
       const { steps } = await ask<Schemas["ProfileDto"]>("GET", "/profile");
@@ -143,16 +142,16 @@ test("a site is on the air only while our team has the CRECI checked", async ({ 
     const sendLead = async (to: string) => {
       const lead = {
         submission_id: randomUUID(), name: "Vera Visitante", whatsapp: newPhone(), consent: true, consent_version: 1,
-        page_url: `${webUrl}/corretor/${to}/contato`,
+        page_url: `${url}/corretor/${to}/contato`,
       };
-      const response = await request.post(`${apiUrl}/public/sites/${to}/leads`, { data: lead, headers: { Origin: webUrl } });
+      const response = await request.post(`${url}/api/public/sites/${to}/leads`, { data: lead, headers: { Origin: url } });
       return { status: response.status(), text: await response.text() };
     };
-    const photoAt = async (url: string) => {
-      const response = await request.get(url);
+    const photoAt = async (address: string) => {
+      const response = await request.get(address);
       return { status: response.status(), body: (await response.body()).toString("base64") };
     };
-    const pageOf = (to: string, rest = "") => answerTo(request, `${siteUrl}/corretor/${to}${rest}`, { asked: to });
+    const pageOf = (to: string, rest = "") => answerTo(request, `${url}/corretor/${to}${rest}`, { asked: to });
     const mine = () => ask<MySite>("GET", "/site");
 
     await decide("POST", "/platform/entries", { password: bruno.password, code: await bruno.nextCode() });
@@ -165,7 +164,7 @@ test("a site is on the air only while our team has the CRECI checked", async ({ 
     const open = await pageOf(address, "/imoveis");
     expect(open.status).toBe(200);
     const path = /\/api\/public\/site-photos\/[\w-]+\/\d+/.exec(open.text)![0];
-    const image = new URL(path, apiUrl).href;
+    const image = new URL(path, url).href;
     const noImage = image.replace(/site-photos\/[\w-]+/, `site-photos/${randomUUID()}`);
     expect((await photoAt(image)).status).toBe(200);
 

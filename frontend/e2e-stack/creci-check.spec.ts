@@ -1,11 +1,12 @@
 import { randomInt } from "node:crypto";
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import { answerTo } from "../e2e/answer-to";
+import openapi from "../openapi.json" with { type: "json" };
 import { photosOf } from "./files";
-import { changeTeam, openAt, takeMail, webUrl, withCreciReview } from "./stack";
+import { changeTeam, takeMail, webUrl, withCreciReview } from "./stack";
 import { button, call, expect, get, heading, joinTeam, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
-// Two servers start, and the application gives another code only every 30 seconds.
+// Three servers start, and the application gives another code only every 30 seconds.
 test.describe.configure({ timeout: 360_000 });
 
 const stepPath = "/configuracoes/perfil?etapa=creci";
@@ -26,22 +27,41 @@ async function expectPhoto(page: Page, name: string) {
   await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBeGreaterThan(0);
 }
 
-/** The API and the pages answer as an address that does not exist. */
-async function expectNoArea(request: APIRequestContext, apiUrl: string, siteUrl: string, userId: string) {
-  const answer = async (path: string) => {
-    const response = await request.get(`${apiUrl}${path}`);
+/** Every route of the area in the contract, about this person. */
+const routesOfTheArea = (userId: string) =>
+  Object.entries(openapi.paths).flatMap(([template, methods]) =>
+    template.startsWith("/api/platform/")
+      ? Object.keys(methods).map((method) => [method.toUpperCase(), template.replace("/api", "").replace("{user_id}", userId)])
+      : [],
+  );
+
+/** Behind Caddy, the API and the pages answer as an address that does not exist, and nothing says where Next sent it. */
+async function expectNoArea(request: APIRequestContext, url: string, userId: string) {
+  const answer = async (method: string, path: string) => {
+    const response = await request.fetch(`${url}/api${path}`, { method, headers: { Origin: url } });
     const headers = Object.entries(response.headers()).filter(([name]) => name !== "date");
     return { status: response.status(), headers, text: await response.text() };
   };
-  const unknown = await answer("/nada-aqui");
-  expect(unknown.status).toBe(404);
-  for (const path of ["/platform/entry", "/platform/creci-checks", `/platform/creci-checks/${userId}`]) {
-    expect(await answer(path), path).toEqual(unknown);
+  const routes = routesOfTheArea(userId);
+  expect(routes).toHaveLength(10);
+  for (const [method, path] of routes) {
+    const unknown = await answer(method, "/nada-aqui");
+    expect(unknown.status).toBe(404);
+    expect(await answer(method, path), `${method} ${path}`).toEqual(unknown);
   }
-  for (const rest of ["", "/creci", `/creci/${userId}`, "/creci/%E0%A4%A"]) {
-    const area = await answerTo(request, `${siteUrl}/equipe${rest}`, { asked: "equipe" });
-    expect(area.status, rest).toBe(404);
-    expect(area, rest).toEqual(await answerTo(request, `${siteUrl}/nenhum${rest}`, { asked: "nenhum" }));
+  // Behind Caddy, the last one is not even an address: it is refused before Next chooses a page.
+  for (const [rest, status] of [["", 404], ["/creci", 404], [`/creci/${userId}`, 404], ["/creci/%E0%A4%A", 400]] as const) {
+    const area = await answerTo(request, `${url}/equipe${rest}`, { asked: "equipe" });
+    expect(area.status, rest).toBe(status);
+    expect(area, rest).toEqual(await answerTo(request, `${url}/nenhum${rest}`, { asked: "nenhum" }));
+  }
+  const asNext = (first: string) => answerTo(request, `${url}/${first}/creci`, { asked: first, RSC: "1" });
+  const [hidden, unknown] = [await asNext("equipe"), await asNext("nenhum")];
+  // The bodies are never equal: Next writes the id of each request in them.
+  expect({ ...hidden, text: "" }).toEqual({ ...unknown, text: "" });
+  for (const { headers, text } of [hidden, unknown]) {
+    expect(headers).not.toContain("rewritten");
+    expect(text).not.toMatch(/\(platform\)|_unknown|x-outsider/);
   }
 }
 
@@ -60,11 +80,7 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
   const bruno = await joinTeam(team);
   const stranger = await newContext();
 
-  await withCreciReview(account, async (urls) => {
-    const { apiUrl, siteUrl } = urls;
-    // Only what the pages ask goes there: `context.request` keeps going to the common stack, which has the switch off.
-    await openAt(context, urls);
-    await openAt(team, urls);
+  await withCreciReview(account, async (url) => {
     const area = await team.newPage();
 
     const ask = async (opener: string) => {
@@ -74,7 +90,7 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
       await expect(page.getByText(/^Conferência pedida em /)).toBeVisible();
     };
     const openCase = async () => {
-      await area.goto("/equipe/creci");
+      await area.goto(`${url}/equipe/creci`);
       await area.getByRole("link", { name: new RegExp(`^${fullName}, CRECI-GO ${digits}-`) }).click();
       await expect(heading(area, fullName)).toBeVisible();
     };
@@ -83,16 +99,16 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
       const mail = await takeMail(ana.email, "A conferência do seu CRECI terminou");
       expect(mail).toContain("etapa=creci");
       for (const kept of [fullName, digits, written]) expect(mail).not.toContain(kept);
-      await page.goto(stepPath);
+      await page.goto(url + stepPath);
     };
 
     await test.step("signed out, or signed in out of the team, there is no area", async () => {
-      await expectNoArea(stranger.request, apiUrl, siteUrl, id);
-      await expectNoArea(context.request, apiUrl, siteUrl, id);
+      await expectNoArea(stranger.request, url, id);
+      await expectNoArea(context.request, url, id);
     });
 
     await test.step("the broker sends the photo of the card and asks", async () => {
-      await page.goto(stepPath);
+      await page.goto(url + stepPath);
       await expect(page.getByText("CRECI ainda não conferido")).toBeVisible();
       await expect(button(page, "Pedir conferência")).toHaveCount(0);
       await page.getByRole("group", { name: "Foto da carteira" }).locator("input[type=file]").setInputFiles(card);
@@ -100,9 +116,9 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
     });
 
     await test.step("somebody of the team enters with the password and the code", async () => {
-      await area.goto("/equipe/creci");
+      await area.goto(`${url}/equipe/creci`);
       await expect(heading(area, "Área da equipe")).toBeVisible();
-      expect((await team.request.get(`${apiUrl}/platform/creci-checks`)).status()).toBe(403);
+      expect((await team.request.get(`${url}/api/platform/creci-checks`)).status()).toBe(403);
       await area.getByLabel("Senha", { exact: true }).fill(bruno.password);
       await area.getByRole("textbox", { name: "Código do aplicativo" }).fill(await bruno.nextCode());
       await button(area, "Entrar na área").click();
@@ -142,7 +158,7 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
       await button(page, "Salvar e continuar").click();
       await page.getByRole("alertdialog", { name: "Mudar os dados conferidos?" }).getByRole("button", { name: "Mudar e salvar" }).click();
       await expect(heading(page, /^Etapa 3 de 6/, 2)).toBeVisible();
-      await page.goto(stepPath);
+      await page.goto(url + stepPath);
       await expect(page.getByText("A conferência não vale mais")).toBeVisible();
       await ask("Pedir de novo");
       await expect(page.getByText(/está fora do ar até uma nova conferência aprovada/)).toBeVisible();
@@ -176,26 +192,25 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
       await expect(page.getByText(reason).first()).toBeVisible();
     });
 
-    await test.step("with the switch off nobody has it, not even the team, and Caddy hides where Next sent the address", async () => {
-      await expectNoArea(team.request, `${webUrl}/api`, webUrl, id);
-      for (const path of ["/equipe/creci", "/nenhum/creci"]) {
-        const headers = (await team.request.get(webUrl + path, { headers: { RSC: "1" } })).headers();
-        expect(Object.keys(headers).filter((name) => name.includes("rewritten")), path).toEqual([]);
-      }
-      const asNext = (first: string) => answerTo(team.request, `${webUrl}/${first}/creci`, { asked: first, RSC: "1" });
-      const [hidden, unknown] = [await asNext("equipe"), await asNext("nenhum")];
-      // The bodies are never equal: Next writes the id of each request in them.
-      expect({ ...hidden, text: "" }).toEqual({ ...unknown, text: "" });
-      for (const { text } of [hidden, unknown]) expect(text).not.toMatch(/\(platform\)|_unknown|x-outsider/);
-      expect((await get<Schemas["ProfileDto"]>(context, "/profile")).creci_check ?? null).toBeNull();
-      const body = { identification_version: 1, creci_version: 2, consent_version: 1 };
-      expect((await call(context, "POST", "/profile/creci-check-requests", body)).status).toBe(404);
-    });
-
     await test.step("who leaves the team loses the area at the next request", async () => {
-      expect((await team.request.get(`${apiUrl}/platform/creci-checks`)).status()).toBe(200);
+      expect((await team.request.get(`${url}/api/platform/creci-checks`)).status()).toBe(200);
       changeTeam("remove", bruno.email);
-      await expectNoArea(team.request, apiUrl, siteUrl, id);
+      await expectNoArea(team.request, url, id);
     });
   });
+});
+
+// On the common stack, behind Caddy, as in production.
+test("with the switch off nobody has the area of the team, not even the team, and Caddy hides where Next sent the address", async ({
+  context,
+  newContext,
+}) => {
+  await signUpOwner(context, "Ana");
+  const { id } = await get<Schemas["CurrentUserDto"]>(context, "/me");
+  const team = await newContext();
+  await joinTeam(team);
+  await expectNoArea(team.request, webUrl, id);
+  expect((await get<Schemas["ProfileDto"]>(context, "/profile")).creci_check ?? null).toBeNull();
+  const body = { identification_version: 1, creci_version: 2, consent_version: 1 };
+  expect((await call(context, "POST", "/profile/creci-check-requests", body)).status).toBe(404);
 });
