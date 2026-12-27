@@ -1851,8 +1851,8 @@ def refuse_a_version_without(terminal, account, agency, copy):
     """The version of the backup has no place for what the agency did, nor for who is barred: step 6 applies nothing, and the guide says how to go back."""
     print("\n=== Go back to a version without the tables of an agency", flush=True)
     wanted = agency.state()
-    restore_beside(terminal, copy, "step-4-refused")
     account.expect_creci("suspended", "before going back")
+    restore_beside(terminal, copy, "step-4-refused")
     for table, columns, message in (
         ("properties.departure_properties", ("leaving_since", "transferred_at"), "a property left an agency with its broker"),
         ("properties.side_requests", ("belongs_to", "captor_member_id"), "an agency has properties"),
