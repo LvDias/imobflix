@@ -2,6 +2,7 @@
 
 import { CircleAlert } from "lucide-react";
 import Link from "next/link";
+import { flushSync } from "react-dom";
 import { BackLink } from "@/components/shared/back-link";
 import { ErrorState } from "@/components/shared/error-state";
 import { LoadFailure } from "@/components/shared/load-failure";
@@ -9,6 +10,7 @@ import { LoadingRows } from "@/components/shared/loading-rows";
 import { pageForbidden } from "@/components/shared/messages";
 import { SheetPage } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
+import { RecordRows, RowGroup } from "@/components/shared/record-rows";
 import { SectionJump } from "@/components/shared/record-section";
 import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -171,7 +173,11 @@ function Sections({
     const place = missingFields[name];
     if (!place) return;
     // These are not in a sheet: the button that chooses them takes the focus.
-    if (name === "photos") return shownElement("[data-add-photos]")?.focus();
+    if (name === "photos") {
+      // The closed row has to be open before a button of it can take the focus.
+      flushSync(() => shownElement(`#${sections.photos.id}`)?.focus());
+      return shownElement("[data-add-photos]")?.focus();
+    }
     const field = name === "address" && zip_code ? "number" : place.field;
     editorOf(sections[place.section].id).show(opener, field);
   }
@@ -212,14 +218,20 @@ function Sections({
       {hasMissing && <MissingSection {...sections.missing} missing={missing} what="o empreendimento" />}
       <FloorPlansSection {...sections.plans} development={development} editor={planEditor} listEditor={listEditor} CreateDeal={deals?.Create} send={send} />
       {hasUnits && <UnitsSection {...sections.units} development={development} />}
-      <AlbumSection {...sections.photos} album={developmentAlbum(development)} canWrite={canWrite} />
-      {Files && <Files {...sections.files} development={development} />}
-      <DataSection {...editable("data")} />
-      <LocationSection {...editable("location")} />
-      <DescriptionSection {...editable("description")} />
-      {canWrite && <NotesSection {...editable("notes")} />}
-      {seesDeals && Deals && <Deals {...sections.deals} development={development} />}
-      <HistorySection {...sections.history} developmentId={id} />
+      <RecordRows>
+        <RowGroup title="O empreendimento">
+          <AlbumSection {...sections.photos} album={developmentAlbum(development)} canWrite={canWrite} />
+          {Files && <Files {...sections.files} development={development} />}
+          <DataSection {...editable("data")} />
+          <LocationSection {...editable("location")} />
+          <DescriptionSection {...editable("description")} />
+        </RowGroup>
+        <RowGroup title="Acompanhamento">
+          {canWrite && <NotesSection {...editable("notes")} />}
+          {seesDeals && Deals && <Deals {...sections.deals} development={development} />}
+          <HistorySection {...sections.history} developmentId={id} />
+        </RowGroup>
+      </RecordRows>
       {can_manage && <RemovalSection {...sections.removal} development={development} />}
     </>
   );
