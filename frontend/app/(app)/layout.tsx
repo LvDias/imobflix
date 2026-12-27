@@ -3,6 +3,7 @@ import { PagePermission } from "@/components/shared/page-permission";
 import { PageProviders } from "@/components/shared/page-providers";
 import { TermsPageNotice, TermsWatch } from "@/components/shared/terms-watch";
 import { AssistantEntry, AssistantProvider } from "@/features/assistant/components/assistant-entry";
+import { CatalogueWatch } from "@/features/catalogue/shared/components/catalogue-watch";
 import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
 import { LateRentsCount } from "@/features/customers/properties/components/late-rents-count";
 import { CustomersWatch } from "@/features/customers/shared/components/customers-watch";
@@ -32,6 +33,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <CustomersWatch />
               <PropertiesWatch />
               <MySiteWatch />
+              <CatalogueWatch />
               <FinanceWatch />
               <DashboardsWatch />
               <PeopleWatch />

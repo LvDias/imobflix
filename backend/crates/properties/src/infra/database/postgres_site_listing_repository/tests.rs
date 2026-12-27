@@ -251,6 +251,29 @@ impl Scene {
             .await;
     }
 
+    /// Offered to everybody of the catalogue, with the photos that the copy has.
+    async fn offer(&self, property_id: Uuid) -> Uuid {
+        let sql = "INSERT INTO properties.catalogue_offers (id, workspace_id, property_id, audience, \
+             partners_authorization_id, partners_file_key, partners_confirmed_at, partners_confirmed_by_member_id, \
+             offered_at, offered_by_member_id, version) \
+             VALUES (gen_random_uuid(), $1, $2, 'everyone', $2, 'signed', now(), $2, now(), $2, 1) RETURNING id";
+        let offer_id = sqlx::query_scalar(sql)
+            .bind(self.account())
+            .bind(property_id);
+        let offer_id = offer_id.fetch_one(&self.api.pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO properties.catalogue_offer_photos (catalogue_key, workspace_id, offer_id, property_id, photo_id) \
+             SELECT gen_random_uuid(), workspace_id, $1, property_id, photo_id FROM properties.site_listing_photos \
+             WHERE property_id = $2",
+        )
+        .bind(offer_id)
+        .bind(property_id)
+        .execute(&self.api.pool)
+        .await
+        .unwrap();
+        offer_id
+    }
+
     async fn code(&self, id: Uuid) -> i32 {
         let code =
             sqlx::query_scalar("SELECT code_number FROM properties.properties WHERE id = $1");
@@ -1143,6 +1166,77 @@ async fn taken_off_it_keeps_the_texts_and_loses_the_addresses_of_its_photos(pool
     assert!(scene.public.photo(first, 320).await.unwrap().is_none());
 }
 
+/// A copy that only the catalogue shows, which has no gate of its own for a text that nobody checked.
+#[sqlx::test(migrations = false)]
+async fn a_copy_off_the_site_loses_the_check_with_a_new_place_too(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.listed(&["sale"]).await;
+    let off = scene.panel.take_off.handle(&scene.ana, id, 1).await;
+    off.unwrap();
+    let copy = async || -> (bool, bool, i64) {
+        sqlx::query_as("SELECT is_chosen, is_checked, version FROM properties.site_listings")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    scene.change(id, json!({ "bedrooms": 4 })).await;
+    assert_eq!(copy().await, (false, true, 2));
+    let place = json!({ "district": "Rua Inventada, 12" });
+    scene.change(id, place).await;
+    assert_eq!(copy().await, (false, false, 3));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_copy_written_without_the_site_is_not_on_it(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.listed(&["sale"]).await;
+    let photo: Uuid = sqlx::query_scalar("SELECT photo_id FROM properties.site_listing_photos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let first = scene.found(id).await.unwrap().card.cover.public_key;
+    let write = async |version: i64, is_on_site: bool| {
+        let change = SiteListingChange {
+            property_id: id,
+            version,
+            source_hash: scene.source_hash(id).await,
+            title: Some("Só no catálogo".into()),
+            description: None,
+            photos: vec![ChosenPhoto {
+                photo_id: photo,
+                caption: None,
+            }],
+            seen_photo_ids: vec![photo],
+            keeps_new_photos: false,
+            member_id: Uuid::now_v7(),
+        };
+        let mut tx = pool.begin().await.unwrap();
+        write_copy(&mut tx, scene.account(), &change, is_on_site, true)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    let copy = async || -> (bool, bool, Option<String>, Uuid) {
+        sqlx::query_as(
+            "SELECT l.is_chosen, l.is_checked, l.title, sp.public_key FROM properties.site_listings l \
+             JOIN properties.site_listing_photos sp ON sp.property_id = l.property_id",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    for version in [1, 2] {
+        write(version, false).await;
+        let title = Some("Só no catálogo".to_string());
+        assert_eq!(copy().await, (false, true, title, first));
+        assert_eq!(scene.open(id).await, (false, false));
+        assert!(scene.public.photo(first, 320).await.unwrap().is_none());
+    }
+    write(3, true).await;
+    assert_eq!(scene.open(id).await, (true, false));
+    assert!(scene.public.photo(first, 320).await.unwrap().is_some());
+}
+
 #[sqlx::test(migrations = false)]
 async fn up_to_six_are_highlighted_in_order(pool: PgPool) {
     let scene = Scene::new(&pool).await;
@@ -1329,4 +1423,82 @@ async fn a_photo_that_does_not_exist_costs_the_same_statements(pool: PgPool) {
     assert_eq!(statements(held_key).await, (account, 1, 2));
     assert_eq!(statements(Uuid::nil()).await, (None, 1, 2));
     assert_eq!(statements(Uuid::now_v7()).await, (None, 1, 2));
+}
+
+/// By the property that is removed, and by the only owner who is anonymized. The offer of another one stays.
+#[sqlx::test(migrations = false)]
+async fn an_erased_copy_closes_its_offer_and_says_so(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let mut offers = Vec::new();
+    for _ in 0..3 {
+        let id = scene.listed(&["sale"]).await;
+        offers.push((id, scene.offer(id).await));
+    }
+    let [removed, anonymized, kept] = offers.try_into().unwrap();
+    let uri = format!(
+        "/properties/{}?version={}",
+        removed.0,
+        scene.version(removed.0).await
+    );
+    let answer = scene.api.call(&scene.ana, "DELETE", &uri, vec![]).await;
+    assert!(answer.0 < 300, "{}", answer.1);
+    let owner = Uuid::now_v7();
+    sqlx::query("INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at) \
+         VALUES ($1, $2, $3, $3, now())")
+        .bind(scene.account())
+        .bind(anonymized.0)
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    erase_owner(&mut tx, scene.account(), owner, clock::now())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let left: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM properties.catalogue_offers")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [kept.1]);
+    let told: Vec<(Uuid, Value)> = sqlx::query_as(
+        "SELECT workspace_id, payload FROM kernel.outbox WHERE event_type = 'property.offer_closed' \
+         ORDER BY occurred_at, id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let closed = |offer_id: Uuid| (scene.account(), json!({ "offer_id": offer_id }));
+    assert_eq!(told, [closed(removed.1), closed(anonymized.1)]);
+}
+
+/// The photos would leave the catalogue by a save that is only of the site.
+#[sqlx::test(migrations = false)]
+async fn a_property_only_in_the_catalogue_goes_to_the_site_with_the_same_photos(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.listed(&["sale"]).await;
+    let off = scene.panel.take_off.handle(&scene.ana, id, 1).await;
+    off.unwrap();
+    scene.offer(id).await;
+    let photos = async || -> Vec<(Uuid, Uuid, Uuid)> {
+        sqlx::query_as(
+            "SELECT sp.photo_id, sp.public_key, op.catalogue_key FROM properties.site_listing_photos sp \
+             JOIN properties.catalogue_offer_photos op USING (photo_id) JOIN properties.photos ph ON ph.id = sp.photo_id \
+             ORDER BY ph.position",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let before = photos().await;
+    let first = before[0].0;
+    let second = scene.photo(id).await;
+
+    scene.save(Scene::request(id, 2, &[first, second])).await;
+    let after = photos().await;
+    assert_eq!((after.len(), after[0]), (2, before[0]));
+    assert_eq!(after[1].0, second);
+    scene.save(Scene::request(id, 3, &[second])).await;
+    assert_eq!(photos().await, [after[1]]);
 }

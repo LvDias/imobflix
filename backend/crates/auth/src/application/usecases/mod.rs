@@ -1,4 +1,5 @@
 pub mod agency_rule;
+pub mod catalogue_broker;
 pub mod cleanup;
 pub mod contact_change;
 pub mod creci_check;

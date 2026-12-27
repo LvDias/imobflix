@@ -9,6 +9,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use catalogue::CatalogueContext;
 use customers::CustomersContext;
 use finance::FinanceContext;
 use properties::PhotoSpace;
@@ -23,6 +24,7 @@ use crate::assistant_chat::{ApiTools, Chat, SignedInSessions};
 use crate::assistant_members::AuthAssistantMembers;
 use crate::assistant_records::AccountRecords;
 use crate::bodies::{self, BodyLimits};
+use crate::catalogue_own_data::CatalogueOwnRecords;
 use crate::channel_routes;
 use crate::dashboard_members::{self, AuthDashboardMembers};
 use crate::dashboard_numbers::{NumbersOfScreens, ReadingsPerPerson};
@@ -46,6 +48,7 @@ use crate::uploads::{self, UploadLimits};
         (path = "/api", api = audit::ApiDoc),
         (path = "/api", api = auth::ApiDoc),
         (path = "/api", api = billing::ApiDoc),
+        (path = "/api", api = catalogue::ApiDoc),
         (path = "/api", api = customers::ApiDoc),
         (path = "/api", api = finance::ApiDoc),
         (path = "/api", api = properties::ApiDoc),
@@ -68,11 +71,15 @@ impl OpenApi for ApiDoc {
 pub struct Configured {
     pub chat: Option<Chat>,
     pub sites: Option<SitesContext>,
+    pub catalogue: Option<CatalogueContext>,
 }
 
 impl From<Option<Chat>> for Configured {
     fn from(chat: Option<Chat>) -> Self {
-        Self { chat, sites: None }
+        Self {
+            chat,
+            ..Self::default()
+        }
     }
 }
 
@@ -127,10 +134,22 @@ pub fn closed_api(
     upload_limits: UploadLimits,
 ) -> Router {
     let close = |api| channel_routes::close(api, channel_routes::OPEN);
-    let Configured { chat, sites } = configured.into();
+    let Configured {
+        chat,
+        sites,
+        catalogue,
+    } = configured.into();
     let config = chat.as_ref().map(|chat| chat.config.clone());
     let disk = photo_space.disk.clone();
-    let api = routes(pool.clone(), auth, customers, config, sites, photo_space);
+    let api = routes(
+        pool.clone(),
+        auth,
+        customers,
+        config,
+        sites,
+        catalogue,
+        photo_space,
+    );
     let api = close(uploads::limit(
         api,
         upload_limits,
@@ -172,9 +191,21 @@ pub fn routes_without_the_lock(
     configured: impl Into<Configured>,
     photo_space: PhotoSpace,
 ) -> Router {
-    let Configured { chat, sites } = configured.into();
+    let Configured {
+        chat,
+        sites,
+        catalogue,
+    } = configured.into();
     let config = chat.as_ref().map(|chat| chat.config.clone());
-    let api = routes(pool.clone(), auth, customers, config, sites, photo_space);
+    let api = routes(
+        pool.clone(),
+        auth,
+        customers,
+        config,
+        sites,
+        catalogue,
+        photo_space,
+    );
     api.clone().merge(asking(pool, auth, chat, api))
 }
 
@@ -208,6 +239,7 @@ fn routes(
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
     sites: Option<SitesContext>,
+    catalogue: Option<CatalogueContext>,
     photo_space: PhotoSpace,
 ) -> Router {
     let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
@@ -251,6 +283,19 @@ fn routes(
         Some(sites) => site_limits::limit(sites::router(&sites), SiteLimits::default()),
         None => Router::new(),
     };
+    // What was stored is of the person also while it is off.
+    let own_records = catalogue.clone().map(CatalogueOwnRecords);
+    let catalogue = catalogue.filter(|_| auth.properties_enabled());
+    let catalogue = catalogue.filter(|catalogue| catalogue.switches.is_enabled);
+    let accounts = catalogue.iter().flat_map(|on| on.switches.accounts.keys());
+    let auth_of_routes = auth_with_sites
+        .with_catalogue_accounts(accounts.copied().collect())
+        .with_own_dashboards(Arc::new(AuthDashboardMembers(pool.clone())));
+    let auth_of_routes = match own_records {
+        Some(records) => auth_of_routes.with_own_records(Arc::new(records)),
+        None => auth_of_routes,
+    };
+    let catalogue = catalogue.as_ref().map(catalogue::router);
     let rental_fees = match auth.rental_fees_enabled() {
         true => finance::rental_fees_router(&finance, Arc::new(PropertiesRentalFees(pool.clone()))),
         false => Router::new(),
@@ -265,15 +310,14 @@ fn routes(
         .with_state(pool.clone())
         .merge(assistant::router(assistant))
         .merge(audit::router(pool.clone()))
-        .merge(auth::router(auth_with_sites.with_own_dashboards(Arc::new(
-            AuthDashboardMembers(pool.clone()),
-        ))))
+        .merge(auth::router(auth_of_routes))
         .merge(dashboards::router(dashboard_members::context(&pool)))
         .merge(dashboards::numbers_router(
             Arc::new(NumbersOfScreens::new(&pool, auth)),
             Arc::new(ReadingsPerPerson(auth.rate_limiter())),
         ))
         .merge(billing::router(pool))
+        .merge(catalogue.unwrap_or_default())
         .merge(customers)
         .merge(contract_templates)
         .merge(departure)

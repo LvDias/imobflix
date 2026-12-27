@@ -7,6 +7,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::captor_notice::{Told, tell_captor};
+use super::catalogue_epoch;
 use super::ownership;
 use super::postgres_rental_repository::has_rental_in_force;
 use super::postgres_side_request_repository::cancel_open;
@@ -294,14 +295,21 @@ const OF_ANOTHER: [&str; 5] = [
     "o.unit",
 ];
 
+/// Whether `o`, of the same account, may be the same property as `p`.
+pub(super) fn may_be_the_same() -> String {
+    format!(
+        "(o.registry_number_hash = p.registry_number_hash OR o.zip_code = p.zip_code AND {})",
+        same_address(OF_ANOTHER)
+    )
+}
+
 /// Another property `o` that may be the same as `p`, among the seen ones, whose reach is `${first}`.
 fn repeated(first: usize) -> String {
     format!(
         "FROM properties.properties o WHERE o.workspace_id = p.workspace_id \
-         AND o.deleted_at IS NULL AND o.id <> p.id AND ({}) \
-         AND (o.registry_number_hash = p.registry_number_hash OR o.zip_code = p.zip_code AND {})",
+         AND o.deleted_at IS NULL AND o.id <> p.id AND ({}) AND {}",
         seen_by("o", first),
-        same_address(OF_ANOTHER)
+        may_be_the_same()
     )
 }
 
@@ -565,10 +573,11 @@ impl PropertyRepository for PostgresPropertyRepository {
         if change.kind == HistoryKind::Removed {
             let member_id = Some(change.member_id);
             cancel_open(&mut tx, after.workspace_id, &[after.id], member_id).await?;
-            site_listing_copy::erase(&mut tx, after.workspace_id, &[after.id]).await?;
+            site_listing_copy::remove(&mut tx, after.workspace_id, after.id).await?;
         }
         site_listing_copy::refresh(&mut tx, after.workspace_id, after.id).await?;
         let (before, after) = (&change.before, &change.after);
+        catalogue_epoch::raise_moved(&mut tx, before, after).await?;
         record_event(&mut tx, change.kind, before, after, change.member_id).await?;
         let prices = before.data().price_changes(after.data());
         let sections = before.data().changed_sections(after.data());

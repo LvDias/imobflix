@@ -1,4 +1,6 @@
 mod captor_notice;
+mod catalogue_epoch;
+mod catalogue_gate;
 mod deal_copies;
 mod deal_units;
 #[cfg(test)]
@@ -10,6 +12,8 @@ pub mod ownership;
 mod photo_row;
 mod postgres_ad_text_repository;
 mod postgres_authorization_repository;
+pub mod postgres_catalogue_desk_repository;
+pub mod postgres_catalogue_reader_repository;
 mod postgres_development_file_repository;
 mod postgres_development_repository;
 mod postgres_document_repository;

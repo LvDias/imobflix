@@ -11,7 +11,7 @@ const DEPLOY: &str = include_str!("../../../../docs/ops/deploy.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
      FROM information_schema.columns \
-     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'dashboards', 'properties', 'sites') \
+     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'dashboards', 'properties', 'sites', 'catalogue') \
      AND table_name NOT LIKE '\\_%' \
      GROUP BY table_schema, table_name ORDER BY (table_schema || '.' || table_name) COLLATE \"C\"";
 

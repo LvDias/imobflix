@@ -253,6 +253,10 @@ After "Localização". Not designed before the build: texts and choices below ar
 
 **Início (P2b),** after "Negócios parados", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis", or "Ver imóveis (mais 4)" †, opens the list with the filter. The block counts authorizations and the list counts properties, so the numbers may differ. Loading and failing show nothing, as in the other notices.
 
+### "Catálogo" †
+
+After "Autorização para anunciar", in an individual account with `catalogue_enabled` that takes part in the catalogue. Switched off today. Closed: "No catálogo · todos os corretores", "Fora: {motivo}" or "Não está no catálogo". Nothing, and no request, for a property only for rent or with the switch off. Behavior: `catalogue-offer.md`, section 3.
+
 ### "Locação" (P4a)
 
 After "Autorização para anunciar", only when the property is for rent. **Limit:** a property that is only for sale now does not show the contracts it had; they come back with the purpose. Written before the code, for review: every text here is †. The contract of the API is Forja's and wins; what it has to answer is in "Gaps", 6 to 14.

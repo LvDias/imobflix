@@ -8,6 +8,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::captor_notice::{Told, tell_captor};
+use super::catalogue_epoch;
 use super::owner_lock::{OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_document_repository::{find_property, hold_property};
 use super::property_row::stored;
@@ -454,6 +455,8 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
         .bind(record.created_at);
         bind_changeable!(query, record).execute(&mut *tx).await?;
         insert_signers(&mut tx, record, &record.signer_ids).await?;
+        catalogue_epoch::raise_replaced(&mut tx, record.workspace_id, &[record.property_id])
+            .await?;
         record_event(&mut tx, &update).await?;
         tx.commit().await?;
         Ok(update.authorization.clone())
@@ -463,6 +466,9 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
         let record = update.authorization.record();
         let mut tx = self.door.open(update.writer.actor).await?;
         self.hold(&mut tx, &update).await?;
+        // Also before: one that took the place by its first day leaves no trace when this puts the confirmed one back.
+        let of_property = [record.property_id];
+        catalogue_epoch::raise_replaced(&mut tx, record.workspace_id, &of_property).await?;
         let query = sqlx::query(
             "UPDATE properties.authorizations SET version = $3, purpose = $4, given_to = $5, \
              is_exclusive = $6, exclusive_until = $7, starts_on = $8, ends_on = $9, ended_on = $10, \
@@ -487,6 +493,7 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
         .execute(&mut *tx)
         .await?;
         insert_signers(&mut tx, record, &update.entering.ids()).await?;
+        catalogue_epoch::raise_replaced(&mut tx, record.workspace_id, &of_property).await?;
         record_event(&mut tx, &update).await?;
         tx.commit().await?;
         Ok(())

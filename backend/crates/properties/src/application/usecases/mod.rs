@@ -1,5 +1,7 @@
 pub mod ad_text;
 pub mod authorization;
+pub mod catalogue_desk;
+pub mod catalogue_reader;
 pub mod development;
 pub mod development_file;
 pub mod document;

@@ -327,7 +327,7 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
 /// The months of a rental have amounts, dates and ids. Only `rental_month_records.contact_id` is of a person: the
 /// landlord of a transfer, who leaves it when they are anonymized. An open request to change side is cancelled with
 /// the property, and names only members. A loss names who of the operation decided it. What the site shows, with its own
-/// texts, is erased with the property.
+/// texts, is erased with the property, and its offer in the catalogue is closed with it, with who could see it.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;
@@ -348,6 +348,10 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "authorization_events: authorization_id fields has_arrived id kind member_id occurred_at workspace_id",
             "authorization_signers: authorization_id contact_id workspace_id",
             "authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id",
+            "catalogue_accesses: epoch epoch_cause offer_id reader_workspace_id workspace_id",
+            "catalogue_audiences: offer_id reader_workspace_id workspace_id",
+            "catalogue_offer_photos: catalogue_key offer_id photo_id property_id workspace_id",
+            "catalogue_offers: audience held_at id offered_at offered_by_member_id partners_authorization_id partners_confirmed_at partners_confirmed_by_member_id partners_file_key property_id restored_from version workspace_id",
             "code_counters: last_number workspace_id",
             "departure_losses: decided_at decided_by departure_id ended_at file_id id property_id reason workspace_id",
             "departure_package_files: arrived_at details id kind of_id package_id sha256 size_bytes storage_key width workspace_id",

@@ -1,7 +1,7 @@
-REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites FROM imobflix_app;
-REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites FROM imobflix_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites, catalogue FROM imobflix_app;
+REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites, catalogue FROM imobflix_app;
 
-GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites TO imobflix_app;
+GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites, catalogue TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE (processed_at, attempts, next_attempt_at, last_error, failed_at)
     ON kernel.outbox TO imobflix_app;
@@ -10,7 +10,7 @@ GRANT SELECT, INSERT ON audit.records TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE (name, cards, version, updated_at), DELETE ON dashboards.dashboards TO imobflix_app;
 
-GRANT SELECT, INSERT, UPDATE (hold_days) ON auth.workspaces TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (hold_days, access_epoch) ON auth.workspaces TO imobflix_app;
 GRANT SELECT, INSERT ON auth.rule_acceptances TO imobflix_app;
 GRANT SELECT, INSERT ON auth.terms_acceptances, auth.terms_notices TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (next_attempt_at, sent_at) ON auth.terms_emails TO imobflix_app;
@@ -209,8 +209,27 @@ GRANT SELECT, INSERT, DELETE ON properties.rental_month_events TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON properties.ad_texts TO imobflix_app;
 -- Also with the site off: each change of a property refreshes its copy.
 GRANT SELECT, INSERT, UPDATE, DELETE ON properties.site_listings, properties.site_listing_photos TO imobflix_app;
+-- `held_at` is written only by a script of docs/ops, and `restored_from` too: the API only empties it.
+GRANT SELECT, DELETE,
+    INSERT (id, workspace_id, property_id, audience, partners_authorization_id, partners_file_key, partners_confirmed_at,
+        partners_confirmed_by_member_id, offered_at, offered_by_member_id, version),
+    UPDATE (audience, partners_authorization_id, partners_file_key, partners_confirmed_at,
+        partners_confirmed_by_member_id, restored_from, version)
+    ON properties.catalogue_offers TO imobflix_app;
+GRANT SELECT, INSERT, DELETE ON properties.catalogue_audiences, properties.catalogue_offer_photos TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (epoch, epoch_cause) ON properties.catalogue_accesses TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON sites.sites TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (is_current) ON sites.addresses TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON sites.templates TO imobflix_app;
 -- Written only by who erases an account.
 GRANT SELECT ON sites.retired_addresses TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (partner_whatsapp, rules_version, rules_accepted_at, rules_accepted_by_member_id, version)
+    ON catalogue.participants TO imobflix_app;
+-- What was asked, by whom and to whom never changes: an answer to one account would become one to another.
+GRANT SELECT, INSERT, UPDATE (status, asker_whatsapp, answered_at, answered_by_member_id, owner_agreed_version,
+    released_until, ended_at, end_cause, captor_seen_at, asker_seen_at, version) ON catalogue.address_requests TO imobflix_app;
+GRANT SELECT, INSERT ON catalogue.address_openings TO imobflix_app;
+GRANT SELECT, INSERT, DELETE ON catalogue.readings, catalogue.showings TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (pages, shown, opened), DELETE ON catalogue.daily_totals TO imobflix_app;
+-- Written only by a script of docs/ops, as the suspension of an account.
+GRANT SELECT ON catalogue.blocks TO imobflix_app;

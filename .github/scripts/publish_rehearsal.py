@@ -48,10 +48,10 @@ MUST_HAVE_ROWS = {
     "customers.deal_checklist_items", "customers.activities", "customers.follow_ups", "finance.books", "finance.accounts",
     "finance.categories", "finance.entries", "finance.transfers", "finance.commissions",
 }
-# The answer leaves out the last six while they are off.
+# The answer leaves out the last seven while they are off.
 SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled",
             "rental_fees_enabled", "contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled", "site_enabled",
-            "ad_texts_enabled", "property_match_enabled")
+            "catalogue_enabled", "ad_texts_enabled", "property_match_enabled")
 
 
 def use_version(folder, image):
@@ -385,7 +385,7 @@ def main():
         expect_same_pages(name, person, before[name])
     expect(rehearsal.digest(ana.ok("POST", file)["url"]), content, "the file of the customer still opens, the same")
     for page in ("/properties", "/properties/side-requests", "/properties/rental-months", "/developments", "/finance/rental-fees",
-                 "/contract-templates", "/site/templates", "/platform/entry"):
+                 "/contract-templates", "/site/templates", "/platform/entry", "/catalogue/participation", "/catalogue/offers"):
         expect([person.call("GET", page)[0] for person in people.values()], [404] * 3, f"{page} is off for everybody")
     status, answer = caio.call("POST", "/member-departures/start", {"version": "0", "current_password": caio.password})
     expect((status, answer["error"]["code"], caio.call("GET", "/contacts")[0]), (409, "refused", 200), "nobody leaves an agency")

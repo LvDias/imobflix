@@ -243,7 +243,7 @@ pub struct SiteListingChange {
     pub photos: Vec<ChosenPhoto>,
     /// The ones that the person could see, chosen or not. The others are new.
     pub seen_photo_ids: Vec<Uuid>,
-    /// The ones of the last check go on being the seen ones.
+    /// Nobody read the texts and the photos in this write: the last check, and what is new since then, stay.
     pub keeps_new_photos: bool,
     pub member_id: Uuid,
 }

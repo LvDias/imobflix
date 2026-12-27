@@ -10,12 +10,16 @@ pub use application::gateways::{
 pub use application::identity::ConfirmedIdentity;
 pub use application::limits::AuthLimits;
 pub use application::phone_code_budget::PhoneCodeBudget;
-pub use application::ports::{OwnDashboards, PhotoCleaner};
+pub use application::ports::{OwnDashboards, OwnRecords, PhotoCleaner};
 pub use application::rate_limiter::{RateLimiter, Reservation};
+pub use application::usecases::catalogue_broker::{
+    CatalogueBroker, ListedBroker, MissingCatalogueItem,
+};
 pub use context::{AuthConfig, AuthContext, CreciReviewAccounts, MemberSummary};
 pub use enterprise::entities::creci_check::CreciCheckAnswer;
 pub use enterprise::entities::{
-    EndedMembership, MissingBrokerItem, OwnDashboard, PublicBroker, PublicCreci, TermsSchedule,
+    EndedMembership, MissingBrokerItem, OwnDashboard, OwnField, OwnSection, OwnValue, PublicBroker,
+    PublicCreci, TermsSchedule,
 };
 pub use enterprise::value_objects::{
     Email, LimitWindow, Phone, PublishingItem, RateLimit, Role, WorkspaceKind,

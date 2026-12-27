@@ -19,16 +19,17 @@ IMPORT FOREIGN SCHEMA audit FROM SERVER was INTO was_audit;
 IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers;
 IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance;
 IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel;
--- The chat, the dashboards, the properties and the sites, only when both versions have them. The generated columns are computed here again.
+-- The chat, the dashboards, the properties, the sites and the catalogue, only when both versions have them. The generated columns are computed here again.
 CREATE SCHEMA was_assistant;
 CREATE SCHEMA was_dashboards;
 CREATE SCHEMA was_properties;
 CREATE SCHEMA was_sites;
+CREATE SCHEMA was_catalogue;
 CREATE FOREIGN TABLE was_kernel.schemas (nspname name) SERVER was OPTIONS (schema_name 'pg_catalog', table_name 'pg_namespace');
 DO $$ DECLARE
     module text;
 BEGIN
-    FOREACH module IN ARRAY ARRAY['assistant', 'dashboards', 'properties', 'sites'] LOOP
+    FOREACH module IN ARRAY ARRAY['assistant', 'dashboards', 'properties', 'sites', 'catalogue'] LOOP
         IF to_regnamespace(module) IS NOT NULL AND EXISTS (SELECT 1 FROM was_kernel.schemas s WHERE s.nspname = module) THEN
             EXECUTE format('IMPORT FOREIGN SCHEMA %I FROM SERVER was INTO %I OPTIONS (import_generated ''false'')', module, 'was_' || module);
         END IF;
@@ -351,6 +352,13 @@ DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'suspended_at')
         AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_auth.workspaces'::regclass AND attname = 'suspended_at') THEN
         UPDATE auth.workspaces t SET suspended_at = w.suspended_at FROM was_auth.workspaces w WHERE w.id = t.id;
+    END IF;
+END $$;
+-- An address that this number ended does not open again.
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'access_epoch')
+        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_auth.workspaces'::regclass AND attname = 'access_epoch') THEN
+        UPDATE auth.workspaces t SET access_epoch = w.access_epoch FROM was_auth.workspaces w WHERE w.id = t.id;
     END IF;
 END $$;
 INSERT INTO auth.rule_acceptances
@@ -1045,20 +1053,34 @@ BEGIN
         -- What is on the site is what is on it now: nothing taken off comes back. What it shows of a property follows the
         -- property, and one whose district, city or state is not the one checked is to be checked again.
         IF to_regclass('properties.site_listings') IS NOT NULL THEN
+            -- Before the copies, whose key does not close an offer.
+            IF to_regclass('properties.catalogue_offers') IS NOT NULL THEN
+                DELETE FROM properties.catalogue_offers;
+            END IF;
+            -- Also of a property removed: only an offer held by our team keeps its copy there, and the hold goes with it.
             CALL pg_temp.replace_rows('properties.site_listings', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id
-                AND p.deleted_at IS NULL AND p.anonymized_at IS NULL)');
+                AND p.anonymized_at IS NULL)');
             CALL pg_temp.replace_rows('properties.site_listing_photos', 'EXISTS (SELECT 1 FROM properties.site_listings l WHERE l.property_id = w.property_id)
                 AND EXISTS (SELECT 1 FROM properties.photos f WHERE f.id = w.photo_id)');
             UPDATE properties.site_listings l
                SET (code_number, category, sale_price_cents, accepts_financing, accepts_exchange, rent_cents, guarantees,
                     available_from, condominium_fee_cents, property_tax_cents, property_tax_period, private_area, total_area,
                     bedrooms, suites, bathrooms, parking_spaces, rooms, floors, built_in, furnished, private_bathroom,
-                    state, city, district, is_checked, version, changed_at)
+                    state, city, district, is_chosen, highlight_position, is_checked, version, changed_at)
                  = (p.code_number, p.category, p.sale_price_cents, p.accepts_financing, p.accepts_exchange, p.rent_cents, p.guarantees,
                     p.available_from, p.condominium_fee_cents, p.property_tax_cents, p.property_tax_period, p.private_area, p.total_area,
                     p.bedrooms, p.suites, p.bathrooms, p.parking_spaces, p.rooms, p.floors, p.built_in, p.furnished, p.private_bathroom,
-                    p.state, p.city, p.district, l.is_checked AND (l.state, l.city, l.district) = (p.state, p.city, p.district), l.version + 1, now())
+                    p.state, p.city, p.district, l.is_chosen AND p.deleted_at IS NULL, CASE WHEN p.deleted_at IS NULL THEN l.highlight_position END,
+                    l.is_checked AND p.deleted_at IS NULL AND (l.state, l.city, l.district) = (p.state, p.city, p.district), l.version + 1, now())
               FROM properties.properties p WHERE p.id = l.property_id;
+            -- The offers of the catalogue as they are now: one taken out does not show again, nor to who left its audience.
+            CALL pg_temp.replace_rows('properties.catalogue_offers', 'EXISTS (SELECT 1 FROM properties.site_listings l WHERE l.property_id = w.property_id)');
+            CALL pg_temp.replace_rows('properties.catalogue_audiences', 'w.offer_id IN (SELECT id FROM properties.catalogue_offers)
+                AND w.reader_workspace_id IN (SELECT id FROM auth.workspaces)');
+            CALL pg_temp.replace_rows('properties.catalogue_accesses', 'w.offer_id IN (SELECT id FROM properties.catalogue_offers)
+                AND w.reader_workspace_id IN (SELECT id FROM auth.workspaces)');
+            CALL pg_temp.replace_rows('properties.catalogue_offer_photos', 'w.offer_id IN (SELECT id FROM properties.catalogue_offers)
+                AND w.photo_id IN (SELECT photo_id FROM properties.site_listing_photos)');
         END IF;
         INSERT INTO properties.code_counters AS t (workspace_id, last_number)
         SELECT w.workspace_id, w.last_number FROM was_properties.code_counters w JOIN auth.workspaces a ON a.id = w.workspace_id
@@ -1080,6 +1102,26 @@ DO $$ BEGIN
     IF to_regclass('was_sites.sites') IS NOT NULL THEN
         INSERT INTO lost_sites SELECT id FROM was_sites.sites w WHERE w.id NOT IN (SELECT id FROM sites.sites);
     END IF;
+END $$;
+-- The catalogue as it is now, with no count starting over. A request stays with who gave the address, also when the account
+-- that asked is lost. Every live one ends: the address of a property may be again the one of the backup, and the owner
+-- agreed to show the other.
+DO $$ BEGIN
+    IF to_regclass('catalogue.address_requests') IS NULL THEN
+        RETURN;
+    END IF;
+    DELETE FROM catalogue.address_openings;
+    CALL pg_temp.replace_rows('catalogue.address_requests', 'w.captor_workspace_id IN (SELECT id FROM auth.workspaces)');
+    UPDATE catalogue.address_requests
+       SET status = CASE status WHEN 'open' THEN 'cancelled' ELSE 'ended' END, end_cause = 'restore', ended_at = now(),
+           asker_whatsapp = NULL, version = version + 1
+     WHERE status IN ('open', 'released');
+    CALL pg_temp.replace_rows('catalogue.address_openings', 'w.request_id IN (SELECT id FROM catalogue.address_requests)');
+    CALL pg_temp.replace_rows('catalogue.participants', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('catalogue.readings', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('catalogue.showings', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('catalogue.daily_totals', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('catalogue.blocks', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
 END $$;
 -- The packages, whole, also of a property that the backup does not have.
 DO $$ BEGIN
@@ -1321,7 +1363,7 @@ SELECT CASE WHEN w.to_member_id IS NULL THEN 'customer to the agency' ELSE 'cust
   FROM was_customers.ownership_requests w WHERE w.id NOT IN (SELECT id FROM kept_requests)
  ORDER BY account, customer, asked_at, request;
 
-DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_dashboards, was_properties, was_sites CASCADE;
+DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_dashboards, was_properties, was_sites, was_catalogue CASCADE;
 DROP SERVER was CASCADE;
 DROP EXTENSION postgres_fdw;
 COMMIT;

@@ -7,17 +7,17 @@ use super::*;
 
 const URI: &str = "/api/me/data-copy";
 
-struct Copy {
+pub(super) struct Copy {
     headers: HeaderMap,
     files: Vec<(String, Vec<u8>)>,
 }
 
 impl Copy {
-    fn json(&self) -> Value {
+    pub(super) fn json(&self) -> Value {
         serde_json::from_slice(&self.files[1].1).unwrap()
     }
 
-    fn everything(&self) -> String {
+    pub(super) fn everything(&self) -> String {
         let texts = self.files.iter().map(|(name, bytes)| {
             let text = String::from_utf8_lossy(bytes);
             format!("{name}\n{text}")
@@ -26,7 +26,7 @@ impl Copy {
     }
 }
 
-async fn download(router: &Router, session: &str) -> Copy {
+pub(super) async fn download(router: &Router, session: &str) -> Copy {
     let request = Request::post(URI)
         .header(header::COOKIE, session)
         .header(header::CONTENT_TYPE, "application/json")

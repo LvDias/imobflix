@@ -3,6 +3,9 @@ mod assistant_config;
 mod assistant_members;
 mod assistant_records;
 mod bodies;
+mod catalogue_own_data;
+mod catalogue_ports;
+mod catalogue_start;
 mod channel_routes;
 mod charge_mailer;
 mod cleanup;
@@ -176,6 +179,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         &config.photo_space,
         chat.is_some(),
         &config.sites,
+        &config.catalogue,
         &settings::Server::read(&pool).await,
     );
     let encryption = config.auth.keys.encryption();
@@ -356,6 +360,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
         (properties.clone(), operator_alert.clone()),
         |(properties, alert)| properties::watch_photo_space(properties, alert),
     );
+    let catalogue = catalogue_ports::context(&auth, &properties, config.catalogue);
+    let limit = catalogue_start::LIMIT;
+    let catalogue = catalogue_start::after_the_first_round(catalogue, limit, &operator_alert).await;
+    routines::start(
+        "requests of the catalogue",
+        &operator_alert,
+        catalogue.clone(),
+        catalogue::keep_ending_requests,
+    );
+    routines::start(
+        "readings of the catalogue",
+        &operator_alert,
+        pool.clone(),
+        catalogue::clean_up,
+    );
     if auth.properties_enabled() {
         routines::start(
             "photos",
@@ -368,7 +387,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool,
         auth,
         customers,
-        http::Configured { chat, sites },
+        http::Configured {
+            chat,
+            sites,
+            catalogue: Some(catalogue),
+        },
         config.photo_space,
         config.upload_limits,
         bodies::BodyLimits::default(),
@@ -388,7 +411,8 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     assistant::migrate(pool).await?;
     dashboards::migrate(pool).await?;
     properties::migrate(pool).await?;
-    sites::migrate(pool).await
+    sites::migrate(pool).await?;
+    catalogue::migrate(pool).await
 }
 
 async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {

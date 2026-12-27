@@ -15,6 +15,7 @@ pub use application::repositories::traits::{
     PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms, ShownCounts, ShownPhoto,
     SiteListing, SitePhoto,
 };
+pub use application::scope::CatalogueViewer;
 pub use application::usecases::property::numbers::{
     Counted, PropertyMeasure, PropertyNumbers, PropertyNumbersUseCase,
 };
@@ -67,6 +68,11 @@ pub use infra::database::{
 };
 pub use infra::http::{
     ApiDoc, ad_texts_router, developments_router, rental_months_router, router, units_router,
+};
+// Of the catalogue between brokers, whole: each side is written in its own files.
+pub use application::usecases::{catalogue_desk, catalogue_reader};
+pub use infra::database::{
+    postgres_catalogue_desk_repository, postgres_catalogue_reader_repository,
 };
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
 

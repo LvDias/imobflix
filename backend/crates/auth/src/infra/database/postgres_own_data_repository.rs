@@ -385,6 +385,7 @@ impl OwnDataRepository for PostgresOwnDataRepository {
             events,
             dashboards: Vec::new(),
             creci_check: self.creci_check(user_id).await?,
+            of_other_modules: Vec::new(),
         }))
     }
 
@@ -626,7 +627,7 @@ mod tests {
         Decided {
             table: "workspaces",
             goes: "deleted_at holder_document holder_document_type kind name",
-            stays: "created_at hold_days id suspended_at updated_at",
+            stays: "access_epoch created_at hold_days id suspended_at updated_at",
         },
     ];
 

@@ -38,6 +38,7 @@ fn data(name: &str) -> OwnData {
             .to_vec(),
         dashboards: Vec::new(),
         creci_check: None,
+        of_other_modules: Vec::new(),
     }
 }
 

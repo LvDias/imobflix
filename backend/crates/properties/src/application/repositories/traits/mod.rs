@@ -1,5 +1,7 @@
 mod ad_text_repository;
 mod authorization_repository;
+pub mod catalogue_desk_repository;
+pub mod catalogue_reader_repository;
 mod development_file_repository;
 mod development_repository;
 mod document_repository;
