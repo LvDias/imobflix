@@ -204,6 +204,16 @@ pub struct WaitingRequest {
     pub card: StoredFile,
 }
 
+/// What whoever approves saw, against how it is now. The first two come in the request; the others are read with
+/// the check locked.
+pub struct Evidence {
+    pub version: i64,
+    pub saw_same_number: bool,
+    pub same_number_now: bool,
+    /// The last time that this same person opened the card of this check.
+    pub card_opened_at: Option<OffsetDateTime>,
+}
+
 /// The row of one person. Every change gives back the row to be stored, one version ahead.
 #[derive(Clone, PartialEq, Eq)]
 pub struct CreciCheck {
@@ -301,12 +311,26 @@ impl CreciCheck {
         self,
         state: CreciCheckState,
         source: CreciCheckSource,
+        evidence: &Evidence,
         team_user_id: Uuid,
         now: OffsetDateTime,
     ) -> Result<Self, UseCaseError> {
         self.refuse_the_own(team_user_id)?;
-        if !matches!(state, CreciCheckState::Waiting | CreciCheckState::Checked) {
+        if !matches!(state, CreciCheckState::Waiting | CreciCheckState::Checked)
+            || evidence.version != self.version
+            || evidence.saw_same_number != evidence.same_number_now
+        {
             return Err(changed());
+        }
+        // Checking again looks only at the council.
+        if let Some(waiting) = &self.waiting
+            && evidence
+                .card_opened_at
+                .is_none_or(|opened| opened < waiting.asked_at)
+        {
+            return Err(UseCaseError::Refused(
+                "Abra a foto da carteira antes de aprovar.".into(),
+            ));
         }
         let outcome = Outcome::Approved {
             source,
@@ -321,6 +345,7 @@ impl CreciCheck {
     pub fn refuse(
         self,
         state: CreciCheckState,
+        version: i64,
         code: CreciCheckReason,
         message: Option<String>,
         team_user_id: Uuid,
@@ -328,7 +353,7 @@ impl CreciCheck {
     ) -> Result<Self, UseCaseError> {
         self.refuse_the_own(team_user_id)?;
         let reason = Reason::new(CreciCheckDecision::Refused, code, message)?;
-        if state != CreciCheckState::Waiting {
+        if state != CreciCheckState::Waiting || version != self.version {
             return Err(changed());
         }
         // A bad photo says nothing of the registration.

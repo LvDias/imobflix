@@ -61,13 +61,27 @@ fn answer(check: &CreciCheck, profile: &Profile) -> CreciCheckAnswer {
 }
 
 fn approve(check: CreciCheck, profile: &Profile) -> Result<CreciCheck, UseCaseError> {
+    let evidence = opened(&check);
+    approve_with(check, profile, &evidence)
+}
+
+fn opened(check: &CreciCheck) -> Evidence {
+    Evidence {
+        version: check.version,
+        saw_same_number: false,
+        same_number_now: false,
+        card_opened_at: Some(NOW),
+    }
+}
+
+fn approve_with(
+    check: CreciCheck,
+    profile: &Profile,
+    evidence: &Evidence,
+) -> Result<CreciCheck, UseCaseError> {
     let state = state(&check, profile);
-    check.approve(
-        state,
-        CreciCheckSource::CouncilSearch,
-        Uuid::from_u128(9),
-        NOW,
-    )
+    let source = CreciCheckSource::CouncilSearch;
+    check.approve(state, source, evidence, Uuid::from_u128(9), NOW)
 }
 
 fn approved() -> CreciCheck {
@@ -77,7 +91,8 @@ fn approved() -> CreciCheck {
 
 fn refuse(check: CreciCheck, profile: &Profile, code: CreciCheckReason) -> CreciCheck {
     let state = state(&check, profile);
-    let refused = check.refuse(state, code, None, Uuid::from_u128(9), NOW);
+    let version = check.version;
+    let refused = check.refuse(state, version, code, None, Uuid::from_u128(9), NOW);
     refused.unwrap()
 }
 
@@ -195,14 +210,56 @@ fn a_suspension_counts_whatever_changed_and_only_once() {
 }
 
 #[test]
+fn nobody_approves_without_having_seen_the_card_and_what_there_is_now() {
+    let same = profile(complete());
+    let waiting = ask(None, &same);
+    let before = NOW - Duration::seconds(1);
+    let cases: [(&str, fn(&mut Evidence)); 4] = [
+        ("refused", |seen| seen.card_opened_at = None),
+        ("conflict", |seen| seen.version = 0),
+        ("conflict", |seen| seen.same_number_now = true),
+        ("conflict", |seen| seen.saw_same_number = true),
+    ];
+    for (code, change) in cases {
+        let mut evidence = opened(&waiting);
+        change(&mut evidence);
+        let refused = approve_with(waiting.clone(), &same, &evidence);
+        assert_eq!(refused.err().unwrap().body().error.code, code);
+    }
+    // The card of a request before this one.
+    let mut evidence = opened(&waiting);
+    evidence.card_opened_at = Some(before);
+    assert!(approve_with(waiting.clone(), &same, &evidence).is_err());
+    evidence = Evidence {
+        saw_same_number: true,
+        same_number_now: true,
+        ..opened(&waiting)
+    };
+    assert!(approve_with(waiting.clone(), &same, &evidence).is_ok());
+
+    // Checking again does not open the card.
+    let mut evidence = opened(&approved());
+    evidence.card_opened_at = None;
+    assert!(approve_with(approved(), &same, &evidence).is_ok());
+
+    let state = CreciCheckState::Waiting;
+    let code = CreciCheckReason::NotFound;
+    let old = waiting.refuse(state, 0, code, None, Uuid::from_u128(9), NOW);
+    assert_eq!(old.err().unwrap().body().error.code, "conflict");
+}
+
+#[test]
 fn nobody_decides_on_their_own_creci() {
     let own = Uuid::from_u128(7);
     let check = ask(None, &profile(complete()));
     let waiting = CreciCheckState::Waiting;
     let source = CreciCheckSource::CouncilContact;
-    assert!(check.clone().approve(waiting, source, own, NOW).is_err());
+    let approved = check
+        .clone()
+        .approve(waiting, source, &opened(&check), own, NOW);
+    assert!(approved.is_err());
     let code = CreciCheckReason::NotFound;
-    let refused = check.clone().refuse(waiting, code, None, own, NOW);
+    let refused = check.clone().refuse(waiting, 1, code, None, own, NOW);
     assert!(refused.is_err());
     assert!(check.suspend(true, code, None, own, NOW).is_err());
 }
