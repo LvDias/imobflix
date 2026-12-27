@@ -299,6 +299,43 @@ async fn without_the_properties_there_is_no_site_and_with_them_again_it_is_as_it
     app.close().await;
 }
 
+/// The public look of the site, read again from the database.
+async fn shown_look(router: &Router) -> Value {
+    let (status, page) = get_as(router, "", SITE).await;
+    assert_eq!(status, 200, "{page}");
+    page["data"]["look"].clone()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_template_is_chosen_seen_by_everyone_and_undone(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    complete_profile(&pool, &ana).await;
+    let storage = Arc::new(InMemoryStorage::default());
+    let router = router_with(&app, &storage, true, ana.workspace_id);
+    let session = ana.sign_in(&router).await;
+    open_site(&router, &session).await;
+    publish(&pool, (&router, &storage), &session, &ana).await;
+    let before = shown_look(&router).await;
+    assert_eq!(before["opening"]["size"], "large");
+
+    let (_, mine) = get_as(&router, &session, "/api/site").await;
+    let body = json!({ "version": mine["data"]["version"], "ready": "direct" });
+    let (status, chosen) = call(&router, &session, "PUT", "/api/site/look", body).await;
+    assert_eq!(status, 200, "{chosen}");
+    let direct = shown_look(&router).await;
+    assert_eq!(direct["opening"]["size"], "small");
+    let (_, mine) = get_as(&router, &session, "/api/site").await;
+    assert_eq!(mine["data"], chosen["data"]);
+
+    let undo = "/api/site/look/undo";
+    let body = json!({ "version": chosen["data"]["version"] });
+    let (status, undone) = call(&router, &session, "POST", undo, body).await;
+    assert_eq!(status, 200, "{undone}");
+    assert_eq!(shown_look(&router).await, before);
+    app.close().await;
+}
+
 /// `site_enabled` is about the account, and each route refuses by itself who does not manage it.
 #[sqlx::test(migrations = false)]
 async fn who_does_not_manage_the_account_reaches_nothing_of_its_site(pool: PgPool) {
