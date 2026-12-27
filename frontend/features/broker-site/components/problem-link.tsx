@@ -10,7 +10,8 @@ export function ProblemLink({ className }: { className?: string }) {
   const query = `subject=${encodeURIComponent("Problema em um site")}&body=${encodeURIComponent(`Página: ${path}\n\n`)}`;
   return (
     <li>
-      <a href={`mailto:${email}?${query}`} className={className}>
+      {/* "_top": in the preview on a phone the page has a frame, where the browser may refuse to open an e-mail. */}
+      <a href={`mailto:${email}?${query}`} target="_top" className={className}>
         Avisar sobre um problema
       </a>
     </li>

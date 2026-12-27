@@ -124,10 +124,12 @@ export function PreviewShell({ children }: { children: React.ReactNode }) {
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = (event.target as Element).closest("a");
     const href = link?.getAttribute("href");
-    if (!link || !href || link.target) return;
+    // An e-mail is not a page: the router would wait for it, and stop the whole app.
+    if (!href || link?.target || !/^[/#]/.test(href)) return;
     event.preventDefault();
     if (!href.startsWith("#")) return router.push(href);
-    const place = link.ownerDocument.getElementById(href.slice(1));
+    // Only in the site: the page behind it has the same "conteudo".
+    const place = event.currentTarget.querySelector<HTMLElement>(href);
     place?.focus();
     place?.scrollIntoView();
   };

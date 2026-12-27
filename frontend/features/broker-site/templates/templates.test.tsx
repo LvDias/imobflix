@@ -103,6 +103,46 @@ describe("the choice", () => {
   });
 });
 
+describe("the links inside the preview", () => {
+  it("leaves an e-mail to the browser", async () => {
+    let wasTaken: boolean | undefined;
+    window.addEventListener(
+      "click",
+      (event) => {
+        wasTaken = event.defaultPrevented;
+        event.preventDefault();
+      },
+      { once: true },
+    );
+    open(<PreviewShell><a href="mailto:suporte@exemplo.com">Avisar</a></PreviewShell>);
+    await userEvent.click(screen.getByRole("link", { name: "Avisar" }));
+    expect(wasTaken).toBe(false);
+    expect(place.push).not.toHaveBeenCalled();
+  });
+
+  it("opens a page of the site by the router", async () => {
+    open(<PreviewShell><a href="/meu-site/previa/bairros/imoveis">Ver a primeira página</a></PreviewShell>);
+    await userEvent.click(screen.getByRole("link", { name: "Ver a primeira página" }));
+    expect(place.push).toHaveBeenCalledExactlyOnceWith("/meu-site/previa/bairros/imoveis");
+  });
+
+  it("goes to the content of the site, and not to the one of the page behind it", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    open(
+      <>
+        <main id="conteudo" tabIndex={-1}>Atrás</main>
+        <PreviewShell>
+          <a href="#conteudo">Pular para o conteúdo</a>
+          <main id="conteudo" tabIndex={-1}>Site</main>
+        </PreviewShell>
+      </>,
+    );
+    await userEvent.click(screen.getByRole("link", { name: "Pular para o conteúdo" }));
+    expect(screen.getByText("Site")).toHaveFocus();
+    expect(place.push).not.toHaveBeenCalled();
+  });
+});
+
 describe("using a template", () => {
   it("off the air changes at once, with the version that was read", async () => {
     const sent: unknown[] = [];
