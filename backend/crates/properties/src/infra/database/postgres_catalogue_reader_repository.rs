@@ -48,6 +48,10 @@ const DETAILS: &str = "l.description, l.accepts_financing, l.accepts_exchange, l
 /// Criterion 25.
 const ADDRESS: &str = "p.street, p.street_number, p.complement, p.block, p.unit, p.floor, p.condominium_name, \
      p.zip_code, p.district, p.city, p.state";
+const PLACES: &str = "l.state, l.city, l.district, l.category";
+const CAPTOR: &str = "o.workspace_id, l.code_number, p.status = 'reserved'";
+const PHOTO: &str =
+    "op.offer_id, op.catalogue_key, sp.caption, ph.version_widths, ph.version_heights";
 /// By the index `site_listings_place_idx`.
 const PLACE: &str = "l.state = $4 AND properties.search_key(l.city) = properties.search_key($5)";
 
@@ -193,18 +197,18 @@ async fn photos_of(
     conn: &mut PgConnection,
     offer_ids: &[Uuid],
 ) -> Result<HashMap<Uuid, Vec<OfferedPhoto>>, UseCaseError> {
-    let rows: Vec<OfferPhotoRow> = sqlx::query_as(
-        "SELECT op.offer_id, op.catalogue_key, sp.caption, ph.version_widths, ph.version_heights \
-         FROM properties.catalogue_offer_photos op \
+    let sql = format!(
+        "SELECT {PHOTO} FROM properties.catalogue_offer_photos op \
          JOIN properties.site_listing_photos sp ON sp.workspace_id = op.workspace_id \
            AND sp.property_id = op.property_id AND sp.photo_id = op.photo_id \
          JOIN properties.photos ph ON ph.workspace_id = op.workspace_id \
            AND ph.property_id = op.property_id AND ph.id = op.photo_id \
-         WHERE op.offer_id = ANY ($1) AND ph.status = 'ready' ORDER BY ph.position",
-    )
-    .bind(offer_ids)
-    .fetch_all(conn)
-    .await?;
+         WHERE op.offer_id = ANY ($1) AND ph.status = 'ready' ORDER BY ph.position"
+    );
+    let rows: Vec<OfferPhotoRow> = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(offer_ids)
+        .fetch_all(conn)
+        .await?;
     let mut photos: HashMap<Uuid, Vec<OfferedPhoto>> = HashMap::new();
     for row in rows {
         let sizes = row.version_widths.iter().zip(&row.version_heights);
@@ -233,6 +237,23 @@ fn order(filter: &OfferedFilter) -> &'static str {
     }
 }
 
+/// One more than what is listed says whether there are more.
+fn page_sql(filter: &OfferedFilter) -> String {
+    format!(
+        "SELECT {CARD} {} AND o.workspace_id <> $1 AND {PLACE} \
+         AND ($6::text IS NULL OR l.category = $6) \
+         AND ($7::text IS NULL OR properties.search_key(l.district) = properties.search_key($7)) \
+         AND ($8::bigint IS NULL OR l.sale_price_cents >= $8) \
+         AND ($9::bigint IS NULL OR l.sale_price_cents <= $9) \
+         AND ($10::smallint IS NULL OR l.bedrooms >= $10) \
+         AND ($11::smallint IS NULL OR l.parking_spaces >= $11) \
+         ORDER BY {} LIMIT {}",
+        shown(),
+        order(filter),
+        MAX_OFFERS_LISTED + 1
+    )
+}
+
 impl PostgresOfferedPropertyRepository {
     /// Of the account, whatever the time zone of the server and of the database.
     fn today(&self) -> Date {
@@ -259,12 +280,11 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         // shortcut: it passes every offer of the catalogue through the gate, good for some thousands. Before 10,000,
         // read the cities one by one from the index of the city.
         let sql = format!(
-            "WITH seen AS MATERIALIZED (SELECT l.state, l.city, l.district, l.category, {PLACE} AS is_here \
-               {} AND o.workspace_id <> $1) \
+            "WITH seen AS (SELECT DISTINCT {PLACES} {} AND o.workspace_id <> $1) \
              SELECT kind, state, name FROM ( \
                SELECT 'city' AS kind, state, min(city) AS name FROM seen GROUP BY state, properties.search_key(city) \
-               UNION ALL SELECT 'category', '', category FROM seen WHERE is_here GROUP BY category \
-               UNION ALL SELECT 'district', '', min(district) FROM seen WHERE is_here AND district <> '' \
+               UNION ALL SELECT 'category', '', category FROM seen l WHERE {PLACE} GROUP BY category \
+               UNION ALL SELECT 'district', '', min(district) FROM seen l WHERE {PLACE} AND district <> '' \
                  GROUP BY properties.search_key(district)) place \
              ORDER BY kind, properties.search_key(name), state",
             shown()
@@ -294,22 +314,8 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         filter: &OfferedFilter,
         page: u32,
     ) -> Result<OfferedPage, UseCaseError> {
-        // One more than what is listed says whether there are more.
-        let sql = format!(
-            "SELECT {CARD} {} AND o.workspace_id <> $1 AND {PLACE} \
-             AND ($6::text IS NULL OR l.category = $6) \
-             AND ($7::text IS NULL OR properties.search_key(l.district) = properties.search_key($7)) \
-             AND ($8::bigint IS NULL OR l.sale_price_cents >= $8) \
-             AND ($9::bigint IS NULL OR l.sale_price_cents <= $9) \
-             AND ($10::smallint IS NULL OR l.bedrooms >= $10) \
-             AND ($11::smallint IS NULL OR l.parking_spaces >= $11) \
-             ORDER BY {} LIMIT {}",
-            shown(),
-            order(filter),
-            MAX_OFFERS_LISTED + 1
-        );
         let mut tx = self.reading().await?;
-        let mut rows: Vec<CardRow> = sqlx::query_as(AssertSqlSafe(sql))
+        let mut rows: Vec<CardRow> = sqlx::query_as(AssertSqlSafe(page_sql(filter)))
             .bind(viewer.workspace_id())
             .bind(viewer.captors())
             .bind(self.today())
@@ -398,10 +404,7 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         viewer: &CatalogueViewer,
         offer_id: Uuid,
     ) -> Result<Option<OfferedCaptor>, UseCaseError> {
-        let sql = format!(
-            "SELECT o.workspace_id, l.code_number, p.status = 'reserved' {} AND o.id = $4",
-            shown()
-        );
+        let sql = format!("SELECT {CAPTOR} {} AND o.id = $4", shown());
         let row: Option<(Uuid, i32, bool)> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(viewer.workspace_id())
             .bind(viewer.captors())

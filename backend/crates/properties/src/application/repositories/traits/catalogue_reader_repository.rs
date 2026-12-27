@@ -199,6 +199,7 @@ pub trait OfferedPropertyRepository: Send + Sync {
         catalogue_key: Uuid,
     ) -> Result<Option<Photo>, UseCaseError>;
 
+    /// Also of an offer of the viewer: who asks for the address refuses the own one.
     async fn captor_of(
         &self,
         viewer: &CatalogueViewer,
