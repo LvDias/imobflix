@@ -174,6 +174,7 @@ struct RecordRow {
     amount_cents: i64,
     late_charges_cents: i64,
     contact_id: Option<Uuid>,
+    created_at: OffsetDateTime,
 }
 
 impl RecordRow {
@@ -197,6 +198,8 @@ impl RecordRow {
                 records.transferred_cents += self.amount_cents;
                 let to = self.contact_id.map(|id| (id, self.amount_cents));
                 records.transfers.extend(to);
+                let first = records.first_transfer_at.unwrap_or(self.created_at);
+                records.first_transfer_at = Some(first.min(self.created_at));
             }
             MonthRecordKind::Fee if self.is_brokerage() => {
                 records.brokerage_fee_cents += self.amount_cents;
@@ -233,8 +236,8 @@ pub(super) async fn read_ledger(
     .fetch_all(&mut *conn)
     .await?;
     let records: Vec<RecordRow> = sqlx::query_as(
-        "SELECT id, month, kind, reason, happened_on, amount_cents, late_charges_cents, contact_id \
-         FROM properties.rental_month_records \
+        "SELECT id, month, kind, reason, happened_on, amount_cents, late_charges_cents, contact_id, \
+         created_at FROM properties.rental_month_records \
          WHERE workspace_id = $1 AND rental_id = $2 AND removed_at IS NULL ORDER BY happened_on, id",
     )
     .bind(workspace_id)
@@ -296,6 +299,7 @@ impl AccountMonthRow {
             deducted_cents: self.deducted_cents,
             transferred_cents: self.transferred_cents,
             transfers: vec![],
+            first_transfer_at: None,
             administration_fee_cents: self.administration_fee_cents,
             brokerage_fee_cents: self.brokerage_fee_cents,
         })

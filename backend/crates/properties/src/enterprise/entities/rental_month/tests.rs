@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use rust_decimal::Decimal;
 use shared_kernel::clock;
 use time::macros::date;
@@ -36,6 +38,7 @@ fn rental(starts_on: Date, change: impl FnOnce(&mut RentalRecord)) -> Rental {
                 transfer_day: Some(15),
             }),
             brokerage_cents: None,
+            landlord_shares: None,
         },
         term_started_on: starts_on,
         adjustments: vec![],
@@ -47,6 +50,7 @@ fn rental(starts_on: Date, change: impl FnOnce(&mut RentalRecord)) -> Rental {
         registered_by_member_id: Uuid::now_v7(),
         version: 1,
         created_at: clock::now(),
+        shares_set_at: None,
     };
     change(&mut record);
     Rental::restore(record)
@@ -130,6 +134,49 @@ const ENTRY: Date = date!(2027 - 01 - 16);
 const DUE: Date = date!(2027 - 02 - 10);
 const TRANSFER: Date = date!(2027 - 02 - 15);
 const WHOLE: [i64; 2] = [250_000, 25_000];
+
+/// What each of three landlords gets proposed, after the transfers to them and to somebody who left.
+fn proposed(shares: [&str; 3], transferred: [i64; 4]) -> [i64; 3] {
+    let ids = [1, 2, 3].map(Uuid::from_u128);
+    let shares: BTreeMap<_, _> = ids
+        .into_iter()
+        .zip(shares.map(|share| Decimal::from_str_exact(share).unwrap()))
+        .collect();
+    let mut account = account([129_032, 12_903], &[(DUE, 129_032, 0)]);
+    let to = [ids[0], ids[1], ids[2], Uuid::from_u128(4)];
+    account.records.transfers = to
+        .into_iter()
+        .zip(transferred)
+        .filter(|(_, cents)| *cents > 0)
+        .collect();
+    account.records.transferred_cents = transferred.iter().sum();
+    let proposed = account.proposed(&shares);
+    let sum: i64 = proposed.values().sum();
+    assert_eq!(sum, account.balance().to_transfer_cents);
+    ids.map(|id| proposed[&id])
+}
+
+#[test]
+fn the_proposal_of_each_landlord_follows_the_percentages_and_adds_up() {
+    let thirds = ["33.3334", "33.3333", "33.3333"];
+    for (shares, transferred, expected) in [
+        (thirds, [0; 4], [38_710, 38_710, 38_709]),
+        (["50", "50", "0"], [0; 4], [58_065, 58_064, 0]),
+        // Done one by one, the last cent is still of the same one.
+        (thirds, [38_710, 0, 0, 0], [0, 38_710, 38_709]),
+        (thirds, [38_710, 38_710, 0, 0], [0, 0, 38_709]),
+        (thirds, [10_000, 0, 0, 0], [28_710, 38_710, 38_709]),
+        // More than the part of the first: what is left is of the other two, by what is missing for each.
+        (["50", "25", "25"], [80_000, 0, 0, 0], [0, 18_065, 18_064]),
+        // Who left received a part of the month.
+        (["50", "50", "0"], [0, 0, 0, 16_129], [50_001, 49_999, 0]),
+        // All of it, and more than there is.
+        (thirds, [38_710, 38_710, 38_709, 0], [0; 3]),
+        (thirds, [200_000, 0, 0, 0], [0; 3]),
+    ] {
+        assert_eq!(proposed(shares, transferred), expected, "{transferred:?}");
+    }
+}
 
 #[test]
 fn a_month_is_read_only_as_it_is_written() {

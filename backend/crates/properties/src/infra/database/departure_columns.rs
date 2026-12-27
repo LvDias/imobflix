@@ -219,13 +219,13 @@ pub(super) const DECIDED: &[Decided] = &[
         table: "rental_parties",
         goes: "",
         goes_on_a_condition: "contact_id role",
-        stays: "rental_id workspace_id",
+        stays: "rental_id share workspace_id",
     },
     Decided {
         table: "rentals",
         goes: "agreed_penalty_cents brokerage_cents condominium_fee_cents due_day ended_on ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on kind next_adjustment_on penalty_cents property_tax_cents rent_cents rent_receiver starts_on term_started_on transfer_day",
         goes_on_a_condition: "adjustment_index anonymized_parties ending_reason",
-        stays: "action_id created_at id is_renewal_dismissed property_id registered_by_member_id version workspace_id",
+        stays: "action_id created_at id is_renewal_dismissed property_id registered_by_member_id shares_set_at version workspace_id",
     },
     stays(
         "side_requests",

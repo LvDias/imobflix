@@ -701,6 +701,7 @@ impl OwnedProperties for PropertiesOfCustomers {
                     fee_base: terms.fee_base,
                     transfer_day: terms.transfer_day,
                     brokerage_cents: terms.brokerage_cents,
+                    transfer_percentage: terms.transfer_percentage,
                 }),
                 months: rental.months.into_iter().map(exported_month).collect(),
                 files: rental

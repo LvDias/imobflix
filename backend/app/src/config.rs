@@ -119,6 +119,7 @@ impl Config {
                 rental_months_enabled: switch("RENTAL_MONTHS_ENABLED")?,
                 ad_texts_enabled: switch("AD_TEXTS_ENABLED")?,
                 rental_fees_enabled: switch("RENTAL_FEES_ENABLED")?,
+                transfer_shares_enabled: switch("TRANSFER_SHARES_ENABLED")?,
                 agency_properties_enabled: agency_properties_enabled(
                     development,
                     env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
@@ -1296,6 +1297,7 @@ mod tests {
             "RENTAL_MONTHS_ENABLED",
             "AD_TEXTS_ENABLED",
             "RENTAL_FEES_ENABLED",
+            "TRANSFER_SHARES_ENABLED",
             "CONTRACT_TEMPLATES_ENABLED",
         ] {
             assert!(keys.contains(&name), "{name}");

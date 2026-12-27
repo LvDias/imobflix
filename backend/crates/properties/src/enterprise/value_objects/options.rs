@@ -195,6 +195,7 @@ options!(RentalEventKind {
 options!(RentalField {
     Kind = "kind",
     Landlords = "landlords",
+    LandlordShares = "landlord_shares",
     Tenants = "tenants",
     Guarantors = "guarantors",
     Start = "start",

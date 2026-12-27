@@ -82,6 +82,7 @@ impl Api {
             agency_properties_enabled: false,
             referrals_enabled: true,
             rental_fees_enabled: false,
+            transfer_shares_enabled: false,
             is_delivery_paused: false,
         };
         let mut api = Self {

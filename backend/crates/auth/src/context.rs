@@ -63,6 +63,7 @@ pub struct AuthConfig {
     pub rental_months_enabled: bool,
     pub ad_texts_enabled: bool,
     pub rental_fees_enabled: bool,
+    pub transfer_shares_enabled: bool,
     pub agency_properties_enabled: bool,
     pub contract_templates_enabled: bool,
     pub visits_enabled: bool,
@@ -245,6 +246,11 @@ impl AuthContext {
     /// They come from the months of the rentals, and do not exist without them.
     pub fn rental_fees_enabled(&self) -> bool {
         self.rental_months_enabled() && self.config.rental_fees_enabled
+    }
+
+    /// The percentages divide the transfers of the months, and do not exist without them.
+    pub fn transfer_shares_enabled(&self) -> bool {
+        self.rental_months_enabled() && self.config.transfer_shares_enabled
     }
 
     pub fn contract_templates_enabled(&self) -> bool {

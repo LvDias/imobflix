@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use shared_kernel::{Actor, UseCaseError};
 use time::Date;
 use uuid::Uuid;
@@ -23,6 +25,10 @@ pub struct MonthView {
     /// Of the rental of today, and whoever left it and received a transfer of the month. Without the ones who
     /// were anonymized, and empty when the tenant pays the landlord.
     pub landlords: Vec<OwnerContact>,
+    /// What to transfer now to each landlord of today. Nobody without the percentages, or while they are not the
+    /// ones that a transfer of the month was made by.
+    pub proposed: BTreeMap<Uuid, i64>,
+    pub have_shares_changed: bool,
     /// To write to, about a late rent that goes through the broker, and only who the actor may open: nobody
     /// says why another one is not here.
     pub late_tenants: Vec<OwnerContact>,
@@ -71,6 +77,17 @@ impl GetMonthUseCase {
         let directory = &desk.rental_desk.owner_directory;
         let landlords = directory.list(actor, &ids).await?;
         let is_by_broker = sheet.account.rent_receiver == RentReceiver::Broker;
+        let mut shares = desk.rental_desk.shares(&rental);
+        let first_transfer_at = sheet.account.records.first_transfer_at;
+        let set_at = rental.record().shares_set_at;
+        let have_shares_changed = is_by_broker
+            && !shares.is_empty()
+            && first_transfer_at
+                .zip(set_at)
+                .is_some_and(|(first, set)| first < set);
+        if !is_by_broker || have_shares_changed {
+            shares.clear();
+        }
         let mut late_tenants = match is_by_broker && sheet.is_late(today) {
             true => {
                 let ids = &rental.record().terms.tenant_ids;
@@ -80,6 +97,8 @@ impl GetMonthUseCase {
         };
         late_tenants.retain(|tenant| !tenant.is_removed);
         Ok(MonthView {
+            proposed: sheet.account.proposed(&shares),
+            have_shares_changed,
             actions,
             sheet,
             rental,

@@ -130,7 +130,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 
 Approved by the product owner on 2026-12-27, switched off until he turns it on. It adds to 19 and 20 and changes nothing else of them.
 
-20.1. **`TRANSFER_SHARES_ENABLED`** [M]: missing or empty is off, and a value that is not `true` or `false` stops the API at startup. It only counts with `RENTAL_MONTHS_ENABLED`, and only in an individual account. Off: no screen shows a percentage, no answer has one, sending one is refused (422), and 19 and 20 are as before. What was saved stays, and shows when it is on again.
+20.1. **`TRANSFER_SHARES_ENABLED`** [M]: missing or empty is off, and a value that is not `true` or `false` stops the API at startup. It only counts with `RENTAL_MONTHS_ENABLED`, and only in an individual account. Off: no screen shows a percentage, no answer of a rental or of a month has one, sending one is refused (422), and 19 and 20 are as before. The export of a customer (20.11) still has what was saved, because it is still kept. What was saved stays, and shows when it is on again.
 
 20.2. **What is kept.** In the rental, one percentage for each landlord, from 0 to 100 with up to 4 decimals, that together make **exactly 100%.** Another sum is refused (422) saying how much they make now. Four decimals because three equal parts are 33,3334, 33,3333 and 33,3333. Only when the rent goes through the account of the broker (`rent_receiver` = `broker`): in the second way there is no transfer to divide. Optional: a rental with none of them works as before.
 
