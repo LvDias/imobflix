@@ -95,3 +95,14 @@ First block of the page for those with `finance:access` and at least one book; f
 - **Loading:** nothing, and what comes after waits. **Error:** one line, "Não foi possível carregar as cobranças." with "Tentar novamente"; the rest of Início keeps working.
 - 360 px: list with the button below each text. ≥ md: one line each, inside a `Card`.
 - Início keeps its title; the "Disponível em breve" placeholder leaves the page. If Phase 2 has already put blocks there, this one comes after the follow-ups and what is late in the rentals (order in `phase-2-agenda.md`); if not, it is the only content.
+
+## A charge that enters by itself, with `AUTO_CHARGES_ENABLED`
+
+Rules: `../auto-charges.md`. Every text is † until the product owner reads it.
+
+- **In the form,** the last field, after "Avisar" and with it in "Mais detalhes": checkbox "Lançar sozinha no dia do vencimento", starts empty. Help: "Entra em Lançamentos como Aguardando, com o valor de referência. Quando pagar, registre o pagamento aqui. Marque só se o valor for sempre o mesmo. O que venceu antes de hoje não entra." With "Cartão de crédito": "Entra em Lançamentos como Aguardando, na fatura do cartão, com o valor de referência, e a cobrança passa ao próximo vencimento. Marque só se o valor for sempre o mesmo. O que venceu antes de hoje não entra." The closed line of a new charge says "Entra sozinha" when it is ticked.
+- **In the sheet of a saved charge,** after "Pago até": "O gasto deste vencimento já está em Lançamentos, como Aguardando." or, before the due day of a marked and active one, "No dia do vencimento, o gasto entra sozinho em Lançamentos."
+- **In the payment,** when the expense of that due date is already there, in the place of "Cria um gasto…": "O gasto que já está em Aguardando passa a Efetivado, com este valor e esta data, e a cobrança passa ao próximo vencimento." When the charge is now on a card: "O gasto que já está em Aguardando passa para o Cartão Azul, com este valor e esta data, e a cobrança passa ao próximo vencimento." After the text about the import: "O gasto em Aguardando sai do livro."
+- **"Encerrar"**, when something waits: "1 gasto desta cobrança que está em Aguardando sai do livro." or "2 gastos desta cobrança que estão em Aguardando saem do livro."
+- **In Importar extrato,** the line that looks like a charge still Aguardando: "Parece a cobrança {nome}, de {data}, que ainda está em Aguardando. Se for, não importe esta linha: em Cobranças, toque em Registrar pagamento."
+- Off, only what is about an expense that already entered stays: the two texts of the payment, the one of "Encerrar", the one of the import and "O gasto deste vencimento já está em Lançamentos, como Aguardando."

@@ -1,11 +1,13 @@
 use shared_kernel::UseCaseError;
-use time::Date;
+use time::{Date, Duration};
 use uuid::Uuid;
 
 use super::{BookCatalog, BookRecord, BookRecordData, Entry, EntryData};
 use crate::enterprise::value_objects::{
     Amount, ChargeSchedule, EntryGroup, EntryOrigin, EntryStatus, Month, PaymentMethod, text,
 };
+
+const ENTERING_DAYS: Duration = Duration::days(7);
 
 pub type RecurringCharge = BookRecord<ChargeData>;
 
@@ -25,6 +27,9 @@ pub struct ChargeData {
     pub paid_until: Option<Date>,
     pub ended_on: Option<Date>,
     pub external_reference: Option<String>,
+    pub enters_on_due: bool,
+    /// The first day whose due date may still enter the book. None: never marked.
+    pub enters_from: Option<Date>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +107,36 @@ impl ChargeData {
         i64::from(self.late_count(today)) * self.amount.cents()
     }
 
+    /// The due date whose expense enters the book now. On a card it would be taken as paid, so an older one comes first.
+    pub fn due_to_enter(&self, today: Date) -> Option<Date> {
+        if !self.enters_on_due || !self.is_active || self.ended_on.is_some() {
+            return None;
+        }
+        let next = self.next_due_date();
+        let from = self
+            .enters_from?
+            .max(today.saturating_sub(ENTERING_DAYS))
+            .max(next);
+        let due = self.schedule.first_due_from(from);
+        (due <= today && (self.card_id.is_none() || due == next)).then_some(due)
+    }
+
+    /// Marked now, or active again now: what was due before does not enter.
+    pub fn entering_from(self, today: Date) -> Self {
+        if !self.enters_on_due {
+            return self;
+        }
+        Self {
+            enters_from: self.enters_from.max(Some(today)),
+            ..self
+        }
+    }
+
+    /// Whether an expense that waits is of a month that this charge no longer owes.
+    pub fn is_past(&self, waiting: &Entry) -> bool {
+        Month::of(waiting.data().date) < Month::of(self.next_due_date())
+    }
+
     pub fn check_references(&self, catalog: &BookCatalog) -> Result<(), UseCaseError> {
         let category = catalog.category(self.category_id);
         if category.is_some_and(|category| category.data().group != EntryGroup::Expense) {
@@ -110,41 +145,31 @@ impl ChargeData {
                 "Escolha uma categoria de gasto.",
             ));
         }
-        self.expense(catalog, None, self.starts_on, self.amount)
-            .map(|_| ())
+        Entry::new(catalog, self.expense(None, self.starts_on, self.amount)).map(|_| ())
     }
 
-    fn expense(
-        &self,
-        catalog: &BookCatalog,
-        charge_id: Option<Uuid>,
-        date: Date,
-        amount: Amount,
-    ) -> Result<Entry, UseCaseError> {
-        Entry::new(
-            catalog,
-            EntryData {
-                date,
-                description: self.name.clone(),
-                category_id: self.category_id,
-                subcategory_id: self.subcategory_id,
-                payment_method: self.payment_method,
-                account_id: None,
-                card_id: self.card_id,
-                amount,
-                status: if self.card_id.is_some() {
-                    EntryStatus::Pending
-                } else {
-                    EntryStatus::Settled
-                },
-                frequency: self.schedule.frequency(),
-                note: None,
-                external_reference: None,
-                origin: charge_id.map_or(EntryOrigin::Manual, EntryOrigin::Charge),
-                transfer_id: None,
-                invoice_payment_id: None,
+    fn expense(&self, charge_id: Option<Uuid>, date: Date, amount: Amount) -> EntryData {
+        EntryData {
+            date,
+            description: self.name.clone(),
+            category_id: self.category_id,
+            subcategory_id: self.subcategory_id,
+            payment_method: self.payment_method,
+            account_id: None,
+            card_id: self.card_id,
+            amount,
+            status: if self.card_id.is_some() {
+                EntryStatus::Pending
+            } else {
+                EntryStatus::Settled
             },
-        )
+            frequency: self.schedule.frequency(),
+            note: None,
+            external_reference: None,
+            origin: charge_id.map_or(EntryOrigin::Manual, EntryOrigin::Charge),
+            transfer_id: None,
+            invoice_payment_id: None,
+        }
     }
 }
 
@@ -166,9 +191,7 @@ impl RecurringCharge {
         date: Date,
         amount: Amount,
     ) -> Result<(Self, ChargePayment, Entry), UseCaseError> {
-        let entry = self
-            .data()
-            .expense(catalog, Some(self.id()), date, amount)?;
+        let entry = Entry::new(catalog, self.data().expense(Some(self.id()), date, amount))?;
         let due_date = self.data().next_due_date();
         let payment = ChargePayment {
             id: Uuid::now_v7(),
@@ -182,6 +205,56 @@ impl RecurringCharge {
             ..self.data().clone()
         })?;
         Ok((after, payment, entry))
+    }
+
+    /// The payment of a due date whose expense already waits in the book: that one is settled, and keeps its category and note.
+    pub fn paid_with(
+        &self,
+        catalog: &BookCatalog,
+        waiting: &Entry,
+        date: Date,
+        amount: Amount,
+    ) -> Result<(Self, ChargePayment, Entry), UseCaseError> {
+        let (after, payment, entry) = self.paid(catalog, date, amount)?;
+        let kept = waiting.data();
+        let data = EntryData {
+            category_id: kept.category_id,
+            subcategory_id: kept.subcategory_id,
+            note: kept.note.clone(),
+            ..entry.data().clone()
+        };
+        let payment = ChargePayment {
+            entry_id: waiting.id(),
+            ..payment
+        };
+        let entry = waiting.changed(catalog, waiting.version(), data)?;
+        Ok((after, payment, entry))
+    }
+
+    /// The expense waits and the charge stays unpaid. On a card only the invoice is paid, so there it is the payment.
+    pub fn entered(
+        &self,
+        catalog: &BookCatalog,
+        due_date: Date,
+    ) -> Result<(Self, Option<ChargePayment>, Entry), UseCaseError> {
+        let amount = self.data().amount;
+        let marked = self.changed(ChargeData {
+            enters_from: Some(Month::of(due_date).plus(1).first_day()),
+            ..self.data().clone()
+        })?;
+        if self.data().card_id.is_some() {
+            let (paid, payment, entry) = self.paid(catalog, due_date, amount)?;
+            let after = self.changed(ChargeData {
+                paid_until: paid.data().paid_until,
+                ..marked.data().clone()
+            })?;
+            return Ok((after, Some(payment), entry));
+        }
+        let data = EntryData {
+            status: EntryStatus::Pending,
+            ..self.data().expense(Some(self.id()), due_date, amount)
+        };
+        Ok((marked, None, Entry::new(catalog, data)?))
     }
 
     pub fn payment_undone(&self, payment: &ChargePayment) -> Result<Self, UseCaseError> {

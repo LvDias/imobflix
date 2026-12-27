@@ -224,6 +224,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         account_balances_enabled: false,
         morning_email_enabled: false,
         undo_import_enabled: false,
+        auto_charges_enabled: false,
         creci_review: None,
         ..config()
     };
@@ -290,6 +291,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"owner_search="off""#,
                 r#"account_balances="off""#,
                 r#"undo_import="off""#,
+                r#"auto_charges="off""#,
                 r#"property_match="off""#,
                 r#"proposals="off""#,
                 r#"proposals_on_home="off""#,
@@ -321,6 +323,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"owner_search="on""#,
                 r#"account_balances="on""#,
                 r#"undo_import="on""#,
+                r#"auto_charges="on""#,
                 r#"property_match="on""#,
                 r#"proposals="on""#,
                 r#"proposals_on_home="on""#,

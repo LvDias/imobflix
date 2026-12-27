@@ -70,7 +70,10 @@ impl RegisterChargeUseCase {
             paid_until: fields.paid_until,
             ended_on: None,
             external_reference: request.external_reference,
-        };
+            enters_on_due: fields.enters_on_due.unwrap_or(false),
+            enters_from: None,
+        }
+        .entering_from(request.today);
         let data = self.desk.checked(actor, request.book_id, data).await?;
         let charge = RecurringCharge::new(actor.workspace_id(), request.book_id, data)?;
         let event = audit::created(

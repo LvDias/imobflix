@@ -133,6 +133,8 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 50. The person in charge must have access to the book. If they lose it, the notices go to the owner and the charge shows "Sem responsável".
 51. The daily e-mail goes out once per person per day, even with a restart, two processes or a retry. A failed send is retried on the same day and does not stop the others. A book the person can no longer see never enters it.
 
+A charge that enters the book by itself, off by `AUTO_CHARGES_ENABLED`: `auto-charges.md`.
+
 ### Budgets and reserve
 
 52. A budget is an amount per month for a category of Gasto. It holds from its starting month until changed; a change does not alter previous months. Ending it stops it from the chosen month on.

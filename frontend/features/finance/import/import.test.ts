@@ -93,6 +93,9 @@ describe("lines", () => {
     expect(detailOf(line(1, { situation: "similar", similar: { ...waits, kind: "awaited_share", description: "Repasse" } }))).toBe(
       "Parece o que falta repassar ao parceiro: Repasse, previsto para 09/12/2026. Se for, não importe esta linha: em Comissões, toque em Marcar como repassado.",
     );
+    expect(detailOf(line(1, { situation: "similar", similar: { ...waits, kind: "charge" } }))).toBe(
+      "Parece a cobrança Aluguel, de 09/12/2026, que ainda está em Aguardando. Se for, não importe esta linha: em Cobranças, toque em Registrar pagamento.",
+    );
     const mayBe = line(1, { situation: "similar", similar: { ...waits, can_settle: true } });
     expect(detailOf(mayBe)).toBe("Pode ser um lançamento que ainda está em Aguardando: Aluguel, previsto para 09/12/2026.");
     expect(nameOf(mayBe)).toMatch(/, Confira$/);

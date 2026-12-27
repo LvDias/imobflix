@@ -1,4 +1,5 @@
 pub mod end;
+pub mod enter;
 pub mod get;
 pub mod list;
 pub mod list_notices;
@@ -25,9 +26,9 @@ use crate::application::repositories::traits::{
     ChargeChange, ChargeRepository, EntryRepository, PaymentChange,
 };
 use crate::enterprise::entities::{
-    BookRecord, BookRecordData, ChargeData, ChargeStatus, RecurringCharge,
+    BookRecord, BookRecordData, ChargeData, ChargeStatus, Entry, RecurringCharge,
 };
-use crate::enterprise::value_objects::{Amount, ChargeSchedule, PaymentMethod};
+use crate::enterprise::value_objects::{Amount, ChargeSchedule, EntryOrigin, PaymentMethod};
 
 pub struct ChargeFields {
     pub name: String,
@@ -40,6 +41,8 @@ pub struct ChargeFields {
     pub responsible_id: Uuid,
     pub notify: bool,
     pub paid_until: Option<Date>,
+    /// None keeps what is saved.
+    pub enters_on_due: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +57,8 @@ pub struct ChargeDetails {
     pub next_notice_date: Option<Date>,
     pub late_count: u32,
     pub late_total: i64,
+    /// The dates of the expenses that entered by themselves and nobody paid.
+    pub waiting: Vec<Date>,
 }
 
 struct Person {
@@ -170,9 +175,18 @@ impl ChargeDesk {
             before,
             after,
             payment,
-            event,
+            event: Some(event),
         };
         self.charge_repository.save(&change).await
+    }
+
+    async fn waiting(&self, charge: &RecurringCharge) -> Result<Vec<Entry>, UseCaseError> {
+        if charge.data().enters_from.is_none() {
+            return Ok(Vec::new());
+        }
+        self.charge_repository
+            .waiting(charge.workspace_id(), charge.book_id(), &[charge.id()])
+            .await
     }
 
     async fn details(
@@ -186,6 +200,18 @@ impl ChargeDesk {
             return Ok(Vec::new());
         };
         let catalog = self.entry_repository.catalog(workspace_id, book_id).await?;
+        let marked: Vec<Uuid> = charges
+            .iter()
+            .filter(|charge| charge.data().enters_from.is_some())
+            .map(RecurringCharge::id)
+            .collect();
+        let waiting = if marked.is_empty() {
+            Vec::new()
+        } else {
+            self.charge_repository
+                .waiting(workspace_id, book_id, &marked)
+                .await?
+        };
         charges
             .into_iter()
             .map(|charge| {
@@ -207,6 +233,11 @@ impl ChargeDesk {
                     next_notice_date: is_open.then(|| data.next_notice_date()),
                     late_count: data.late_count(today),
                     late_total: data.late_total(today),
+                    waiting: waiting
+                        .iter()
+                        .filter(|entry| entry.data().origin == EntryOrigin::Charge(charge.id()))
+                        .map(|entry| entry.data().date)
+                        .collect(),
                     charge,
                 })
             })
@@ -234,6 +265,34 @@ fn responsible<'a>(people: &'a [Person], charge: &RecurringCharge) -> Option<&'a
                 && person.book_ids.contains(&charge.book_id())
         })
         .map(|person| &person.member)
+}
+
+fn owner_of(people: &[Person]) -> Option<&Person> {
+    people
+        .iter()
+        .find(|person| person.member.is_owner && !person.member.is_person_removed)
+}
+
+fn ensure_unpaired(waiting: &Entry) -> Result<(), UseCaseError> {
+    if waiting.data().transfer_id.is_some() {
+        return Err(UseCaseError::Refused(
+            "O gasto que está em Aguardando está pareado com um lançamento de outro livro. \
+             Desfaça o par primeiro."
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
+/// The expenses that leave the book because nobody will pay them in this charge.
+fn leaving(
+    batch: EntryBatch,
+    waiting: impl IntoIterator<Item = Entry>,
+) -> Result<EntryBatch, UseCaseError> {
+    waiting.into_iter().try_fold(batch, |batch, entry| {
+        ensure_unpaired(&entry)?;
+        Ok(batch.remove(entry))
+    })
 }
 
 fn ensure_not_ended(charge: &RecurringCharge) -> Result<(), UseCaseError> {
@@ -273,6 +332,7 @@ fn audit_fields(charge: &RecurringCharge) -> Vec<AuditField> {
         AuditField::shown("responsible_id", data.responsible_id.to_string()),
         AuditField::shown("is_active", data.is_active),
         AuditField::shown("notify", data.notify),
+        AuditField::shown("enters_on_due", data.enters_on_due.then_some(true)),
         AuditField::shown("paid_until", date(data.paid_until)),
         AuditField::shown("ended_on", date(data.ended_on)),
         AuditField::private("external_reference", data.external_reference.clone()),

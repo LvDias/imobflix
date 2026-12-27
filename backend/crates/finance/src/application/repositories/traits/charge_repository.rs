@@ -5,19 +5,22 @@ use uuid::Uuid;
 
 use crate::application::action::Action;
 use crate::application::entry_batch::EntryBatch;
-use crate::enterprise::entities::{ChargePayment, RecurringCharge};
+use crate::enterprise::entities::{ChargePayment, Entry, RecurringCharge};
 
 pub enum PaymentChange {
     // The action keeps the entry of the payment: removed, the payment was undone.
     Recorded(ChargePayment, Option<Action>),
     Undone(ChargePayment),
+    // Expenses that wait for a payment enter or leave the book, and nothing is paid.
+    Waiting,
 }
 
 pub struct ChargeChange {
     pub before: RecurringCharge,
     pub after: RecurringCharge,
     pub payment: Option<(PaymentChange, EntryBatch)>,
-    pub event: OutboxEvent,
+    // None when the routine did it: there is nobody to name.
+    pub event: Option<OutboxEvent>,
 }
 
 #[async_trait]
@@ -53,6 +56,23 @@ pub trait ChargeRepository: Send + Sync {
     ) -> Result<Uuid, UseCaseError>;
 
     async fn save(&self, change: &ChargeChange) -> Result<(), UseCaseError>;
+
+    /// What entered by itself and nobody paid, the oldest first.
+    async fn waiting(
+        &self,
+        workspace_id: Uuid,
+        book_id: Uuid,
+        charge_ids: &[Uuid],
+    ) -> Result<Vec<Entry>, UseCaseError>;
+
+    /// Whether somebody typed or imported what looks like the expense of this due date.
+    async fn has_equal_expense(
+        &self,
+        charge: &RecurringCharge,
+        due_date: Date,
+    ) -> Result<bool, UseCaseError>;
+
+    async fn workspaces_with_entering(&self, today: Date) -> Result<Vec<Uuid>, UseCaseError>;
 
     async fn workspaces_with_notices(&self) -> Result<Vec<Uuid>, UseCaseError>;
 

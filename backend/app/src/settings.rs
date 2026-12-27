@@ -137,6 +137,7 @@ pub fn log(
         owner_search = of_properties(auth.owner_search_enabled),
         account_balances = on(auth.account_balances_enabled),
         undo_import = on(auth.undo_import_enabled),
+        auto_charges = on(auth.auto_charges_enabled),
         property_match = of_properties(auth.property_match_enabled),
         proposals = on(auth.proposals_enabled),
         proposals_on_home = on(auth.proposals_enabled && auth.proposals_on_home_enabled),

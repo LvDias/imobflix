@@ -2,7 +2,9 @@ use shared_kernel::{Actor, UseCaseError};
 use time::Date;
 use uuid::Uuid;
 
-use super::{ChargeDesk, ChargeDetails, ChargeFields};
+use super::{ChargeDesk, ChargeDetails, ChargeFields, leaving};
+use crate::application::entry_batch::EntryBatch;
+use crate::application::repositories::traits::PaymentChange;
 use crate::enterprise::entities::ChargeData;
 
 pub struct UpdateChargeRequest {
@@ -66,14 +68,26 @@ impl UpdateChargeUseCase {
             } else {
                 before.data().starts_on
             },
+            enters_on_due: fields.enters_on_due.unwrap_or(before.data().enters_on_due),
             ..before.data().clone()
+        };
+        let data = if before.data().enters_on_due {
+            data
+        } else {
+            data.entering_from(request.today)
         };
         let data = self.desk.checked(actor, before.book_id(), data).await?;
         let charge = if data == *before.data() {
             before
         } else {
             let after = before.changed(data)?;
-            self.desk.save(actor, before, after.clone(), None).await?;
+            let mut waiting = self.desk.waiting(&before).await?;
+            waiting.retain(|entry| after.data().is_past(entry));
+            let batch = leaving(EntryBatch::new(actor), waiting)?;
+            let payment = Some((PaymentChange::Waiting, batch));
+            self.desk
+                .save(actor, before, after.clone(), payment)
+                .await?;
             after
         };
         Ok(UpdateChargeResponse {

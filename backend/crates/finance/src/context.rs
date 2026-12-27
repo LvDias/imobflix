@@ -39,6 +39,8 @@ pub struct FinanceContext {
     pub(crate) account_balances_enabled: bool,
     /// `UNDO_IMPORT_ENABLED`: off, the routes that undo an import do not exist. What they need is recorded all the same.
     pub(crate) undo_import_enabled: bool,
+    /// `AUTO_CHARGES_ENABLED`: off, no charge is marked to enter the book by itself.
+    pub(crate) auto_charges_enabled: bool,
 }
 
 impl FinanceContext {
@@ -50,6 +52,7 @@ impl FinanceContext {
             personal_in_chat: None,
             account_balances_enabled: false,
             undo_import_enabled: false,
+            auto_charges_enabled: false,
         }
     }
 
@@ -63,6 +66,13 @@ impl FinanceContext {
     pub fn with_undo_import(self, undo_import_enabled: bool) -> Self {
         Self {
             undo_import_enabled,
+            ..self
+        }
+    }
+
+    pub fn with_auto_charges(self, auto_charges_enabled: bool) -> Self {
+        Self {
+            auto_charges_enabled,
             ..self
         }
     }
