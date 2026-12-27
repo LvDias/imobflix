@@ -2,6 +2,9 @@ use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
+/// The mail service takes nothing more for now: another attempt soon only fails again.
+pub const EMAIL_QUOTA_OVER: &str = "email_quota_over";
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct EmailMessage {
     pub id: Uuid,

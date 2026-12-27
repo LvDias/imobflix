@@ -38,8 +38,10 @@ Late follow-ups, birthdays, charges and customers waiting for an answer; a remin
 ### When
 
 16. Between **7h and 12h of São Paulo** [R], which is the only time zone of the product. The routine looks every 5 minutes.
-17. **Once per person and day**, with two routines at once, or a restart: the day is claimed in the database before anything is read, and each day has one id, which goes to the mail service. The service refuses to deliver the same id twice.
-18. With the mail service down, it tries again after 5, 10, 20, 40 and then 60 minutes, with the same id and the hours of that moment. **After 12h that day is given up** [R]: the morning is over, and the next e-mail is the one of the next day.
+17. **Once per person and day**, with two routines at once, or a restart: the day is claimed in the database before anything is read, and the id of the e-mail comes from the person and the day, so a restored copy sends the same one. The mail service refuses to deliver the same id twice.
+18. With the mail service down, it tries again after 5, 10, 20, 40 and then 60 minutes, with the same id and the hours of that moment. **After 12h that day is given up** [R]: the morning is over, and the next e-mail is the one of the next day. If the service says that its quota is over, the day of that person is given up at once.
+    - A retry whose text changed meanwhile may be taken by the service as already sent: that day may then have none, never two.
+    - **At most 30 people a day, over all accounts** [R], because the plan of the mail service has a daily limit and the codes, the password recovery and the security notices share it. A person with nothing in the day also takes a place. The log warns when the 30th is taken, without names. Who was left out comes first the next day.
 19. The day is looked at once. With nothing at 7h, a follow-up created at 9h gives no e-mail.
 
 ### Visits
@@ -80,5 +82,5 @@ The card: title "E-mail da manhã"; "Um e-mail por dia, de manhã, com quantos f
 - It starts off for each person (8). The other way reaches more people, and surprises them.
 - From 7h to 12h (16, 18).
 - What is late stays out (5).
-- **Limit:** how many mails a day the mail service of Imobflix takes was not checked. With many people at 7h, the routine sends one after the other.
+- **Limit:** 30 people a day (18), because the free plan of the mail service stops at 100 e-mails a day (`../ops/gateways.md`). Which plan Imobflix has was not checked. With more than 30 people, some get none on some days, until the number is raised in the code.
 - **[confirmar]** whether an e-mail about the person's own work, that they turned on, needs anything else under the LGPD.
