@@ -1336,3 +1336,12 @@ Decided by the Maestro, over `creci-review.md`; the product owner may review it.
 - **The area is a router apart, and answers 404 to everybody else,** also to a write from another site and with the database down.
 - **The team receives both photos as bytes and without their metadata,** never by a link.
 - **The catalogue between brokers is out of this build.**
+
+## 2026-12-27 — The morning e-mail starts off for each person
+
+**Assumed while writing `docs/product/morning-email.md`; Luan may revisit:**
+
+- **Two switches: `MORNING_EMAIL_ENABLED` for everybody, and the choice of each person, which starts off.** Why: nobody is surprised by an e-mail about their day. The cost: fewer people find it.
+- **Once a day is worth more than always.** The day is claimed before it is read, and looked at once. An e-mail lost in between is tried again with the same id until noon, and then given up.
+- **The port that brings the day carries only hours,** so no name can reach the text, the subject or the log.
+- **Turning it off asks to sign in.** A link that does it alone would work for whoever got the e-mail forwarded.

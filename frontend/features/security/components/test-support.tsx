@@ -52,6 +52,7 @@ export function mockSecurity() {
     http.get("*/api/me/data-copy", () => ok({ available_at: null })),
     http.get("*/api/two-factor", () => ok(state.twoFactor)),
     http.get("*/api/marketing-consent", () => ok(state.marketing)),
+    http.get("*/api/me/morning-email", () => ok({ enabled: false })),
     http.get("*/api/sessions", ({ request }) =>
       HttpResponse.json({
         data: state.sessions,

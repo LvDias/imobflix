@@ -151,6 +151,8 @@ pub fn event(kind: PersonEventKind) -> Label {
         PersonEventKind::MarketingConsentGranted => "Novidades e ofertas autorizadas",
         PersonEventKind::MarketingConsentWithdrawn => "Autorização de novidades e ofertas retirada",
         PersonEventKind::DataDownloaded => "Cópia dos seus dados baixada",
+        PersonEventKind::MorningEmailTurnedOn => "E-mail da manhã ligado",
+        PersonEventKind::MorningEmailTurnedOff => "E-mail da manhã desligado",
     };
     (kind.as_str(), shown)
 }

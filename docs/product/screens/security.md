@@ -5,7 +5,7 @@ Uses `access-shared.md`. Criteria 30, 33 to 38. The connected devices are a sect
 ## Page
 
 - Back link "← Configurações", or "← Voltar" to `/` without an active account (`security-activity.md`). `h1`: "Segurança".
-- Sections, each with an `h2`: "E-mail e celular", "Senha", "Verificação em duas etapas", "Novidades e ofertas", "Aparelhos conectados" †, "Atividade de segurança" ("Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.", link "Ver atividade"). Then "Termos e privacidade", "Regras que aceitei" (`agency-rule.md`, only for who accepted one), "Suas saídas" (only for who left an agency) and "Baixar meus dados".
+- Sections, each with an `h2`: "E-mail e celular", "Senha", "Verificação em duas etapas", "Novidades e ofertas", "E-mail da manhã" † (only with `morning_email_enabled` of `/me`), "Aparelhos conectados" †, "Atividade de segurança" ("Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.", link "Ver atividade"). Then "Termos e privacidade", "Regras que aceitei" (`agency-rule.md`, only for who accepted one), "Suas saídas" (only for who left an agency) and "Baixar meus dados".
 - Five of them are **closed rows** (`ClosedSection`): see below. The others stay as open cards.
 - `#senha` in the address opens the row "Senha" and puts the focus on its `h2`, on arrival and when the address changes with the page open.
 - Each action opens **inside its row**, not in a dialog, so an accidental Esc or outside tap cannot lose a code. One open form at a time; "Cancelar" closes it. **After a code was asked for,** or with the key of the two steps on the screen, no other form opens in its place: the other buttons stay in reach, do nothing and say "Antes, confirme o código do e-mail ou cancele." † ("do celular"), or "Antes, termine de ativar as duas etapas ou cancele." † Ending a session never waits.
@@ -86,6 +86,10 @@ While it was not read, "Conferir de novo" † reads again, "Cancelar" too, and t
 ## Novidades e ofertas
 
 Criterion 78. Checkbox "Quero receber novidades e ofertas do {brand}" (`marketingConsentText` in `lib/legal.ts`, the same text as in sign-up), saved on click. Help: "É opcional e você pode mudar quando quiser.", with "Autorizado em {date}." before it while given. Success: toast "Autorização registrada." / "Autorização retirada.". A failure returns to the saved choice and shows the form alert; without an answer the choice is read again, with "Não deu para confirmar se a autorização foi registrada. Veja se a caixa abaixo está como você quer antes de repetir." † (or "retirada"); an outdated text (422) shows the API message.
+
+## E-mail da manhã
+
+`../morning-email.md`. A card with its text, and the checkbox "Quero receber o e-mail da manhã" †, saved on click as in "Novidades e ofertas". Success: toast "Pronto. O primeiro chega amanhã de manhã, se houver algo na agenda." † / "E-mail da manhã desligado." †. A failure returns to the saved choice and shows the form alert; without an answer the choice is read again, with "Não deu para confirmar se sua escolha foi salva. Antes, veja se a caixa abaixo está como você quer." † While the terms have to be accepted, the card is not there and nothing is sent.
 
 ## States
 

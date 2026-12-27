@@ -15,6 +15,7 @@ auth.creci_check_events: consent_version creci_number creci_state event id messa
 auth.creci_checks: asked_at barred_at card_key card_workspace_id check_again_on created_at creci_number creci_state creci_type decided_at decided_by_user_id decision document document_type full_name message professional_name reason source updated_at user_id version
 auth.invitations: accepted_at created_at deleted_at email email_normalized expires_at id invited_by role token_hash updated_at workspace_id
 auth.members: created_at deleted_at finance_granted id kind role updated_at user_id workspace_id
+auth.morning_emails: attempts day done_at email_id is_on next_attempt_at user_id
 auth.notices: attempts departure_id ended_by_member_id id kind left_member_id next_attempt_at occurred_at recipient user_id
 auth.password_recoveries: created_at email_normalized expires_at token_hash user_id
 auth.person_events: channel event id occurred_at session_id user_id

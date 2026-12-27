@@ -134,6 +134,7 @@ pub fn log(
         account_balances = on(auth.account_balances_enabled),
         property_match = of_properties(auth.property_match_enabled),
         proposals = on(auth.proposals_enabled),
+        morning_email = on(auth.morning_email_enabled),
         chat = on(has_chat),
         broker_sites = on(sites.is_enabled),
         broker_sites_accounts = %site_accounts,

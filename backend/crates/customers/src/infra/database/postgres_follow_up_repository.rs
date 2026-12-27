@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock, outbox};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::postgres::{PgArguments, PgQueryResult};
 use sqlx::{Arguments, PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
@@ -220,6 +220,35 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Foll
     if let Some(deal_id) = filter.deal_id {
         query.push(" AND t.deal_id = ").push_bind(deal_id);
     }
+}
+
+/// Of a follow-up or a visit, only this: no name, text or id leaves the database.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct DueToday {
+    pub is_visit: bool,
+    pub due_time: Option<Time>,
+}
+
+/// The open ones of today in the name of `actor` that they see now, by hour. None for who may not see customers.
+pub async fn due_today(
+    pool: &PgPool,
+    actor: &Actor,
+    now: OffsetDateTime,
+) -> Result<Vec<DueToday>, UseCaseError> {
+    if actor.require("customer:read").is_err() {
+        return Ok(Vec::new());
+    }
+    let filter = FollowUpFilter {
+        now,
+        when: Some(FollowUpWhen::Today),
+        assignee: Some(FollowUpAssignee::User(actor.user_id())),
+        contact_id: None,
+        deal_id: None,
+    };
+    let mut query = QueryBuilder::new("SELECT t.is_visit, t.due_time");
+    push_matching(&mut query, Scope::from(actor), &filter);
+    query.push(" ORDER BY t.due_time, t.id");
+    Ok(query.build_query_as().fetch_all(pool).await?)
 }
 
 fn note(data: &FollowUpData) -> Option<&String> {

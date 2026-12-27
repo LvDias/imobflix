@@ -28,6 +28,7 @@ mod lost_files;
 mod lost_property_files;
 mod members;
 mod migration;
+mod morning_agenda;
 mod owned_properties;
 mod owner_notice_mailer;
 mod panics;
@@ -56,7 +57,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use assistant::SpendMailer;
-use auth::AuthContext;
+use auth::{AuthContext, DayAgenda};
 use customers::{CustomersContext, LostPropertyFilesUseCase, SiteFormLimits};
 use finance::FinanceContext;
 use shared_kernel::clock;
@@ -73,6 +74,7 @@ use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::lost_property_files::LostFilesOfProperties;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
+use crate::morning_agenda::AgendaOfCustomers;
 use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
@@ -272,6 +274,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
         auth.clone(),
         auth::announce_terms,
     );
+    if auth.morning_email_enabled() {
+        let agenda: Arc<dyn DayAgenda> = Arc::new(AgendaOfCustomers(pool.clone()));
+        routines::start(
+            "morning e-mails",
+            &operator_alert,
+            (auth.clone(), agenda),
+            |(auth, agenda)| auth::send_morning_emails(auth, agenda),
+        );
+    }
     routines::start(
         "erasure requests",
         &operator_alert,

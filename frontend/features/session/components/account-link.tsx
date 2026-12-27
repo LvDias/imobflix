@@ -20,7 +20,7 @@ import { leavePage } from "@/lib/api/send";
 // These pages only exist in an agency.
 const agencyPaths = ["/clientes/avisos", "/clientes/apagamentos"];
 // The pages that the e-mails link to.
-const linkedPaths = ["/financeiro/avisos", ...agencyPaths];
+const linkedPaths = ["/agenda", "/financeiro/avisos", ...agencyPaths];
 
 // Null without a link; empty, so never an account, when it is repeated.
 function linkedAccount() {

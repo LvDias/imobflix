@@ -128,6 +128,7 @@ impl Config {
                 account_balances_enabled: switch("ACCOUNT_BALANCES_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
+                morning_email_enabled: switch("MORNING_EMAIL_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
@@ -1218,6 +1219,18 @@ mod tests {
             assert!(compose.contains("PROPOSALS_ENABLED: ${PROPOSALS_ENABLED:-false}"));
         }
         assert!(include_str!("../../../.env.example").contains("\nPROPOSALS_ENABLED=false\n"));
+    }
+
+    #[test]
+    fn the_morning_email_is_off_until_somebody_turns_it_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("MORNING_EMAIL_ENABLED: ${MORNING_EMAIL_ENABLED:-false}"));
+        }
+        let example = include_str!("../../../.env.example");
+        assert!(example.contains("\nMORNING_EMAIL_ENABLED=false\n"));
     }
 
     #[test]

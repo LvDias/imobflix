@@ -33,7 +33,7 @@ Late follow-ups, birthdays, charges and customers waiting for an answer; a remin
 12. In each account, only what is in the person's own name and that they may see at that moment, by the same rule of the Agenda. The follow-ups of somebody else are never counted, not even for a manager.
 13. An account that the person left, that was closed or that Imobflix suspended is out. Without any other, no e-mail.
 14. No e-mail to an unconfirmed address or to an erased person. It goes to the address the person has at that moment.
-15. Who has a new version of the Termos to accept gets none that day: the product would not open.
+15. Who has a new version of the Termos to accept gets none that day: the product would not open. Until they accept, the card is not there and its routes are closed.
 
 ### When
 
@@ -51,7 +51,7 @@ Late follow-ups, birthdays, charges and customers waiting for an answer; a remin
 21. Turning it on and off is in "Atividade de segurança" of the person. The audit of an account says nothing: it is not of an account.
 22. The copy of the person's own data says whether it is on, when there was ever a choice. Erasing the person erases it.
 23. Kept: the choice, the last day, the id and the attempts of that day. Never what the e-mail said.
-24. Restoring a copy keeps the choice as it is now, and what was already sent today. Merging customers, a broker leaving an agency and closing an account change nothing here: the accounts are read at the moment of sending.
+24. Restoring a copy with `restore-after-changes.md` keeps the choice as it is now, and what was already sent today. A plain restore (`backup.md`) brings back the choices of the copy, like everything else. Merging customers, a broker leaving an agency and closing an account change nothing here: the accounts are read at the moment of sending.
 
 ### Switch
 

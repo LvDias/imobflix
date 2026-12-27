@@ -68,7 +68,7 @@ DO $$ DECLARE
     ];
     of_person CONSTANT text[] := ARRAY[
         'customers.departure_wait_emails', 'auth.broker_profiles', 'auth.contact_changes', 'auth.creci_case_views', 'auth.creci_check_events',
-        'auth.creci_checks', 'auth.notices', 'auth.platform_entries', 'auth.platform_members', 'auth.password_recoveries', 'auth.recovery_links', 'auth.person_events', 'auth.terms_acceptances', 'auth.terms_emails',
+        'auth.creci_checks', 'auth.morning_emails', 'auth.notices', 'auth.platform_entries', 'auth.platform_members', 'auth.password_recoveries', 'auth.recovery_links', 'auth.person_events', 'auth.terms_acceptances', 'auth.terms_emails',
         'auth.terms_notices', 'auth.two_factors', 'auth.verification_codes', 'auth.previous_emails', 'auth.sessions'
     ];
 BEGIN

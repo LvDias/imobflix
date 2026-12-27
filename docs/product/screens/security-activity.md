@@ -67,6 +67,8 @@ No action inside a row: the API gives no session id, on purpose, and ending one 
 | `profile_revealed` | `Eye` | Dado protegido do perfil exibido | Um dado que fica oculto no perfil foi aberto. |
 | `marketing_consent_granted` | `Megaphone` | Novidades e ofertas autorizadas | |
 | `marketing_consent_withdrawn` | `Megaphone` | Autorização de novidades e ofertas retirada | |
+| `morning_email_turned_on` | `Mail` | E-mail da manhã ligado † | |
+| `morning_email_turned_off` | `Mail` | E-mail da manhã desligado † | |
 | anything else | `ShieldCheck` | Outra atividade de segurança | |
 
 - No row says "conta": in this product it means the workspace, and these events belong to the person.
