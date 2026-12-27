@@ -36,7 +36,7 @@ describe("the draft of a template", () => {
     const before = { ...values, opening_picture: "photo" as const, opening_key: "a", hidden: ["about", "areas"] as (typeof values)["hidden"] };
     const theirs = { ...before, name: "Deles", accent: "pink" as const, up_to: "3" as const, opening_picture: "portrait" as const, opening_key: "" };
     expect(withChanges(theirs, before, { ...before, hidden: before.hidden.toReversed() })).toEqual(theirs);
-    expect(withChanges(theirs, before, { ...before, name: "Meu" })).toEqual({ ...theirs, name: "Meu" });
+    expect(withChanges(theirs, before, { ...before, name: "Nosso" })).toEqual({ ...theirs, name: "Nosso" });
     // Another photo is of the source that was chosen with it.
     const mine = { ...before, opening_key: "b", hidden: [] };
     expect(withChanges(theirs, before, mine)).toEqual({ ...theirs, opening_picture: "photo", opening_key: "b", hidden: [] });
