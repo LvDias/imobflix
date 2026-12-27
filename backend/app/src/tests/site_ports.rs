@@ -793,5 +793,35 @@ async fn no_template_shows_anything_private_and_the_data_of_a_property_is_the_sa
     for data in &data_of_each {
         assert_eq!(*data, data_of_each[0]);
     }
+
+    let seen = async |key: Uuid| {
+        let mut look = look.clone();
+        look["opening"]["picture"]["key"] = json!(key);
+        let draft = json!({ "accent": "blue", "look": look });
+        let (status, page) = call(&router, &session, "POST", "/api/site/preview", draft).await;
+        assert_eq!(status, 200, "{page}");
+        let text = page.to_string();
+        assert!(!text.contains(MARK), "{text}");
+        for id in hidden.iter().chain([&own, &rui]) {
+            assert!(!text.contains(id), "{id} {text}");
+        }
+        page["data"]["look"]["opening"]["picture"].clone()
+    };
+    assert!(seen(key).await.to_string().contains(&key.to_string()));
+    // The id of the photo in the panel is not the one of its public copy.
+    assert_eq!(seen(photo).await, Value::Null);
+
+    // With a text that waits for the broker, its photo is not public.
+    sqlx::query("UPDATE properties.site_listings SET is_checked = false")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(seen(key).await, Value::Null);
+    let (_, site) = get_as(&router, "", SITE).await;
+    assert_eq!(site["data"]["look"]["opening"]["picture"], Value::Null);
+    let template = json!({ "name": "Outro modelo", "accent": "blue", "look": look });
+    let (status, refused) = call(&router, &session, "POST", "/api/site/templates", template).await;
+    assert_eq!(status, 422, "{refused}");
+    assert_eq!(refused["error"]["field"], "opening_picture");
     app.close().await;
 }
