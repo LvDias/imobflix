@@ -415,9 +415,7 @@ impl CreciCheck {
 
     fn refuse_the_own(&self, team_user_id: Uuid) -> Result<(), UseCaseError> {
         match self.user_id == team_user_id {
-            true => Err(UseCaseError::Refused(
-                "É o seu CRECI. Outra pessoa da equipe precisa conferir.".into(),
-            )),
+            true => Err(own_creci()),
             false => Ok(()),
         }
     }
@@ -523,6 +521,10 @@ impl CreciCheckEvent {
 
 pub fn check_again_on(now: OffsetDateTime) -> Date {
     clock::business_date(now) + CHECK_AGAIN_AFTER
+}
+
+pub fn own_creci() -> UseCaseError {
+    UseCaseError::Refused("É o seu CRECI. Outra pessoa da equipe precisa conferir.".into())
 }
 
 fn changed() -> UseCaseError {

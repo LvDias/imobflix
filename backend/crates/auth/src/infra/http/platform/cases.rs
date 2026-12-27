@@ -157,7 +157,7 @@ struct CreciCheckSearchResponse {
 #[derive(Serialize, ToSchema)]
 struct CreciCheckRowDto {
     user_id: Uuid,
-    /// One of the person who asks has no link.
+    /// One of the person who asks, also through another login with the same document. It has no link.
     is_own: bool,
     /// waiting, request_changed, checked, data_changed, refused or suspended
     #[schema(example = "waiting")]
@@ -209,8 +209,9 @@ struct CreciCaseDto {
     #[schema(example = "not_found")]
     reason: Option<&'static str>,
     message: Option<String>,
-    /// Another person is checked with this number. Goes back in the approval.
+    /// Another person is checked, or was suspended, with this number. Goes back in the approval.
     same_number: bool,
+    /// In this login, or in another one with the same document.
     was_refused_or_suspended: bool,
     /// Was approved some day, and is not suspended now.
     can_be_suspended: bool,
@@ -295,11 +296,11 @@ fn day_to_check_again(check: &CreciCheck) -> Option<String> {
 }
 
 impl CreciCheckRowDto {
-    fn new(person: PersonCheck, team: &SignedInUser) -> Self {
+    fn new(person: PersonCheck) -> Self {
         let check = person.check;
         Self {
             user_id: check.user_id,
-            is_own: check.user_id == team.user_id,
+            is_own: person.is_own,
             state: person.state.as_str(),
             asked_at: check.waiting.as_ref().map(|waiting| waiting.asked_at),
             decided_at: check.decision.as_ref().map(|decision| decision.decided_at),
@@ -313,7 +314,7 @@ impl CreciCheckRowDto {
 }
 
 impl CreciCaseDto {
-    fn new(case: CaseFile, team: &SignedInUser, now: OffsetDateTime) -> Self {
+    fn new(case: CaseFile, now: OffsetDateTime) -> Self {
         let facts = case.facts;
         let check = facts.check;
         let asked_at = check.waiting.as_ref().map(|waiting| waiting.asked_at);
@@ -325,7 +326,7 @@ impl CreciCaseDto {
         Self {
             user_id: check.user_id,
             version: check.version,
-            is_own: check.user_id == team.user_id,
+            is_own: facts.is_own,
             state: facts.state.as_str(),
             document: (&check.data.document).into(),
             has_photo: case.has_photo,
@@ -414,10 +415,10 @@ async fn list_creci_checks(
         list: query.list,
         page: query.page,
     };
-    let response = state.list.handle(request).await?;
+    let response = state.list.handle(&team, request).await?;
     let rows = response.data.into_iter();
     Ok(Json(CreciCheckListResponse {
-        data: rows.map(|row| CreciCheckRowDto::new(row, &team)).collect(),
+        data: rows.map(CreciCheckRowDto::new).collect(),
         counts: CreciCheckCountsDto {
             waiting: response.waiting,
             due: response.due,
@@ -452,7 +453,7 @@ async fn search_creci_checks(
     };
     let found = state.search.handle(&team, request).await?.into_iter();
     Ok(Json(CreciCheckSearchResponse {
-        data: found.map(|row| CreciCheckRowDto::new(row, &team)).collect(),
+        data: found.map(CreciCheckRowDto::new).collect(),
     }))
 }
 
@@ -476,7 +477,7 @@ async fn get_creci_check(
 ) -> Result<Json<CreciCaseResponse>, UseCaseError> {
     let case = state.get.handle(&team, person(user_id)?).await?;
     Ok(Json(CreciCaseResponse {
-        data: CreciCaseDto::new(case, &team, clock::now()),
+        data: CreciCaseDto::new(case, clock::now()),
     }))
 }
 

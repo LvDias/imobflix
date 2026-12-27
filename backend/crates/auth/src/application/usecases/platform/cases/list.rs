@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{PageMeta, PageRequest, UseCaseError, clock};
+use shared_kernel::{PageMeta, PageRequest, SignedInUser, UseCaseError, clock};
 
 use crate::application::repositories::traits::platform_case_repository::{
     CheckList, PersonCheck, PlatformCaseRepository,
@@ -25,6 +25,7 @@ pub struct ListCreciChecksUseCase {
 impl ListCreciChecksUseCase {
     pub async fn handle(
         &self,
+        team: &SignedInUser,
         request: ListCreciChecksRequest,
     ) -> Result<ListCreciChecksResponse, UseCaseError> {
         let list = match request.list.as_str() {
@@ -39,7 +40,7 @@ impl ListCreciChecksUseCase {
         };
         let page = PageRequest::new(request.page, None)?;
         let today = clock::business_date(clock::now());
-        let found = self.repository.list(list, today, page).await?;
+        let found = self.repository.list(list, today, page, team).await?;
         let total = match list {
             CheckList::Waiting => found.waiting,
             CheckList::Due => found.due,

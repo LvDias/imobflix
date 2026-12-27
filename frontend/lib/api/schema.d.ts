@@ -7074,7 +7074,7 @@ export interface components {
             professional_name: string;
             /** @example not_found */
             reason?: string | null;
-            /** @description Another person is checked with this number. Goes back in the approval. */
+            /** @description Another person is checked, or was suspended, with this number. Goes back in the approval. */
             same_number: boolean;
             /**
              * @description The same of the list.
@@ -7088,6 +7088,7 @@ export interface components {
              * @description Goes back in the approval and in the refusal.
              */
             version: number;
+            /** @description In this login, or in another one with the same document. */
             was_refused_or_suspended: boolean;
         };
         CreciCaseEventDto: {
@@ -7190,7 +7191,7 @@ export interface components {
             /** Format: date-time */
             decided_at?: string | null;
             full_name: string;
-            /** @description One of the person who asks has no link. */
+            /** @description One of the person who asks, also through another login with the same document. It has no link. */
             is_own: boolean;
             /**
              * @description waiting, request_changed, checked, data_changed, refused or suspended
