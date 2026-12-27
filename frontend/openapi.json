@@ -33078,6 +33078,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Not a version, or a field that does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }

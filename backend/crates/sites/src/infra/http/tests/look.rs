@@ -1,8 +1,9 @@
 use serde_json::{Value, json};
 use shared_kernel::AuditEntry;
+use utoipa::OpenApi;
 use uuid::Uuid;
 
-use super::Scene;
+use super::{ApiDoc, Scene};
 use crate::application::fakes::{listing, owner, rent, sale};
 use crate::application::ports::ImageSize;
 use crate::enterprise::entities::{Portrait, PortraitSize, Site};
@@ -285,6 +286,13 @@ async fn the_same_template_again_saves_nothing_and_an_old_page_is_refused() {
         let refused = scene.as_ana("PUT", "/site/look", body.clone()).await;
         assert_eq!(refused.error().0, 422, "{body}");
     }
+    let undo = "/site/look/undo";
+    for body in [json!({}), json!({ "version": 2, "ready": "districts" })] {
+        let refused = scene.as_ana("POST", undo, body.clone()).await;
+        assert_eq!(refused.error().0, 422, "{body}");
+    }
+    let doc = serde_json::to_value(ApiDoc::openapi()).unwrap();
+    assert!(doc["paths"][undo]["post"]["responses"]["422"].is_object());
     assert_eq!(scene.sites.site(scene.ana), Some(site));
 }
 

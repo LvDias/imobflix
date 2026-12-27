@@ -685,6 +685,7 @@ async fn change_site_look(
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The account may not have a site", body = ErrorBody),
         (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: there is none before", body = ErrorBody),
+        (status = 422, description = "Not a version, or a field that does not exist", body = ErrorBody),
     )
 )]
 async fn undo_site_look(
