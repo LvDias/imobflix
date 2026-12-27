@@ -310,9 +310,9 @@ async fn the_term_before_the_files_are_back_keeps_the_original_of_the_backup(poo
     restored.dropped(&asked).await;
 }
 
-/// The same, with the package of the backup as the only copy.
+/// The restore erases the original again, so the package of the backup is the only copy.
 #[sqlx::test(migrations = false)]
-async fn the_term_before_the_files_are_back_keeps_the_package_of_the_backup(pool: PgPool) {
+async fn a_delivery_before_the_files_are_back_keeps_the_package_of_the_backup(pool: PgPool) {
     let asked = left(pool).await;
     asked.copy().await;
     asked.copy_properties().await;
@@ -324,7 +324,7 @@ async fn the_term_before_the_files_are_back_keeps_the_package_of_the_backup(pool
     assert_eq!(asked.original().await, ERASED);
 
     let lists = asked.goes_back_to(&mut restored).await;
-    restored.originals(40).await;
+    assert_eq!(restored.original().await, ERASED);
     restored.delivers().await;
     assert!(restored.there().await.starts_with("properties 0,"));
     assert_eq!(restored.packaged().await, packed);
@@ -371,6 +371,8 @@ async fn a_photo_arrives_once(pool: PgPool, before_the_restore: bool) {
         asked.arrive_properties().await;
         assert_eq!(asked.there().await, ALL);
     }
+    let stored = asked.stored_there().await;
+    let of_the_photo = if before_the_restore { 0 } else { 3 };
 
     let lists = asked.goes_back_to(&mut restored).await;
     assert_eq!(restored.puts_back(&lists, &Bucket::new()).await, 0);
@@ -380,6 +382,7 @@ async fn a_photo_arrives_once(pool: PgPool, before_the_restore: bool) {
         restored.arrive_properties().await;
         assert_eq!(restored.there().await, ALL);
         assert_eq!(restored.files().await, 0);
+        assert_eq!(restored.stored_there().await, stored + of_the_photo);
     }
     restored.dropped(&asked).await;
 }
