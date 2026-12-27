@@ -45,7 +45,8 @@ export function useUnits(developmentId: string, page: number, removed = false) {
   });
 }
 
-// Every one of a floor plan, to choose from.
+// Every one of a floor plan, to choose from. shortcut: no search, and 100 units per request, one request after the other;
+// search in the API and read one page at a time when a floor plan has more than a few hundred units.
 export function usePlanUnits(developmentId: string, floor_plan_id: string) {
   return useQuery({
     queryKey: [...unitsKey, developmentId, "of-plan", floor_plan_id],

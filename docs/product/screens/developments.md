@@ -281,6 +281,7 @@ After "Plantas e preços". Under the title, always: "A situação oficial é a d
 Inside "Imóvel e valores", under the floor plan, only with one linked:
 
 - Without a unit: "Unidade não escolhida." and "Escolher unidade", a sheet with radios of the units of that floor plan, each with its situation, and "Nenhuma": "Salvar". A sold one cannot be chosen. A floor plan without units: "Nenhuma unidade nesta planta. Cadastre em Unidades, na página do empreendimento."
+- **Limit accepted:** the sheet has no search and reads every unit of the floor plan, 100 at a time, because only the ones that the broker is working on are typed. With hundreds in one floor plan it gets long and slow, and then it needs a search and pages.
 - With one: its name, the situation, and by it "Reservar" (available or with a reservation that ended), "Renovar" and "Liberar" (reserved for this deal), or "Reservada para outro negócio." with nothing about it. "Trocar unidade" goes on there. Removed: "A unidade ligada foi removida."
 - **"Reservar unidade":** "Isto não reserva na construtora. Registre aqui depois que ela confirmar.", "Reservada até": day and time, empty. "Informe o dia e a hora.", "Escolha um dia e uma hora que ainda não passaram." Without the registration of the development, a checkbox: "O registro de incorporação não foi informado. Já conferi com a construtora que a unidade pode ser reservada." **[confirmar]** Toast "Reserva registrada."
 - **"Renovar reserva":** the same field and "Hoje vale até 05/01/2027 às 14:00."
