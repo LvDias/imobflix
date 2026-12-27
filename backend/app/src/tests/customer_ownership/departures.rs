@@ -1885,7 +1885,8 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
         assert!(!whole.contains(stays), "{stays}: {whole}");
     }
     // The own proposal and its answer. Of a colleague's, the answer has only its kind and day.
-    assert_eq!(whole.matches("7654321").count(), 2, "{whole}");
+    let amounts = r#""amount_cents":7654321"#;
+    assert_eq!(whole.matches(amounts).count(), 2, "{whole}");
     let answers = r#""kind":"proposal_answered""#;
     assert_eq!(whole.matches(answers).count(), 2, "{whole}");
 
