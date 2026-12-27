@@ -80,9 +80,9 @@ export function DashboardPage() {
   const focusContent = () => contentRef.current?.focus();
   const reload = () => saved.refetch({ throwOnError: true });
 
-  function endEditing(changed?: Panel) {
+  function endEditing(stay?: Panel) {
     setEditing(undefined);
-    if (changed) void setAddress(changed.id);
+    if (stay) void setAddress(stay.id);
     focusContent();
   }
 

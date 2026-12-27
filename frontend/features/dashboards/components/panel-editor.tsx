@@ -66,8 +66,8 @@ export function PanelEditor({
   numbers?: Numbers[];
   isReading: boolean;
   onReload: () => Promise<unknown>;
-  // With what was saved, if something was.
-  onEnd: (saved?: Panel) => void;
+  // "Pronto" stays in this panel, also without a change. Given up, the address says which one opens.
+  onEnd: (stay?: Panel) => void;
 }) {
   const router = useRouter();
   // As they were when the editing began: read again meanwhile, a newer version would be written over without a word.
@@ -208,7 +208,7 @@ export function PanelEditor({
     // With a card in the hand, what is on the screen is not yet what would be sent.
     if (isBusy || giveUp.current) return;
     // With a lost answer, what is saved may not be how it began.
-    if (!dirty && sending.current.lost.length === 0) return onEnd();
+    if (!dirty && sending.current.lost.length === 0) return onEnd(base ?? undefined);
     // Not the callbacks of the mutation: they do not run on a page left behind.
     let saved: Panel;
     try {

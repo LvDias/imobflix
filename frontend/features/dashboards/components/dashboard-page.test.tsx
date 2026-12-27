@@ -1025,6 +1025,17 @@ describe("several panels", () => {
     expect(saved).toEqual([]);
   });
 
+  it.each([["Pronto", "Clientes"], ["Cancelar", "Vendas"]])("without a change, after the address changed, %s opens %s", async (button, name) => {
+    panels = two();
+    open("?painel=b");
+    await userEvent.click(await screen.findByRole("button", { name: "Editar painel" }));
+    await press("Voltar do navegador");
+    await press(button);
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(openName()).toBe(name);
+    expect(saved).toEqual([]);
+  });
+
   it("asks for a name before it sends", async () => {
     panels = two();
     open();
