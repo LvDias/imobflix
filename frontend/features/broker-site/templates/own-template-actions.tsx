@@ -40,8 +40,8 @@ export function DeleteTemplate({ template, isInUse, headingRef }: { template: St
       trigger={
         <Button variant="ghost" className={`${action} aria-disabled:opacity-50`} aria-disabled={isPending}>
           <Trash2 aria-hidden />
-          {isPending ? "Apagando…" : "Apagar"}
-          <span className="sr-only"> {template.name}</span>
+          {isPending ? "Apagando…" : "Apagar"}{" "}
+          <span className="sr-only">{template.name}</span>
         </Button>
       }
       title={`Apagar o modelo ${template.name}?`}
@@ -70,22 +70,22 @@ export function OwnTemplateActions({
 }) {
   const id = useId();
   const [showsMore, setShowsMore] = useState(false);
-  const about = <span className="sr-only"> {template.name}</span>;
+  const about = <span className="sr-only">{template.name}</span>;
 
   return (
     <div className="mt-2 space-y-2">
       <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal md:min-h-9" aria-expanded={showsMore} aria-controls={id} onClick={() => setShowsMore(!showsMore)}>
-        <span>Mais ações{about}</span>
+        <span>Mais ações {about}</span>
       </Button>
       <div id={id} hidden={!showsMore} className="space-y-2">
         <Button variant="ghost" className={action} onClick={(event) => onEdit(event.currentTarget)}>
           <Pencil aria-hidden />
-          Editar{about}
+          Editar {about}
         </Button>
         {!isFull && (
           <Button variant="ghost" className={action} onClick={(event) => onDuplicate(event.currentTarget)}>
             <Copy aria-hidden />
-            Duplicar{about}
+            Duplicar {about}
           </Button>
         )}
         <DeleteTemplate template={template} isInUse={isInUse} headingRef={headingRef} />
