@@ -10,7 +10,7 @@ The broker schedules a visit to a property with a customer, sees it on the day, 
 
 ## What a visit is
 
-**A follow-up with a mark, not a second kind of commitment** [R]. The brief asks for the kind "visita" in the timeline and for the agenda, and for nothing else about visits. So a visit is in the same list, with the same person in charge, late mark, access and hand-over. With the switch off, or in a page from before it, it reads as the follow-up "Visita: {lugar}" and nothing is lost.
+**A follow-up with a mark, not a second kind of commitment** [R]. The brief asks for the kind "visita" in the timeline and for the agenda, and for nothing else about visits. So a visit is in the same list, with the same person in charge, late mark, access and hand-over. In a page from before it, it reads as the follow-up "Visita: {lugar}" and nothing is lost.
 
 ## Out of scope
 
@@ -30,7 +30,7 @@ Reminder messages, to the broker or to the customer; external calendar; route, m
 ### Changing
 
 7. **Rescheduling** is editing the day, the hour, the place or anything else. With the visit changed elsewhere meanwhile, 409, and nothing is saved.
-8. **Cancelling** asks for the reason (optional) and keeps the visit in the history as cancelled. A visit has no "Remover" on the screen [R]: a visit that was scheduled with a customer leaves a trace. The API still removes one, for the pages from before the switch.
+8. **Cancelling** asks for the reason (optional) and keeps the visit in the history as cancelled. A visit has no "Remover" on the screen [R]: a visit that was scheduled with a customer leaves a trace. The API still removes one, for the pages from before visits. **Limit:** "Desfazer" in such a page brings back a plain follow-up, without the property and the note.
 9. A follow-up does not become a visit, nor the opposite [R].
 
 ### Result
@@ -56,10 +56,12 @@ Reminder messages, to the broker or to the customer; external calendar; route, m
 
 ### Switch
 
-22. With `VISITS_ENABLED` off there is no button, `/api/me` has no `visits_enabled`, and the API refuses with 422 to schedule a visit or save its result. Visits already there show as plain follow-ups. Turning it off erases nothing.
+22. With `VISITS_ENABLED` off there is no button, `/api/me` has no `visits_enabled`, and the API refuses with 422 to schedule a visit. **It stops only new ones** [R]: a visit already scheduled goes on as a visit, with its mark, its required hour, "Cancelar visita" and its result, so that no edit nor "Remover" loses the property and the note. Turning it off erases nothing.
 
 ## To confirm with Luan [R]
 
 - The hour is required.
+- "Aconteceu" waits for the day of the visit.
+- The switch stops only new visits.
 - A cancelled visit stays in the timeline.
 - No reminder before the visit: Início and Agenda are the reminder.

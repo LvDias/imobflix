@@ -1283,5 +1283,6 @@ Decided by the Maestro; the product owner may review it:
 **Assumed while writing `docs/product/visits.md`; Luan may revisit:**
 
 - **Three columns in `customers.follow_ups`, and not a table of visits.** Why: access, hand-over, merge, erasure, departure, restore and the agenda already work for follow-ups, and a visit needs the same in all of them. A page or a version from before it still shows "Visita: {lugar}". The cost: a visit has one property and no list of its own.
-- **The hour is required, cancelling keeps a trace, and only a visit that happened is of the kind "Visita" in the timeline.**
+- **The hour is required, cancelling keeps a trace, and only a visit that happened is of the kind "Visita" in the timeline.** "Aconteceu" waits for the day of the visit.
+- **The switch stops only new visits.** Why: shown as plain follow-ups, the ones already scheduled would lose the property and the note in an edit or in "Remover" and "Desfazer".
 - **No reminder, external calendar or route.** The brief does not ask for them.

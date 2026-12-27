@@ -1102,33 +1102,33 @@ async fn what_is_not_allowed_in_a_visit_answers_422_and_writes_nothing(pool: PgP
     assert_eq!((status, &answer["error"]["field"]), (422, &json!("visit")));
     let complete = format!("{uri}/complete");
     let result = json!({ "visit_outcome": "happened" });
-    let (status, answer) = send(&app_on, &broker, "POST", &complete, result.clone()).await;
+    let (status, answer) = send(&app_on, &broker, "POST", &complete, result).await;
     assert_eq!(
         (status, &answer["error"]["field"]),
         (422, &json!("visit_outcome"))
     );
 
-    // Turned off, what was scheduled is a follow-up like any other.
+    // Turned off, what was scheduled goes on as a visit, and nothing new is.
     let (_, scheduled) = send(&app_on, &broker, "POST", "/follow-ups", of_house.clone()).await;
     let app_off = app(&pool, &members).await;
     let before = stored(&pool).await;
-    let uri = format!("/follow-ups/{}", scheduled["data"]["id"].as_str().unwrap());
-    let complete = format!("{uri}/complete");
-    for (method, uri, body, field) in [
-        ("POST", "/follow-ups", of_house.clone(), "visit"),
-        ("PUT", uri.as_str(), of_house, "visit"),
-        ("POST", complete.as_str(), result, "visit_outcome"),
-    ] {
-        let (status, answer) = send(&app_off, &broker, method, uri, body).await;
-        assert_eq!((status, &answer["error"]["field"]), (422, &json!(field)));
-    }
+    let (status, answer) = send(&app_off, &broker, "POST", "/follow-ups", of_house.clone()).await;
+    assert_eq!((status, &answer["error"]["field"]), (422, &json!("visit")));
     assert_eq!(stored(&pool).await, before);
-    let (_, listed) = send(&app_off, &broker, "GET", "/follow-ups", json!({})).await;
+    let uri = format!("/follow-ups/{}", scheduled["data"]["id"].as_str().unwrap());
+    let mut moved = of_house;
+    moved["due_time"] = json!("11:00");
+    let (status, saved) = send(&app_off, &broker, "PUT", &uri, moved).await;
+    assert_eq!(status, 200, "{saved}");
+    let filter = format!("/follow-ups?contact_id={}", ana.id());
+    let (_, listed) = send(&app_off, &broker, "GET", &filter, json!({})).await;
     assert_eq!(listed["meta"]["total"], 2);
-    for follow_up in listed["data"].as_array().unwrap() {
-        assert_eq!(follow_up["action"], "Visita: Casa no Bueno");
-        assert_eq!(follow_up.get("visit"), None);
-    }
-    let (status, _) = send(&app_off, &broker, "POST", &complete, json!({})).await;
+    let shown = listed["data"].as_array().unwrap().iter();
+    let visits: Vec<&Value> = shown.filter_map(|one| one.get("visit")).collect();
+    assert_eq!(visits.len(), 1, "{listed}");
+    assert_eq!(visits[0]["note"], "Chave na portaria");
+    let result = json!({ "visit_outcome": "missed" });
+    let complete = format!("{uri}/complete");
+    let (status, _) = send(&app_off, &broker, "POST", &complete, result).await;
     assert_eq!(status, 200);
 }

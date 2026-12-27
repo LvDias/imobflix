@@ -6067,7 +6067,7 @@ export interface components {
             /** Format: uuid */
             subcategory?: string | null;
         };
-        /** @description All optional: without kind and text, nothing is recorded; a text without kind is a note. visit_outcome is only of a visit, while visits are turned on: with it kind is not read, text goes up to 500 characters, and the timeline gets a visit when it happened, or else a note. seen is as in updateFollowUp */
+        /** @description All optional: without kind and text, nothing is recorded; a text without kind is a note. visit_outcome is only of a visit: with it kind is not read, text goes up to 500 characters, and the timeline gets a visit when it happened, or else a note. seen is as in updateFollowUp */
         CompleteFollowUpBody: {
             kind?: components["schemas"]["RecordKindDto"] | null;
             seen?: components["schemas"]["SeenFollowUpBody"] | null;
@@ -8138,7 +8138,7 @@ export interface components {
             name: string;
             whatsapp?: string | null;
         };
-        /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal. visit comes only for a visit, while visits are turned on */
+        /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal. visit comes only for a visit, also of one scheduled before visits were turned off */
         FollowUpDto: {
             action: string;
             assignee?: components["schemas"]["FollowUpPersonDto"] | null;
@@ -12391,7 +12391,7 @@ export interface components {
             /** Format: int64 */
             rental_version: number;
         };
-        /** @description Makes of the follow-up a visit, whose place is the text of action, as in Visita: Casa no Bueno. A visit has a due_time. property_id is of a property of the account that the person sees. 422 on visit while visits are turned off, and to turn a follow-up into a visit */
+        /** @description Makes of the follow-up a visit, whose place is the text of action, as in Visita: Casa no Bueno. A visit has a due_time. property_id is of a property of the account that the person sees. 422 on visit to turn a follow-up into a visit and, while visits are turned off, to schedule one */
         VisitBody: {
             note?: string | null;
             /** Format: uuid */

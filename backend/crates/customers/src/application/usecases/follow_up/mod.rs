@@ -109,7 +109,6 @@ impl FollowUpView {
     }
 }
 
-/// Only while visits are turned on: without this, a visit is shown as the follow-up it is.
 pub async fn show_visits(
     properties: &dyn PropertyDirectory,
     actor: &Actor,

@@ -121,6 +121,15 @@ describe("visits", () => {
     expect(screen.queryByRole("button", { name: "Marcar visita" })).not.toBeInTheDocument();
   });
 
+  it("goes on as a visit after they are turned off: the hour is required, and nothing removes it", async () => {
+    open({ on: false });
+    await press("Editar: Visita: Casa Exemplo");
+    await screen.findByRole("dialog", { name: "Editar visita" });
+    expect(screen.getByLabelText("Horário")).toHaveValue("14:00");
+    expect(screen.getByRole("button", { name: "Cancelar visita" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remover follow-up" })).not.toBeInTheDocument();
+  });
+
   it("asks for the place and the hour, and saves a typed place", async () => {
     const create = vi.fn(async () => {});
     open({ change: { create }, fixed: { contact: bia } });

@@ -31,7 +31,7 @@ export type FollowUp = DueDate & {
   contact: components["schemas"]["FollowUpContactDto"];
   deal?: DealRef | null;
   assignee?: { id: string; name: string } | null;
-  // Only of a visit, while they are turned on.
+  // Only of a visit, also with visits turned off.
   visit?: components["schemas"]["VisitDto"] | null;
 };
 
