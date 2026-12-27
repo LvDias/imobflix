@@ -170,9 +170,9 @@ it.each([
 });
 
 it.each([
-  ["the renewal of the session", 0],
-  ["the second question", 3],
-])("ends by the clock also when %s never answers", async (_name, silentAt) => {
+  ["the renewal of the session", true],
+  ["the second question", false],
+])("ends by the clock also when %s never answers", async (_name, isRenewal) => {
   // The clock of AbortSignal.timeout is not the one of the test.
   const start = AbortSignal.timeout.bind(AbortSignal);
   const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((limit) => start(limit === 10_000 ? 300 : limit));
@@ -184,11 +184,11 @@ it.each([
   server.use(
     readsEntry(async () => {
       if (!isOver) return ok({ has_two_factor: true, entered_until: until });
-      if (++reads === silentAt) await delay("infinite");
+      if (!isRenewal && ++reads > 2) await delay("infinite");
       return notOfTheTeam();
     }),
     http.get("*/api/me", async () => {
-      if (silentAt === 0) await delay("infinite");
+      if (isRenewal) await delay("infinite");
       return ok({ id: "bruno", workspace: null });
     }),
   );
