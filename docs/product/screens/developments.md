@@ -243,7 +243,7 @@ One `FormSheet`, in steps, each with its heading, which takes the focus, "Contin
 The block of the files of a property ("Arquivos" in `properties.md`), with the same rows, "Abrir", "Remover", preview, progress and messages. What is different:
 
 - **"Tipo do documento":** "Book" †, "Tabela de preços" †, "Memorial descritivo" †, "Outro" †.
-- Before the field, only for who may send: "Só material da construtora. Proposta, contrato e documento de cliente ficam no cadastro dele ou no negócio." † and "A tabela em PDF não muda os preços daqui: eles ficam em Plantas e preços." †
+- Before the field, only for who may send: "Só material da construtora. Proposta, contrato e documento de cliente ficam no cadastro dele ou no negócio." †, "Se enviou um por engano, remova aqui: apagar o cliente não apaga este arquivo." † and "A tabela em PDF não muda os preços daqui: eles ficam em Plantas e preços." †
 - Who only reads sees the list, the previews and "Abrir". Empty: "Nenhum arquivo."
 - "Já são 50 arquivos neste empreendimento. Remova algum antes de enviar outro." † and "Este empreendimento foi removido e não recebe mais arquivos." †
 
@@ -251,7 +251,7 @@ The block of the files of a property ("Arquivos" in `properties.md`), with the s
 
 - **"Negócios":** the block of the property, with the floor plan in each row, "Planta removida" † or "Planta não escolhida". Only the ones that the person may see, also in every count. Empty: "Nenhum negócio com este empreendimento." + "Criar negócio".
 - **"Histórico":** creation, data changed (only the name of the section), plans added, changed and removed, price lists, removal and restoration.
-- **"Remover empreendimento",** for the titular, admins and who registered it: "Remover {nome}?", "Ele sai da lista com as plantas, as tabelas, as imagens e os arquivos. Você pode restaurar depois em Empreendimentos removidos." Always: "Os negócios ligados continuam, com o texto que já têm.", without a number, because there may be deals that the person does not see. Toast "Empreendimento removido."
+- **"Remover empreendimento",** for the titular, admins and who registered it: "Remover {nome}?", "Ele sai da lista com as plantas, as tabelas, as imagens e os arquivos. Você pode restaurar depois em Empreendimentos removidos. Se algum arquivo tem dados de cliente, remova o arquivo antes: apagar o cliente não o apaga." † Always: "Os negócios ligados continuam, com o texto que já têm.", without a number, because there may be deals that the person does not see. Toast "Empreendimento removido."
 
 **States:** 404, "Não encontramos este empreendimento", "Ele pode ter sido removido.", "Ver empreendimentos". 403, "Acesso não permitido", "Você não tem permissão para ver este empreendimento." What was read leaves the memory as in the property. Error: "Não foi possível carregar este empreendimento." Images, deals and history fail alone.
 

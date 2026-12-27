@@ -74,12 +74,19 @@ describe("the files of a development", () => {
     open();
     expect(await screen.findByText("Nenhum arquivo.")).toBeInTheDocument();
     expect(screen.getByText(/^Só material da construtora\. Proposta, contrato/)).toBeInTheDocument();
+    expect(screen.getByText("Se enviou um por engano, remova aqui: apagar o cliente não apaga este arquivo.")).toBeInTheDocument();
     expect(screen.getByText(/^A tabela em PDF não muda os preços daqui/)).toBeInTheDocument();
     const options = within(screen.getByLabelText("Tipo do documento")).getAllByRole("option");
     expect(options.map(({ textContent }) => textContent).slice(-4)).toEqual(["Book", "Tabela de preços", "Memorial descritivo", "Outro"]);
     await choose("Tabela de preços", "tabela março.pdf");
     expect(await screen.findByText("tabela março.pdf", { selector: "p" })).toBeInTheDocument();
     expect(sent).toEqual([{ kind: "price_list", address: expect.not.stringContaining("tabela"), name: "tabela%20mar%C3%A7o.pdf" }]);
+  });
+
+  it("says the limit with the words of the server", async () => {
+    files = Array.from({ length: 50 }, (_, index) => ({ ...book, id: String(index) }));
+    open();
+    expect(await screen.findByText("Já são 50 arquivos neste empreendimento. Remova algum antes de enviar outro.")).toBeInTheDocument();
   });
 
   it("reads the development again when it takes no more files", async () => {

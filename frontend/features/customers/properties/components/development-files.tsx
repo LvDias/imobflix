@@ -36,9 +36,10 @@ export function DevelopmentFiles({ development, ...section }: { id: string; titl
             />
             {canWrite && (
               <div className="border-t pt-4">
-                <DocumentUpload kinds={kinds} savedCount={files.length} upload={upload}>
+                <DocumentUpload kinds={kinds} savedCount={files.length} place="neste empreendimento" upload={upload}>
                   <div className="space-y-1 text-sm text-muted-foreground">
                     <p>Só material da construtora. Proposta, contrato e documento de cliente ficam no cadastro dele ou no negócio.</p>
+                    <p>Se enviou um por engano, remova aqui: apagar o cliente não apaga este arquivo.</p>
                     <p>A tabela em PDF não muda os preços daqui: eles ficam em Plantas e preços.</p>
                   </div>
                 </DocumentUpload>

@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use axum::Extension;
 use axum::body::{Body, to_bytes};
@@ -261,4 +262,120 @@ async fn the_cleanup_reaches_an_account_with_a_development_and_no_property(pool:
     let mut found = api.storage.list(account, folder).await.unwrap();
     found.sort();
     assert_eq!(found, left);
+}
+
+enum Fault {
+    /// Keeps the file and gives no answer.
+    LostAnswer,
+    /// Erases nothing.
+    KeepsAll,
+    /// The development is removed when the file is stored and not recorded yet.
+    RemovedMeanwhile(PgPool),
+}
+
+struct Faulty(Arc<dyn Storage>, Fault);
+
+fn broken() -> UseCaseError {
+    UseCaseError::ExternalService("the storage stopped half way".into())
+}
+
+#[async_trait::async_trait]
+impl Storage for Faulty {
+    async fn put(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), UseCaseError> {
+        self.0.put(workspace_id, key, bytes, content_type).await?;
+        match &self.1 {
+            Fault::LostAnswer => Err(broken()),
+            Fault::KeepsAll => Ok(()),
+            Fault::RemovedMeanwhile(pool) => {
+                sqlx::query(REMOVE_ALL).execute(pool).await?;
+                Ok(())
+            }
+        }
+    }
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        self.0.read(workspace_id, key).await
+    }
+    async fn presigned_get(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        expires_in: Duration,
+    ) -> Result<String, UseCaseError> {
+        self.0.presigned_get(workspace_id, key, expires_in).await
+    }
+    async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError> {
+        match self.1 {
+            Fault::KeepsAll => Err(broken()),
+            _ => self.0.delete(workspace_id, key).await,
+        }
+    }
+    async fn list(&self, workspace_id: Uuid, folder: &str) -> Result<Vec<String>, UseCaseError> {
+        self.0.list(workspace_id, folder).await
+    }
+}
+
+const REMOVE_ALL: &str =
+    "UPDATE properties.developments SET deleted_at = now(), removed_by_member_id = id";
+
+fn break_storage(api: &mut Api, fault: Fault) {
+    let context = PropertiesContext {
+        storage: Arc::new(Faulty(api.storage.clone(), fault)),
+        ..api.context.clone()
+    };
+    api.router = crate::developments_router(&context);
+}
+
+async fn recorded(api: &Api) -> BTreeSet<String> {
+    let keys = sqlx::query_scalar("SELECT storage_key FROM properties.development_files");
+    let keys: Vec<String> = keys.fetch_all(&api.pool).await.unwrap();
+    keys.into_iter().collect()
+}
+
+/// What stays in the storage here has no row, so the cleanup takes it.
+#[sqlx::test(migrations = false)]
+async fn a_storage_that_stops_half_way_never_leaves_a_row_without_its_file(pool: PgPool) {
+    let mut api = Api::new(&pool).await;
+    let at = new_development(&api, &api.ana).await;
+    let named = ("other", Some("a.pdf"));
+    break_storage(&mut api, Fault::LostAnswer);
+    assert_eq!(send(&api, &api.ana, &at, named, PDF).await.0, 502);
+    assert!(recorded(&api).await.is_empty());
+    assert_eq!(stored(&api).await.len(), 1);
+
+    break_storage(&mut api, Fault::KeepsAll);
+    let one = format!("{at}/files/{}", sent(&api, &at).await);
+    assert_eq!(api.call(&api.ana, "DELETE", &one, vec![]).await.0, 204);
+    assert_eq!(list(&api, &api.ana, &at).await.1["data"], json!([]));
+    assert!(recorded(&api).await.is_empty());
+    assert_eq!(stored(&api).await.len(), 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_sent_while_its_development_is_removed_is_whole_or_leaves_nothing(pool: PgPool) {
+    let mut api = Api::new(&pool).await;
+    let named = ("other", Some("a.pdf"));
+    for _ in 0..10 {
+        let at = new_development(&api, &api.ana).await;
+        let removal = format!("{at}?version=1");
+        let (sent, removed) = tokio::join!(
+            send(&api, &api.ana, &at, named, PDF),
+            api.call(&api.ana, "DELETE", &removal, vec![])
+        );
+        assert_eq!(removed.0, 204, "{}", removed.1);
+        assert!([201, 409].contains(&sent.0), "{}", sent.1);
+        assert_eq!(recorded(&api).await, stored(&api).await);
+    }
+
+    let at = new_development(&api, &api.ana).await;
+    let before = stored(&api).await;
+    break_storage(&mut api, Fault::RemovedMeanwhile(pool.clone()));
+    assert_eq!(send(&api, &api.ana, &at, named, PDF).await.0, 409);
+    assert_eq!(stored(&api).await, before);
+    assert_eq!(recorded(&api).await, before);
 }
