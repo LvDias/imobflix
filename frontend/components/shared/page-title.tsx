@@ -4,6 +4,11 @@ import { useEffect, useRef } from "react";
 
 let initialLoadDone = false;
 
+// For a page without this title: the next one takes the focus, as after any other page.
+export const leaveFirstPage = () => {
+  initialLoadDone = true;
+};
+
 export function PageTitle({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null);
 

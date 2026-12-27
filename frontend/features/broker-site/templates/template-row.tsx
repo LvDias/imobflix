@@ -2,17 +2,31 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { ClosedSection } from "@/components/shared/folded-section";
+import { RecordRows, RowGroup, useRows } from "@/components/shared/record-rows";
+import { RecordSection } from "@/components/shared/record-section";
+import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { useUndoLook, type MySite } from "./api";
 import { TemplateDrawing } from "./template-drawing";
 import { UseTemplate } from "./use-template";
 import { editTemplate, noticeTexts, olderVersion, saveAsTemplate, sayUnreadable } from "./words";
 
+// The row of the properties in "Meu site": the focus opens it, also when the person is already there.
+const listingsRow = "imoveis-no-site";
 const linkClass = "inline-flex min-h-11 items-center underline md:min-h-0";
 
-// The row "Modelo" of "Meu site".
+// The row "Modelo" of "Meu site", like the others of that page. Outside it, it is a list of one.
 export function TemplateRow({ site }: { site: MySite }) {
+  const row = <Row site={site} />;
+  if (useRows()) return row;
+  return (
+    <RecordRows placesButton>
+      <RowGroup>{row}</RowGroup>
+    </RecordRows>
+  );
+}
+
+function Row({ site }: { site: MySite }) {
   const undo = useUndoLook();
   const nameRef = useRef<HTMLParagraphElement>(null);
   const templateId = site.look.from.template_id;
@@ -22,7 +36,7 @@ export function TemplateRow({ site }: { site: MySite }) {
     return { kind, code, text: (code && textOf?.(code)) || text, isPhoto: Boolean(textOf), link };
   });
   return (
-    <ClosedSection title="Modelo" summary={site.look_name}>
+    <RecordSection id="modelo" title="Modelo" summary={site.look_name}>
       <div className="flex flex-wrap items-start gap-4">
         <TemplateDrawing look={site.look} accent={site.accent} className="w-32" />
         <div className="min-w-0 flex-[1_1_14rem] space-y-3">
@@ -59,7 +73,7 @@ export function TemplateRow({ site }: { site: MySite }) {
                         </Link>
                       )}
                       {code && (
-                        <Link href="/imoveis" className={linkClass}>
+                        <Link href={`/meu-site#${listingsRow}`} className={linkClass} onClick={() => shownElement(`#${listingsRow}`)?.focus()}>
                           Ver imóveis
                         </Link>
                       )}
@@ -93,6 +107,6 @@ export function TemplateRow({ site }: { site: MySite }) {
           </div>
         </div>
       </div>
-    </ClosedSection>
+    </RecordSection>
   );
 }

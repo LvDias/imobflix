@@ -153,6 +153,8 @@ describe("the links inside the preview", () => {
   });
 
   it("opens a page of the site by the router", async () => {
+    // A plain link on purpose: the preview has to take the click from links that are not a Link.
+    // eslint-disable-next-line @next/next/no-html-link-for-pages
     open(<PreviewShell><a href="/meu-site/previa/bairros/imoveis">Ver a primeira página</a></PreviewShell>);
     await userEvent.click(screen.getByRole("link", { name: "Ver a primeira página" }));
     expect(place.push).toHaveBeenCalledExactlyOnceWith("/meu-site/previa/bairros/imoveis");
@@ -488,7 +490,7 @@ describe("the row “Modelo”", () => {
     await openRow({ ...site, look_notices: [{ kind: "contact_photo_left", code: "IM-0042" }] });
     expect(screen.getByText(/A imagem da página Contato não aparece: o imóvel IM-0042 saiu do site\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Escolher outra/ })).toHaveAttribute("href", `/meu-site/modelos?editar=${id}`);
-    expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis");
+    expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/meu-site#imoveis-no-site");
   });
 
   it("offers the newer version of its own one", async () => {

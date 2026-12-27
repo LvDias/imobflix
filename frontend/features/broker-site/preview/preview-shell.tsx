@@ -5,6 +5,7 @@ import { Monitor, Smartphone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { useContext, useEffect, useRef, useState } from "react";
+import { leaveFirstPage } from "@/components/shared/page-title";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { SitePlace, useSitePathname } from "../components/site-place";
@@ -34,7 +35,12 @@ export function PreviewShell({ onClose, children }: { onClose?: () => void; chil
   const { data: templates } = useQuery(templatesQuery);
   const all = templates && [...templates.ready, ...templates.own];
   const name = choice && all?.find(({ look }) => keyOf(look.from) === keyOf(choice))?.name;
-  const close = onClose ?? (() => router.push(choice ? "/meu-site/modelos" : "/meu-site"));
+  const leave = () => {
+    // It may be the first page of its tab.
+    leaveFirstPage();
+    router.push(choice ? "/meu-site/modelos" : "/meu-site");
+  };
+  const close = onClose ?? leave;
 
   // Each page of the site begins at its top.
   useEffect(() => {

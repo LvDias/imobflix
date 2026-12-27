@@ -113,6 +113,8 @@ pub struct SaveListing {
     pub is_checked: bool,
     /// Without it, a text that looks like it has one of these is a validation error on `accepts_findings`.
     pub accepts_findings: bool,
+    /// The photos that came after the last check are still to be looked at: it only comes back as it was.
+    pub keeps_new_photos: bool,
 }
 
 /// The properties of the site in the panel. Each one checks what the person may do, and writes the audit.

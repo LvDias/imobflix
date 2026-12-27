@@ -390,16 +390,18 @@ mod tests {
 
     #[test]
     fn each_reason_is_said_once_whatever_the_order_of_the_blocks() {
-        let mut look = Look::default();
-        look.home = vec![
-            HomeBlock::Search,
-            HomeBlock::Areas,
-            HomeBlock::Highlights {
-                size: HighlightsSize::Equal,
-                up_to: 3,
-            },
-            HomeBlock::Contact,
-        ];
+        let look = Look {
+            home: vec![
+                HomeBlock::Search,
+                HomeBlock::Areas,
+                HomeBlock::Highlights {
+                    size: HighlightsSize::Equal,
+                    up_to: 3,
+                },
+                HomeBlock::Contact,
+            ],
+            ..Look::default()
+        };
         let site = Site {
             look,
             portrait: Some(portrait()),
@@ -529,8 +531,10 @@ mod tests {
 
     #[test]
     fn without_any_property_a_look_of_any_order_says_so_once() {
-        let mut look = Look::default();
-        look.home = vec![HomeBlock::Search, HomeBlock::Contact];
+        let mut look = Look {
+            home: vec![HomeBlock::Search, HomeBlock::Contact],
+            ..Look::default()
+        };
         let expected = [
             ShownBlock::Highlights {
                 size: HighlightsSize::Equal,

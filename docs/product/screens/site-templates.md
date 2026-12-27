@@ -52,7 +52,7 @@ After saving: "Modelo salvo.", "Usar no meu site" and "Agora não".
 
 ## After a restore
 
-In the block of the state, with the site off: "O Imobflix voltou a uma cópia de segurança de 09/01/2027. O modelo pode ser o daquele dia. Veja a prévia antes de ligar." The day only when we have it.
+The block of the state says it for the whole site (`my-site.md`, section 2): "O site foi desligado porque o Imobflix voltou para uma cópia de segurança. Confira os dados e os imóveis antes de ligar de novo." There is no sentence only for the template, and no day: it is not stored.
 
 ## States
 
@@ -81,6 +81,6 @@ In the block of the state, with the site off: "O Imobflix voltou a uma cópia de
 - **"O que aparece?"** has a checkbox in each row: the app has no switch.
 - **Only "Subir" and "Descer":** dragging would need a new dependency.
 - **Targets** have 44 px on a phone and 36 px from `md`, as in the rest of the app. "Subir" and "Descer" have 44 px always.
-- **"Ver imóveis"** goes to Imóveis, and appears when it is known which property left.
+- **"Ver imóveis"** goes to "Imóveis no site", in "Meu site", and appears when it is known which property left.
 - **"Escolher outra"** opens "Editar modelo". When the own one was deleted, it opens "Salvar como modelo", with what the site has.
 - **"Modelos" and the row** say "Seu site usa a versão anterior deste modelo."

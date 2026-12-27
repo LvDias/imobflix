@@ -91,6 +91,9 @@ function LocationForm(props: PropertyFormProps) {
     return found.length === 0;
   }
 
+  const [district, typedCity] = useWatch({ control, name: ["district", "city"] });
+  const isMoved = district.trim() !== property.district || typedCity.trim() !== property.city;
+
   const field = (name: keyof LocationValues, label: string, help?: string) => (
     <FormField key={name} label={label} help={help} error={formState.errors[name]?.message}>
       {(aria) => <Input {...aria} {...register(name)} autoComplete="off" />}
@@ -105,7 +108,16 @@ function LocationForm(props: PropertyFormProps) {
       isReady={isReady}
       save={(values) => update(property, toLocationChange(values, property.category))}
       saveLabel={matches.length > 0 ? "Salvar mesmo assim" : undefined}
-      notice={matches.length > 0 && <SameAddress matches={matches} />}
+      notice={
+        <>
+          {property.site?.is_checked && isMoved && (
+            <p role="status" className="text-sm">
+              Ao salvar o bairro ou a cidade, este imóvel sai do site até alguém conferir os textos e as fotos de novo.
+            </p>
+          )}
+          {matches.length > 0 && <SameAddress matches={matches} />}
+        </>
+      }
     >
       <AddressFields fields={["zip_code", "street", "number", "complement"]} />
       {field("block", "Bloco")}

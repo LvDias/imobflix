@@ -23,12 +23,14 @@ function toPhone({ code }: Country, national: string) {
 export function InternationalPhoneField({
   value,
   onChange,
+  label = "WhatsApp",
   help,
   error,
   ...props
 }: Omit<React.ComponentProps<"input">, "type" | "value" | "onChange" | "className"> & {
   value: string;
   onChange: (phone: string) => void;
+  label?: string;
   help?: string;
   error?: string;
 }) {
@@ -75,7 +77,7 @@ export function InternationalPhoneField({
             </NativeSelect>
           )}
         </FormField>
-        <FormField label="WhatsApp" help={help} error={error}>
+        <FormField label={label} help={help} error={error}>
           {(control) => (
             <Input
               autoComplete="off"

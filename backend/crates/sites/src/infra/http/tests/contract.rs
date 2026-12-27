@@ -230,6 +230,7 @@ fn a_saved_listing_has_to_say_its_title_and_description_even_when_empty() {
     let request = body.request(id);
     assert_eq!((request.property_id, request.title), (id, None));
     assert!(request.is_checked && !request.accepts_findings);
+    assert!(!request.keeps_new_photos);
 
     for field in ["version", "title", "description", "photos", "is_checked"] {
         let mut without = whole.clone();
