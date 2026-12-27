@@ -1,6 +1,6 @@
 # Visits
 
-**Status, 2026-12-27: written with its code, waiting for review.** Behind `VISITS_ENABLED`, off.
+**Status, 2026-12-27: written with its code, waiting for review.** Behind `VISITS_ENABLED`, off. The visits on the page of the property (criteria 23 to 32) are approved by the owner and behind `PROPERTY_VISITS_ENABLED`, off.
 
 Marks: **[B]** in the brief. **[R]** our choice, the most conservative one, for Luan to confirm.
 
@@ -14,7 +14,7 @@ The broker schedules a visit to a property with a customer, sees it on the day, 
 
 ## Out of scope
 
-Reminder messages, to the broker or to the customer; external calendar; route, map or duration; two visits at the same hour as an error; several properties in one visit; confirmation by the customer; scheduling from the page of the property; a list or a report of past visits; visits of who has no record as a customer; undoing a result already saved. The brief asks for none of them in this delivery.
+Reminder messages, to the broker or to the customer; external calendar; route, map or duration; two visits at the same hour as an error; several properties in one visit; confirmation by the customer; a report of past visits, or a text about them for the owner of the property; visits of who has no record as a customer; undoing a result already saved. The brief asks for none of them in this delivery.
 
 ## Criteria
 
@@ -58,7 +58,24 @@ Reminder messages, to the broker or to the customer; external calendar; route, m
 
 22. With `VISITS_ENABLED` off there is no button, `/api/me` has no `visits_enabled`, and the API refuses with 422 to schedule a visit. **It stops only new ones** [R]: a visit already scheduled goes on as a visit, with its mark, its required hour, "Cancelar visita" and its result, so that no edit nor "Remover" loses the property and the note. Turning it off erases nothing.
 
+### On the page of the property
+
+So that the broker can answer "how many people visited?".
+
+23. The page of the property has the section "Visitas" †, with the ones scheduled, the ones that happened, and how many there are of each. Of the ones that happened it also says of how many customers: the same customer twice is two visits and one customer.
+24. **Scheduled** is every open visit to this property, late ones too, the earliest first, with the same mark, edit and result as in the Agenda. **Happened** is a visit completed with "Aconteceu", the last first, with its day, hour, customer and deal. One that did not happen or was cancelled is in neither list and in no count.
+25. **Only what the reader already sees** is listed and counted, by the rule of a follow-up (17): in an agency, a broker has the visits of their own customers and deals. A visit in a deal of which the reader is part names the customer as the deal does.
+26. **The count does not reveal the rest.** The section always says, to everybody and whatever there is: "Conta só as visitas dos clientes que você pode ver, marcadas em Marcar visita e concluídas com Aconteceu." † It never says that there are others, nor changes because of them. Two people of an agency may read different numbers.
+27. Who sees only the overview of a property has the section too. A property that the reader does not see, that was removed or that is of another account answers 404, and so does a reader without properties; without access to customers, 403.
+28. **What a completed visit remembers** [R]. It already kept its property, and did not keep whether it happened: that was only in the text of the timeline. From now on the visit keeps the id of its line in the timeline. So removing that line, or changing its kind, takes the visit off the count. **Limits:** a visit completed before this change is not counted, and neither is a contact of the kind "Visita" written by hand in "Registrar contato", which has no property. A visit without a deal leaves the count when its customer is removed or erased.
+29. The link follows criterion 5: a visit whose property was taken off, or typed as a text, is not of any property.
+30. "Marcar visita" is in the section, for who writes customers, with this property already chosen. It is the same form, with the same refusals.
+31. Nothing here is sent to the owner of the property or to the customer, and there is no text to copy.
+32. With `PROPERTY_VISITS_ENABLED` or `VISITS_ENABLED` off, or without properties, there is no section, `/api/me` has no `property_visits_enabled`, and the route does not exist (404). What criterion 28 records is recorded anyway, so that turning it on later finds it.
+
 ## To confirm with Luan [R]
+
+- A visit counts only when completed with "Aconteceu"; the ones completed before this change are not counted.
 
 - The hour is required.
 - "Aconteceu" waits for the day of the visit.

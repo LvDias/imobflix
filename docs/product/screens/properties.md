@@ -369,6 +369,16 @@ Rows: main customer (link to the deal), stage, people in charge, value. Open one
 - Not available: "Este imóvel não está disponível. Quando estiver, aqui aparece quem procura um como ele."
 - "Preencha O que procura no cadastro do cliente para ele aparecer aqui. O Imobflix não avisa o cliente."
 
+### "Visitas" †
+
+`../visits.md`, criteria 23 to 32. After "Negócios", also for who reads only the overview; only with `property_visits_enabled` in `/api/me` and `customer:read`. Every text here is new and waits for Luan.
+
+- Beside the title of the section: "3 aconteceram, 1 marcada" †, "1 marcada", "3 aconteceram" ("1 aconteceu"), or what the others say with nothing in them.
+- "Marcar visita", with the property already chosen (`phase-2-agenda.md`).
+- **"Marcadas":** the item of the Agenda, with "Editar" and "Concluir". 20 at a time, "Carregar mais". None: "Nenhuma visita marcada." †
+- **"Que aconteceram":** "3 visitas, de 2 clientes." † ("1 visita, de 1 cliente."), and each line: the customer (link, when the reader may open the record), "26/12/2026 às 10:00", and the deal. The last first, "Carregar mais". None: "Nenhuma visita aconteceu ainda." †
+- Always, at the end: "Conta só as visitas dos clientes que você pode ver, marcadas em Marcar visita e concluídas com Aconteceu." †
+
 ### In an agency (P3, reading)
 
 Nothing here changes an individual account, which never asks for the overview.
