@@ -21,6 +21,7 @@ import {
 } from "../api/use-agenda";
 import { BirthdaysView } from "./birthdays-view";
 import { FollowUpsView } from "./follow-ups-view";
+import { SoundReminders } from "./sound-reminders";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { ViewLink } from "@/components/shared/view-link";
 
@@ -120,6 +121,7 @@ function Agenda({
             </div>
           }
         />
+        <SoundReminders onlyUntilChosen />
         <nav aria-label="Agenda" className="flex border-b large-text:flex-wrap">
           <ViewLink href={{ pathname: "/agenda", query: person === mine ? {} : { responsavel: person } }} active={!showsBirthdays}>
             Follow-ups

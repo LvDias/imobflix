@@ -649,3 +649,50 @@ for (const width of [360, 1280]) {
     await clickLeavingTheField(page, save);
   });
 }
+
+test("a follow-up with an hour is told with one sound on another page, leads to the agenda and does not repeat", async ({ page }) => {
+  await page.addInitScript(() => {
+    const { start } = OscillatorNode.prototype;
+    OscillatorNode.prototype.start = function (when) {
+      document.documentElement.dataset.notes = String(Number(document.documentElement.dataset.notes ?? 0) + 1);
+      start.call(this, when);
+    };
+  });
+  await page.clock.install({ time: new Date(`${day()}T15:00:00Z`) });
+  const row = followUp("proposta", "Enviar a proposta", 0, { due_time: "12:20" });
+  await page.route(/\/api\/follow-ups\?/, (route) =>
+    route.fulfill({ json: { data: [row], meta: { page: 1, per_page: 100, total: 1 } } }),
+  );
+  await page.route(/\/api\/members\?/, (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 100, total: 0 } } }),
+  );
+  await open(page, "/agenda?ver=follow-ups", 360);
+  await page.getByRole("button", { name: "Ativar avisos com som" }).click();
+  await expect(page.getByText("O som tocou agora.")).toBeVisible();
+  await expectAccessible(page, 360);
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Início" }).click();
+  const title = page.getByRole("heading", { level: 1, name: "Início" });
+  await expect(title).toBeFocused();
+  const notes = page.locator("html");
+  await expect(notes).toHaveAttribute("data-notes", "2");
+
+  await page.clock.runFor("10:30");
+  const notice = page.getByText("Daqui a pouco, às 12:20");
+  await expect(notice).toBeVisible();
+  await expect(notes).toHaveAttribute("data-notes", "4");
+  await expect(title).toBeFocused();
+  const way = page.getByRole("link", { name: "Ver na agenda" });
+  expect((await way.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expectAccessible(page, 360);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
+  await page.clock.runFor(30_000);
+  await expect(notice).toHaveCount(0);
+
+  await page.clock.runFor("10:00");
+  await expect(page.getByText("Marcado para 12:20")).toBeVisible();
+  await way.click();
+  await expect(page).toHaveURL("/agenda?ver=follow-ups");
+  await expect(way).toHaveCount(0);
+});

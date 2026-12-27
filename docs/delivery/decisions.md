@@ -2,6 +2,16 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-27 — Reminders of the agenda
+
+**Asked by Luan:** the agenda sends notifications with sound. **Assumed while writing `docs/product/reminders.md`; Luan may revisit:**
+
+- **Off on each device until the person turns it on.** Why: the browser only lets a page sound after a touch, and so nothing new is read for who does not want it.
+- **10 minutes before and at the hour, and up to 30 minutes late.** Nothing for a follow-up without an hour: "Para hoje" already is that notice.
+- **The sound is made in the browser,** with two notes and no file, so there is no licence to keep.
+- **Every tab shows the notice and one makes the sound.** Why: a notice only in a hidden tab would not be seen.
+- **A tab left open reads the list every 5 minutes,** so its session counts as in use. It still ends 90 days after the sign-in.
+
 ## 2026-12-27 — The fee of the rentals goes to Financeiro through a review
 
 **Decided by the product owner:** P4c2 of `rentals-monthly.md` may be built, and comes switched off (`RENTAL_FEES_ENABLED`) until he approves it. P4c3 waits.
@@ -1296,7 +1306,7 @@ Decided by the Maestro; the product owner may review it:
 - **Three columns in `customers.follow_ups`, and not a table of visits.** Why: access, hand-over, merge, erasure, departure, restore and the agenda already work for follow-ups, and a visit needs the same in all of them. A page or a version from before it still shows "Visita: {lugar}". The cost: a visit has one property and no list of its own.
 - **The hour is required, cancelling keeps a trace, and only a visit that happened is of the kind "Visita" in the timeline.** "Aconteceu" waits for the day of the visit.
 - **The switch stops only new visits.** Why: shown as plain follow-ups, the ones already scheduled would lose the property and the note in an edit or in "Remover" and "Desfazer".
-- **No reminder, external calendar or route.** The brief does not ask for them.
+- **No external calendar or route.** The brief does not ask for them. The reminder came later: "Reminders of the agenda", above.
 
 ## 2026-12-27 — A proposal with a state is the record "Proposta" with three more facts
 
