@@ -1,22 +1,31 @@
-import type { ReadyLook } from "../templates/api";
-import { previewBase, templateWords } from "../templates/words";
+import type { Choice, ReadyLook } from "../templates/api";
+import { ownWord, previewBase, templateWords } from "../templates/words";
 
 type PreviewAddress = {
   // Undefined: the template that the site has.
-  ready?: ReadyLook;
+  choice?: Choice;
   base: string;
   // What comes after the base: "", "/imoveis", "/imoveis/casa-im-0042".
   path: string;
 };
 
+const own = new RegExp(`^${ownWord}([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$`);
+
+function choiceOf(word: string): Choice | undefined {
+  const id = own.exec(word)?.[1];
+  if (id) return { template_id: id };
+  const ready = (Object.keys(templateWords) as ReadyLook[]).find((key) => templateWords[key] === word);
+  return ready && { ready };
+}
+
 // The template goes in the path, so that every link of the site keeps it.
 export function readPreviewAddress(pathname: string): PreviewAddress {
   const [word, ...rest] = pathname.slice(previewBase.length + 1).split("/");
-  const ready = (Object.keys(templateWords) as ReadyLook[]).find((key) => templateWords[key] === word);
-  const inside = ready ? rest : [word, ...rest];
+  const choice = choiceOf(word);
+  const inside = choice ? rest : [word, ...rest];
   return {
-    ready,
-    base: ready ? `${previewBase}/${word}` : previewBase,
+    choice,
+    base: choice ? `${previewBase}/${word}` : previewBase,
     path: inside.filter(Boolean).map((part) => `/${part}`).join(""),
   };
 }

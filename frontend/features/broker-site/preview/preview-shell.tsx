@@ -1,21 +1,16 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { CircleCheck, Monitor, Smartphone } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { Monitor, Smartphone } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
-import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText, isStale } from "@/components/shared/failure-text";
-import { isUnconfirmed } from "@/components/shared/form-sheet";
-import { inDoubt } from "@/components/shared/in-doubt";
-import { isStillInDoubt, sayDoubt } from "@/components/shared/lasting-notice";
-import { changeNotSaved } from "@/components/shared/messages";
-import { SaveFailure } from "@/components/shared/save-failure";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { doubt, maybeChanged, mySiteQuery, templatesQuery, useChangeLook, type ReadyLook } from "../templates/api";
+import { SitePlace, useSitePathname } from "../components/site-place";
+import { keyOf, templatesQuery } from "../templates/api";
+import { target, UseTemplate } from "../templates/use-template";
+import { previewBase } from "../templates/words";
 import { readPreviewAddress } from "./address";
 import { PhoneFrame } from "./phone-frame";
 
@@ -24,98 +19,22 @@ const devices = [
   { isPhone: false, label: "Computador", Icon: Monitor },
 ];
 
-const target = "h-11 md:h-9";
-
-function UseTemplate({ ready, barRef, onDone }: { ready: ReadyLook; barRef: React.RefObject<HTMLElement | null>; onDone: () => void }) {
-  const { data: site, refetch } = useQuery(mySiteQuery);
-  const { mutateAsync, isPending, error, reset } = useChangeLook();
-  const isShown = useRef(false);
-  useEffect(() => {
-    isShown.current = true;
-    return () => {
-      isShown.current = false;
-    };
-  }, []);
-
-  if (!site) return null;
-  if (site.look.from.ready === ready && !isPending && !error) {
-    return (
-      <p className="flex items-center gap-1.5 text-sm">
-        <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
-        No seu site
-      </p>
-    );
-  }
-
-  const change = async () => {
-    if (isPending) return;
-    try {
-      await mutateAsync({ version: site.version, ready });
-      if (isShown.current) onDone();
-    } catch (failure) {
-      if (!(failure instanceof Error)) throw failure;
-      if (isUnconfirmed(failure)) inDoubt.add(doubt);
-      // Here the bar says it.
-      if (isShown.current) return;
-      if (isUnconfirmed(failure) || isStillInDoubt(failure, doubt)) sayDoubt(doubt, maybeChanged);
-      else toast.error(isStale(failure) ? changeNotSaved : failureText(failure));
-    }
-  };
-  const button = (
-    <Button className={`${target} aria-disabled:opacity-50`} aria-disabled={isPending}>
-      {isPending ? "Trocando…" : "Usar no meu site"}
-    </Button>
-  );
-  return (
-    <>
-      {site.state === "on" && !isPending ? (
-        <ConfirmDialog
-          trigger={button}
-          title="Usar este modelo agora?"
-          description="O seu site está no ar e muda para quem abrir a partir de agora. Seus textos e imóveis ficam iguais."
-          confirmLabel="Usar agora"
-          destructive={false}
-          onConfirm={() => void change()}
-          headingRef={barRef}
-        />
-      ) : (
-        <Button className={`${target} aria-disabled:opacity-50`} aria-disabled={isPending} onClick={() => void change()}>
-          {button.props.children}
-        </Button>
-      )}
-      {error && (
-        <div className="order-last basis-full">
-          <SaveFailure
-            error={error}
-            // The try without an answer may be what changed it.
-            staleText={isStillInDoubt(error, doubt) ? maybeChanged : undefined}
-            unconfirmed={maybeChanged}
-            keepsTyped="O modelo que você está vendo continua escolhido."
-            onReload={async () => {
-              await refetch({ throwOnError: true });
-              reset();
-              barRef.current?.focus();
-            }}
-          />
-        </div>
-      )}
-    </>
-  );
-}
-
 // Over the whole screen, and not a page without the menu: the notices and what was read stay the same on both sides.
-export function PreviewShell({ children }: { children: React.ReactNode }) {
+// `onClose` is of one that has no address: it goes on in a `SitePlace`, and closing it shows what is behind.
+export function PreviewShell({ onClose, children }: { onClose?: () => void; children: React.ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const { ready, path } = readPreviewAddress(pathname);
+  const place = useContext(SitePlace);
+  const go = place?.go ?? router.push;
+  const { choice, path } = readPreviewAddress(useSitePathname());
   const isWide = useMediaQuery("(min-width: 1024px)");
   const [asksPhone, setAsksPhone] = useState(false);
   const isPhone = isWide && asksPhone;
   const bar = useRef<HTMLDivElement>(null);
   const pages = useRef<HTMLDivElement>(null);
   const { data: templates } = useQuery(templatesQuery);
-  const name = templates?.find(({ look }) => look.from.ready === ready)?.name;
-  const close = () => router.push(ready ? "/meu-site/modelos" : "/meu-site");
+  const all = templates && [...templates.ready, ...templates.own];
+  const name = choice && all?.find(({ look }) => keyOf(look.from) === keyOf(choice))?.name;
+  const close = onClose ?? (() => router.push(choice ? "/meu-site/modelos" : "/meu-site"));
 
   // Each page of the site begins at its top.
   useEffect(() => {
@@ -131,11 +50,19 @@ export function PreviewShell({ children }: { children: React.ReactNode }) {
     // An e-mail is not a page: the router would wait for it, and stop the whole app.
     if (!href || link?.target || !/^[/#]/.test(href)) return;
     event.preventDefault();
-    if (!href.startsWith("#")) return router.push(href);
+    if (!href.startsWith("#")) return go(href);
     // Only in the site: the page behind it has the same "conteudo".
     const place = event.currentTarget.querySelector<HTMLElement>(href);
     place?.focus();
     place?.scrollIntoView();
+  };
+  // Before the links of the router, which would take the person out of a preview without an address.
+  const keep = (event: React.MouseEvent) => {
+    if (!place || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const href = (event.target as Element).closest("a")?.getAttribute("href");
+    if (!href?.startsWith(previewBase)) return;
+    event.preventDefault();
+    go(href);
   };
   const search = (event: React.FormEvent) => {
     const form = event.target as HTMLFormElement;
@@ -143,12 +70,13 @@ export function PreviewShell({ children }: { children: React.ReactNode }) {
     if (event.defaultPrevented || !action) return;
     event.preventDefault();
     const asked = [...new FormData(form)].filter((field): field is [string, string] => typeof field[1] === "string");
-    router.push(`${action}?${new URLSearchParams(asked)}`);
+    go(`${action}?${new URLSearchParams(asked)}`);
   };
 
   const site = (
     <div
       className="contents"
+      onClickCapture={keep}
       onClick={follow}
       onSubmit={search}
       // The dialog would take a Tab inside the frame as one at its end.
@@ -183,7 +111,7 @@ export function PreviewShell({ children }: { children: React.ReactNode }) {
           >
             <Dialog.Title id="titulo-da-previa" asChild>
               <p className="min-w-0 flex-[1_1_16rem] text-sm font-semibold">
-                {ready ? `Prévia${name ? `: ${name}` : ""}. Só você vê.` : "Prévia. Só você vê esta página."}
+                {choice ? `Prévia${name ? `: ${name}` : ""}. Só você vê.` : "Prévia. Só você vê esta página."}
               </p>
             </Dialog.Title>
             {isWide && (
@@ -202,9 +130,9 @@ export function PreviewShell({ children }: { children: React.ReactNode }) {
                 ))}
               </div>
             )}
-            {ready && <UseTemplate key={ready} ready={ready} barRef={bar} onDone={close} />}
+            {choice && <UseTemplate key={keyOf(choice)} choice={choice} headingRef={bar} onDone={close} />}
             <Button variant="outline" className={target} onClick={close}>
-              {ready ? "Fechar" : "Voltar para Meu site"}
+              {choice || onClose ? "Fechar" : "Voltar para Meu site"}
             </Button>
           </div>
           <div ref={pages} className="min-h-0 flex-1 overflow-y-auto">

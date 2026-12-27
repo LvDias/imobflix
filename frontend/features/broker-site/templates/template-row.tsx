@@ -1,32 +1,69 @@
 "use client";
 
 import Link from "next/link";
+import { useRef } from "react";
 import { ClosedSection } from "@/components/shared/folded-section";
 import { Button } from "@/components/ui/button";
 import { useUndoLook, type MySite } from "./api";
 import { TemplateDrawing } from "./template-drawing";
-import { noticeTexts, sayUnreadable } from "./words";
+import { UseTemplate } from "./use-template";
+import { editTemplate, noticeTexts, olderVersion, saveAsTemplate, sayUnreadable } from "./words";
+
+const linkClass = "inline-flex min-h-11 items-center underline md:min-h-0";
 
 // The row "Modelo" of "Meu site".
 export function TemplateRow({ site }: { site: MySite }) {
   const undo = useUndoLook();
-  const notices = site.look_notices.map(({ kind }) => ({ kind, ...noticeTexts[kind] }));
+  const nameRef = useRef<HTMLParagraphElement>(null);
+  const templateId = site.look.from.template_id;
+  const isDeleted = site.own_template_state === "deleted";
+  const notices = site.look_notices.map(({ kind, code }) => {
+    const { text, textOf, link } = noticeTexts[kind];
+    return { kind, code, text: (code && textOf?.(code)) || text, isPhoto: Boolean(textOf), link };
+  });
   return (
     <ClosedSection title="Modelo" summary={site.look_name}>
       <div className="flex flex-wrap items-start gap-4">
         <TemplateDrawing look={site.look} accent={site.accent} className="w-32" />
         <div className="min-w-0 flex-[1_1_14rem] space-y-3">
-          <p className="font-semibold">{site.look_name}</p>
+          <p ref={nameRef} tabIndex={-1} className="font-semibold wrap-anywhere">
+            {site.look_name}
+          </p>
+          {templateId && site.own_template_state === "changed" && (
+            <>
+              <p className="text-sm">{olderVersion}</p>
+              <div className="flex flex-wrap gap-3">
+                <UseTemplate choice={{ template_id: templateId }} headingRef={nameRef} />
+              </div>
+            </>
+          )}
           {site.is_look_unreadable && <p className="text-sm">{sayUnreadable(site.look_name)}</p>}
           {notices.length > 0 && (
             <ul className="space-y-2 text-sm">
-              {notices.map(({ kind, text, link }) => (
+              {notices.map(({ kind, code, text, isPhoto, link }) => (
                 <li key={kind}>
                   {text}{" "}
                   {link && (
-                    <Link href={link.href} className="inline-flex min-h-11 items-center underline md:min-h-0">
+                    <Link href={link.href} className={linkClass}>
                       {link.label}
                     </Link>
+                  )}
+                  {isPhoto && (
+                    <span className="flex flex-wrap gap-x-4">
+                      {templateId && (
+                        <Link href={isDeleted ? saveAsTemplate : editTemplate(templateId)} className={linkClass}>
+                          Escolher outra
+                          <span className="sr-only">
+                            {kind === "opening_photo_left" ? " imagem da abertura" : " imagem da página Contato"}
+                          </span>
+                        </Link>
+                      )}
+                      {code && (
+                        <Link href="/imoveis" className={linkClass}>
+                          Ver imóveis
+                        </Link>
+                      )}
+                    </span>
                   )}
                 </li>
               ))}
@@ -36,6 +73,11 @@ export function TemplateRow({ site }: { site: MySite }) {
             <Button asChild variant="outline" className="h-11 md:h-9">
               <Link href="/meu-site/modelos">Trocar modelo</Link>
             </Button>
+            {isDeleted && (
+              <Button asChild variant="outline" className="h-11 md:h-9">
+                <Link href={saveAsTemplate}>Salvar como modelo</Link>
+              </Button>
+            )}
             {site.has_previous_look && (
               <Button
                 variant="ghost"

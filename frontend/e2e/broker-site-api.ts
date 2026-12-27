@@ -141,18 +141,20 @@ const base: Omit<Site, "address" | "look"> = {
 const firstCover = { images: listings[0].cover.images, listing: { title: listings[0].title, slug: listings[0].slug } };
 const ownPhoto = { images: base.portrait, listing: null };
 const pictures = { portrait: ownPhoto, first_highlight: firstCover };
-const seen = (picture: Schemas["SitePictureSourceDto"] | null) => picture && pictures[picture.source];
+const seen = (picture?: Schemas["SitePictureSourceDto"] | null): Site["look"]["opening"]["picture"] => {
+  if (!picture) return null;
+  if (picture.source !== "photo") return pictures[picture.source];
+  // The key of the examples is "IM-0042-0".
+  const from = listings.find(({ code }) => picture.key.startsWith(`${code}-`));
+  return from ? { images: photo(from.code, Number(picture.key.split("-").at(-1))).images, listing: { title: from.title, slug: from.slug } } : null;
+};
 // As the API answers when nothing of the template is missing.
-const looks = Object.fromEntries(
-  templates.map(({ look }): [string, Site["look"]] => [
-    look.from.ready,
-    {
-      opening: { size: look.opening.size, picture: seen(look.opening.picture) },
-      home: look.home.map((part) => (part.block === "highlights" ? { block: part.block, size: part.size } : part)),
-      contact_page: { picture: seen(look.contact_page.picture) },
-    },
-  ]),
-);
+const shownLook = (look: Schemas["SiteArrangementDto"]): Site["look"] => ({
+  opening: { size: look.opening.size, picture: seen(look.opening.picture) },
+  home: look.home.map((part) => (part.block === "highlights" ? { block: part.block, size: part.size } : part)),
+  contact_page: { picture: seen(look.contact_page.picture) },
+});
+const looks = Object.fromEntries(templates.map(({ look }): [string, Site["look"]] => [String(look.from.ready), shownLook(look)]));
 
 const sites: Record<string, { listings: Listing[]; site?: Partial<Site> }> = {
   "ana-exemplo": { listings },
@@ -237,4 +239,12 @@ export function answerOf({ pathname, searchParams }: URL): { status: number; bod
     highlights: { are_chosen: highlights.are_chosen && all.length > 0, listings: all.slice(0, look === looks.portrait ? 3 : 6).map(asCard) },
   };
   return { status: 200, body: { data } };
+}
+
+/** The first example, in an own arrangement or in one that is still being made. */
+export function siteIn({ look, accent }: Schemas["PreviewSiteDraftBody"]): { data: Site } {
+  const { body } = answerOf(new URL("http://localhost/api/public/sites/ana-exemplo"));
+  const { data } = body as { data: Site };
+  const upTo = look.home.flatMap((part) => (part.block === "highlights" ? [part.up_to] : []))[0] ?? 0;
+  return { data: { ...data, accent, look: shownLook(look), highlights: { ...data.highlights, listings: data.highlights.listings.slice(0, upTo) } } };
 }

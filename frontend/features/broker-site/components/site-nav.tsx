@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import type { SiteLinks } from "../links";
+import { useSitePathname } from "./site-place";
 
 export function SiteNav({ links }: { links: Pick<SiteLinks, "about" | "contact"> & { list: string } }) {
-  const path = usePathname();
+  const path = useSitePathname();
   const pages = [
     { href: links.list, label: "Imóveis" },
     { href: links.about, label: "Sobre" },
