@@ -124,6 +124,7 @@ pub fn log(
         rental_fees = of_properties(auth.rental_months_enabled && auth.rental_fees_enabled),
         agency_properties = of_properties(auth.agency_properties_enabled),
         contract_templates = on(auth.contract_templates_enabled),
+        contract_extra_fields = on(auth.contract_templates_enabled && auth.contract_extra_fields_enabled),
         agency_creation = on(auth.agency_creation_enabled),
         departures = on(auth.departures_enabled),
         departure_packages = on(departures.packages),

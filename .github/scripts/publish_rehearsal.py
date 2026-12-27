@@ -48,10 +48,10 @@ MUST_HAVE_ROWS = {
     "customers.deal_checklist_items", "customers.activities", "customers.follow_ups", "finance.books", "finance.accounts",
     "finance.categories", "finance.entries", "finance.transfers", "finance.commissions",
 }
-# The answer leaves out the last seven while they are off.
+# The answer leaves out the last eight while they are off.
 SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled",
             "rental_fees_enabled", "contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled", "site_enabled",
-            "catalogue_enabled", "ad_texts_enabled", "property_match_enabled")
+            "catalogue_enabled", "ad_texts_enabled", "property_match_enabled", "contract_extra_fields_enabled")
 
 
 def use_version(folder, image):

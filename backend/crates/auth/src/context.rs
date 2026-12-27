@@ -65,6 +65,7 @@ pub struct AuthConfig {
     pub rental_fees_enabled: bool,
     pub agency_properties_enabled: bool,
     pub contract_templates_enabled: bool,
+    pub contract_extra_fields_enabled: bool,
     pub visits_enabled: bool,
     pub account_balances_enabled: bool,
     pub property_match_enabled: bool,
@@ -249,6 +250,11 @@ impl AuthContext {
 
     pub fn contract_templates_enabled(&self) -> bool {
         self.config.contract_templates_enabled
+    }
+
+    /// They are fields of the templates, and do not exist without them.
+    pub fn contract_extra_fields_enabled(&self) -> bool {
+        self.contract_templates_enabled() && self.config.contract_extra_fields_enabled
     }
 
     pub fn creci_review_enabled(&self) -> bool {

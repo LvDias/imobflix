@@ -81,6 +81,7 @@ struct SessionState {
     rental_fees_enabled: bool,
     agency_properties_enabled: bool,
     contract_templates_enabled: bool,
+    contract_extra_fields_enabled: bool,
     visits_enabled: bool,
     account_balances_enabled: bool,
     property_match_enabled: bool,
@@ -133,6 +134,7 @@ pub fn router(context: &AuthContext) -> Router {
         rental_fees_enabled: context.rental_fees_enabled(),
         agency_properties_enabled: context.agency_properties_enabled(),
         contract_templates_enabled: context.contract_templates_enabled(),
+        contract_extra_fields_enabled: context.contract_extra_fields_enabled(),
         visits_enabled: context.config.visits_enabled,
         account_balances_enabled: context.config.account_balances_enabled,
         property_match_enabled: context.config.property_match_enabled,
@@ -295,6 +297,8 @@ struct CurrentUserDto {
     property_match_enabled: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     proposals_enabled: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    contract_extra_fields_enabled: bool,
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<OwnWorkspaceDto>,
@@ -329,6 +333,7 @@ impl CurrentUserDto {
             rental_fees_enabled: false,
             can_register_properties,
             contract_templates_enabled: false,
+            contract_extra_fields_enabled: false,
             own_account_invitations_closed: false,
             site_enabled: false,
             catalogue_enabled: false,
@@ -552,7 +557,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -599,6 +604,7 @@ async fn get_current_user(
     let catalogue_enabled = is_let_in(Some(&state.catalogue_accounts));
     let data = CurrentUserDto {
         contract_templates_enabled: state.contract_templates_enabled,
+        contract_extra_fields_enabled: state.contract_extra_fields_enabled,
         own_account_invitations_closed,
         site_enabled,
         catalogue_enabled,
