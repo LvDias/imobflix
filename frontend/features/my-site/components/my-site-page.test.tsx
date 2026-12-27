@@ -286,6 +286,7 @@ describe("the page after it", () => {
     await click("Ligar");
     expect(await screen.findByText("No ar")).toBeInTheDocument();
     expect(screen.queryByText("Ninguém vê o seu site.")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Estado do site" })).toHaveFocus());
   });
 
   it("keeps the doubt in sight while the state is the same", async () => {

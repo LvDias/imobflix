@@ -2,7 +2,7 @@
 
 import { CircleCheck, CircleOff, ExternalLink, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
 import { CopyButton } from "@/components/shared/copy-button";
@@ -36,8 +36,14 @@ export function SiteState(props: StateProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const moreId = useId();
   const [isOpen, setOpen] = useState(false);
+  const lastState = useRef(site.state);
   const isOff = site.state === "off";
   const missing = missingToTurnOn(site, siteForm, broker);
+  // After a lost answer the state changes by a reading, and takes with it the button that had the focus.
+  useEffect(() => {
+    if (lastState.current !== site.state && document.activeElement === document.body) headingRef.current?.focus();
+    lastState.current = site.state;
+  }, [site.state]);
   return (
     <section aria-labelledby="estado-do-site">
       <Card className="gap-4 p-4">
