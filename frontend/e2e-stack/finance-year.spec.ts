@@ -119,6 +119,7 @@ test("both books are kept on the screens, and every total matches the count by h
     await form.getByLabel("Valor em reais").fill("150,00");
     await form.getByLabel("Descrição").fill("Placa de venda");
     await form.getByLabel("Data", { exact: true }).fill("2026-10-10");
+    await button(page, "Continuar").click();
     await form.getByLabel("Livro pessoal de onde saiu (opcional)").selectOption("Pessoal");
     await expect(form.getByText("O gasto também aparece em Pessoal, na categoria Empresa.")).toBeVisible();
     await button(page, "Salvar").click();

@@ -235,10 +235,16 @@ for (const width of [360, 1280]) {
 
       await button(page, "Mais ações").click();
       await button(page, "Gasto pago com dinheiro pessoal").click();
+      const personal = sheet(page, "Gasto pago com dinheiro pessoal");
+      await personal.getByLabel("Valor em reais").fill("50,00");
+      await personal.getByLabel("Descrição").fill("Placa");
+      await personal.getByLabel("Categoria do gasto").selectOption({ label: "Marketing" });
+      await check(page);
+      await personal.getByRole("button", { name: "Continuar" }).click();
       await page.getByLabel("Livro pessoal de onde saiu (opcional)").selectOption("pessoal");
       await expect(page.getByText("O gasto também aparece em Pessoal, na categoria Empresa.")).toBeVisible();
       await check(page);
-      await sheet(page, "Gasto pago com dinheiro pessoal").getByRole("button", { name: "Cancelar" }).click();
+      await personal.getByRole("button", { name: "Cancelar" }).click();
       await button(page, "Descartar").click();
 
       await button(page, "Retirada para Pessoal").click();

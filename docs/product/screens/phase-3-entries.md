@@ -133,6 +133,7 @@ Two steps (`FormSteps`, as in `properties.md`, section 2), sent once at the end:
 
 Title "Gasto pago com dinheiro pessoal". Text: "Cria um gasto da empresa e um aporte seu, do mesmo valor. O saldo da empresa não muda."
 
+- Two steps, as in the transfer: "O gasto" † with the text above, "Valor", "Descrição", "Data", "Categoria do gasto" and its subcategory; "Livro pessoal e situação" † with the rest. "Categoria do aporte" is in the second, only when the suggested one is gone.
 - Fields: "Valor", "Descrição", "Data", "Categoria do gasto", "Subcategoria (opcional)", "Situação" (starts Efetivado), "Observação (opcional)". No account or card of the company: none was used.
 - **"Livro pessoal de onde saiu (opcional)"** (criterion 35): select with the PF books the person sees and "Não informar", the start value. Not rendered without a PF book. With one chosen: "O gasto também aparece em {livro}, na categoria Empresa."
 - With "Não informar", above the button: "O aporte aparece em Conciliação, para você parear com o livro pessoal."

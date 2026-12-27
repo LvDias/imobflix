@@ -428,7 +428,20 @@ describe("expense paid with personal money", () => {
     await type("Valor em reais", "187,45");
     await type("Descrição", "Placa");
     await choose("Categoria do gasto", "Marketing");
+    await goOn("Livro pessoal e situação");
   };
+
+  it("asks for the expense first, and keeps it on the way back", async () => {
+    await openPersonal();
+    await press("Continuar");
+    expect(await screen.findByText("Escolha uma categoria.")).toBeVisible();
+    await fill();
+    expect(screen.getByLabelText("Descrição")).not.toBeVisible();
+    await press("Voltar");
+    expect(screen.getByLabelText("Descrição")).toBeVisible();
+    expect(screen.getByLabelText("Descrição")).toHaveValue("Placa");
+    expect(scene.sent).toEqual([]);
+  });
 
   it("creates expense and contribution, without a personal book", async () => {
     await openPersonal();

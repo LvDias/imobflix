@@ -71,6 +71,7 @@ test("personal money saved before the lists of the personal book arrive is saved
   await form.getByLabel("Valor em reais").fill("50,00");
   await form.getByLabel("Descrição").fill("Placa");
   await form.getByLabel("Data", { exact: true }).fill("2026-10-05");
+  await form.getByRole("button", { name: "Continuar" }).click();
   await form.getByLabel("Livro pessoal de onde saiu (opcional)").selectOption("Pessoal");
   await held;
   await form.locator("button[type=submit]").click();

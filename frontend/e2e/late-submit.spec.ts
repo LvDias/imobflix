@@ -152,9 +152,10 @@ const forms: Form[] = [
       await sheet.getByLabel("Valor em reais").fill("50,00");
       await sheet.getByLabel("Descrição").fill("Placa");
       await sheet.getByLabel("Data", { exact: true }).fill("2026-12-05");
+      await sheet.getByRole("button", { name: "Continuar" }).click();
       await sheet.getByLabel("Livro pessoal de onde saiu (opcional)").selectOption("pessoal");
     },
-    edit: (sheet) => sheet.getByLabel("Valor em reais").fill("70,00"),
+    edit: (sheet) => sheet.getByLabel("Observação (opcional)").fill("Outra"),
   },
   {
     name: "missing side",
