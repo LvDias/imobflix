@@ -31,7 +31,7 @@ export function FeeList({ fees, ...props }: Props & { fees: RentalFee[] }) {
 
 function FeeCard({ fee, headingRef, onConfirm }: Props & { fee: RentalFee }) {
   const { rowRef, take, pending } = useReviewStep<HTMLLIElement>(headingRef, "Taxas de aluguel");
-  const { status, amount, confirmed_amount, happened_on, book } = fee;
+  const { status, amount, confirmed_amount, happened_on, book, entry_on } = fee;
   return (
     <li ref={rowRef} tabIndex={-1} className="space-y-3 rounded-xl border bg-card p-4 text-sm">
       <div className="space-y-1">

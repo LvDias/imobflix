@@ -7233,8 +7233,8 @@ export interface components {
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             properties_enabled: boolean;
-            rental_fees_enabled: boolean;
             proposals_enabled?: boolean;
+            rental_fees_enabled: boolean;
             rental_months_enabled: boolean;
             site_enabled?: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
