@@ -383,6 +383,16 @@ async fn a_reservation_in_force_keeps_what_it_is_of(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(open, 0);
+    let restoration = format!("{uri}/restoration");
+    api.ok(&ana, "POST", &restoration, Value::Null).await;
+    let history = format!("{second}/history");
+    let history = api.ok(&ana, "GET", &history, Value::Null).await;
+    assert_eq!(history[0]["kind"], "released");
+    assert_eq!(history[0]["changed_by"]["name"], "Ana Inventada");
+    assert_ne!(history[0]["from_ends_at"], Value::Null);
+    let first = format!("{first}/history");
+    let first = api.ok(&ana, "GET", &first, Value::Null).await;
+    assert_eq!(first[0]["kind"], "restored", "it had no reservation");
 }
 
 #[sqlx::test(migrations = false)]

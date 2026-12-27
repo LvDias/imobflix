@@ -571,7 +571,7 @@ impl DevelopmentRepository for PostgresDevelopmentRepository {
         }
         if change.kind == DevelopmentEventKind::Removed {
             let ids = (after.workspace_id, after.id);
-            close_reservations(&mut tx, self.deals.as_ref(), ids).await?;
+            close_reservations(&mut tx, self.deals.as_ref(), ids, change.member_id).await?;
         }
         if let Some((previous, _)) = chosen {
             sqlx::query(

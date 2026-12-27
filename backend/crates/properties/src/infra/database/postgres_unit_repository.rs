@@ -588,12 +588,22 @@ impl UnitRepository for PostgresUnitRepository {
 }
 
 /// Removing a development closes what expired in it, and is refused while a deal that goes on has a unit of it.
-/// The development is locked.
+/// The development is locked. Its units come before their reservations, as when a customer is erased.
 pub async fn close_reservations(
     conn: &mut PgConnection,
     deals: &dyn ReservedDeals,
     (workspace_id, development_id): (Uuid, Uuid),
+    member_id: Uuid,
 ) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "SELECT 1 FROM properties.units u WHERE u.workspace_id = $1 AND u.development_id = $2 \
+         AND EXISTS (SELECT 1 FROM properties.unit_reservations r WHERE r.workspace_id = u.workspace_id \
+         AND r.unit_id = u.id AND r.closed_at IS NULL) ORDER BY u.id FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(development_id)
+    .execute(&mut *conn)
+    .await?;
     let in_time: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "SELECT r.deal_id, r.unit_id FROM properties.unit_reservations r JOIN properties.units u \
          ON u.workspace_id = r.workspace_id AND u.id = r.unit_id \
@@ -618,12 +628,17 @@ pub async fn close_reservations(
         ));
     }
     sqlx::query(
-        "UPDATE properties.unit_reservations r SET closed_at = now(), closed_as = 'released' \
+        "WITH closed AS (UPDATE properties.unit_reservations r SET closed_at = now(), closed_as = 'released' \
          FROM properties.units u WHERE u.workspace_id = r.workspace_id AND u.id = r.unit_id \
-         AND r.workspace_id = $1 AND u.development_id = $2 AND r.closed_at IS NULL",
+         AND r.workspace_id = $1 AND u.development_id = $2 AND r.closed_at IS NULL \
+         RETURNING r.unit_id, r.ends_at) \
+         INSERT INTO properties.unit_history (id, workspace_id, unit_id, kind, from_ends_at, \
+         changed_by_member_id, changed_at) \
+         SELECT gen_random_uuid(), $1, unit_id, 'released', ends_at, $3, now() FROM closed",
     )
     .bind(workspace_id)
     .bind(development_id)
+    .bind(member_id)
     .execute(conn)
     .await?;
     Ok(())
