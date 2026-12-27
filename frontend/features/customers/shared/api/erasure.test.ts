@@ -1,6 +1,29 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { dropPersonalData, type Erasure } from "./erasure";
+import { tellMemberIsGone } from "@/components/shared/member-is-gone";
+import { departed, dropPersonalData, onErasure, type Erasure } from "./erasure";
+
+it("forgets in this tab who left the team, where the browser refuses the channel between tabs", () => {
+  vi.stubGlobal(
+    "BroadcastChannel",
+    class {
+      constructor() {
+        throw new DOMException("Denied", "SecurityError");
+      }
+    },
+  );
+  const forget = vi.fn();
+  const stop = onErasure(forget);
+  try {
+    tellMemberIsGone();
+    expect(forget).toHaveBeenCalledExactlyOnceWith(departed);
+    stop();
+    tellMemberIsGone();
+    expect(forget).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 const personal = [
   ["customers", "contacts"],
