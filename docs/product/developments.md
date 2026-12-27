@@ -1,6 +1,6 @@
 # Developments (launches): P7
 
-**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner. P7b is only rules, for now.** P7a3 was added on 2026-12-27, and its texts and legal points wait for review. It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
+**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner.** P7a3 was added on 2026-12-27, and its texts and legal points wait for review. **P7b is approved to build since 2026-12-27, switched off by `DEVELOPMENT_UNITS_ENABLED` until the product owner approves what he sees.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
 
 Goal: a broker who sells launches stops typing the development, the floor plan and the price in each deal, and does not quote a price list that is no longer valid.
 
@@ -156,6 +156,8 @@ Tests: the numbers of 53 and 59; one installment; the most there may be; who onl
 
 ## P7b. Units and reservations
 
+Only with `DEVELOPMENT_UNITS_ENABLED` on, which counts only beside `PROPERTIES_ENABLED` and `DEVELOPMENTS_ENABLED`. Off, nothing of it shows and its routes answer 404; a deal that already has a unit keeps it, and what erases, exports and comes back goes on as below.
+
 **The name of the customer never appears** in a 409, on Início, in the history of the unit, in the audit nor in the refusal to remove. Who may see the deal opens it from there.
 
 ### Units
@@ -168,11 +170,17 @@ Tests: the numbers of 53 and 59; one installment; the most there may be; who onl
 
 36. A reservation is of **one unit and one open deal,** and through the deal it has the customer: there is no name, telephone nor free text in it. A deal has one at a time. It says what the developer confirmed: the screen warns "Isto não reserva na construtora. Registre aqui depois que ela confirmar." †
 37. **The end is required:** day and time, in the future, in `America/Sao_Paulo`, with no suggested term, because each developer has its own [L]. "Renovar" † gives a new end, and the history keeps both.
-38. **Two at the same time:** the database accepts one open reservation per unit. The second person gets 409, "Esta unidade acabou de ser reservada." †, with nothing written and the current situation on the screen. Test: 20 simultaneous requests give one reservation and 19 refusals. Other interested deals may stay linked to the unit, without a queue and without an order.
+38. **Two at the same time:** the database accepts one open reservation per unit. The second person gets 409, "Esta unidade acabou de ser reservada." †, with nothing written and the current situation on the screen. Test: 20 simultaneous requests give one reservation and 19 refusals. Other interested deals may stay linked to the unit, without a queue and without an order. Before the registration of the development is typed, the reservation asks for one more confirmation (7) **[confirmar]**.
 39. **At the end, nothing is released in silence** [R, Q2]. The unit shows "Reserva vencida" † and asks for "Renovar", "Liberar" or "Vendida". Meanwhile it does not block: a new reservation for another deal is accepted and closes the expired one in the same write. No routine is needed, because expired is read from the time.
     - The same happens when the deal was lost, removed or left without that unit: "O negócio desta reserva não está mais aberto." †
     - Notice on Início from 24 hours before the end, and after it until somebody answers. No e-mail.
 40. **Selling.** Closing the deal does not change the unit: the page offers "Marcar como vendida" †, as in P 30. It closes the reservation of that deal. With a reservation in force for another deal, it is refused (409) until that one is released. Closing a deal whose unit is reserved for another one warns and does not block, because it records what already happened. The warning does not say whose it is.
+
+**Who may do what:** seeing units asks for `property:read`; registering, correcting, checking and selling, `property:write`; removing and restoring, as a development; reserving, renewing and releasing, `property:write` and `customer:write`, with a deal that the person sees. The reservation shows its deal only to who may see it, and to the others only that it exists and until when.
+
+**Out of P7b: a second buyer in the reservation.** The deal already takes several buyers, but the unit has no buyer of its own, and what to do when only one of two asks to be erased is for the lawyer (41) **[confirmar]**. Nothing about it is built.
+
+**Not reachable today:** developments are only in individual accounts, so no other person of an agency sees a unit, no broker leaves with one and no request of T5 finds one. The code asks who sees the deal all the same, and opening developments to agencies has to look at it again.
 
 ## What erases, exports, joins and comes back
 

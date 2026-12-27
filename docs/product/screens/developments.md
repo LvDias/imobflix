@@ -1,6 +1,6 @@
-# Developments, P7a and P7a2: development, floor plans, price list, images, deal
+# Developments, P7a, P7a2 and P7b: development, floor plans, price list, images, deal
 
-Source: `docs/product/developments.md`, criteria 1 to 32 and 45 to 50, and P7a3, criteria 51 to 61. **P7a and P7a2 approved to build by the product owner on 2026-12-25.** Uses `properties.md` of this folder (list, registering, record, "Fotos", linking a deal) and `phase-2-shared.md` (editing by section, `FormSheet`, 409, common states): **what is not said here is as there.** Every text is new and waits for review; **[confirmar]** as in the spec. Units, reservations and files are not rendered, not even as "em breve".
+Source: `docs/product/developments.md`, criteria 1 to 32 and 45 to 50, and P7a3, criteria 51 to 61. **P7a and P7a2 approved to build by the product owner on 2026-12-25.** Uses `properties.md` of this folder (list, registering, record, "Fotos", linking a deal) and `phase-2-shared.md` (editing by section, `FormSheet`, 409, common states): **what is not said here is as there.** Every text is new and waits for review; **[confirmar]** as in the spec. Files are not rendered, not even as "em breve", and neither are units and reservations (P7b, criteria 33 to 40) while `DEVELOPMENT_UNITS_ENABLED` is off.
 
 With `DEVELOPMENTS_ENABLED` or `PROPERTIES_ENABLED` off, in an agency, or without `property:read`: no tab, no block in the deal nor on Início, no request, and the address answers as the one of a property does. A deal already linked keeps its link while the flag is off: saving it does not drop the development, and "Ligar a um imóvel" there shows the refusal of the API, which does not name the development.
 
@@ -248,7 +248,43 @@ One `FormSheet`, in steps, each with its heading, which takes the focus, "Contin
 
 **"Empreendimentos removidos"** (`/imoveis/empreendimentos/removidos`): as "Imóveis removidos". "Nenhum empreendimento removido". Toast "Empreendimento restaurado." with "Abrir".
 
+### "Unidades" (P7b, every text †)
+
+After "Plantas e preços". Under the title, always: "A situação oficial é a da construtora." Header button: "Adicionar unidade", only with a floor plan; without one, "Cadastre uma planta para adicionar unidades."
+
+- **One card per unit,** 20 per page: "Bloco A · Unidade 101", floor and floor plan, its price ("Preço da planta" when it has none of its own), and the badge: "Disponível" with "Conferida em 27/12/2026", "Reservada" with "Até 05/01/2027 às 14:00", "Reserva vencida" with "Venceu em 05/01/2027 às 14:00", "Vendida". When the deal ended first: "O negócio desta reserva não está mais aberto."
+- **The action that the situation asks for is a button,** and the others are in "Mais ações": available, "Marcar como conferida hoje"; reserved, "Ver negócio" (only who sees it); expired or without an open deal, "Renovar" (only with the deal open), "Liberar" and "Marcar como vendida"; sold, "Desfazer venda". Always there: "Editar", "Histórico", "Remover".
+- **A reservation starts in the deal,** where the customer is. The unit says "Para reservar, abra o negócio e escolha esta unidade."
+- "Adicionar unidade": "Bloco ou torre (se tiver)", "Número da unidade", "Andar (se tiver)", "Planta", "Preço só desta unidade (se tiver)". Help of the number: "Não escreva o nome do cliente." Repeated: "Já existe uma unidade com este bloco e número."
+- "Liberar": "Liberar a reserva?", "A unidade volta a ficar disponível aqui. Avise a construtora." "Marcar como vendida": "Marcar a unidade como vendida?", "Vale para venda feita por você ou por outra pessoa." With a reservation in force: "Esta unidade está reservada. Libere a reserva antes de marcar como vendida."
+- "Remover": "Remover a unidade?", "Dá para restaurar em Unidades removidas." Below the list, "Unidades removidas", with "Restaurar".
+- "Histórico": day, time, what changed and who; whoever left has no name. A renewal says both ends.
+
+| State | Content |
+|---|---|
+| Empty | "Nenhuma unidade ainda", "Cadastre só as unidades que você está negociando." |
+| Error | "Não foi possível carregar as unidades." + "Tentar novamente" |
+| 409 | "Esta unidade acabou de ser reservada." or the shared one, and the list is read again |
+
+| Badge | Icon | Tone |
+|---|---|---|
+| Disponível | `CircleCheck` | success |
+| Reservada | `Clock` | warning |
+| Reserva vencida | `TriangleAlert` | warning |
+| Vendida | `CircleOff` | muted |
+
 ## 4. In the deal
+
+### "Unidade" (P7b, every text †)
+
+Inside "Imóvel e valores", under the floor plan, only with one linked:
+
+- Without a unit: "Unidade não escolhida." and "Escolher unidade", a sheet with radios of the units of that floor plan, each with its situation, and "Nenhuma": "Salvar". A sold one cannot be chosen.
+- With one: its name, the situation, and by it "Reservar" (available or with a reservation that ended), "Renovar" and "Liberar" (reserved for this deal), or "Reservada para outro negócio." with nothing about it. "Trocar unidade" goes on there.
+- **"Reservar unidade":** "Isto não reserva na construtora. Registre aqui depois que ela confirmar.", "Reservada até": day and time, empty. "Informe o dia e a hora.", "Escolha um dia e uma hora que ainda não passaram." Without the registration of the development, a checkbox: "O registro de incorporação não foi informado. Já conferi com a construtora que a unidade pode ser reservada." **[confirmar]** Toast "Reserva registrada."
+- **"Renovar reserva":** the same field and "Hoje vale até 05/01/2027 às 14:00."
+- Changing the unit of a deal with a reservation: "A reserva da unidade anterior continua até alguém liberar."
+- **Closing:** when the unit is reserved for another deal, "Esta unidade está reservada para outro negócio." It does not block. The toast then has "Ver empreendimento"; the closed deal shows "Marcar como vendida" beside its unit.
 
 ### "Imóvel e valores"
 
@@ -281,8 +317,9 @@ Without a floor plan, the sheet says in its place: "Planta não escolhida. Você
 ## 5. Início, Auditoria and privacy
 
 - **"Tabelas de preços vencendo ou vencidas" (n),** after the authorizations, the first 5: name as link, "Vence em 31/01/2027" or "Venceu em 31/01/2027". From 5 days before the last day; it leaves with a newer list. "Ver empreendimentos" †, or "Ver empreendimentos (mais 4)" †, opens the whole list, which marks only the ones that ended. Loading and failing show nothing.
-- **Auditoria:** "Empreendimento", "Construtora", "Planta", "Tabela de preços" and "Imagem de empreendimento", also for the image of a floor plan. A new order of the images shows as a change of the development or of the floor plan.
-- **Anonimizar:** no new block. A development is not the person's, and the deal keeps the copied text as today. **Exportar dados** says "Os negócios vão com o empreendimento e a planta." † The developer is not in that file. The private notes of a development never go in it.
+- **"Reservas para responder" (n)** (P7b, †), after the price lists, the first 5: name of the unit and of the development as link, "Vence em 05/01/2027 às 14:00", "Venceu em 05/01/2027 às 14:00" or "O negócio desta reserva não está mais aberto." From 24 hours before the end until somebody answers. Never the customer.
+- **Auditoria:** "Empreendimento", "Construtora", "Planta", "Unidade", "Reserva", "Tabela de preços" and "Imagem de empreendimento", also for the image of a floor plan. A new order of the images shows as a change of the development or of the floor plan.
+- **Anonimizar** (P7b, †): "Unidades que saem do negócio (n)", with the name of each unit and of its development, and "Reservas que perdem o negócio: 2." In P7a, no new block. A development is not the person's, and the deal keeps the copied text as today. **Exportar dados** says "Os negócios vão com o empreendimento e a planta." † The developer is not in that file. The private notes of a development never go in it.
 
 ## Keyboard and screen readers
 
