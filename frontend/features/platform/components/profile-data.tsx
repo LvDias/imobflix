@@ -8,7 +8,7 @@ import { states } from "@/lib/states";
 import type { CreciCase } from "../api/use-checks";
 import { useMemoryPhoto } from "../api/use-memory-photo";
 import { useArea } from "./area-context";
-import { typeOf } from "./check-texts";
+import { hasStatus, tooManyPhotos, typeOf } from "./check-texts";
 
 export function ProfileData({ title, check }: { title: string; check: CreciCase }) {
   const { type, ending } = check.document;
@@ -49,32 +49,34 @@ export function ProfileData({ title, check }: { title: string; check: CreciCase 
   );
 }
 
+const notOpened = "A foto do perfil não abriu.";
+
 function ProfilePhoto({ userId, name }: { userId: string; name: string }) {
   const { ask } = useArea();
   const { address, read } = useMemoryPhoto();
-  const [hasFailed, setHasFailed] = useState(false);
+  const [failure, setFailure] = useState<string>();
   const load = useCallback(async () => {
     try {
       const params = { path: { user_id: userId } };
       await read((signal) =>
         ask(() => api.GET("/api/platform/creci-checks/{user_id}/photo", { params, parseAs: "blob", signal })),
       );
-    } catch {
-      setHasFailed(true);
+    } catch (error) {
+      setFailure(hasStatus(error, 429) ? tooManyPhotos(error) : notOpened);
     }
   }, [ask, read, userId]);
   // Not a query: its cache would keep the photo.
   useEffect(() => void load(), [load]);
 
-  if (hasFailed) {
+  if (failure) {
     return (
       <div role="status" className="space-y-2 text-sm">
-        <p>A foto do perfil não abriu.</p>
+        <p>{failure}</p>
         <Button
           variant="outline"
           className="h-11 md:h-9"
           onClick={() => {
-            setHasFailed(false);
+            setFailure(undefined);
             void load();
           }}
         >
@@ -90,7 +92,7 @@ function ProfilePhoto({ userId, name }: { userId: string; name: string }) {
       src={address}
       alt={`Foto do perfil de ${name}`}
       className="size-40 rounded-md border object-cover print:hidden"
-      onError={() => setHasFailed(true)}
+      onError={() => setFailure(notOpened)}
     />
   );
 }
