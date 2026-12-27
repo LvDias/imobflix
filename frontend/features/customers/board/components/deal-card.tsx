@@ -11,17 +11,19 @@ import type { DealCard as Deal } from "../api/use-deals";
 import { DealDetails, highlightBorder, Highlights } from "./deal-details";
 import { stageHeadingId } from "./focus-deal";
 
-export function MoveButton({ deal, onMove }: { deal: Deal; onMove: (deal: Deal) => void }) {
+// `compact`: in a card, where from `md` only the icon shows.
+export function MoveButton({ deal, compact = false, onMove }: { deal: Deal; compact?: boolean; onMove: (deal: Deal) => void }) {
   return (
     <Button
-      variant="outline"
+      variant={compact ? "ghost" : "outline"}
       data-control="mover"
-      className="relative h-11 md:h-9"
+      className={cn("relative h-11 md:h-9", compact && "md:w-9 md:has-[>svg]:px-0")}
       aria-label={`Mover negócio de ${deal.customer.name}`}
+      title={compact ? "Mover" : undefined}
       onClick={() => onMove(deal)}
     >
       <ArrowRightLeft aria-hidden />
-      Mover
+      <span className={cn(compact && "md:hidden")}>Mover</span>
     </Button>
   );
 }
@@ -84,11 +86,12 @@ export function DealCard({
           ended={ended}
           hidesAssignees={hidesAssignees}
           actions={
-            <div className="ml-auto flex gap-2">
+            <div className="-mr-1.5 -mb-1.5 ml-auto flex gap-1">
               {handle && (
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="icon"
+                  title="Arrastar"
                   data-control="handle"
                   className="relative hidden cursor-grab md:inline-flex"
                   aria-label={`Arrastar negócio de ${customer.name}`}
@@ -97,7 +100,7 @@ export function DealCard({
                   <GripVertical aria-hidden />
                 </Button>
               )}
-              <MoveButton deal={deal} onMove={onMove} />
+              <MoveButton deal={deal} compact onMove={onMove} />
             </div>
           }
         />
