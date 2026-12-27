@@ -402,7 +402,7 @@ catalogue.blocks                            only read by the API
 | Variable | Effect |
 |---|---|
 | `CATALOGUE_ENABLED` | needs `PROPERTIES_ENABLED`. Off: routes 404, nothing on screen and no released address opens; back on, the ones whose date did not pass open again (criterion 29). What was stored is still refreshed, closed, erased and restored |
-| `CATALOGUE_WORKSPACES` | the accounts of the list, separated by commas, each as `id:UF-number`, for example `…:GO-00000`, with the CRECI that our team looked at. **An account whose CRECI is not the one of its item does not take part:** the profile is typed by the person. Empty: none. **`*` is refused, and the API does not start with it,** until release 5 is on. The same CRECI in two accounts is refused too: one of the two was not checked. An account enters after the steps of S 50, without opening the card |
+| `CATALOGUE_WORKSPACES` | the accounts of the list, separated by commas, each as `id:UF-number`, for example `…:GO-12345`, with the CRECI that our team looked at. A number of only zeros is refused. **An account whose CRECI is not the one of its item does not take part:** the profile is typed by the person. Empty: none. **`*` is refused, and the API does not start with it,** until release 5 is on. The same CRECI in two accounts is refused too: one of the two was not checked. An account enters after the steps of S 50, without opening the card |
 | the five of criterion 31 | the numbers to begin with |
 
 ### Personal data
@@ -548,7 +548,9 @@ Beside the rules above, which are criteria too:
 |---|---|
 | Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction, and whether a barred CRECI takes part (it does not) | C, with the check of the CRECI of release 5 |
 | The consumer of `property.offer_closed` runs also with `CATALOGUE_ENABLED` off: a property is removed and erased all the same, and an event left there holds the erasure of its account | F |
-| `BrokerDirectory::member_of`, over `auth.members`: the member that is not deleted, of this person in this account | C |
+| `BrokerDirectory::member_of` and `member_names`, over `auth.members`: the member that is not deleted, of this person in this account; and the names of all of them, also of who left, for `answered_by` | C |
+| `OfferDesk::properties_of_codes`, the property and the title of a request received, also after the offer was taken out; and `to_confirm`, how many offers wait after a plain restore | B1 |
+| The missing item `creci_check`, of a CRECI that our team suspended or refused | C |
 | Ending every live request after the restore that keeps the data of now | T2, done in `restore-keep.sql` |
 | Going back to a version from before the catalogue and then forward again: the tables are new and empty, so the lists of blocked accounts and of offers held, kept outside the database, are applied again before the site opens | G |
 | `WAITING` in `backend/app/src/tests.rs`: it leaves with the consumers of the two events. **B1 is not turned on before that:** an event that nobody consumes stays in the queue, and holds the erasure of the account | F |

@@ -59,6 +59,8 @@ pub enum MissingItem {
     Creci,
     /// The one of the profile is not the one that our team looked at.
     ListedCreci,
+    /// Our team suspended or refused it.
+    CreciCheck,
     Photo,
     Address,
     ServiceArea,
@@ -88,6 +90,13 @@ pub trait BrokerDirectory: Send + Sync {
         workspace_id: Uuid,
         user_id: Uuid,
     ) -> Result<Option<Uuid>, UseCaseError>;
+
+    /// By id, everybody who was ever a member of the own account, also who left. Empty when it only ever had one: there
+    /// is nobody to tell apart.
+    async fn member_names(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<BTreeMap<Uuid, String>, UseCaseError>;
 
     /// The number of criterion 29 of each account that exists.
     async fn access_epochs(
@@ -421,6 +430,14 @@ pub struct SaveOffer {
     pub confirms_partners: bool,
 }
 
+/// Of a request received, also after its offer was taken out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnProperty {
+    pub property_id: Uuid,
+    pub code_number: i32,
+    pub title: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DeskFilter {
     /// `false`: the ones that may still be offered.
@@ -441,6 +458,16 @@ pub trait OfferDesk: Send + Sync {
     ) -> Result<(Vec<DeskRow>, u64), UseCaseError>;
 
     async fn draft(&self, actor: &Actor, property_id: Uuid) -> Result<DeskDraft, UseCaseError>;
+
+    /// In the own account, offered or not. Without the removed and the anonymized.
+    async fn properties_of_codes(
+        &self,
+        actor: &Actor,
+        code_numbers: &[i32],
+    ) -> Result<Vec<OwnProperty>, UseCaseError>;
+
+    /// How many offers of the own account came back from a backup and wait for the captor.
+    async fn to_confirm(&self, actor: &Actor) -> Result<u32, UseCaseError>;
 
     async fn save(&self, actor: &Actor, offer: SaveOffer) -> Result<DeskRow, UseCaseError>;
 

@@ -38,8 +38,8 @@ option_dtos! {
     CatalogueTaxPeriodDto = TaxPeriod { Monthly, Yearly }
     /// `area_desc` without a category is the same as `newest`.
     CatalogueSortDto = OfferSort { Newest, PriceAsc, PriceDesc, AreaDesc }
-    /// `listed_creci`: the one of the profile is not the one that our team looked at.
-    CatalogueMissingItemDto = MissingItem { ProfessionalName, Document, Creci, ListedCreci, Photo, Address, ServiceArea }
+    /// `listed_creci`: the one of the profile is not the one that our team looked at. `creci_check`: our team suspended or refused it.
+    CatalogueMissingItemDto = MissingItem { ProfessionalName, Document, Creci, ListedCreci, CreciCheck, Photo, Address, ServiceArea }
     /// Why the offer is out. `restored`: it came back from a backup and waits for the captor. `partners_not_confirmed`: another authorization, or another signed file, took the place of the one confirmed. `held`: by our team.
     CatalogueHoldDto = OfferHold { Restored, Sold, Rented, OffMarket, NoAuthorization, AuthorizationWithoutFile, PartnersNotConfirmed, NoPrice, NoPhoto, NotChecked, Held }
 }

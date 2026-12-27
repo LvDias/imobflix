@@ -19,7 +19,9 @@ pub struct CatalogueBrokerDto {
 }
 
 #[derive(Deserialize, ToSchema)]
-#[schema(description = "Both whole. Compared without spaces, dots and case")]
+#[schema(
+    description = "Both whole. Compared only by letters and digits, without case and the zeros on the left"
+)]
 pub struct CatalogueCreciBody {
     #[schema(max_length = 30)]
     pub number: String,
