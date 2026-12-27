@@ -21,4 +21,10 @@ export const detailLines: StatementLine[] = [
   group("withdrawal"),
 ];
 
+export const cashFlowColumns: StatementLine[] = [
+  { key: "balance", label: "Saldo do mês" },
+  { key: "accumulated", label: "Acumulado" },
+  ...detailLines,
+];
+
 export const totalAndSettled = ({ counted, settled }: Totals) => ({ total: counted, settled });

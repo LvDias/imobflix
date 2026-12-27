@@ -8,6 +8,7 @@ import {
   heading,
   joinAccount,
   newPhone,
+  region,
   send,
   shownAccount,
   signUpAgency,
@@ -274,6 +275,74 @@ test("who left answers for one item before accepting, and the rest stays closed"
       await expect(heading(page, "Rui Inventado")).toBeVisible();
       await page.goto(`/configuracoes/seguranca/saidas/${departure}`);
       await expect(page.getByText(/^Você respondeu em .+ que já apagou\.$/)).toBeVisible();
+    });
+
+    await broker.unrouteAll({ behavior: "ignoreErrors" });
+  });
+});
+
+test("who does not accept leaves the agency with the password, and nothing else opens", async ({ context, newContext }) => {
+  const ana = await signUpAgency(context, "Ana");
+  const [broker, colleague] = [await newContext(), await newContext()];
+  const bruno = await joinAccount(context, broker, "Bruno", "broker");
+  const caio = await joinAccount(context, colleague, "Caio", "broker");
+  const customer = await send<Schemas["ContactDto"]>(broker, "POST", "/contacts", {
+    name: "Rui Inventado",
+    whatsapp: newPhone(),
+    ownership: "me",
+  });
+  const members = () => get<Schemas["MemberDto"][]>(context, "/members?per_page=100");
+  const memberId = async (name: string) => (await members()).find((member) => member.name === name)!.id;
+  const [brunoId, caioId] = [await memberId(bruno.name), await memberId(caio.name)];
+
+  await withTerms(`${version}@2026-12-22`, async (apiUrl) => {
+    const closed = [403, "terms_outdated"];
+    const answered = async (by: BrowserContext, path: string, data?: object) => {
+      const headers = { Origin: webUrl, ...(await shownAccount(by)) };
+      const url = `${apiUrl}${path}`;
+      const response = await (data ? by.request.post(url, { headers, data }) : by.request.get(url, { headers }));
+      return [response.status(), (await response.json()).error?.code];
+    };
+
+    await test.step("removing somebody waits for the acceptance", async () => {
+      expect(await answered(context, `/departure-preview?member_id=${caioId}`)).toEqual(closed);
+      expect(await answered(broker, `/departure-preview?member_id=${brunoId}`)).toEqual(closed);
+      const removes = { member_id: caioId, version: "qualquer", current_password: ana.password };
+      expect(await answered(context, "/member-departures/start", removes)).toEqual(closed);
+    });
+
+    await publishTerms(broker, apiUrl);
+    const page = await broker.newPage();
+    await test.step("the terms lead to the departure, which shows what goes", async () => {
+      await page.goto("/");
+      await expect(page).toHaveURL("/novos-termos");
+      await button(page, `Ver a saída de ${ana.account}`).click();
+      await expect(page).toHaveURL("/novos-termos/sair");
+      await expect(heading(page, `Sair de ${ana.account}`)).toBeVisible();
+      const goes = region(page, "Clientes que vão com você");
+      await goes.getByRole("button", { expanded: false }).click();
+      await expect(goes.getByRole("heading", { name: customer.name })).toBeVisible();
+      for (const path of ["/contacts", `/contacts/${customer.id}`, "/members"]) {
+        expect(await answered(broker, path), path).toEqual(closed);
+      }
+    });
+
+    await test.step("the password ends the membership, and the terms still wait", async () => {
+      await button(page, "Sair da imobiliária").click();
+      const sheet = page.getByRole("dialog", { name: `Sair de ${ana.account}?` });
+      await sheet.getByLabel("Senha atual", { exact: true }).fill(bruno.password);
+      await sheet.getByRole("button", { name: "Sair da imobiliária" }).click();
+      await expect(page.getByText(`Você saiu de ${ana.account}. A sua saída fica em Segurança.`)).toBeVisible();
+      await expect(button(page, "Aceitar e continuar")).toBeVisible();
+      await expect(button(page, /^Ver a saída de/)).toHaveCount(0);
+      expect((await members()).map(({ id }) => id)).not.toContain(brunoId);
+      expect((await members()).map(({ id }) => id)).toContain(caioId);
+      expect(await answered(broker, "/departures")).toEqual(closed);
+    });
+
+    await test.step("accepting opens the page of the departure", async () => {
+      await accept(page);
+      await expect(page).toHaveURL(/\/configuracoes\/seguranca\/saidas\/[0-9a-f-]+$/);
     });
 
     await broker.unrouteAll({ behavior: "ignoreErrors" });

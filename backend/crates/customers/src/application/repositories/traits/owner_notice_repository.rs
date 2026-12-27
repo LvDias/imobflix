@@ -59,4 +59,10 @@ pub trait OwnerNoticeRepository: Send + Sync {
     ) -> Result<(), UseCaseError>;
 
     async fn clear_emails(&self, before: Date) -> Result<(), UseCaseError>;
+
+    /// The replaced values of changes before `limit`, in every workspace. Some at a time: how many, and 0 at the end.
+    async fn erase_previous_before(&self, limit: OffsetDateTime) -> Result<u64, UseCaseError>;
+
+    /// The notices seen before `limit`, as `erase_previous_before`.
+    async fn delete_seen_before(&self, limit: OffsetDateTime) -> Result<u64, UseCaseError>;
 }

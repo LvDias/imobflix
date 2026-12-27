@@ -20,6 +20,8 @@ export const entryGroups: Record<EntryGroup, { slug: string; label: string; plur
   withdrawal: { slug: "retirada", label: "Retirada", plural: "Retiradas", sign: "−", icon: LogOut },
 };
 
+export const signedCents = (cents: number, sign?: MoneySign) => (sign === "−" ? -cents : cents);
+
 export function formatShare(partCents: number, wholeCents: number) {
   const tenths = Math.trunc((partCents * 1000) / wholeCents);
   return `${(tenths / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1 })}%`;

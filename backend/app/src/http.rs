@@ -60,8 +60,12 @@ pub fn router(
     body_limits: BodyLimits,
 ) -> Router {
     let api = closed_api(pool, &auth, customers, chat, photo_space, upload_limits);
+    let departures_enabled = auth.departures_enabled();
     let router = Router::new()
-        .nest("/api", auth::protect(terms_routes::close(api), &auth))
+        .nest(
+            "/api",
+            auth::protect(terms_routes::close(api, departures_enabled), &auth),
+        )
         .fallback(async || UseCaseError::NotFound("route"))
         .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed);
     bodies::limit(router, body_limits)

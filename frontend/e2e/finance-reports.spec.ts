@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
@@ -207,6 +208,8 @@ test("the keyboard goes from the cash flow to a month and from a number to its e
   await page.keyboard.up("ArrowRight");
   await expect(page).toHaveURL(/valores=efetivado/);
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Baixar em planilha" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.getByRole("region", { name: "Fluxo de caixa de 2026" })).toBeFocused();
 
   await page.getByRole("link", { name: /^Março ?, ver resumo$/ }).focus();
@@ -240,6 +243,23 @@ for (const width of [360, 1280]) {
     await expect(month).toHaveAttribute("aria-expanded", "true");
     await expect(year).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByRole("link", { name: /^Gastos, total/ })).toBeVisible();
+  });
+}
+
+for (const width of [360, 1280]) {
+  test(`the keyboard saves the cash flow as a spreadsheet at ${width}px`, async ({ page }) => {
+    await open(page, "/financeiro/fluxo-de-caixa", width);
+    const button = page.getByRole("button", { name: "Baixar em planilha" });
+    await button.focus();
+    await expectAccessible(page, width);
+    const saving = page.waitForEvent("download");
+    await page.keyboard.press("Enter");
+    const saved = await saving;
+    expect(saved.suggestedFilename()).toBe("imobflix-fluxo-de-caixa-de-2026.csv");
+    const lines = (await readFile(await saved.path(), "utf8")).split("\r\n");
+    expect(lines[0]).toMatch(/^\ufeff"Mês";"Saldo do mês";"Acumulado";"Receitas"/);
+    expect(lines[4]).toBe('"Março";-8400,00;-18000,00;10200,00;-13100,00;-2900,00;-2000,00;0,00;0,00;-3500,00');
+    await expect(button).toBeFocused();
   });
 }
 

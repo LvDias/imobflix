@@ -25,6 +25,7 @@ import { useStages, type Stage } from "@/features/customers/shared/api/use-stage
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { cutPlace } from "@/features/customers/shared/components/visit-text";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
@@ -209,7 +210,7 @@ function OpenDeal({
   const newParty = useSheet(partiesRef);
   const [first, setFirst] = useState<PropertyField>();
   const main = mainPartyOf(deal);
-  const { closed_on, id, missing, property_title } = deal;
+  const { closed_on, id, linked_property: linked, missing, property_title } = deal;
 
   function editProperty(opener: HTMLElement, field?: PropertyField) {
     setFirst(field);
@@ -240,6 +241,11 @@ function OpenDeal({
     <FollowUpProvider
       source={source}
       fixed={{ contact: main && { id: main.contact_id, name: main.name }, deal: { id, property_title } }}
+      visitAt={{
+        action: cutPlace(property_title ?? ""),
+        visit: linked && !linked.is_removed && !linked.is_leaving ? { property_id: linked.id, property_code: linked.code } : {},
+      }}
+      PropertySearch={property?.Search}
     >
       {closed_on && (
         <Alert role="note">

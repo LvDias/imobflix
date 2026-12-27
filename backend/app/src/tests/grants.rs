@@ -106,6 +106,27 @@ fn updated(code: &str) -> Vec<(String, String)> {
     found
 }
 
+/// The role may delete a notice since the old ones go by time, and nothing else may.
+#[test]
+fn only_the_routine_of_the_old_notices_deletes_one() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("crates");
+    let mut files = Vec::new();
+    sources(&crates.join("customers/src"), &mut files);
+    let deleting = files.iter().flat_map(|path| {
+        let code = std::fs::read_to_string(path).unwrap().replace("\\\n", " ");
+        let code = code.split_whitespace().collect::<Vec<_>>().join(" ");
+        let times = code.matches("DELETE FROM customers.owner_notices").count();
+        vec![path.file_name().unwrap().to_owned(); times]
+    });
+    assert_eq!(
+        deleting.collect::<Vec<_>>(),
+        ["postgres_owner_notice_repository.rs"]
+    );
+}
+
 async fn refused(pool: &PgPool, updated: &[(String, String)]) -> Vec<String> {
     let (tables, columns): (Vec<_>, Vec<_>) = updated.iter().cloned().unzip();
     sqlx::query_scalar(

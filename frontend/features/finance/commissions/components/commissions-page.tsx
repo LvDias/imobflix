@@ -22,9 +22,13 @@ import { FinanceBlock } from "../../shared/components/finance-block";
 import { FinanceHeader } from "../../shared/components/finance-header";
 import { Showing } from "../../shared/components/open-book";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
-import { commissionsPerPage, commissionsScope, useCommissions, type CommissionView } from "../api/commissions";
+import { commissionsPerPage, commissionsScope, isInBook, useCommissions, type CommissionView } from "../api/commissions";
+import { closedAgain } from "../texts";
 import { CommissionList } from "./commission-list";
-import { ReviewSheet, useReviewSheet } from "./review-sheet";
+import { CommissionSheet, useCommissionSheet } from "./commission-sheet";
+import { PartnerForm } from "./partner-form";
+import { PassingForm } from "./passing-form";
+import { ReviewForm } from "./review-form";
 
 const path = "/financeiro/comissoes";
 const slugs = ["a-revisar", "pendencias", "confirmadas", "encerradas"] as const;
@@ -90,7 +94,9 @@ function Commissions({ books }: { books: Book[] }) {
     if (isPastEnd) void setAddress({ pagina: pages === 1 ? null : String(pages) }, { history: "replace" });
   }, [isPastEnd, pages, setAddress]);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const review = useReviewSheet();
+  const review = useCommissionSheet();
+  const dividing = useCommissionSheet();
+  const passing = useCommissionSheet();
   const openPage = (next: number) => {
     void setAddress({ pagina: next === 1 ? null : String(next) }, { history: "push" });
     headingRef.current?.focus();
@@ -146,6 +152,8 @@ function Commissions({ books }: { books: Book[] }) {
                   caption={`${label}, página ${meta.page} de ${pages}`}
                   headingRef={headingRef}
                   onReview={books.length > 0 ? review.showFrom : undefined}
+                  onPartner={dividing.showFrom}
+                  onPassOn={passing.showFrom}
                 />
                 {pages > 1 && (
                   <Pagination page={meta.page} totalPages={pages} total={meta.total} onPageChange={openPage} />
@@ -156,7 +164,34 @@ function Commissions({ books }: { books: Book[] }) {
         </FinanceBlock>
       </section>
       <Showing text={`Mostrando ${label}.`} bookId={commissionsScope} />
-      <ReviewSheet sheet={review} books={books} headingRef={headingRef} />
+      {books.length > 0 && (
+        <CommissionSheet sheet={review} title="Revisar comissão" headingRef={headingRef}>
+          {(commission) => (
+            <>
+              {commission.has_other_issue && <p className="text-sm">{closedAgain}</p>}
+              <ReviewForm commission={commission} books={books} headingRef={headingRef} onClose={review.close} />
+            </>
+          )}
+        </CommissionSheet>
+      )}
+      <CommissionSheet sheet={dividing} title="Dividir com parceiro" headingRef={headingRef}>
+        {(commission) =>
+          isInBook(commission) && <PartnerForm commission={commission} headingRef={headingRef} onClose={dividing.close} />
+        }
+      </CommissionSheet>
+      <CommissionSheet sheet={passing} title="Marcar como repassado" headingRef={headingRef}>
+        {(commission) =>
+          isInBook(commission) &&
+          commission.partner && (
+            <PassingForm
+              commission={commission}
+              partner={commission.partner}
+              headingRef={headingRef}
+              onClose={passing.close}
+            />
+          )
+        }
+      </CommissionSheet>
     </div>
   );
 }

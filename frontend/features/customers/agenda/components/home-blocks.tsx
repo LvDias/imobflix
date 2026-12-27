@@ -22,6 +22,7 @@ import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
+import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
@@ -243,19 +244,23 @@ function useRoutine(total: number | undefined) {
 
 const lateItems = 3;
 
-export function TodayBlock() {
+export function TodayBlock({ PropertySearch }: { PropertySearch?: PropertySlots["Search"] }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useFollowUpsForHome();
   const source = useFollowUpSource();
   // By the day and not by being late: what had an hour that has just passed is still of today.
-  const today = query.data?.filter(({ due_on }) => due_on >= businessDate()).slice(0, homeItems) ?? [];
+  const ofToday = query.data?.filter(({ due_on }) => due_on >= businessDate()) ?? [];
+  // Somebody waits for the broker in each visit: none is cut.
+  const visits = ofToday.filter(({ visit }) => visit);
+  const others = ofToday.filter(({ visit }) => !visit).slice(0, Math.max(homeItems - visits.length, 0));
+  const today = [...visits, ...others];
   const late = query.data?.filter(({ due_on }) => due_on < businessDate()).slice(0, lateItems) ?? [];
   const more = (query.data?.length ?? 0) - today.length - late.length;
   const { count, hidden } = useRoutine(query.data?.length);
   const next = useFirstFollowUp(count === 0 && !hidden);
   if (hidden) return null;
   return (
-    <FollowUpProvider source={source}>
+    <FollowUpProvider source={source} PropertySearch={PropertySearch}>
       <HomeBlock
         title="Para hoje"
         count={count === 0 && next.isPending ? undefined : count}

@@ -6,14 +6,15 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::FollowUpWhen;
-use crate::application::usecases::follow_up::complete::FollowUpResult;
+use crate::application::usecases::follow_up::complete::{CompleteFollowUpRequest, FollowUpResult};
 use crate::application::usecases::follow_up::list::{ListFollowUpsRequest, WhoseFollowUps};
 use crate::application::usecases::follow_up::register::RegisterFollowUpRequest;
 use crate::application::usecases::follow_up::{FollowUpFields, FollowUpView};
+use crate::enterprise::entities::Visit;
 use crate::enterprise::value_objects::RecordKind;
 use crate::infra::http::activity::DealLinkDto;
 use crate::infra::http::deal::dto::PartyAccessDto;
-use crate::infra::http::options::RecordKindDto;
+use crate::infra::http::options::{RecordKindDto, VisitOutcomeDto};
 
 #[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -69,7 +70,26 @@ impl TryFrom<ListFollowUpsQuery> for ListFollowUpsRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal"
+    description = "Makes of the follow-up a visit, whose place is the text of action, as in Visita: Casa no Bueno. A visit has a due_time. property_id is of a property of the account that the person sees. 422 on visit to turn a follow-up into a visit and, while visits are turned off, to schedule one"
+)]
+pub struct VisitBody {
+    property_id: Option<Uuid>,
+    #[schema(max_length = 500)]
+    note: Option<String>,
+}
+
+impl From<VisitBody> for Visit {
+    fn from(body: VisitBody) -> Self {
+        Self {
+            property_id: body.property_id,
+            note: body.note,
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[schema(
+    description = "The whole follow-up: an omitted due_time or deal_id is erased, and an omitted visit is kept, without its property when action changes. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal"
 )]
 pub struct FollowUpBody {
     #[schema(max_length = 200)]
@@ -81,12 +101,13 @@ pub struct FollowUpBody {
     assignee_id: Option<Uuid>,
     contact_id: Uuid,
     deal_id: Option<Uuid>,
+    visit: Option<VisitBody>,
     seen: Option<SeenFollowUpBody>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins"
+    description = "The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. An omitted visit is not compared. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins"
 )]
 pub struct SeenFollowUpBody {
     action: String,
@@ -97,6 +118,7 @@ pub struct SeenFollowUpBody {
     assignee_id: Option<Uuid>,
     contact_id: Uuid,
     deal_id: Option<Uuid>,
+    visit: Option<VisitBody>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -114,6 +136,7 @@ pub struct RegisterFollowUpBody {
     assignee_id: Option<Uuid>,
     contact_id: Uuid,
     deal_id: Option<Uuid>,
+    visit: Option<VisitBody>,
 }
 
 impl TryFrom<RegisterFollowUpBody> for RegisterFollowUpRequest {
@@ -127,6 +150,7 @@ impl TryFrom<RegisterFollowUpBody> for RegisterFollowUpRequest {
             assignee_id: body.assignee_id,
             contact_id: body.contact_id,
             deal_id: body.deal_id,
+            visit: body.visit,
             seen: None,
         };
         Ok(Self {
@@ -138,16 +162,25 @@ impl TryFrom<RegisterFollowUpBody> for RegisterFollowUpRequest {
 
 impl FollowUpBody {
     pub fn take_seen(&mut self) -> Result<Option<FollowUpFields>, UseCaseError> {
-        let seen = self.seen.take().map(|seen| FollowUpBody {
+        self.seen.take().map(FollowUpFields::try_from).transpose()
+    }
+}
+
+impl TryFrom<SeenFollowUpBody> for FollowUpFields {
+    type Error = UseCaseError;
+
+    fn try_from(seen: SeenFollowUpBody) -> Result<Self, Self::Error> {
+        FollowUpBody {
             action: seen.action,
             due_on: seen.due_on,
             due_time: seen.due_time,
             assignee_id: seen.assignee_id,
             contact_id: seen.contact_id,
             deal_id: seen.deal_id,
+            visit: seen.visit,
             seen: None,
-        });
-        seen.map(FollowUpFields::try_from).transpose()
+        }
+        .try_into()
     }
 }
 
@@ -171,29 +204,41 @@ impl TryFrom<FollowUpBody> for FollowUpFields {
             action: body.action,
             due_on,
             due_time,
+            visit: body.visit.map(Into::into),
         })
     }
 }
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Both optional: with neither, nothing is recorded; a text without kind is a note"
+    description = "All optional: without kind and text, nothing is recorded; a text without kind is a note. visit_outcome is only of a visit: with it kind is not read, text goes up to 500 characters, and the timeline gets a visit when it happened, or else a note. seen is as in updateFollowUp"
 )]
 pub struct CompleteFollowUpBody {
     kind: Option<RecordKindDto>,
     #[schema(max_length = 2000)]
     text: Option<String>,
+    visit_outcome: Option<VisitOutcomeDto>,
+    seen: Option<SeenFollowUpBody>,
 }
 
-impl From<CompleteFollowUpBody> for Option<FollowUpResult> {
-    fn from(body: CompleteFollowUpBody) -> Self {
-        let text = body.text.filter(|text| !text.trim().is_empty());
-        if body.kind.is_none() && text.is_none() {
-            return None;
-        }
-        Some(FollowUpResult {
-            kind: body.kind.map_or(RecordKind::Note, Into::into),
-            text,
+impl CompleteFollowUpBody {
+    pub fn into_request(self, id: Uuid) -> Result<CompleteFollowUpRequest, UseCaseError> {
+        let text = self.text.filter(|text| !text.trim().is_empty());
+        let result = match (self.visit_outcome, self.kind) {
+            (Some(outcome), _) => Some(FollowUpResult::Visit {
+                outcome: outcome.into(),
+                text,
+            }),
+            (None, None) if text.is_none() => None,
+            (None, kind) => Some(FollowUpResult::Record {
+                kind: kind.map_or(RecordKind::Note, Into::into),
+                text,
+            }),
+        };
+        Ok(CompleteFollowUpRequest {
+            id,
+            result,
+            seen: self.seen.map(FollowUpFields::try_from).transpose()?,
         })
     }
 }
@@ -218,7 +263,17 @@ struct FollowUpContactDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal"
+    description = "property_code is null when the property was removed or the person does not see it, and the answer does not say why: then there is no link to it"
+)]
+struct VisitDto {
+    property_id: Option<Uuid>,
+    property_code: Option<String>,
+    note: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal. visit comes only for a visit, also of one scheduled before visits were turned off"
 )]
 struct FollowUpDto {
     id: Uuid,
@@ -230,6 +285,8 @@ struct FollowUpDto {
     contact: FollowUpContactDto,
     deal: Option<DealLinkDto>,
     assignee: Option<FollowUpPersonDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    visit: Option<VisitDto>,
 }
 
 impl From<FollowUpView> for FollowUpDto {
@@ -256,6 +313,11 @@ impl From<FollowUpView> for FollowUpDto {
             assignee: view.assignee.map(|member| FollowUpPersonDto {
                 id: member.id,
                 name: member.name,
+            }),
+            visit: view.visit.map(|shown| VisitDto {
+                property_id: shown.visit.property_id,
+                property_code: shown.property_code,
+                note: shown.visit.note,
             }),
         }
     }

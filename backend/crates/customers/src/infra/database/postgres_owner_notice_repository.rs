@@ -15,6 +15,8 @@ use crate::application::repositories::traits::{
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{NoticeAbout, OwnerNotice, OwnerNoticeKind};
 
+const ERASED_AT_ONCE: i64 = 1_000;
+
 pub struct PostgresOwnerNoticeRepository {
     pool: PgPool,
     encryption: Encryption,
@@ -253,6 +255,31 @@ impl OwnerNoticeRepository for PostgresOwnerNoticeRepository {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    async fn erase_previous_before(&self, limit: OffsetDateTime) -> Result<u64, UseCaseError> {
+        let erased = sqlx::query(
+            "UPDATE customers.owner_notices SET previous_value = NULL WHERE id IN ( \
+             SELECT id FROM customers.owner_notices WHERE previous_value IS NOT NULL AND occurred_at < $1 \
+             LIMIT $2 FOR UPDATE SKIP LOCKED)",
+        )
+        .bind(limit)
+        .bind(ERASED_AT_ONCE)
+        .execute(&self.pool)
+        .await?;
+        Ok(erased.rows_affected())
+    }
+
+    async fn delete_seen_before(&self, limit: OffsetDateTime) -> Result<u64, UseCaseError> {
+        let deleted = sqlx::query(
+            "DELETE FROM customers.owner_notices WHERE id IN ( \
+             SELECT id FROM customers.owner_notices WHERE seen_at < $1 LIMIT $2 FOR UPDATE SKIP LOCKED)",
+        )
+        .bind(limit)
+        .bind(ERASED_AT_ONCE)
+        .execute(&self.pool)
+        .await?;
+        Ok(deleted.rows_affected())
     }
 }
 

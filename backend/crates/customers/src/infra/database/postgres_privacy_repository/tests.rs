@@ -141,6 +141,10 @@ const TREATED: &[(&str, &str)] = &[
         "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
     ),
     (
+        "departure_referrals",
+        "contact_id content departure_id referrer_id workspace_id",
+    ),
+    (
         "departure_requests",
         "answer answer_at_most answer_until answered_at block contact_id contest_reason contested_before copy_erased_at created_at customer_name departure_id document_id erasure_request_id id kind next_tell_at note recorded_by_member_id recorded_by_user_id tell_attempts told_at waits_for_hold workspace_id",
     ),
@@ -171,7 +175,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "follow_ups",
-        "action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id",
+        "action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id is_visit note property_id updated_at workspace_id",
     ),
     (
         "hold_facts",
@@ -208,6 +212,10 @@ const TREATED: &[(&str, &str)] = &[
     (
         "ownership_requests",
         "answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id",
+    ),
+    (
+        "referrals",
+        "contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
     ),
     (
         "stages",
@@ -297,8 +305,8 @@ async fn fill(pool: &PgPool, contact: &Contact, deal: &Deal) {
          FROM (VALUES ($2, NULL, 'note', NULL, NULL), ($2, NULL, 'call', NULL, now()), (NULL, $3, 'note', NULL, NULL), \
          (NULL, $3, 'deal_reopened', NULL, NULL), ($2, $3, 'site_form', '{\"form\": {\"form_name\": \"Contato\"}}', NULL)) \
          AS a (contact_id, deal_id, kind, details, deleted_at)",
-        "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, due_on, completed_at, deleted_at, created_at, updated_at) \
-         SELECT gen_random_uuid(), $1, $2, $3, $1, 'Segredo ação', '2026-12-30', completed_at, deleted_at, now(), now() \
+        "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, due_on, is_visit, note, completed_at, deleted_at, created_at, updated_at) \
+         SELECT gen_random_uuid(), $1, $2, $3, $1, 'Segredo ação', '2026-12-30', true, 'Segredo da visita', completed_at, deleted_at, now(), now() \
          FROM (VALUES (NULL::timestamptz, NULL::timestamptz), (now(), NULL), (NULL, now())) AS f (completed_at, deleted_at)",
         "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, deal_id, kind, file_name, storage_key, content_type, size_bytes, created_at, updated_at) \
          SELECT gen_random_uuid(), $1, contact_id::uuid, deal_id::uuid, 'other', 'segredo.pdf', gen_random_uuid()::text, 'application/pdf', 1, now(), now() \
@@ -1686,4 +1694,431 @@ async fn a_merge_an_anonymization_and_the_assistant_all_finish(pool: PgPool) {
         .unwrap();
         assert_eq!(left, 0, "{round}");
     }
+}
+
+/// By (day of December 2025) and whether it is still valid.
+async fn refer(pool: &PgPool, referred: &Contact, referrer: &Contact, day: i32, is_valid: bool) {
+    sqlx::query(
+        "INSERT INTO customers.referrals (workspace_id, contact_id, referrer_id, note, recorded_at, recorded_by_user_id, \
+         invalidated_at, invalid_reason) \
+         SELECT $1, $2, $3, 'Segredo nota', make_timestamptz(2025, 12, $4, 12, 0, 0), $1, \
+         CASE WHEN NOT $5 THEN now() END, CASE WHEN NOT $5 THEN 'Segredo motivo' END",
+    )
+    .bind(referred.workspace_id())
+    .bind(referred.id())
+    .bind(referrer.id())
+    .bind(day)
+    .bind(is_valid)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// A change of the one who referred `referred`, with its reason.
+async fn refer_changed(pool: &PgPool, referred: &Contact, before: &Contact, after: &Contact) {
+    sqlx::query(
+        "INSERT INTO customers.activities (id, workspace_id, contact_id, kind, body, details, occurred_at, created_at, updated_at) \
+         VALUES (gen_random_uuid(), $1, $2, 'referral_changed', 'Segredo troca', \
+         jsonb_build_object('referral', jsonb_build_object('referrer_ids', jsonb_build_array($3::uuid, $4::uuid))), now(), now(), now())",
+    )
+    .bind(referred.workspace_id())
+    .bind(referred.id())
+    .bind(before.id())
+    .bind(after.id())
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Who was referred, by whom, the day, and whether something typed is left.
+async fn referrals_of(pool: &PgPool, workspace_id: Uuid) -> Vec<(Uuid, Uuid, i32, bool)> {
+    sqlx::query_as(
+        "SELECT contact_id, referrer_id, extract(day FROM recorded_at)::int, num_nonnulls(note, invalid_reason) > 0 \
+         FROM customers.referrals WHERE workspace_id = $1 ORDER BY recorded_at",
+    )
+    .bind(workspace_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_keeps_the_older_valid_referral_and_never_one_of_the_person_by_themselves(
+    pool: PgPool,
+) {
+    let repository = repository(&pool).await;
+    for (days, valid, stays) in [
+        ([Some(2), Some(1)], [true, true], Some(1)),
+        ([Some(1), Some(2)], [true, true], Some(1)),
+        ([Some(2), Some(1)], [true, false], Some(2)),
+        ([Some(1), Some(2)], [false, false], Some(1)),
+        ([None, Some(3)], [true, true], Some(3)),
+        ([Some(3), None], [true, true], Some(3)),
+        ([None, None], [true, true], None),
+    ] {
+        let workspace_id = Uuid::now_v7();
+        let [kept, removed, rosa] = [
+            insert_contact(&pool, workspace_id, "Fica").await,
+            insert_contact(&pool, workspace_id, "Vai").await,
+            insert_contact(&pool, workspace_id, "Rosa").await,
+        ];
+        for ((contact, day), is_valid) in [&kept, &removed].into_iter().zip(days).zip(valid) {
+            if let Some(day) = day {
+                refer(&pool, contact, &rosa, day, is_valid).await;
+            }
+        }
+        merge(&repository, &kept, &removed).await.unwrap();
+        let left: Vec<_> = stays
+            .into_iter()
+            .map(|day| (kept.id(), rosa.id(), day, true))
+            .collect();
+        assert_eq!(
+            referrals_of(&pool, workspace_id).await,
+            left,
+            "{days:?} {valid:?}"
+        );
+    }
+
+    for removed_referred_kept in [true, false] {
+        let workspace_id = Uuid::now_v7();
+        let [kept, removed, teo] = [
+            insert_contact(&pool, workspace_id, "Fica").await,
+            insert_contact(&pool, workspace_id, "Vai").await,
+            insert_contact(&pool, workspace_id, "Téo").await,
+        ];
+        let (referred, referrer) = match removed_referred_kept {
+            true => (&kept, &removed),
+            false => (&removed, &kept),
+        };
+        refer(&pool, referred, referrer, 1, true).await;
+        refer(&pool, &teo, &removed, 2, true).await;
+        merge(&repository, &kept, &removed).await.unwrap();
+        let left = [(teo.id(), kept.id(), 2, true)];
+        assert_eq!(referrals_of(&pool, workspace_id).await, left);
+    }
+}
+
+/// Of the referral that moves with either of its customers.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_by_somebody_else_counts_as_written_by_them(pool: PgPool) {
+    let repository = repository(&pool).await;
+    for (removes_referred, by_who_recorded) in
+        [(true, false), (false, false), (true, true), (false, true)]
+    {
+        let workspace_id = Uuid::now_v7();
+        let [kept, removed, rosa] = [
+            insert_contact(&pool, workspace_id, "Fica").await,
+            insert_contact(&pool, workspace_id, "Vai").await,
+            insert_contact(&pool, workspace_id, "Rosa").await,
+        ];
+        let (referred, referrer) = match removes_referred {
+            true => (&removed, &rosa),
+            false => (&rosa, &removed),
+        };
+        refer(&pool, referred, referrer, 1, true).await;
+        if by_who_recorded {
+            // `refer` records it as somebody with the id of the account.
+            let mut conn = pool.acquire().await.unwrap();
+            let pair = (kept.id(), removed.id());
+            referrals::merge(&mut conn, workspace_id, workspace_id, pair.0, pair.1)
+                .await
+                .unwrap();
+        } else {
+            merge(&repository, &kept, &removed).await.unwrap();
+        }
+        let left: Vec<(bool, i64)> = sqlx::query_as(
+            "SELECT has_other_author, version::bigint FROM customers.referrals WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(left, [(!by_who_recorded, 2)], "{removes_referred}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn anonymizing_erases_the_referral_received_and_what_was_typed_in_the_ones_made(
+    pool: PgPool,
+) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let [rosa, old_rosa, davi, teo] = [
+        insert_contact(&pool, workspace_id, "Rosa").await,
+        insert_contact(&pool, workspace_id, "Rosa Antiga").await,
+        insert_contact(&pool, workspace_id, "Davi").await,
+        insert_contact(&pool, workspace_id, "Téo").await,
+    ];
+    refer(&pool, &rosa, &teo, 1, true).await;
+    refer(&pool, &davi, &old_rosa, 2, false).await;
+    refer_changed(&pool, &teo, &old_rosa, &davi).await;
+    refer_changed(&pool, &teo, &davi, &davi).await;
+    merge(&repository, &rosa, &old_rosa).await.unwrap();
+    let rosa = current(&pool, &rosa).await;
+
+    let result = anonymize(&repository, &rosa, NOW).await.unwrap();
+    assert!(matches!(result, AnonymizeResult::Anonymized { .. }));
+
+    let left = [(davi.id(), rosa.id(), 2, false)];
+    assert_eq!(referrals_of(&pool, workspace_id).await, left);
+    let reasons: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT body FROM customers.activities WHERE kind = 'referral_changed' ORDER BY body NULLS FIRST",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reasons, [None, Some("Segredo troca".into())]);
+
+    let result = anonymize(&repository, &davi, NOW).await.unwrap();
+    assert!(matches!(result, AnonymizeResult::Anonymized { .. }));
+    assert!(referrals_of(&pool, workspace_id).await.is_empty());
+    let stored = dump(&pool, workspace_id).await;
+    assert!(!stored.contains("segredo"), "{stored}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_export_tells_of_the_referrals_without_a_name(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let [rosa, davi] = [
+        insert_contact(&pool, workspace_id, "Rosa").await,
+        insert_contact(&pool, workspace_id, "Davi").await,
+    ];
+    refer(&pool, &davi, &rosa, 1, false).await;
+    refer_changed(&pool, &davi, &rosa, &rosa).await;
+    let export = async |scope: Scope, contact: &Contact| {
+        let audit = contact_revealed(&actor(workspace_id, &[]), contact.id(), "export").unwrap();
+        repository.export(scope, contact.id(), audit).await.unwrap()
+    };
+    let everything = Scope::everything_in(workspace_id);
+
+    let referred = export(everything, &davi).await;
+    let referral = referred.referral.unwrap();
+    assert_eq!(referral.note.as_deref(), Some("Segredo nota"));
+    assert_eq!(referral.invalid_reason.as_deref(), Some("Segredo motivo"));
+    assert_eq!(
+        referred.activities[0].item.text.as_deref(),
+        Some("Segredo troca")
+    );
+    assert!(referred.referrals_made.is_empty());
+    let referrer = export(everything, &rosa).await;
+    assert!(referrer.referral.is_none() && referrer.activities.is_empty());
+    let [made] = referrer.referrals_made.as_slice() else {
+        panic!("one referral made");
+    };
+    assert_eq!(
+        made.state,
+        crate::enterprise::entities::ReferralState::Invalid
+    );
+
+    // Who does not see who referred exports only that there was one.
+    let bia = crate::test_support::broker(workspace_id);
+    sqlx::query(
+        "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = $2 WHERE id = $1",
+    )
+    .bind(davi.id())
+    .bind(bia.agency_member_id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let hidden = export((&bia).into(), &davi).await;
+    let referral = hidden.referral.unwrap();
+    assert_eq!((referral.note, referral.invalid_reason), (None, None));
+    assert_eq!(hidden.activities[0].item.text, None);
+}
+
+/// Two customers who referred each other, each with a change of it in the history, and who each is merged into.
+#[sqlx::test(migrations = "./migrations")]
+async fn two_customers_who_referred_each_other_change_at_the_same_time(pool: PgPool) {
+    let repository = repository(&pool).await;
+    // Which of them is merged, instead of anonymized, and which request comes first.
+    for (are_merged, first) in [
+        ([false, true], 0),
+        ([false, true], 1),
+        ([true, false], 0),
+        ([true, false], 1),
+        ([false, false], 0),
+        ([false, false], 1),
+        ([true, true], 0),
+        ([true, true], 1),
+    ] {
+        let workspace_id = Uuid::now_v7();
+        let pair = [
+            insert_contact(&pool, workspace_id, "Ana").await,
+            insert_contact(&pool, workspace_id, "Bia").await,
+        ];
+        let kept = [
+            insert_contact(&pool, workspace_id, "Ana que fica").await,
+            insert_contact(&pool, workspace_id, "Bia que fica").await,
+        ];
+        for (day, one, other) in [(1, 0, 1), (2, 1, 0)] {
+            refer(&pool, &pair[one], &pair[other], day, true).await;
+            refer_changed(&pool, &pair[one], &kept[one], &pair[other]).await;
+        }
+        let change = async |one: usize| {
+            if are_merged[one] {
+                merge(&repository, &kept[one], &pair[one]).await.map(drop)
+            } else {
+                anonymize(&repository, &pair[one], NOW).await.map(drop)
+            }
+        };
+        // Both wait on the referral that the first one received, each with what it took before.
+        let mut holder = pool.begin().await.unwrap();
+        sqlx::query("SELECT FROM customers.referrals WHERE contact_id = $1 FOR UPDATE")
+            .bind(pair[first].id())
+            .execute(&mut *holder)
+            .await
+            .unwrap();
+        let second = async {
+            wait_until_blocked(&pool, 1).await;
+            change(1 - first).await
+        };
+        let release = async {
+            wait_until_blocked(&pool, 2).await;
+            holder.rollback().await.unwrap();
+        };
+        let (one, other, ()) = tokio::join!(change(first), second, release);
+        assert!(
+            one.is_ok() && other.is_ok(),
+            "{are_merged:?} {first}: {one:?} {other:?}"
+        );
+        let now_is = |one: usize| {
+            if are_merged[one] {
+                &kept[one]
+            } else {
+                &pair[one]
+            }
+            .id()
+        };
+        let left: Vec<_> = [(1, 0, 1), (2, 1, 0)]
+            .into_iter()
+            .filter(|(_, one, _)| are_merged[*one])
+            .map(|(day, one, other)| (now_is(one), now_is(other), day, are_merged[other]))
+            .collect();
+        assert_eq!(
+            referrals_of(&pool, workspace_id).await,
+            left,
+            "{are_merged:?} {first}"
+        );
+    }
+}
+
+/// The referrals were removed, and what is left of them is the history of each, stored in the opposite order of the ids.
+#[sqlx::test(migrations = "./migrations")]
+async fn two_customers_only_in_the_history_of_each_other_change_at_the_same_time(pool: PgPool) {
+    let repository = repository(&pool).await;
+    for (is_merged, place) in [(false, 0), (false, 1), (true, 0), (true, 1_i64)] {
+        let workspace_id = Uuid::now_v7();
+        let ana = insert_contact(&pool, workspace_id, "Ana").await;
+        let bia = insert_contact(&pool, workspace_id, "Bia").await;
+        let kept = insert_contact(&pool, workspace_id, "Bia que fica").await;
+        for (referred, referrer) in [(&ana, &bia), (&bia, &ana)] {
+            for _ in 0..2 {
+                refer_changed(&pool, referred, &kept, referrer).await;
+            }
+        }
+        // Stored from the last id to the first, and the ones of Ana have the first ids.
+        let changes: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM customers.activities WHERE workspace_id = $1 ORDER BY contact_id DESC",
+        )
+        .bind(workspace_id)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let mut ids: Vec<Uuid> = changes.iter().map(|_| Uuid::now_v7()).collect();
+        ids.sort_unstable_by(|one, other| other.cmp(one));
+        for (change, id) in changes.into_iter().zip(ids) {
+            sqlx::query("UPDATE customers.activities SET id = $2, occurred_at = $3 WHERE id = $1")
+                .bind(change)
+                .bind(id)
+                .bind(NOW)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        // The merge changes only the history of Bia.
+        let held = if is_merged { &bia } else { &ana };
+        let mut holder = pool.begin().await.unwrap();
+        sqlx::query(
+            "SELECT FROM customers.activities WHERE id = (SELECT id FROM customers.activities \
+             WHERE contact_id = $1 ORDER BY id LIMIT 1 OFFSET $2) FOR UPDATE",
+        )
+        .bind(held.id())
+        .bind(place)
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+        let second = async {
+            wait_until_blocked(&pool, 1).await;
+            if is_merged {
+                merge(&repository, &kept, &bia).await.map(drop)
+            } else {
+                anonymize(&repository, &bia, NOW).await.map(drop)
+            }
+        };
+        let release = async {
+            wait_until_blocked(&pool, 2).await;
+            holder.rollback().await.unwrap();
+        };
+        let (one, other, ()) = tokio::join!(anonymize(&repository, &ana, NOW), second, release);
+        assert!(
+            one.is_ok() && other.is_ok(),
+            "{is_merged} {place}: {:?} {other:?}",
+            one.map(drop)
+        );
+        let typed: i64 = sqlx::query_scalar(
+            "SELECT count(body) FROM customers.activities WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(typed, 0, "{is_merged} {place}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_erasure_clears_the_history_of_the_person_and_what_mentions_them_only_in_their_account(
+    pool: PgPool,
+) {
+    let repository = repository(&pool).await;
+    let (workspace_id, other_id) = (Uuid::now_v7(), Uuid::now_v7());
+    let [ana, merged, bia, caio] = [
+        insert_contact(&pool, workspace_id, "Ana").await,
+        insert_contact(&pool, workspace_id, "Ana repetida").await,
+        insert_contact(&pool, workspace_id, "Bia").await,
+        insert_contact(&pool, workspace_id, "Caio").await,
+    ];
+    let stranger = insert_contact(&pool, other_id, "De outra conta").await;
+    refer_changed(&pool, &ana, &bia, &caio).await;
+    refer_changed(&pool, &bia, &ana, &caio).await;
+    refer_changed(&pool, &caio, &bia, &merged).await;
+    refer_changed(&pool, &bia, &caio, &caio).await;
+    // A line of another account is never of this person, whatever it mentions.
+    refer_changed(&pool, &stranger, &ana, &merged).await;
+    merge(&repository, &ana, &merged).await.unwrap();
+    let ana = current(&pool, &ana).await;
+    anonymize(&repository, &ana, NOW).await.unwrap();
+
+    let left: Vec<(String, bool, i64)> = sqlx::query_as(
+        "SELECT c.name, a.body IS NULL, a.version FROM customers.activities a \
+         JOIN customers.contacts c ON c.id = a.contact_id ORDER BY c.name, a.version",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let left: Vec<_> = left
+        .iter()
+        .map(|(name, is_clear, version)| (name.as_str(), *is_clear, *version))
+        .collect();
+    assert_eq!(
+        left,
+        [
+            ("Bia", false, 1),
+            ("Bia", true, 2),
+            ("Caio", true, 2),
+            ("De outra conta", false, 1),
+            ("Pessoa removida", true, 2),
+        ]
+    );
 }

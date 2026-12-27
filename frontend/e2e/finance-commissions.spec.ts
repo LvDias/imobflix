@@ -14,6 +14,7 @@ const id = (number: number) => `0193e0a0-0000-7000-8000-${String(number).padStar
 
 const commission = (number: number, more: Partial<Commission> = {}): Commission => ({
   id: id(number),
+  version: 1,
   status: "to_review",
   deal: {
     can_open: true,
@@ -31,20 +32,37 @@ const commission = (number: number, more: Partial<Commission> = {}): Commission 
 });
 const inBook = { amount: most, book: { id: "empresa", name: longBook } };
 
+const partner: Schemas["CommissionPartnerDto"] = {
+  name: "Corretora Parceira Exemplo de Nome Bastante Comprido",
+  creci: "12.345-F",
+  creci_state: "GO",
+  percentage: "50.0000",
+  share: 50_000_000_000,
+  own: 49_999_999_999,
+  status: "pending",
+  date: "2026-12-30",
+  category: id(91),
+};
+const passedOn: typeof partner = { ...partner, status: "settled" };
+
 const inTwoParts = { settled_count: 0, pending_count: 2, received: 0, pending: most };
 const lists: Record<string, Commission[]> = {
   to_review: [commission(1, { has_other_issue: true }), commission(2, { deal: { id: id(102), can_open: true } })],
   issues: [
     commission(3, { ...inBook, status: "issue", issue_reason: "received" }),
     commission(4, { ...inBook, status: "issue", issue_reason: "transfer" }),
+    commission(9, { ...inBook, status: "issue", issue_reason: "passed_on", partner: passedOn }),
   ],
   confirmed: [
     commission(5, { ...inBook, status: "confirmed" }),
     commission(6, { ...inBook, status: "resolved", resolved_on: "2026-12-21" }),
+    commission(10, { ...inBook, status: "confirmed", partner }),
+    commission(11, { ...inBook, status: "confirmed", partner: passedOn }),
   ],
   closed: [
     commission(7, { status: "discarded", reviewed_on: "2026-12-21" }),
     commission(8, { ...inBook, status: "reopened", reopened_on: "2026-12-21" }),
+    commission(12, { ...inBook, status: "reopened", reopened_on: "2026-12-21", partner: { ...partner, status: "cancelled" } }),
   ],
 };
 
@@ -56,9 +74,12 @@ async function visit(
     route.fulfill({
       json: {
         data: {
-          accounts: [],
+          accounts: [{ id: id(80), name: "Conta Exemplo", version: 1 }],
           cards: [],
-          categories: [{ id: id(90), name: "Vendas diretas", group: "income", version: 1 }],
+          categories: [
+            { id: id(90), name: "Vendas diretas", group: "income", version: 1 },
+            { id: id(91), name: "Pessoas", group: "expense", version: 1 },
+          ],
           subcategories: [],
           ids_with_entries: [],
         } satisfies Schemas["CatalogDto"],
@@ -71,7 +92,7 @@ async function visit(
       json: {
         data,
         meta: { page: 1, per_page: 20, total: data.length },
-        counts: empty ? { to_review: 0, issues: 0 } : { to_review: 2, issues: 2 },
+        counts: empty ? { to_review: 0, issues: 0 } : { to_review: 2, issues: 3 },
       } satisfies Schemas["CommissionListResponse"],
     });
   });
@@ -254,6 +275,75 @@ for (const width of [320, 360, 1280]) {
     expect(bodies).toHaveLength(2);
     expect(bodies[1].parts?.[0].date).toBe("2026-12-10");
     expect(bodies[1]).not.toHaveProperty("similar_income_id");
+  });
+}
+
+for (const width of [360, 1280]) {
+  test(`divides with a partner, passes it on and undoes it with the keyboard at ${width}px`, async ({ page }) => {
+    await visit(page, { search: "?ver=confirmadas", width });
+    let current = commission(5, { ...inBook, status: "confirmed" });
+    const sent: unknown[] = [];
+    await page.route("**/api/finance/commissions?*", (route) =>
+      route.fulfill({
+        json: { data: [current], meta: { page: 1, per_page: 20, total: 1 }, counts: { to_review: 0, issues: 0 } },
+      }),
+    );
+    await page.route(/\/api\/finance\/commissions\/[^/]+\/partner(\/settlement)?(\?.*)?$/, (route) => {
+      const request = route.request();
+      const body = request.postDataJSON() as { date: string } | null;
+      const settles = request.url().includes("settlement");
+      sent.push([request.method(), body]);
+      const status = settles && request.method() === "POST" ? "settled" : "pending";
+      const share = { share: 400_000, own: most - 400_000, percentage: null };
+      current = { ...current, version: current.version + 1, partner: { ...partner, ...share, status, date: body?.date ?? partner.date } };
+      return route.fulfill({ json: { data: current } });
+    });
+
+    await button(page, /^Dividir com parceiro: Apartamento 5/).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Dividir com parceiro" });
+    await expect(sheet.getByLabel("Categoria do gasto")).toHaveValue(id(91));
+    await expectAccessible(page, width);
+    await sheet.getByLabel("Nome do parceiro").press("Enter");
+    await expect(sheet.getByText("Preencha este campo.").first()).toBeVisible();
+    await expectAccessible(page, width);
+    await sheet.getByLabel("Nome do parceiro").focus();
+    await page.keyboard.type("Corretora Exemplo");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("12345");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("GO");
+    await expect(sheet.getByLabel("Estado do CRECI")).toHaveValue("GO");
+    await page.keyboard.press("Tab");
+    await expect(sheet.getByRole("radio", { name: "Porcentagem" })).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(sheet.getByRole("radio", { name: "Valor em reais" })).toBeChecked();
+    await page.keyboard.press("Tab");
+    await expect(sheet.getByLabel("Parte do parceiro em reais")).toBeFocused();
+    await page.keyboard.type("4.000,00");
+    await expect(sheet.getByText("999.995.999,99")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Parte do parceiro registrada.")).toBeVisible();
+    expect(sent[0]).toMatchObject(["PUT", { version: 1, creci: "12345", creci_state: "GO", amount: 400_000, category: id(91) }]);
+    await expect(button(page, /^Mudar parceiro/)).toBeFocused();
+    await expectAccessible(page, width);
+
+    await button(page, /^Marcar como repassado: /).press("Enter");
+    const passing = page.getByRole("dialog", { name: "Marcar como repassado" });
+    await passing.getByLabel("Conta (opcional)").selectOption(id(80));
+    await expectAccessible(page, width);
+    await passing.getByRole("button", { name: "Marcar como repassado" }).press("Enter");
+    await expect(page.getByText(/^Repassado em /)).toBeVisible();
+    expect(sent[1]).toMatchObject(["POST", { version: 2, account: id(80) }]);
+    await expect(page.getByRole("heading", { level: 2, name: "Confirmadas" })).toBeFocused();
+
+    await button(page, /^Desfazer repasse de /).press("Enter");
+    const question = page.getByRole("alertdialog", { name: "Desfazer o repasse?" });
+    await expect(question).toBeVisible();
+    await expectAccessible(page, width);
+    await question.getByRole("button", { name: "Desfazer repasse" }).press("Enter");
+    await expect(page.getByText(/^A repassar, previsto para /)).toBeVisible();
+    await expect(page.locator("main li, main tr").filter({ hasText: "A repassar" })).toBeFocused();
+    expect(sent).toHaveLength(3);
   });
 }
 

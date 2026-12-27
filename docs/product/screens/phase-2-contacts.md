@@ -6,7 +6,7 @@ Uses `phase-2-shared.md`. Criteria 1 to 15, 53, 56 to 58, 69.
 
 - Header: `h1` "Clientes", action "Novo cliente" (`UserRoundPlus`). In an agency, also "Revisar quem trouxe", and the record gains "Atendimento", "Cadastro repetido" and "Voltar ao meu valor": `phase-4-customer-ownership.md`; and "Pedidos" and "Pedir mudança": `phase-4-ownership-requests.md`; and "Avisos": `phase-4-owner-notices.md`.
 - Search `busca`: label "Buscar por nome, WhatsApp ou e-mail"; with `customer:document`, "Buscar por nome, WhatsApp, e-mail ou CPF/CNPJ". **A complete CPF or CNPJ never goes to the URL:** it is searched and stays only in the field, so it does not remain in the browser history or in server logs.
-- Filters: "Perfil" (`perfil`), "Etiqueta" (`etiqueta`), "Origem" (`origem`), with the same pattern as the board.
+- Filters: "Perfil" (`perfil`), "Etiqueta" (`etiqueta`), "Origem" (`origem`), with the same pattern as the board. With the referrals on, also "Indicações" (`indicou`): "Todos" or "Quem indicou alguém". While they are off the filter is not there, and an address that asks for it shows the list without it.
 
 | | Layout |
 |---|---|
@@ -30,9 +30,9 @@ By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, 
 
 **Top:** "← Clientes"; `h1` name; profiles and labels; then the notices that change what can be done with the contact (hold, arrival, erasure, repeated record); then the WhatsApp number with "Escrever no WhatsApp" (new tab) and "Ligar"; then "Novo negócio" (opens the board's sheet with the customer chosen) and "Registrar contato".
 
-**Layout.** Follow-ups, "Negócios" and "Linha do tempo" are open blocks. Then "Abrir tudo"/"Fechar tudo", and everything else in closed rows: "Imóveis", "Locações", "Arquivos", then the data and "Dados e privacidade". 360 px: one column in this order, with "Ir para". ≥ lg: the same order split in two, the data on the right (360 px). The button opens and closes both columns.
+**Layout.** Follow-ups, "Negócios" and "Linha do tempo" are open blocks. Then "Abrir tudo"/"Fechar tudo", and everything else in closed rows: "Imóveis", "Locações", "Arquivos", "Indicações feitas", then the data, "Indicado por" and "Dados e privacidade". 360 px: one column in this order, with "Ir para". ≥ lg: the same order split in two, the data on the right (360 px). The button opens and closes both columns.
 
-**Closed rows.** Each says what it has, never a number of a document (not even its end), a street or the text of a note: "Contato" "Telefone e e-mail", "Telefone" or "Falta o WhatsApp"; "Documentos pessoais" "CPF guardado" (CNPJ, RG) or "Nada informado"; "Sobre a pessoa" "Informado" or "Nada informado"; "Endereço" the district and the city; "Perfil e origem" the source, and "tem anotações"; "Imóveis" and "Arquivos" the count, "Locações" also how many are in force. Loading, a row says nothing; failing, "Não carregou" or "Não atualizou". Warnings on the closed row: "Mudado por outra pessoa" † (in place of the usual words), "Pedido em aberto" †, "Autorização sem comprovante" † and the file on its way or refused. A failure of an action opens its row. Closing "Documentos pessoais" hides a shown number again. "Abrir tudo" shows no number. `#documentos`, `#atendimento` and "Ir para" open the row and take the focus to it.
+**Closed rows.** Each says what it has, never a number of a document (not even its end), a street or the text of a note: "Contato" "Telefone e e-mail", "Telefone" or "Falta o WhatsApp"; "Documentos pessoais" "CPF guardado" (CNPJ, RG) or "Nada informado"; "Sobre a pessoa" "Informado" or "Nada informado"; "Endereço" the district and the city; "Perfil e origem" the source, and "tem anotações"; "Imóveis" and "Arquivos" the count, "Locações" also how many are in force; "Indicado por" "Indicação registrada" or "Nada informado", never the name; "Indicações feitas" "2 indicações · 1 deu certo". Loading, a row says nothing; failing, "Não carregou" or "Não atualizou". Warnings on the closed row: "Mudado por outra pessoa" † (in place of the usual words), "Pedido em aberto" †, "Autorização sem comprovante" † and the file on its way or refused. A failure of an action opens its row. Closing "Documentos pessoais" hides a shown number again. "Abrir tudo" shows no number. `#documentos`, `#atendimento` and "Ir para" open the row and take the focus to it.
 
 ### Who arrived from an agency
 
@@ -72,7 +72,7 @@ Rows: property, stage, role of this person, value, date. Link to the card. Empty
 
 ### Follow-ups
 
-Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
+Open ones as in `phase-2-agenda.md`, with "Novo follow-up" and, with `VISITS_ENABLED`, "Marcar visita" (`../visits.md`).
 
 ### Linha do tempo
 
@@ -88,6 +88,31 @@ Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
 - **"Abrir"** asks for the link and opens it in a new tab. The tab must open in the click itself, before the request, or mobile Safari blocks it; if the request fails, the tab closes and a toast says "Não foi possível abrir o arquivo.". The link is never kept or shown. Text: "Cada abertura e cada prévia ficam registradas na auditoria." †.
 - "Remover": `ConfirmDialog` "Remover este arquivo?", "Ele será apagado de vez.".
 - Empty: "Nenhum arquivo.". Error: only in this block.
+
+### Indicado por and Indicações feitas
+
+R1a of `../referral-and-reviews.md`, criteria 1 to 14. Both rows are there only when the server says `has_referrals`, that is, with `REFERRALS_ENABLED`.
+
+**"Indicado por"**, last of the data:
+
+- "Quem indicou" (link to the record), "Situação" ("Recebida", "Em andamento", "Deu certo", "Não avançou", "Não válida", always with an icon), "Por que não vale" when marked by hand, "Observação" when there is one, and "Registrada em {data}, às {hora}, por {nome}.".
+- When it applies: "Este cliente já estava cadastrado em {data}." and "Indicação de mais de 12 meses. Confira se ainda vale.".
+- Always, once: "Só para o seu controle. O Imobflix não avisa quem indicou e não calcula pagamento.".
+- Who does not see the record of the referrer reads only "Indicação registrada", with no button.
+- A referrer whose record no longer opens is text, not a link; then the only change is another person.
+
+| Button | Sheet |
+|---|---|
+| "Registrar quem indicou" (none yet) | "Indicado por": `ContactSearch`, with "É este cliente" on the customer of the page, and "Cadastrar novo cliente" (name, WhatsApp, who brought them in an agency, `PossibleMatches`); "Observação (opcional)", 500 characters; "Salvar" |
+| "Editar indicação", or "Trocar quem indicou" when the record does not open | the same, with the person chosen. Another person asks for "Motivo da troca" and the button says "Trocar quem indicou": the reason is the confirmation. "Registrada em" keeps the first date, "Não válida" is cleared, and the history records the change |
+| "Marcar como não válida" / "Voltar a valer" | what happens, "Motivo" (only to mark) and the button |
+| "Remover indicação" | "O histórico do cliente guarda quem removeu e quando, sem o nome de quem indicou.", "Motivo" and the button |
+
+- Errors: "Escolha um cliente ou cadastre um novo.", "Conte o motivo da troca.", "Conte o motivo.". A person registered in this sheet whose referral was not saved stays chosen, with "Este cadastro já está em Clientes. Falta salvar a indicação.", so another try does not register them twice.
+- Toasts: "Indicação salva.", "Indicação removida.", "Indicação marcada como não válida.", "A indicação voltou a valer.".
+- "Linha do tempo": "Quem indicou este cliente mudou" and "Indicação removida", without names or the reason.
+
+**"Indicações feitas"**, after "Arquivos": "{n} indicações · {n} deram certo", then the name (link), the date and the state, newest first, with "Carregar mais". None: "Nenhuma indicação para mostrar.", which does not say that there are others the reader does not see.
 
 ### Dados e privacidade
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle, CircleAlert, Clock } from "lucide-react";
+import { Circle, CircleAlert, Clock, MapPin } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
 import { toast } from "sonner";
@@ -8,11 +8,13 @@ import { failureText } from "@/components/shared/failure-text";
 import { WhatsappLink } from "@/components/shared/whatsapp-link";
 import { Button } from "@/components/ui/button";
 import { useCurrentMember } from "../api/use-members";
+import { usePropertyAccess } from "../api/use-property-access";
 import { DealLink } from "./deal-link";
 import { dueText, hasPassedToday, isLate } from "./dates";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 import { useFollowUps, type FollowUp } from "./follow-ups";
 import { CallLink } from "./reach-links";
+import { placeOf } from "./visit-text";
 
 export function FollowUpItem({
   followUp,
@@ -33,7 +35,8 @@ export function FollowUpItem({
   const { open, remove } = useFollowUps();
   const rowRef = useRef<HTMLLIElement>(null);
   const landingRef = useRemovalLanding();
-  const { action, assignee, contact, deal, due_on } = followUp;
+  const { action, assignee, contact, deal, due_on, visit } = followUp;
+  const { canRead } = usePropertyAccess();
 
   function start(kind: "edit" | "complete" | "handOver", button: HTMLElement) {
     const next = rowRef.current && rowAfter(rowRef.current);
@@ -58,8 +61,14 @@ export function FollowUpItem({
       {/* Beside the text, so that it does not ask for a second row of buttons. */}
       <div className="flex items-start justify-between gap-3 large-text:flex-col">
         <div className="min-w-0 flex-1 space-y-1 text-sm">
-          <p className="text-base font-semibold wrap-anywhere md:text-sm">{action}</p>
+          <p className="text-base font-semibold wrap-anywhere md:text-sm">{visit ? placeOf(action) : action}</p>
           <p className="flex flex-wrap items-center gap-x-2">
+            {visit && (
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <MapPin className="size-4" aria-hidden />
+                Visita
+              </span>
+            )}
             {isLate(followUp) && (
               <span className="inline-flex items-center gap-1 font-semibold text-destructive">
                 <CircleAlert className="size-4" aria-hidden />
@@ -85,7 +94,13 @@ export function FollowUpItem({
               </Link>
             )}
             {deal && <DealLink deal={deal} />}
+            {visit?.property_id && visit.property_code && canRead && (
+              <Link href={`/imoveis/${visit.property_id}`} className="text-primary underline wrap-anywhere">
+                Ver imóvel {visit.property_code}
+              </Link>
+            )}
           </p>
+          {visit?.note && <p className="whitespace-pre-line wrap-anywhere">{visit.note}</p>}
           {!reader.isPending && (!assignee || assignee.id !== reader.id) && (
             <p className="text-muted-foreground wrap-anywhere">
               {assignee ? `Responsável: ${assignee.name}` : "Sem responsável"}

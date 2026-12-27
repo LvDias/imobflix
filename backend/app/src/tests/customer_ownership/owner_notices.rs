@@ -496,9 +496,70 @@ async fn an_individual_account_tells_nobody_and_the_app_role_never_rewrites_a_no
     for sql in [
         "UPDATE customers.owner_notices SET actor_member_id = member_id",
         "UPDATE customers.owner_notices SET kind = 'deal_moved'",
-        "DELETE FROM customers.owner_notices",
     ] {
         let refused = sqlx::query(sql).execute(&app).await.unwrap_err();
         assert!(refused.to_string().contains("permission denied"), "{sql}");
     }
+}
+
+/// Each notice says in `fields` how it ends: the same in two accounts.
+#[sqlx::test(migrations = false)]
+async fn old_values_and_seen_notices_go_only_after_the_days_of_the_setting(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let now = clock::now();
+    let ago = |days| now - time::Duration::days(days);
+    for workspace_id in [Uuid::now_v7(), Uuid::now_v7()] {
+        for (ends, occurred, seen, how_many) in [
+            ("whole, on the last day", 180, None, 1),
+            ("empty, never seen", 181, None, 1),
+            ("empty, seen on the last day", 400, Some(180), 1),
+            ("whole, seen", 10, Some(9), 1),
+            ("gone", 400, Some(181), 1_001),
+        ] {
+            sqlx::query(
+                "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, kind, actor_member_id, \
+                 fields, previous_value, occurred_at, seen_at) SELECT gen_random_uuid(), $1, gen_random_uuid(), \
+                 gen_random_uuid(), 'contact_edited', gen_random_uuid(), ARRAY[$2], '\\x01', $3, $4 \
+                 FROM generate_series(1, $5)",
+            )
+            .bind(workspace_id)
+            .bind(ends)
+            .bind(ago(occurred))
+            .bind(seen.map(ago))
+            .bind(how_many)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    }
+    let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+    let erase = async |kept_for| {
+        let context = CustomersContext {
+            owner_notice_retention: kept_for,
+            ..customers_context(&app, &auth)
+        };
+        customers::old_notices(&context).handle(now).await.unwrap();
+    };
+    erase(None).await;
+    assert_eq!(readable_previous(&pool).await, 2 * 1_005);
+
+    erase(Some(time::Duration::days(180))).await;
+    let left: Vec<(String, bool, i64)> = sqlx::query_as(
+        "SELECT fields[1], previous_value IS NOT NULL, count(DISTINCT workspace_id) FROM customers.owner_notices \
+         GROUP BY 1, 2 ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let left: Vec<_> = left
+        .iter()
+        .map(|(ends, has_value, accounts)| (ends.as_str(), *has_value, *accounts))
+        .collect();
+    let expected = [
+        ("empty, never seen", false, 2),
+        ("empty, seen on the last day", false, 2),
+        ("whole, on the last day", true, 2),
+        ("whole, seen", true, 2),
+    ];
+    assert_eq!(left, expected);
 }

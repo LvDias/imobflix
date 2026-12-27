@@ -76,6 +76,7 @@ export function marksOf(entry: Entry) {
     transfer_id && (isPersonalMoney(entry) ? "Gasto pessoal" : "Transferência"),
     invoice_payment_id && "Fatura paga",
     origin === "commission" && "Comissão",
+    origin === "commission_share" && "Repasse",
     origin === "charge" && "Cobrança",
     origin === "statement" && "Importado",
   ].filter((mark) => typeof mark === "string");

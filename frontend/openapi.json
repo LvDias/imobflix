@@ -2169,11 +2169,22 @@
                 "pending"
               ]
             }
+          },
+          {
+            "name": "referrals",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "made"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet. A CPF or CNPJ goes to searchContacts",
+            "description": "By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet; referrals=made, who referred a customer that the reader sees. A CPF or CNPJ goes to searchContacts",
             "content": {
               "application/json": {
                 "schema": {
@@ -2203,7 +2214,7 @@
             }
           },
           "422": {
-            "description": "Invalid query",
+            "description": "Invalid query. Field referrals: the referrals are off",
             "content": {
               "application/json": {
                 "schema": {
@@ -4095,6 +4106,408 @@
           },
           "404": {
             "description": "Not found, or a contact of the agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/referral": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "getReferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Who referred the customer. data is null when nobody was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "saveReferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveReferralBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Records, changes who referred, or changes the note. The date is of the server, and a change keeps it"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: somebody saved it first; refused: the reader does not see who referred, the same whoever they are",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field referrer_id: a customer that this person does not see, or the customer itself; reason: missing to change who referred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/referral/remove": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "removeReferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveReferralBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Removed. The history of the customer keeps who and when"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "As in saveReferral",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field reason: missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/referral/validity": {
+      "put": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "setReferralValidity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetReferralValidityBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Marked as not valid, or valid again, which forgets the reason"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "As in saveReferral",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field reason: missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/referrals-made": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listMadeReferrals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The customers that this one referred and that the reader sees, the newest first. meta.total is how many were sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeReferralListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
             "content": {
               "application/json": {
                 "schema": {
@@ -17582,6 +17995,364 @@
         }
       }
     },
+    "/api/finance/commissions/{id}/partner": {
+      "put": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "saveCommissionPartner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCommissionPartnerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The share is a pending expense of the same book. Repeating what is already saved changes nothing, whatever the version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was saved. conflict: stale version. refused: the commission is not in a book, its deal was reopened, the share was already passed on, or its expense is paired with an entry of another book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing was saved. Fields name, creci, creci_state, percentage, amount, category or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "removeCommissionPartner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The expense left the book and the data of the partner was erased. Repeating it changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: stale version. refused: the share was already passed on, or its expense is paired with an entry of another book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/commissions/{id}/partner/settlement": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "settleCommissionPartner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettleCommissionPartnerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded as passed on: the expense is settled on this date. Nothing is paid by the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: stale version. refused: no partner, a reopened deal, or an expense paired with an entry of another book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fields date or account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "undoCommissionPartnerSettlement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The expense waits again, on the planned day and without an account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: stale version. refused: no partner, a reopened deal, or an expense paired with an entry of another book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/commissions/{id}/resolution": {
       "post": {
         "tags": [
@@ -18762,7 +19533,7 @@
             }
           },
           "422": {
-            "description": "Invalid action, due_on, due_time, assignee_id, contact_id or deal_id",
+            "description": "Invalid action, due_on, due_time, assignee_id, contact_id, deal_id, property_id or note, or a visit that is not allowed",
             "content": {
               "application/json": {
                 "schema": {
@@ -18853,7 +19624,7 @@
             }
           },
           "422": {
-            "description": "Invalid action, due_on, due_time, assignee_id, contact_id or deal_id",
+            "description": "Invalid action, due_on, due_time, assignee_id, contact_id, deal_id, property_id or note, or a visit that is not allowed",
             "content": {
               "application/json": {
                 "schema": {
@@ -19003,7 +19774,7 @@
             }
           },
           "409": {
-            "description": "Already completed",
+            "description": "conflict: already completed; refused, with the message to show: it is no longer as in seen",
             "content": {
               "application/json": {
                 "schema": {
@@ -19013,7 +19784,7 @@
             }
           },
           "422": {
-            "description": "Invalid kind or text",
+            "description": "Invalid kind, text or visit_outcome, also of what is not a visit or, when it happened, of a day to come",
             "content": {
               "application/json": {
                 "schema": {
@@ -20165,7 +20936,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -20889,7 +21660,7 @@
             }
           },
           "403": {
-            "description": "Not an agency, the owner leaving, or somebody this person may not remove",
+            "description": "Not an agency, the owner leaving, or somebody this person may not remove. terms_outdated: a version of the terms has to be accepted before removing somebody, and any member_id counts as removing. Leaving, without it, does not wait for the acceptance",
             "content": {
               "application/json": {
                 "schema": {
@@ -33069,6 +33840,22 @@
           }
         }
       },
+      "AgencyToLeaveDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "AnonymizationPreviewDto": {
         "type": "object",
         "required": [
@@ -36014,9 +36801,10 @@
       },
       "CommissionDto": {
         "type": "object",
-        "description": "Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received) or transfer (nothing was received, but an installment is linked to a transfer). reviewed_on is the day it was confirmed or discarded",
+        "description": "Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received), passed_on (nothing was received, but the share of the partner was already passed on) or transfer (nothing was received, but an entry is linked to a transfer). version goes back in every change of the partner. reviewed_on is the day it was confirmed or discarded",
         "required": [
           "id",
+          "version",
           "status",
           "deal",
           "closed_on",
@@ -36079,6 +36867,16 @@
               }
             ]
           },
+          "partner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CommissionPartnerDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reopened_on": {
             "type": [
               "string",
@@ -36106,6 +36904,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/CommissionStatusDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -36143,6 +36945,7 @@
         "type": "string",
         "enum": [
           "received",
+          "passed_on",
           "transfer"
         ]
       },
@@ -36184,6 +36987,57 @@
           "date": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "CommissionPartnerDto": {
+        "type": "object",
+        "description": "The other broker of the sale and their share, in cents, which is one expense of the book of the commission. own is amount less share. percentage is null when the share was typed as an amount. status is the one of the expense: pending (still to be passed on, planned for date), settled (passed on on date) or cancelled (the deal was reopened)",
+        "required": [
+          "name",
+          "creci",
+          "creci_state",
+          "share",
+          "own",
+          "status",
+          "date",
+          "category"
+        ],
+        "properties": {
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "creci": {
+            "type": "string"
+          },
+          "creci_state": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "own": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "percentage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "40.0000"
+          },
+          "share": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatusDto"
           }
         }
       },
@@ -36250,12 +37104,22 @@
       },
       "CompleteFollowUpBody": {
         "type": "object",
-        "description": "Both optional: with neither, nothing is recorded; a text without kind is a note",
+        "description": "All optional: without kind and text, nothing is recorded; a text without kind is a note. visit_outcome is only of a visit: with it kind is not read, text goes up to 500 characters, and the timeline gets a visit when it happened, or else a note. seen is as in updateFollowUp",
         "properties": {
           "kind": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RecordKindDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seen": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeenFollowUpBody"
               },
               {
                 "type": "null"
@@ -36268,6 +37132,16 @@
               "null"
             ],
             "maxLength": 2000
+          },
+          "visit_outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisitOutcomeDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -36815,6 +37689,10 @@
             "type": "string",
             "format": "date"
           },
+          "has_referrals": {
+            "type": "boolean",
+            "description": "Only when true, from getContact, registerContact and updateContact: the referrals are on, and getReferral answers."
+          },
           "hold": {
             "oneOf": [
               {
@@ -37054,6 +37932,24 @@
               "$ref": "#/components/schemas/ExportedDto_ExportedAuthorizationDto"
             }
           },
+          "referral": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExportedReferralDto",
+                "description": "Somebody referred the person, and the account knows who. The name is not here: who asks for it is answered by the account."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "referrals_made": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedMadeReferralDto"
+            },
+            "description": "The customers that the person referred, without their names."
+          },
           "rental_transfers": {
             "type": "array",
             "items": {
@@ -37111,6 +38007,10 @@
             "items": {
               "$ref": "#/components/schemas/ContactSummaryDto"
             }
+          },
+          "has_referrals": {
+            "type": "boolean",
+            "description": "Only from listContacts and only when true: the filter referrals is on."
           },
           "meta": {
             "$ref": "#/components/schemas/PageMeta"
@@ -38369,6 +39269,9 @@
                 "type": "null"
               }
             ]
+          },
+          "visits_enabled": {
+            "type": "boolean"
           },
           "workspace": {
             "oneOf": [
@@ -39995,6 +40898,10 @@
           "has_mixed_deal": {
             "type": "boolean"
           },
+          "has_referrals": {
+            "type": "boolean",
+            "description": "Only when true, as in the preview."
+          },
           "stays": {
             "type": "array",
             "items": {
@@ -40104,7 +41011,7 @@
       },
       "DeparturePreviewDto": {
         "type": "object",
-        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now",
+        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until: the last day the documents of the customers that go now wait for this person to have an individual account. Null when they have one, while nothing erases them, and always about someone else. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now",
         "required": [
           "version",
           "goes",
@@ -40151,6 +41058,10 @@
           },
           "goes": {
             "$ref": "#/components/schemas/DepartureAmountDto"
+          },
+          "has_referrals": {
+            "type": "boolean",
+            "description": "Only when true: the referrals are on, and the page says when who referred a customer goes. It never says that one has a referral."
           },
           "held": {
             "$ref": "#/components/schemas/DepartureAmountDto"
@@ -41084,7 +41995,7 @@
       },
       "EntryDto": {
         "type": "object",
-        "description": "amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change",
+        "description": "amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change",
         "required": [
           "id",
           "version",
@@ -41324,7 +42235,8 @@
           "transfer",
           "charge",
           "loan",
-          "commission"
+          "commission",
+          "commission_share"
         ]
       },
       "EntryReferenceDto": {
@@ -42591,7 +43503,8 @@
             "type": "object",
             "required": [
               "action",
-              "due_on"
+              "due_on",
+              "is_visit"
             ],
             "properties": {
               "action": {
@@ -42621,6 +43534,15 @@
                   "null"
                 ],
                 "example": "14:30"
+              },
+              "is_visit": {
+                "type": "boolean"
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           },
@@ -43302,6 +44224,22 @@
           }
         }
       },
+      "ExportedMadeReferralDto": {
+        "type": "object",
+        "required": [
+          "recorded_at",
+          "state"
+        ],
+        "properties": {
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReferralStateDto"
+          }
+        }
+      },
       "ExportedOwnerClosingDto": {
         "type": "object",
         "required": [
@@ -43402,6 +44340,30 @@
             ]
           },
           "sent_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExportedReferralDto": {
+        "type": "object",
+        "required": [
+          "recorded_at"
+        ],
+        "properties": {
+          "invalid_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recorded_at": {
             "type": "string",
             "format": "date-time"
           }
@@ -43898,7 +44860,7 @@
       },
       "FollowUpBody": {
         "type": "object",
-        "description": "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal",
+        "description": "The whole follow-up: an omitted due_time or deal_id is erased, and an omitted visit is kept, without its property when action changes. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal",
         "required": [
           "action",
           "due_on",
@@ -43947,6 +44909,16 @@
                 "type": "null"
               }
             ]
+          },
+          "visit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisitBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -43985,7 +44957,7 @@
       },
       "FollowUpDto": {
         "type": "object",
-        "description": "assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal",
+        "description": "assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal. visit comes only for a visit, also of one scheduled before visits were turned off",
         "required": [
           "id",
           "action",
@@ -44033,6 +45005,16 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "visit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisitDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -45375,6 +46357,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "is_leaving": {
+            "type": "boolean",
+            "description": "Only when true: it waits to leave with its broker, and nothing new takes it."
+          },
           "is_removed": {
             "type": "boolean"
           },
@@ -45689,6 +46675,57 @@
           "no_answer",
           "other"
         ]
+      },
+      "MadeReferralDto": {
+        "type": "object",
+        "required": [
+          "contact_id",
+          "name",
+          "recorded_at",
+          "state"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Of the customer who was referred."
+          },
+          "name": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReferralStateDto"
+          }
+        }
+      },
+      "MadeReferralListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "succeeded",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MadeReferralDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "succeeded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of every page, with the state succeeded.",
+            "minimum": 0
+          }
+        }
       },
       "MaritalStatusDto": {
         "type": "string",
@@ -47603,7 +48640,7 @@
       },
       "PendingTermsDto": {
         "type": "object",
-        "description": "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false",
+        "description": "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false. Also only then, and only while departures are on, agencies_to_leave has the agencies that the person may leave without accepting, neither theirs nor suspended, and own_account_name the name of their own individual account; both are left out when there is no agency to leave",
         "required": [
           "version",
           "effective_on",
@@ -47618,12 +48655,24 @@
             ],
             "format": "uuid"
           },
+          "agencies_to_leave": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgencyToLeaveDto"
+            }
+          },
           "effective_on": {
             "type": "string",
             "format": "date"
           },
           "outdated": {
             "type": "boolean"
+          },
+          "own_account_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "owns_an_account": {
             "type": "boolean"
@@ -52982,6 +54031,125 @@
           }
         }
       },
+      "ReferralDetailsDto": {
+        "type": "object",
+        "required": [
+          "version",
+          "state",
+          "referrer",
+          "recorded_at",
+          "is_old"
+        ],
+        "properties": {
+          "invalid_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only while the state is invalid. Null too when who referred was anonymized."
+          },
+          "is_old": {
+            "type": "boolean",
+            "description": "In progress for more than 12 months."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recorded_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when that person is not in the account any more."
+          },
+          "referrer": {
+            "$ref": "#/components/schemas/ReferrerDto"
+          },
+          "registered_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the customer was registered, when it was before the one of the referral."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReferralStateDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReferralDto": {
+        "type": "object",
+        "description": "details is null when the reader does not see the record of who referred: only that there is a referral, which that reader cannot change",
+        "properties": {
+          "details": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReferralDetailsDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReferralResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReferralDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReferralStateDto": {
+        "type": "string",
+        "description": "Worked out from the deals of the customer that the reader sees, except invalid, which somebody marked. A deal closed before the referral was recorded does not count",
+        "enum": [
+          "received",
+          "in_progress",
+          "succeeded",
+          "not_advanced",
+          "invalid"
+        ]
+      },
+      "ReferrerDto": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null when the record does not open any more: removed, anonymized or gone with a broker. The note does not change then."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "RegisterAccountBody": {
         "type": "object",
         "required": [
@@ -53767,6 +54935,16 @@
               "null"
             ],
             "example": "14:30"
+          },
+          "visit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisitBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -54353,6 +55531,23 @@
               "null"
             ],
             "description": "hold.property_leaves of the page. Without it, when a property does leave, 422 and nothing changes."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RemoveReferralBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
           },
           "version": {
             "type": "integer",
@@ -55386,6 +56581,60 @@
           }
         }
       },
+      "SaveCommissionPartnerBody": {
+        "type": "object",
+        "description": "The partner is always a broker, with the number and the state of the CRECI. Send percentage, of the amount confirmed, or amount, in cents, never both. date is the day it is planned to be passed on. version is the one of the commission the person was looking at",
+        "required": [
+          "version",
+          "name",
+          "creci",
+          "creci_state",
+          "category",
+          "date"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "creci": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "creci_state": {
+            "type": "string",
+            "example": "GO"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "percentage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "33.3333"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SavePriceListBody": {
         "type": "object",
         "description": "Saved whole or not at all. action_id is made once per form: a repetition by the same person answers the first list. catalog_version is the one of the development on the screen. A floor plan left out has no price. At least one price is required",
@@ -55422,6 +56671,41 @@
           "starts_on": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "SaveReferralBody": {
+        "type": "object",
+        "required": [
+          "referrer_id"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required to change who referred. It is erased with the note.",
+            "maxLength": 500
+          },
+          "referrer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of the referral on the screen. Null when there was none."
           }
         }
       },
@@ -55619,7 +56903,7 @@
       },
       "SeenFollowUpBody": {
         "type": "object",
-        "description": "The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins",
+        "description": "The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. An omitted visit is not compared. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins",
         "required": [
           "action",
           "due_on",
@@ -55657,6 +56941,16 @@
               "null"
             ],
             "example": "14:30"
+          },
+          "visit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisitBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -55906,6 +57200,30 @@
           }
         }
       },
+      "SetReferralValidityBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "is_valid"
+        ],
+        "properties": {
+          "is_valid": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required to mark as not valid.",
+            "maxLength": 500
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "SetRegistryNumberBody": {
         "type": "object",
         "description": "null or empty clears it. version is the one of the property",
@@ -55943,6 +57261,31 @@
               "integer",
               "null"
             ],
+            "format": "int32"
+          }
+        }
+      },
+      "SettleCommissionPartnerBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "date"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account of the book the money left, if the person chose one."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "integer",
             "format": "int32"
           }
         }
@@ -56246,7 +57589,7 @@
       },
       "SimilarEntryDto": {
         "type": "object",
-        "description": "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
+        "description": "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
         "required": [
           "id",
           "date",
@@ -56326,6 +57669,7 @@
         "type": "string",
         "enum": [
           "awaited_commission",
+          "awaited_share",
           "invoice",
           "charge",
           "loan",
@@ -57514,6 +58858,35 @@
                 "type": "string",
                 "enum": [
                   "deal_edited"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Neither who referred nor the reason.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "referral_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "referral_removed"
                 ]
               }
             }
@@ -59458,6 +60831,59 @@
             "format": "int64"
           }
         }
+      },
+      "VisitBody": {
+        "type": "object",
+        "description": "Makes of the follow-up a visit, whose place is the text of action, as in Visita: Casa no Bueno. A visit has a due_time. property_id is of a property of the account that the person sees. 422 on visit to turn a follow-up into a visit and, while visits are turned off, to schedule one",
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "property_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "VisitDto": {
+        "type": "object",
+        "description": "property_code is null when the property was removed or the person does not see it, and the answer does not say why: then there is no link to it",
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "property_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "property_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "VisitOutcomeDto": {
+        "type": "string",
+        "enum": [
+          "happened",
+          "missed",
+          "cancelled"
+        ]
       },
       "WaitingInDeparturesDto": {
         "type": "object",

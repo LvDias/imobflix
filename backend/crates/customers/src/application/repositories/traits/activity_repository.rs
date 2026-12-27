@@ -28,6 +28,7 @@ pub trait ActivityRepository: Send + Sync {
         scope: Scope,
         target: ActivityTarget,
         filter: Option<TimelineFilter>,
+        with_referrals: bool,
         page: PageRequest,
     ) -> Result<(Vec<TimelineItem>, u64), UseCaseError>;
 

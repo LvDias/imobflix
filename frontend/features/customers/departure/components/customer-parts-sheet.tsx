@@ -68,7 +68,7 @@ function Parts({ id }: { id: string }) {
       />
     );
   }
-  const { goes, stays, has_mixed_deal, agency_copy_days } = query.data;
+  const { goes, stays, has_mixed_deal, agency_copy_days, has_referrals } = query.data;
   const byFieldsFirst = (a: Going | Staying, b: Going | Staying) => Number(!a.field) - Number(!b.field);
   return (
     <div className="space-y-6 text-sm wrap-anywhere">
@@ -105,6 +105,9 @@ function Parts({ id }: { id: string }) {
             </li>
           ))}
           <li>Anotações do cadastro e textos dos negócios, como descrição e checklist.</li>
+          {has_referrals && (
+            <li>Quem indicou o cliente, com a observação e o motivo de não valer, a não ser que só você tenha registrado e que essa pessoa também vá.</li>
+          )}
         </ul>
         <p>{mayBeMore}</p>
       </section>
