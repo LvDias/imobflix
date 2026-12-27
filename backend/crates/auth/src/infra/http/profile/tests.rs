@@ -618,7 +618,7 @@ async fn ready_to_ask(client: &Client) {
 async fn ask_for_the_check(client: &Client) -> (u16, Value) {
     let steps = client.get().await["steps"].take();
     let body = json!({ "identification_version": steps[0]["version"], "creci_version": steps[1]["version"],
-                       "consent_version": 1 });
+                       "consent_version": 2 });
     client.send("POST", ASK, body.to_string()).await
 }
 
@@ -650,7 +650,7 @@ async fn a_broker_asks_for_the_check_with_nothing_missing_and_once(pool: PgPool)
     ready_to_ask(&ana).await;
     assert_eq!(check_of(&ana).await["missing"], json!([]));
 
-    for (creci, consent, code) in [(0, 1, "conflict"), (1, 0, "refused")] {
+    for (creci, consent, code) in [(0, 2, "conflict"), (1, 1, "refused")] {
         let old = json!({ "identification_version": 1, "creci_version": creci, "consent_version": consent });
         let (status, body) = ana.send("POST", ASK, old.to_string()).await;
         assert_eq!((status, &body["error"]["code"]), (409, &json!(code)));
@@ -867,7 +867,7 @@ async fn only_what_reaches_our_team_counts_for_the_five_requests_of_a_day(pool: 
     ana.send("PUT", "/profile/creci-card", JPG).await;
     let steps = ana.get().await["steps"].take();
     let body = json!({ "identification_version": steps[0]["version"], "creci_version": steps[1]["version"],
-                       "consent_version": 1 });
+                       "consent_version": 2 });
     let refused = ana.response("POST", ASK, body.to_string().into()).await;
     assert_eq!(refused.status().as_u16(), 429);
     assert!(refused.headers().contains_key(header::RETRY_AFTER));
