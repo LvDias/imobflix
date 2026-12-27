@@ -29,6 +29,10 @@ fn properties_migrator() -> Migrator {
     )
 }
 
+fn finance_migrator() -> Migrator {
+    migrator(sqlx::migrate!("../crates/finance/migrations"), "finance")
+}
+
 /// While a write of somebody else holds the tables, the migration stops soon and leaves nothing behind.
 /// Once they are free, it applies.
 async fn gives_up_on(
@@ -82,6 +86,21 @@ async fn state(pool: &PgPool, schema: &str, created: &str) -> (i64, i64) {
         .fetch_one(pool)
         .await
         .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_partner_of_a_commission_gives_up_on_a_busy_table(pool: PgPool) {
+    let version = 20261229190000;
+    let tables = "finance.commissions, finance.entries";
+    gives_up_on(
+        &pool,
+        "finance",
+        finance_migrator(),
+        version,
+        tables,
+        "commissions.partner_name",
+    )
+    .await;
 }
 
 #[sqlx::test(migrations = false)]

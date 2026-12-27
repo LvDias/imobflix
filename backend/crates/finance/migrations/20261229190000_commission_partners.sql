@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '3s';
+
 ALTER TABLE finance.commissions
     ADD COLUMN partner_name TEXT,
     ADD COLUMN partner_creci TEXT,
