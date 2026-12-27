@@ -6,14 +6,8 @@ import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } f
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
 import { capitalize, currentPeriod, monthName } from "@/features/finance/shared/periods";
 import type { CashFlow, Statement, Totals } from "../api/use-reports";
-import { detailLines, type StatementLine } from "../statement-lines";
+import { cashFlowColumns, detailLines } from "../statement-lines";
 import { OpeningBalanceNote } from "./opening-balance-note";
-
-const columns: StatementLine[] = [
-  { key: "balance", label: "Saldo do mês" },
-  { key: "accumulated", label: "Acumulado" },
-  ...detailLines,
-];
 
 const fixedClass = "sticky left-0 z-10 bg-background";
 
@@ -23,7 +17,7 @@ export function CashFlowTable({ data, part }: { data: CashFlow; part: keyof Tota
   const { year } = data.opening_balance;
   const title = `Fluxo de caixa de ${year}`;
   const cells = (statement: Statement) =>
-    columns.map(({ key, sign }) => (
+    cashFlowColumns.map(({ key, sign }) => (
       <TableCell key={key} className="text-right">
         <Money cents={statement[key][part]} sign={sign} />
       </TableCell>
@@ -40,7 +34,7 @@ export function CashFlowTable({ data, part }: { data: CashFlow; part: keyof Tota
             <TableHead scope="col" className={fixedClass}>
               Mês
             </TableHead>
-            {columns.map(({ key, label }) => (
+            {cashFlowColumns.map(({ key, label }) => (
               <TableHead key={key} scope="col" className="text-right">
                 {label}
               </TableHead>
