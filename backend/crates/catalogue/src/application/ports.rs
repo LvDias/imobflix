@@ -82,6 +82,13 @@ pub trait BrokerDirectory: Send + Sync {
         creci: &Creci,
     ) -> Result<Option<Broker>, UseCaseError>;
 
+    /// The member of this person in the own account, for the columns of who did it. `None` for who left it.
+    async fn member_of(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError>;
+
     /// The number of criterion 29 of each account that exists.
     async fn access_epochs(
         &self,
@@ -187,7 +194,8 @@ pub struct Offer {
     /// The cover is the first.
     pub photos: Vec<CataloguePhoto>,
     pub offered_on: Date,
-    /// Only in an offer of the reader, which opens also while it is out.
+    /// Only in an offer of the reader, which opens also while it is out. Without a price or a ready photo there is no
+    /// page to show, and it does not open: the desk says why.
     pub holds: Vec<OfferHold>,
 }
 
@@ -364,7 +372,8 @@ pub struct DeskRow {
     pub holds: Vec<OfferHold>,
     /// The last day of the authorization in force for sale.
     pub authorization_ends_on: Option<Date>,
-    /// Of the copy and of the offer together. Zero for a property that never had a copy.
+    /// The one of the copy, `site_listings.version`, which every write of the offer raises too: two counters added
+    /// may repeat. Zero for a property that never had a copy.
     pub version: i64,
 }
 

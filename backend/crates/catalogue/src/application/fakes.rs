@@ -23,7 +23,11 @@ pub struct InMemoryCatalogue {
     pub brokers: Mutex<Vec<Broker>>,
     pub missing: Mutex<BTreeMap<Uuid, Vec<MissingItem>>>,
     pub account_epochs: Mutex<BTreeMap<Uuid, i64>>,
+    /// By account and user. Without a line, the member has the id of the user.
+    pub members: Mutex<BTreeMap<(Uuid, Uuid), Uuid>>,
     pub offers: Mutex<Vec<Offer>>,
+    /// By offer, only of the ones to chosen accounts.
+    pub audiences: Mutex<BTreeMap<Uuid, Vec<Uuid>>>,
     /// By key, with the bytes of every width.
     pub photos: Mutex<BTreeMap<Uuid, Vec<u8>>>,
     pub addresses: Mutex<BTreeMap<Uuid, FullAddress>>,
@@ -48,9 +52,13 @@ fn no_property() -> UseCaseError {
 impl InMemoryCatalogue {
     fn seen(&self, reader: &CatalogueReader) -> Result<Vec<Offer>, UseCaseError> {
         let offers = locked(&self.offers)?;
-        let seen = offers
-            .iter()
-            .filter(|offer| reader.captors().contains(&offer.card.captor_workspace_id));
+        let audiences = locked(&self.audiences)?;
+        let seen = offers.iter().filter(|offer| {
+            let captor = offer.card.captor_workspace_id;
+            let chosen = audiences.get(&offer.card.offer_id);
+            let is_chosen = chosen.is_none_or(|readers| readers.contains(&reader.workspace_id()));
+            reader.captors().contains(&captor) && (is_chosen || captor == reader.workspace_id())
+        });
         Ok(seen.cloned().collect())
     }
 
@@ -94,6 +102,16 @@ impl BrokerDirectory for InMemoryCatalogue {
         let mut found = self.taking_part(listed).await?;
         found.retain(|broker| broker.creci == *creci);
         Ok(found.pop().filter(|_| found.is_empty()))
+    }
+
+    async fn member_of(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError> {
+        let members = locked(&self.members)?;
+        let member_id = members.get(&(workspace_id, user_id)).copied();
+        Ok(member_id.or(Some(user_id)))
     }
 
     async fn access_epochs(
