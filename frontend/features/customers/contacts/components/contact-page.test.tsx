@@ -16,6 +16,7 @@ import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
+import "@/test/nothing-seen";
 import { ContactPage } from "./contact-page";
 import { bia, launch, list, refuse, serveRecord, summary, vip } from "./test-support";
 import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";

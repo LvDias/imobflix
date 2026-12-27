@@ -11,6 +11,7 @@ import { dropNoticesWithData } from "@/components/shared/lasting-notice";
 import type { components } from "@/lib/api/schema";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
+import "@/test/nothing-seen";
 import { ContactPage } from "./contact-page";
 import { ContactsPage } from "./contacts-page";
 import { ReviewsPage } from "./reviews-page";

@@ -44,7 +44,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 
 **From the version of PR 213, this is all there is.** The commit on the air says `Merge pull request #213` (`d01b4948`). None of the rows of the table below counts, except "What stays off". Whoever merges checks this list in git: if something else changes `deploy/`, a migration or a variable, it goes in here first.
 
-- **The screens:** the place to send a file shows a small preview of it, in a customer, a deal, a property and a rental.
+- **The screens:** the place to send a file shows a small preview of it, in a customer, a deal, a property and a rental, and so does each saved file in the list. Each preview of a saved file is in the audit, as "Viu a prévia"; what was "Consultou" for a file is now "Abriu", also in the records of before.
 - **The API:** two changes at the same time to customers that were merged no longer end with one of them refused.
 - **No migration and no variable.** Leave the ones in the panel as they are.
 - **Created again:** `imobflix-migrate`, which does nothing and stops, `imobflix-api`, `imobflix-web` and `imobflix-caddy`, whose Caddyfile changed: with the policy of before, the preview of a PDF would never show up. The site is down for some seconds, which were not measured.

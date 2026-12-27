@@ -95,6 +95,8 @@ async fn files_are_sent_listed_opened_and_erased_also_after_the_end(pool: PgPool
     assert_eq!(status, 200, "{opened}");
     let url = opened["data"]["url"].as_str().unwrap();
     assert!(url.ends_with("expires_in=120"));
+    let preview = format!("{file}/previews");
+    assert_eq!(scene.call("POST", &preview, Value::Null).await.0, 200);
     assert_eq!(scene.call("DELETE", &file, Value::Null).await.0, 204);
     assert_eq!(scene.call("DELETE", &file, Value::Null).await.0, 404);
     assert_eq!(stored(&scene).await.len(), 1);
@@ -108,7 +110,7 @@ async fn files_are_sent_listed_opened_and_erased_also_after_the_end(pool: PgPool
     .await
     .unwrap();
     let actions: Vec<_> = audits.iter().map(|audit| &audit["action"]).collect();
-    assert_eq!(actions, ["created", "revealed", "deleted"]);
+    assert_eq!(actions, ["created", "revealed", "previewed", "deleted"]);
     assert!(!format!("{audits:?}").contains("Lia"));
 }
 
@@ -118,6 +120,7 @@ async fn seeing_needs_the_documents_and_changing_needs_the_property_too(pool: Pg
     let (_, files) = rented(&scene).await;
     let file = format!("{files}/{}", sent(&scene, &files, "contract").await);
     let open = format!("{file}/reveals");
+    let preview = format!("{file}/previews");
     let account = scene.owner.workspace_id();
     let of = |permissions: &[&str]| scene.api.person(account, permissions);
     let chat = {
@@ -141,6 +144,7 @@ async fn seeing_needs_the_documents_and_changing_needs_the_property_too(pool: Pg
             assert_eq!(listed["can_remove"], false);
         }
         assert_eq!(scene.api.call(&who, "POST", &open, vec![]).await.0, sees);
+        assert_eq!(scene.api.call(&who, "POST", &preview, vec![]).await.0, sees);
         assert_eq!(send(&scene, &who, &files, named, PDF).await.0, changes);
         assert_eq!(
             scene.api.call(&who, "DELETE", &file, vec![]).await.0,
@@ -158,8 +162,10 @@ async fn seeing_needs_the_documents_and_changing_needs_the_property_too(pool: Pg
         format!("{another}/rentals/{rental}/files/{id}"),
     ] {
         assert_eq!(scene.call("DELETE", &crossed, Value::Null).await.0, 404);
-        let open = format!("{crossed}/reveals");
-        assert_eq!(scene.call("POST", &open, Value::Null).await.0, 404);
+        for seeing in ["reveals", "previews"] {
+            let open = format!("{crossed}/{seeing}");
+            assert_eq!(scene.call("POST", &open, Value::Null).await.0, 404);
+        }
     }
     let crossed = format!("{another}/rentals/{rental}/files");
     let named = ("contract", Some("a.pdf"));

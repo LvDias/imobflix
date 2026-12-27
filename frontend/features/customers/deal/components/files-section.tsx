@@ -10,7 +10,7 @@ import { nothingYet } from "@/components/shared/record-rows";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useFiles, type CustomerFile } from "@/features/customers/shared/api/use-files";
+import { filePreview, useFiles, type CustomerFile } from "@/features/customers/shared/api/use-files";
 import { AskErasureProvider } from "@/features/customers/shared/components/ask-erasure";
 import { DocumentUpload, documentKindLabels } from "@/features/customers/shared/components/document-upload";
 import { FileList } from "@/features/customers/shared/components/file-list";
@@ -53,6 +53,7 @@ function Files({ deal, headingRef, edit, onTyped, ...section }: Section & Contra
           <>
             <FileList
               files={files}
+              previewOf={filePreview}
               headingRef={headingRef}
               onRemove={remove}
               onGone={reload}

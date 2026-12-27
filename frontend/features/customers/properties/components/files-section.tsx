@@ -20,7 +20,7 @@ export function FilesSection(section: Section) {
 
 function Files({ property, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { query, reload, upload, remove, addressOf } = usePropertyFiles(property.id);
+  const { query, reload, upload, remove, addressOf, previewOf } = usePropertyFiles(property.id);
   const canWrite = useCanChangeProperty(property);
   const count = query.data?.length;
   return (
@@ -32,6 +32,7 @@ function Files({ property, ...section }: Section) {
               files={files}
               kinds={propertyFileKinds}
               addressOf={addressOf}
+              previewOf={previewOf}
               headingRef={headingRef}
               onRemove={canWrite ? remove : undefined}
               onGone={reload}

@@ -2632,6 +2632,7 @@ dependencies = [
  "aws-lc-rs",
  "aws-sdk-s3",
  "axum",
+ "futures-util",
  "serde",
  "serde_json",
  "serde_path_to_error",
