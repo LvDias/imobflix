@@ -13,7 +13,6 @@ test("what a customer looks for meets the property on both sides, until it is on
   const bia = await send<Schemas["ContactDto"]>(context, "POST", "/contacts", { name: "Bia Inventada", whatsapp: newPhone() });
   const house = await send<Schemas["PropertyDto"]>(context, "POST", "/properties", {
     action_id: randomUUID(),
-    belongs_to: "captor",
     title: "Casa Procurada",
     purpose: "sale",
     category: "house",
