@@ -359,17 +359,32 @@ it("renews the addresses of the photos when they are over, and keeps what was ty
   const photo = () => sheet.getByRole("img", { name: "Foto 1 de 2" });
   const images = [{ url: "https://arquivos.exemplo/renovada", width: 320, height: 240 }];
   given = draft({ photos: draft().photos.toReversed().map((each) => ({ ...each, images })) });
-  // With an address that is still good, it is the photo that fails.
-  fireEvent.error(photo());
   const key = ["my-site", "draft", listing().property_id];
-  expect(client.isFetching({ queryKey: key })).toBe(0);
-  act(() => void client.setQueryData(key, (old: Draft) => ({ ...old }), { updatedAt: Date.now() - 11 * 60_000 }));
-  await waitFor(() => {
-    fireEvent.error(photo());
-    expect(photo()).toHaveAttribute("src", "https://arquivos.exemplo/renovada");
+  await act(async () => {
+    client.setQueryData(key, (old: Draft) => ({ ...old }), { updatedAt: Date.now() - 11 * 60_000 });
+    // The screen hears of it in a timer.
+    await new Promise((resolve) => setTimeout(resolve));
   });
+  fireEvent.error(photo());
+  await waitFor(() => expect(photo()).toHaveAttribute("src", "https://arquivos.exemplo/renovada"));
   expect(title).toHaveValue("Casa clara");
   expect(sheet.getByRole("textbox", { name: "Legenda da foto 1 (opcional)" })).toHaveValue("Sala");
+});
+
+it("does not publish a photo that did not open, nor counts it as seen", async () => {
+  const { client } = open({ chosen: [listing()], checking: listing().property_id });
+  const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+  await read(sheet);
+  fireEvent.error(await sheet.findByRole("img", { name: "Foto 2 de 2" }));
+  expect(await sheet.findByText(/^A foto 2 não abriu, e fica fora do site se você salvar assim\./)).toBeInTheDocument();
+  expect(sheet.queryByRole("checkbox", { name: "Mostrar a foto 2" })).not.toBeInTheDocument();
+  // Its address is still good.
+  expect(client.isFetching({ queryKey: ["my-site", "draft"] })).toBe(0);
+  await userEvent.click(sheet.getByRole("checkbox", { name: check }));
+  await click("Salvar", sheet);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  const [opened] = draft().photos;
+  expect(sent[0].body).toMatchObject({ photos: [{ photo_id: opened.photo_id, caption: opened.caption }], seen_photo_ids: [opened.photo_id] });
 });
 
 it("opens each photo in the size that the public sees", async () => {

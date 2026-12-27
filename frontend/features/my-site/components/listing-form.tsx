@@ -94,6 +94,10 @@ function DraftForm({
   const [isCompared, setCompared] = useState(false);
   const isCopiedRead = useListedProperty(id).data !== undefined;
   const [isEarly, setEarly] = useState(false);
+  // The address that did not open, of each photo: one read again is tried again. Nobody saw it, so it is not published.
+  const [broken, setBroken] = useState<Record<string, string>>({});
+  const isSeen = ({ images, photo_id }: Pick<(typeof photos)[number], "images" | "photo_id">) =>
+    images.length > 0 && broken[photo_id] !== images[0].url;
   const ref = useRef<HTMLFormElement>(null);
   const saidLate = useLateFailure(unconfirmed, { recordId: id });
   const form = useForm<z.input<typeof listingSchema>, unknown, Checked>({
@@ -126,12 +130,12 @@ function DraftForm({
         title: values.title || null,
         description: values.description || null,
         photos: values.photos
-          .filter(({ is_chosen }) => is_chosen)
+          .filter(({ is_chosen }, index) => is_chosen && isSeen(photos[index]))
           .map(({ caption, photo_id }) => ({ photo_id, caption: caption || null })),
         is_checked: values.is_checked,
         accepts_findings: found?.texts === texts,
-        // One without an image was not offered: it is told when it is ready.
-        seen_photo_ids: photos.filter(({ images }) => images.length > 0).map(({ photo_id }) => photo_id),
+        // One without an image, or that did not open, was not offered: the list goes on telling of it.
+        seen_photo_ids: photos.filter(isSeen).map(({ photo_id }) => photo_id),
       });
     } catch (error) {
       if (saidLate(error)) return;
@@ -213,7 +217,7 @@ function DraftForm({
         <ul className="grid gap-4 sm:grid-cols-2">
           {photos.map(({ images, photo_id }, index) => (
             <li key={photo_id} className="min-w-0 space-y-2 rounded-lg border p-3 text-sm">
-              {images[0] ? (
+              {isSeen({ images, photo_id }) ? (
                 <a
                   href={images.at(-1)?.url}
                   target="_blank"
@@ -228,15 +232,22 @@ function DraftForm({
                     sizes="(min-width: 640px) 24rem, 100vw"
                     alt={`Foto ${index + 1} de ${photos.length}`}
                     loading="lazy"
-                    onError={onPhotoError}
+                    onError={() => {
+                      setBroken((known) => ({ ...known, [photo_id]: images[0].url }));
+                      onPhotoError();
+                    }}
                     className="aspect-4/3 w-full rounded-md bg-muted object-contain"
                   />
                   <span className="sr-only"> (abre em outra aba)</span>
                 </a>
+              ) : images[0] ? (
+                <p role="status">
+                  A foto {index + 1} não abriu, e fica fora do site se você salvar assim. Para tentar de novo, feche e abra esta conferência.
+                </p>
               ) : (
                 <p>A foto {index + 1} ainda está sendo preparada, ou não deu para preparar.</p>
               )}
-              {images[0] && (
+              {isSeen({ images, photo_id }) && (
                 <>
                   <Controller
                     control={control}
