@@ -124,8 +124,7 @@ test("the reserve, the debts and the net worth match the count by hand", async (
     await button(page, "Simular").click();
     await expect(page.getByText(/^Pagando R\$\s500,00 a mais por mês, você quita em 1 mês em vez de 2 e economiza R\$\s50,00 em juros\.$/)).toBeVisible();
     await fillDebt(page, "Dívida barata", "300,00", "2", "306,00");
-    const names = await page.getByRole("button", { name: /^Dívida / }).allTextContents();
-    expect(names).toEqual(["Dívida cara", "Dívida barata"]);
+    await expect(page.getByRole("button", { name: /^Dívida / })).toHaveText(["Dívida cara", "Dívida barata"]);
   });
 
   await test.step("net worth: 40.000 + 1.500 - (1.000 + 300) - (2.500 + 2.940,99) = 34.759,01", async () => {

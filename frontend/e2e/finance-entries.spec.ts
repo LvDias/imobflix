@@ -352,7 +352,7 @@ test("on a computer, the notice of a save goes to the corner, away from the poin
   await button(page, "Salvar").click();
   await expect(form).toBeHidden();
   const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Lançamento salvo." });
-  await expect(notice).toBeVisible();
+  await expect(notice).toBeInViewport({ ratio: 0.99 });
   await settled(page);
   const box = (await notice.boundingBox())!;
   expect(page.viewportSize()!.height - box.y - box.height).toBeCloseTo(24, 0);

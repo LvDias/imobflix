@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { FrameLocator, Page } from "@playwright/test";
 import { noticeTexts } from "../features/broker-site/templates/words";
 import { expectAccessible } from "./axe";
-import { expectNothingLost, largeText } from "./large-text";
+import { expectNothingLost, largeText, settled } from "./large-text";
 import { openOwnSite, ownId, ownTemplate } from "./site-templates-api";
 import { templates } from "./site-templates-looks";
 import { expect, test } from "./test";
@@ -45,7 +45,7 @@ async function openSite(page: Page, address: string) {
 
 async function expectPageOfSite(page: Page, address: string) {
   await openSite(page, address);
-  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
@@ -212,10 +212,6 @@ for (const isPhone of [false, true]) {
 
     await site.getByRole("link", { name: /^Fachada/ }).first().click();
     await expect(site.getByRole("dialog").getByText("Fachada").first()).toBeVisible();
-    // The photos show some milliseconds before Escape is theirs: until then it closes the preview. Nobody is that fast.
-    const preview = page.locator("[role=dialog]", { has: page.locator("#titulo-da-previa") });
-    await expect(preview).toHaveCSS("pointer-events", "none");
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
     await page.keyboard.press("Escape");
     await expect(site.getByRole("dialog", { name: /Fotos/ })).toHaveCount(0);
 
@@ -523,6 +519,7 @@ test("leaving with something changed asks first, and without it closes", async (
   await page.getByRole("button", { name: "Mais ações Casas de campo" }).click();
   const edit = page.getByRole("button", { name: "Editar Casas de campo" });
   await edit.click();
+  await expect(sheet(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(edit).toBeFocused();
