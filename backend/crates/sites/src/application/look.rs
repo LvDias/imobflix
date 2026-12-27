@@ -266,16 +266,18 @@ mod tests {
 
     #[test]
     fn each_reason_is_said_once_whatever_the_order_of_the_blocks() {
-        let mut look = Look::default();
-        look.home = vec![
-            HomeBlock::Search,
-            HomeBlock::Areas,
-            HomeBlock::Highlights {
-                size: HighlightsSize::Equal,
-                up_to: 3,
-            },
-            HomeBlock::Contact,
-        ];
+        let look = Look {
+            home: vec![
+                HomeBlock::Search,
+                HomeBlock::Areas,
+                HomeBlock::Highlights {
+                    size: HighlightsSize::Equal,
+                    up_to: 3,
+                },
+                HomeBlock::Contact,
+            ],
+            ..Look::default()
+        };
         let site = Site {
             look,
             portrait: Some(portrait()),
