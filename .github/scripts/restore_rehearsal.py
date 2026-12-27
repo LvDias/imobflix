@@ -124,7 +124,7 @@ NOT_NEEDED = {
 USED = {
     (PLAIN, ON): ["curl -fsSL -o backup.sh", "RESTIC_REPOSITORY=", "./backup.sh init"],
     (PLAIN, RESTORE): [
-        "./backup.sh restore latest",
+        "./backup.sh restore <id>",
         "psql -U imobflix -d postgres -l",
         "ALTER DATABASE imobflix RENAME TO imobflix_before",
         "RENAME TO imobflix_failed_",
@@ -623,7 +623,7 @@ def make_a_copy():
 
 
 def get_the_copy(terminal, copy):
-    terminal.run(PLAIN, RESTORE, f"./backup.sh restore {copy}")
+    terminal.run(PLAIN, RESTORE, "./backup.sh restore <id>", id=copy)
 
 
 def get_beside(terminal, copy, folder):
