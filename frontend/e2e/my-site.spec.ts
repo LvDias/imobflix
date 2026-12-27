@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { answerOf } from "./broker-site-api";
 import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
@@ -32,6 +33,7 @@ const newSite: Site = {
   look: { from: { ready: "showcase" }, home: [], opening: { picture: null, size: "large" }, contact_page: { picture: null } },
   look_name: "Vitrine",
   look_notices: [],
+  is_look_unreadable: false,
   has_previous_look: false,
 };
 
@@ -367,6 +369,33 @@ test("the steps with the text at 200% lose nothing", async ({ page }) => {
   }
   await expect(heading(page, "Contato")).toBeVisible();
   await expectNothingLost(page, button(page, "Continuar"));
+});
+
+test("“Voltar para Meu site” of the preview opens this page, with the focus on its title", async ({ page }) => {
+  const documents: string[] = [];
+  await serve(page);
+  await page.route(/\/api\/site\/preview(\/listings.*|\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    url.pathname = url.pathname.replace("/api/site/preview", "/api/public/sites/modelo-showcase");
+    const { status, body } = answerOf(url);
+    return route.fulfill({ status, json: body });
+  });
+  await page.route(/\/api\/public\/site-(photos|portraits)\//, (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3" />' }),
+  );
+  await open(page, "/meu-site/previa", 360);
+  const bar = page.getByRole("group", { name: "Prévia. Só você vê esta página." });
+  await expect(page.getByRole("heading", { level: 1, name: "Ana Exemplo" })).toBeVisible();
+  page.on("request", (request) => {
+    if (request.resourceType() === "document") documents.push(request.url());
+  });
+  await bar.getByRole("button", { name: "Voltar para Meu site" }).press("Enter");
+  await expect(page).toHaveURL(/\/meu-site$/);
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Meu site" })).toBeFocused();
+  await expect(main(page).getByRole("region", { name: "Modelo" })).toBeVisible();
+  await expect(page.getByText("Ninguém vê o seu site.")).toBeVisible();
+  expect(documents).toEqual([]);
 });
 
 test("Início tells what left the site, and the menu leads to it", async ({ page }) => {

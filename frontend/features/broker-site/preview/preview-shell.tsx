@@ -12,6 +12,7 @@ import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { inDoubt } from "@/components/shared/in-doubt";
 import { isStillInDoubt, sayDoubt } from "@/components/shared/lasting-notice";
 import { changeNotSaved } from "@/components/shared/messages";
+import { leaveFirstPage } from "@/components/shared/page-title";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -115,7 +116,11 @@ export function PreviewShell({ children }: { children: React.ReactNode }) {
   const pages = useRef<HTMLDivElement>(null);
   const { data: templates } = useQuery(templatesQuery);
   const name = templates?.find(({ look }) => look.from.ready === ready)?.name;
-  const close = () => router.push(ready ? "/meu-site/modelos" : "/meu-site");
+  // It may be the first page of its tab.
+  const close = () => {
+    leaveFirstPage();
+    router.push(ready ? "/meu-site/modelos" : "/meu-site");
+  };
 
   // Each page of the site begins at its top.
   useEffect(() => {
