@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
+import "@/test/nothing-seen";
 import { ContactPage } from "./contact-page";
 import { bia, list, refuse, serveRecord } from "./test-support";
 import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";

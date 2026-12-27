@@ -16,6 +16,7 @@ import type { components } from "@/lib/api/schema";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
+import "@/test/nothing-seen";
 import type { EndingRequest } from "./deal-actions";
 import { useReadingOnReturn } from "@/components/shared/use-reading-on-return";
 import { DealPage } from "./deal-page";

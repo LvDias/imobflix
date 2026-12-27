@@ -630,6 +630,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             none.clone(),
         ),
         (
+            "POST",
+            "/api/contact-documents/{id}/previews",
+            at("/api/contact-documents/{id}/previews", file),
+            none.clone(),
+        ),
+        (
             "PATCH",
             "/api/leads/{id}",
             at("/api/leads/{id}", lead),
@@ -813,6 +819,7 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
                     "/erasure-items",
                     "/attachment",
                     "/reveals",
+                    "/previews",
                     "/closing-answer",
                     "/release",
                 ];

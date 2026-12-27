@@ -1271,3 +1271,9 @@ Decided by the Maestro; the product owner may review it:
 ## 2026-12-26 — A customer and the merged records are locked together
 
 - **Every write that also changes the records merged into a customer holds them all at once, by id,** as `customers-privacy.md` says. It has to be in place before `DEPARTURES_ENABLED` is turned on, because the departure of a broker holds many customers in that order. Decided by the Maestro.
+
+## 2026-12-27 — A small preview of the files already saved
+
+- **The preview shows by itself,** also of an RG or a CNH, to who may open the file, and each one is in the audit apart from an opening. Decided by Luan, as told by the Maestro.
+- **It has its own limit, 300 per person per hour,** so that looking at a list does not use up the 60 openings.
+- **Memory limits for every PDF that is drawn,** also one just chosen: past them the icon stays. A plan with more than some 100 thousand strokes is one of these. They were measured in Chromium on a computer, and not on an iPhone.

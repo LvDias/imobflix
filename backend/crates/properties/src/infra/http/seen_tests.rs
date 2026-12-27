@@ -71,7 +71,7 @@ fn writes() -> Vec<String> {
     let mut routes = routes_of(|path| path.starts_with("/properties/{id}"));
     routes.retain(|route| {
         let (method, path) = route.split_once(' ').unwrap();
-        let is_read = ["/reveals", "-previews"]
+        let is_read = ["/reveals", "/previews", "-previews"]
             .iter()
             .any(|end| path.ends_with(end));
         let reads = method == "GET" || is_read;
@@ -331,9 +331,10 @@ impl Hidden {
         match (method, path) {
             ("GET", _)
             | ("POST", "/restoration" | "/arrival/reviewed" | "/registry-number/reveals")
-            | ("POST", "/documents/{document_id}/reveals")
+            | ("POST", "/documents/{document_id}/reveals" | "/documents/{document_id}/previews")
             | ("POST", "/authorizations/{authorization_id}/file/reveals")
             | ("POST", "/rentals/{rental_id}/files/{file_id}/reveals")
+            | ("POST", "/rentals/{rental_id}/files/{file_id}/previews")
             | ("POST", "/photos/{photo_id}/preparation")
             | ("DELETE", "/photos/{photo_id}" | "/documents/{document_id}")
             | ("DELETE", "/rentals/{rental_id}/files/{file_id}") => only(""),
@@ -1027,8 +1028,8 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
                 );
             }
         }
-        // The four that reveal something are audited, once for each person, and nothing else is recorded.
-        let revealed = if agency_properties_enabled { 8 } else { 0 };
+        // The six that reveal or preview something are audited, once for each person, and nothing else is recorded.
+        let revealed = if agency_properties_enabled { 12 } else { 0 };
         assert_eq!(hidden.trace().await, (before.0 + revealed, before.1));
     }
 }
@@ -1540,7 +1541,7 @@ async fn a_property_that_waits_to_leave_is_read_by_who_manages_and_written_by_no
     let who_left = hidden.person(&BROKER, captor);
     let colleague = hidden.person(&BROKER, Uuid::now_v7());
     let is_read = |route: &str| {
-        route.starts_with("GET ") || route.ends_with("/reveals") || route.ends_with("-previews")
+        route.starts_with("GET ") || route.ends_with("/reveals") || route.ends_with("previews")
     };
     let (reads, writes): (Vec<_>, Vec<_>) = routes_of(|path| path.starts_with("/properties/{id}"))
         .into_iter()

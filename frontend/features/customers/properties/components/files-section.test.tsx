@@ -11,6 +11,7 @@ import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
+import "@/test/nothing-seen";
 import { FilesSection } from "./files-section";
 
 type PropertyFile = components["schemas"]["PropertyDocumentDto"];
@@ -93,7 +94,7 @@ describe("the files of a property", () => {
     open(["customer:document", "property:read"]);
     expect(await screen.findByRole("button", { name: /^Abrir/ })).toBeInTheDocument();
     expect(screen.getByText("Matrícula")).toBeInTheDocument();
-    expect(screen.getByText("Cada abertura fica registrada na auditoria.")).toBeInTheDocument();
+    expect(screen.getByText("Cada abertura e cada prévia ficam registradas na auditoria.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Remover/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Escolher arquivo" })).not.toBeInTheDocument();
   });
