@@ -59,7 +59,7 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 ## Agenda (`/agenda`)
 
-- `h1` "Agenda", action "Novo follow-up". Two links switch the view: "Follow-ups" and "Aniversários" (`?ver=aniversarios`).
+- `h1` "Agenda", action "Novo follow-up". Three links switch the view: "Calendário" † (the first one, without anything in the address; see "Calendar" below), "Follow-ups" (`?ver=follow-ups`) and "Aniversários" (`?ver=aniversarios`). What sends to the list of follow-ups, as "Ver agenda" of Início and the links of the chat, carries `ver=follow-ups`.
 - "De quem" (`responsavel`): "Meus" (default), each member, "Todos", and, for owner and admin, "Sem responsável" with the number when there is any. In an individual account of one person it is not there; it shows when there is somebody else, when something was left without a person in charge, when the address asks for others, or when the people, or the number of what was left, cannot be read, and it stays after being used. Limit: with somebody else in an individual account, it comes after the list of people, and moves the list down once.
 
 **Follow-ups:** three groups with `h2` and number: "Hoje", "Atrasados", "Próximos". With late ones, a button above the groups says "6 atrasados" † or "1 atrasado" † (the whole count, with the icon and the colour of a late follow-up; heard as "6 atrasados, ir para a lista" †). It takes the focus to the heading "Atrasados", and changes no address. "Hoje" is the whole day, also what its time has passed, with "Passou da hora" †. Oldest date first; on the same day, those with a time first. A group with nothing is not rendered, except "Hoje": "Nada para hoje.". Today comes whole. "Atrasados" and "Próximos" have 20 and a button ("Carregar mais atrasados", "Carregar mais"). Of "Próximos", only the first five show, until "Mostrar mais 15" †, which reads nothing new. Their numbers are the whole count, from the server.
@@ -68,7 +68,7 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 **Aniversários:** next 30 days, grouped by day: "Hoje", "Amanhã", "25/12, sexta-feira". Each: name (link), WhatsApp, "faz 42 anos". A person born on February 29 shows "nasceu em 29/02" in common years. Empty: icon `Cake`, "Nenhum aniversário nos próximos 30 dias", "Preencha a data de nascimento dos clientes para ver aqui.".
 
-**Layout.** 360 px: one column, cards with full-width targets, "Concluir" 44 px. ≥ md: rows, `max-w-3xl`.
+**Layout.** 360 px: one column, cards with full-width targets, "Concluir" 44 px. ≥ md: rows, `max-w-3xl`. The calendar takes the whole width.
 
 **States.** Loading: 6 rows. Empty: icon `CalendarCheck`, "Nenhum follow-up", "Crie um para não esquecer a próxima conversa.", "Novo follow-up". **No customer at all:** "Comece pelo primeiro cliente", "Um follow-up é sempre de um cliente.", "Cadastrar cliente" → `/clientes?novo=1`. Error: "Não foi possível carregar sua agenda.".
 
@@ -84,6 +84,21 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 - **Result of the press,** in a polite message: "O som tocou agora. Se você não ouviu, confira o volume do aparelho e se esta aba está sem som." †; refused, "O navegador não deixou tocar o som. Os avisos aparecem na tela mesmo assim. Libere o som deste site nas configurações do navegador e teste de novo." †; not kept, "Este navegador não guardou a sua escolha." †
 - **The notice** is the toast of the house, in any page: "Daqui a pouco, às 14:30" † and then, in its place, "Marcado para 14:30" †, with the action and the name of the customer below, "Ver na agenda" † and "Fechar". It stays until it is closed, until the follow-up is completed, moved or erased, or until 30 minutes after the hour. It never takes the focus.
 
+### Calendar
+
+Every text here is new and waits for Luan †. It only reads what the lists already show, so it has no switch.
+
+1. **Views:** "Mês", "Semana" and "Dia", with "Hoje", the one before, the next one and the title of the period ("dezembro de 2026", "27 de dezembro de 2026 a 2 de janeiro de 2027", "terça-feira, 22 de dezembro de 2026"). The view and the day live in the address (`visao=mes|semana|dia`, `data=2026-12-22`). Without them: today, in Semana from 48rem of width and in Dia below it. The week starts on Sunday. "De quem" is the one of the list; the birthdays are always all the ones that the reader sees.
+2. **Semana and Dia:** a column for each day, with each event at its time, and a line for now. The hours go from 7:00 to 21:00, and further when an event, or now, is out of them: there is no region that scrolls inside the page. Above them, the row "Sem horário" has the birthdays and what has no time. A week on a phone scrolls to the side in its own region.
+3. **Height:** a follow-up has no end, so every one has the same height, which says nothing of how long it takes. The ones that would cover each other are side by side. In Semana, up to 3, or 2 and "+N"; in Dia, all.
+4. **Mês** on a computer: up to 3 for each day, and "+N". On a phone: each day has its number and up to 3 dots, and choosing it shows its list below, with the same items of the lists ("Concluir", "WhatsApp", "Editar"). The number of a day in Mês and in Semana, and "+N", open that day.
+5. **Kinds:** `CalendarCheck` a follow-up, `MapPin` "Visita: {lugar}", `Cake` "Aniversário: {nome}". State, with icon and text: `CircleAlert` "Atrasado", `Clock` "Passou da hora", and `Check` with the text crossed out, "Concluído", or "Encerrada" for a visit, because a visit that was cancelled or did not happen is closed too and the calendar does not know which. The accessible name has hour, state, kind, text, customer, person in charge when it is not the reader, and day.
+6. **Pressing an event** opens what the app already has: "Editar follow-up" or "Editar visita"; of a completed one, which cannot be edited, the deal, or the customer without a deal; of a birthday, the customer. **To complete,** the lists, or the list of the day in Mês on a phone.
+7. **Pressing an empty hour or an empty day** opens "Novo follow-up" with the date and the hour filled. By keyboard, "+" of each day does it with the date, in "Semana" and "Dia" (from "Mês" on a computer, the day opens first), and the hour is typed in the form: 24 more stops of Tab for each day would make the page slower for who uses it.
+8. **Out of this delivery:** dragging to change the date (it is changed in "Editar"), a duration, events that are not of a customer, repetition, and sending to other calendars.
+9. **States.** The grid stays while it loads, with "Carregando…" beside the title. Failure: the message above the grid and "Tentar novamente". After each change of period, who hears the page gets the title and "5 compromissos.".
+10. **API:** `from` and `to` in `GET /api/follow-ups` and `GET /api/contacts/birthdays`, both or none, at most 42 days, or 422. With them the follow-ups bring the completed ones too, with `is_completed`. Who sees what does not change. One whose text went with the erasure of its customer never comes.
+
 ## Início (`/`)
 
 Replaces the placeholder. `h1` "Início", with today's date as the description ("terça-feira, 22 de dezembro").
@@ -92,7 +107,7 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 
 | Order | Block | Items | Link | Empty |
 |---|---|---|---|---|
-| 1 | "Para hoje" | the reader's follow-ups: up to 5 of today, then up to 3 of the days before, the oldest first, as `FollowUpItem`. The number is of all of them | "Ver agenda" → `/agenda`, or "Ver agenda (mais 4)" † with how many are not there | "Tudo em dia. Nada para hoje." and, below, "O próximo:" † with the next follow-up of the reader, as `FollowUpItem`; or, for a reader without any open follow-up, "Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia." † with "Novo follow-up", which opens the form right there |
+| 1 | "Para hoje" | the reader's follow-ups: up to 5 of today, then up to 3 of the days before, the oldest first, as `FollowUpItem`. The number is of all of them | "Ver agenda" → `/agenda?ver=follow-ups`, or "Ver agenda (mais 4)" † with how many are not there | "Tudo em dia. Nada para hoje." and, below, "O próximo:" † with the next follow-up of the reader, as `FollowUpItem`; or, for a reader without any open follow-up, "Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia." † with "Novo follow-up", which opens the form right there |
 | 2 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | not there |
 | 3 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | not there |
 

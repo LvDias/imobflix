@@ -28,12 +28,12 @@ test("a sheet left open does not undo what the other device changed in the follo
     return sheet;
   };
 
-  await page.goto("/agenda");
+  await page.goto("/agenda?ver=follow-ups");
   const left = await edit(page);
   await expect(left.getByLabel("Data", { exact: true })).toHaveValue(day(2));
 
   await test.step("the phone moves it to another day", async () => {
-    await onPhone.goto("/agenda");
+    await onPhone.goto("/agenda?ver=follow-ups");
     const sheet = await edit(onPhone);
     await sheet.getByLabel("Data", { exact: true }).fill(day(5));
     await sheet.getByRole("button", { name: "Salvar" }).click();

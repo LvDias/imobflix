@@ -575,13 +575,14 @@ async fn the_agenda_splits_late_today_and_next_and_keeps_the_order(pool: PgPool)
         let filter = FollowUpFilter {
             now: datetime!(2026-12-23 01:30:40 UTC),
             when,
+            period: None,
             assignee: None,
             contact_id: None,
             deal_id: None,
         };
         let list = async |page| {
             let (records, total) = repository
-                .list_open(Scope::everything_in(workspace_id), &filter, page)
+                .list(Scope::everything_in(workspace_id), &filter, page)
                 .await
                 .unwrap();
             let ids: Vec<Uuid> = records.iter().map(|record| record.follow_up.id()).collect();
@@ -594,6 +595,71 @@ async fn the_agenda_splits_late_today_and_next_and_keeps_the_order(pool: PgPool)
         );
         let second = PageRequest::new(Some(2), Some(1)).unwrap();
         assert_eq!(list(second).await, (vec![expected[1]], total));
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_period_brings_its_days_whole_with_what_was_completed(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let app = app(&pool, &[(broker.workspace_id(), &me)]).await;
+    let ana = insert_contact(&pool, broker.workspace_id(), "Ana Inventada").await;
+    let stranger = insert_contact(&pool, Uuid::now_v7(), "Bia Inventada").await;
+    let mut ids = Vec::new();
+    for day in [
+        date!(2026 - 12 - 26),
+        date!(2026 - 12 - 27),
+        date!(2026 - 12 - 31),
+        date!(2027 - 01 - 01),
+        date!(2027 - 01 - 02),
+        date!(2027 - 01 - 03),
+    ] {
+        ids.push(insert(&pool, ana.workspace_id(), ana.id(), me.user_id, (day, None)).await);
+        insert(
+            &pool,
+            stranger.workspace_id(),
+            stranger.id(),
+            me.user_id,
+            (day, None),
+        )
+        .await;
+    }
+    let completed = format!("/follow-ups/{}/complete", ids[1]);
+    assert_eq!(
+        send(&app, &broker, "POST", &completed, json!({})).await.0,
+        200
+    );
+    for (id, change) in [
+        (ids[2], "completed_at = now(), action = ''"),
+        (ids[3], "deleted_at = now()"),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE customers.follow_ups SET {change} WHERE id = $1"
+        )))
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let week = "/follow-ups?from=2026-12-27&to=2027-01-02";
+    let (status, listed) = send(&app, &broker, "GET", week, json!({})).await;
+    assert_eq!((status, &listed["meta"]["total"]), (200, &json!(2)));
+    assert_eq!(listed["data"][0]["id"], json!(ids[1]));
+    assert_eq!(listed["data"][0]["is_completed"], json!(true));
+    assert_eq!(listed["data"][1]["id"], json!(ids[4]));
+    assert!(listed["data"][1].get("is_completed").is_none());
+
+    let (_, open) = send(&app, &broker, "GET", "/follow-ups", json!({})).await;
+    assert_eq!(open["meta"]["total"], 3);
+    for (query, field) in [
+        ("from=2026-12-27", "to"),
+        ("to=2026-12-27", "from"),
+        ("from=2026-12-27&to=2027-02-07", "to"),
+    ] {
+        let uri = format!("/follow-ups?{query}");
+        let (status, refused) = send(&app, &broker, "GET", &uri, json!({})).await;
+        assert_eq!((status, &refused["error"]["field"]), (422, &json!(field)));
     }
 }
 
@@ -612,13 +678,14 @@ async fn a_follow_up_becomes_late_when_the_day_turns_in_sao_paulo(pool: PgPool) 
             let filter = FollowUpFilter {
                 now,
                 when: Some(when),
+                period: None,
                 assignee: None,
                 contact_id: None,
                 deal_id: None,
             };
             let scope = Scope::everything_in(workspace_id);
             let (_, total) = repository
-                .list_open(scope, &filter, PageRequest::default())
+                .list(scope, &filter, PageRequest::default())
                 .await
                 .unwrap();
             assert_eq!(total, expected, "{now}");
@@ -676,6 +743,7 @@ async fn another_workspace_never_reaches_a_follow_up(pool: PgPool) {
         "/follow-ups",
         "/follow-ups?assignee=me",
         "/follow-ups?assignee=nobody",
+        "/follow-ups?from=2026-12-27&to=2027-01-02",
         &of_ana,
     ] {
         let (status, body) = send(&app, &stranger, "GET", uri, json!({})).await;

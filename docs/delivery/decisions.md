@@ -1336,3 +1336,14 @@ Decided by the Maestro, over `creci-review.md`; the product owner may review it.
 - **The area is a router apart, and answers 404 to everybody else,** also to a write from another site and with the database down.
 - **The team receives both photos as bytes and without their metadata,** never by a link.
 - **The catalogue between brokers is out of this build.**
+
+## 2026-12-27 — The calendar of the Agenda
+
+**Asked by the product owner:** an agenda that works like Google Calendar. **Assumed while writing it (`docs/product/screens/phase-2-agenda.md`, "Calendar"); Luan may revisit:**
+
+- **The calendar is the first thing in Agenda, and the lists stay beside it.** The links that promise a list open the list.
+- **An event has no duration.** Follow-ups and visits have no end in the database, and drawing one hour would say something that nobody typed. The cost: two visits that overlap in real life only show it when their hours are close.
+- **Completed ones show in the calendar, crossed out,** so that a past week is not empty. The outcome of a visit stays in the timeline.
+- **The colour says only the state,** as in the design system. The kind is told by icon and text.
+- **Changing the date by dragging, repetition and other calendars are left for later.**
+- **No index.** A period reads every follow-up of the account by the index of the customers, completed ones included. Look at it again when an account has tens of thousands.
