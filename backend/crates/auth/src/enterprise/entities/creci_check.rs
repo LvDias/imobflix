@@ -116,10 +116,11 @@ pub fn missing_to_ask(profile: &Profile) -> Vec<&'static str> {
     .collect()
 }
 
-/// Two numbers of the same state are the same without spaces, dots and case. The letters count.
+/// Two numbers of the same state are the same without spaces, dots, case and the zeros on the left. The letters
+/// count.
 pub fn comparable_number(number: &str) -> String {
     let kept: String = number.chars().filter(|c| c.is_alphanumeric()).collect();
-    kept.to_uppercase()
+    kept.trim_start_matches('0').to_uppercase()
 }
 
 #[derive(Clone, PartialEq, Eq)]

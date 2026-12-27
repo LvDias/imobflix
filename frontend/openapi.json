@@ -22082,7 +22082,7 @@
           {
             "name": "number",
             "in": "query",
-            "description": "The whole number. Spaces, dots and case do not matter",
+            "description": "The whole number. Spaces, dots, case and the zeros on the left do not matter",
             "required": true,
             "schema": {
               "type": "string"

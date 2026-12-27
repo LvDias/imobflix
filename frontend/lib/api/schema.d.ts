@@ -30144,7 +30144,7 @@ export interface operations {
             query: {
                 /** @description The two letters of the state */
                 state: string;
-                /** @description The whole number. Spaces, dots and case do not matter */
+                /** @description The whole number. Spaces, dots, case and the zeros on the left do not matter */
                 number: string;
             };
             header?: never;

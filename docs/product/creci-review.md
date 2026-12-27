@@ -82,10 +82,10 @@ Read on 2026-12-26. No broker was searched and no form was sent.
 |---|---|---|
 | "Para conferir" † | requests that wait and whose data did not change | the oldest first |
 | "Conferir de novo" † | checked, with the day to check again today or before | the oldest day first |
-| "Buscar uma inscrição" † | state and **exact** number of somebody already decided, to suspend. A number of their history finds them too, so changing it hides nobody | up to 20, by day |
+| "Buscar uma inscrição" † | state and **exact** number, compared as in 19, of somebody already decided, to suspend. A number of their history finds them too, so changing it hides nobody | up to 20, by day |
 
 19. **In a case:** full name, professional name, CRECI number, state and type, CPF or CNPJ **masked**, profile photo, the day it was asked, history, and the link to the page of the council. And the signs, which never decide alone:
-    - "Outra pessoa já foi conferida com este número." † Same state, and same number without spaces, dots and case. Normal for a company; for a person, it asks for care.
+    - "Outra pessoa já foi conferida com este número." † Same state, and same number without spaces, dots, case and the zeros on the left. Normal for a company; for a person, it asks for care.
     - "Já recusamos ou suspendemos esta pessoa antes." †
 20. **Never in the area:** e-mail, phone, address, bank data, accounts, customers, properties, finance, the CPF in full.
 21. **Nobody checks their own request.** The server refuses it and the database too, by a `CHECK`.
@@ -194,7 +194,7 @@ auth.creci_checks                             -- one row for each person: how it
   CHECK (reason is there only for refused and suspended; message only, and always, for 'other'; source only for approved)
   INDEX (asked_at, user_id) WHERE asked_at IS NOT NULL
   INDEX (check_again_on, user_id) WHERE decision = 'approved' AND asked_at IS NULL
-  INDEX (creci_state, upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')))
+  INDEX (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'))
 
 auth.creci_check_events                       -- only grows
   id UUID PK · user_id → auth.users (whose CRECI) · team_user_id NULL (null: the person)
@@ -203,7 +203,7 @@ auth.creci_check_events                       -- only grows
   session_id UUID · occurred_at
   CHECK (team_user_id <> user_id) · CHECK ((event = 'asked') = (team_user_id IS NULL))
   INDEX (user_id, occurred_at DESC, id DESC) · INDEX (team_user_id, occurred_at DESC, id DESC)
-  INDEX (creci_state, upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')))   -- the search, by an old number
+  INDEX (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'))   -- the search, by an old number
 
 auth.notices.kind  + 'creci_check_ended'
 ```
@@ -306,7 +306,7 @@ Beside the rules above, which are criteria too:
 
 | Level | What |
 |---|---|
-| Unit | state for each combination of decision, waiting and changed field; same number with dots, spaces and case; day to check again in `America/Sao_Paulo`; reasons and message; no intern |
+| Unit | state for each combination of decision, waiting and changed field; same number with dots, spaces, case and zeros on the left; day to check again in `America/Sao_Paulo`; reasons and message; no intern |
 | Database | each `CHECK`; two decisions at the same time; a change of the profile during a decision; the two lists and their order |
 | HTTP | criteria 43 to 49; limits; exact names of each JSON; `no-store` |
 | `app` | grants, erasure, restore, copy of the data, switches, Terms, channels |

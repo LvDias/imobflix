@@ -312,9 +312,11 @@ fn the_day_to_check_again_is_the_one_of_brazil() {
 }
 
 #[test]
-fn letters_of_a_number_count_and_its_punctuation_does_not() {
+fn letters_of_a_number_count_and_its_punctuation_and_first_zeros_do_not() {
     assert_eq!(comparable_number(" 12.345-f "), comparable_number("12345F"));
+    assert_eq!(comparable_number("0.012345-F"), comparable_number("12345F"));
     assert_ne!(comparable_number("12345-S"), comparable_number("12345"));
+    assert_ne!(comparable_number("123450"), comparable_number("12345"));
 }
 
 #[test]

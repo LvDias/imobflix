@@ -21,7 +21,8 @@ use crate::enterprise::value_objects::{
 };
 
 /// What `comparable_number` says, in the database: exactly this, or the index does not serve.
-pub const COMPARABLE_NUMBER: &str = "upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g'))";
+pub const COMPARABLE_NUMBER: &str =
+    "ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0')";
 
 const LAST_EVENTS: i64 = 20;
 
@@ -358,7 +359,7 @@ mod tests {
     use time::macros::datetime;
 
     use super::*;
-    use crate::enterprise::entities::creci_check::Evidence;
+    use crate::enterprise::entities::creci_check::{Evidence, comparable_number};
     use crate::test_support::{insert_user, wait_for_a_blocked_query};
 
     const NOW: OffsetDateTime = datetime!(2026-12-26 17:05 UTC);
@@ -449,6 +450,22 @@ mod tests {
         assert!(now().await.check.as_ref() == Some(&refused));
         let events = last_events(&mut pool.acquire().await.unwrap(), ana).await;
         assert_eq!(events.unwrap().len(), 5);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_database_compares_a_number_as_the_rule_and_with_its_indexes(pool: PgPool) {
+        let sql = format!("SELECT {COMPARABLE_NUMBER} FROM (SELECT $1::text AS creci_number) one");
+        for number in ["00.123-f", "12345", " 0 0 1/20-J", "F-0123", "000"] {
+            let of_the_database: String = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.clone()))
+                .bind(number)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(of_the_database, comparable_number(number), "{number}");
+        }
+        // The two of the migration say it exactly like this.
+        let migration = include_str!("../../../migrations/20261231100000_creci_checks.sql");
+        assert_eq!(migration.matches(COMPARABLE_NUMBER).count(), 2);
     }
 
     #[sqlx::test(migrations = "./migrations")]

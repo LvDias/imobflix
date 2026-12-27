@@ -70,7 +70,7 @@ CREATE INDEX creci_checks_waiting_idx ON auth.creci_checks (asked_at, user_id) W
 CREATE INDEX creci_checks_due_idx ON auth.creci_checks (check_again_on, user_id)
     WHERE decision = 'approved' AND asked_at IS NULL;
 CREATE INDEX creci_checks_number_idx ON auth.creci_checks
-    (creci_state, upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')));
+    (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'));
 
 -- What happened to each check, and who of the team opened the card. The API may only add to it.
 CREATE TABLE auth.creci_check_events (
@@ -99,7 +99,7 @@ CREATE TABLE auth.creci_check_events (
 CREATE INDEX creci_check_events_user_idx ON auth.creci_check_events (user_id, occurred_at DESC, id DESC);
 CREATE INDEX creci_check_events_team_idx ON auth.creci_check_events (team_user_id, occurred_at DESC, id DESC);
 CREATE INDEX creci_check_events_number_idx ON auth.creci_check_events
-    (creci_state, upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')));
+    (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'));
 
 ALTER TABLE auth.notices
     DROP CONSTRAINT notices_kind_check,

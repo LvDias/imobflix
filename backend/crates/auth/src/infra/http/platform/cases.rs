@@ -69,7 +69,7 @@ struct ListCreciChecksQuery {
 struct SearchCreciChecksQuery {
     /// The two letters of the state
     state: String,
-    /// The whole number. Spaces, dots and case do not matter
+    /// The whole number. Spaces, dots, case and the zeros on the left do not matter
     number: String,
 }
 
