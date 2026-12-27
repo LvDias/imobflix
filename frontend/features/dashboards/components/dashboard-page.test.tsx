@@ -1,7 +1,8 @@
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { useQueryState } from "nuqs";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
@@ -34,7 +35,7 @@ let role: string;
 let books: { id: string; name: string }[];
 let asked: Asked[][];
 let panels: Panel[];
-let saved: { method: string; body: { version?: number; name: string; cards: Card[] } }[];
+let saved: { method: string; id?: string; body: { version?: number; name: string; cards: Card[] } }[];
 // The answer of a saving, when it is not the panel.
 let refusal: (() => Response | Promise<Response>) | undefined;
 let removal: () => Response;
@@ -76,13 +77,24 @@ beforeEach(() => {
   ];
 });
 
-const panelOf = (cards: Card[], version = 1): Panel => ({ id: "painel", name: "Painel", cards, version, created_at: "2026-12-25T12:00:00Z", updated_at: "2026-12-25T12:00:00Z" });
-async function save(method: string, request: Request) {
+const panelOf = (cards: Card[], version = 1, change: Partial<Panel> = {}): Panel => ({
+  id: "painel", name: "Painel", cards, version, created_at: "2026-12-25T12:00:00Z", updated_at: "2026-12-25T12:00:00Z", ...change,
+});
+const gone = () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 });
+async function save(method: string, request: Request, id?: string) {
   const body = (await request.json()) as (typeof saved)[number]["body"];
-  saved.push({ method, body });
+  saved.push({ method, id, body });
   if (refusal) return refusal();
-  panels = [panelOf(body.cards, (body.version ?? 0) + 1)];
-  return HttpResponse.json({ data: panels[0] }, { status: method === "POST" ? 201 : 200 });
+  if (id && !panels.some((each) => each.id === id)) return gone();
+  const panel = panelOf(body.cards, (body.version ?? 0) + 1, { id: id ?? (panels.length ? `painel-${panels.length + 1}` : "painel"), name: body.name });
+  panels = id ? panels.map((each) => (each.id === id ? panel : each)) : [...panels, panel];
+  return HttpResponse.json({ data: panel }, { status: method === "POST" ? 201 : 200 });
+}
+
+// As "Voltar" of the browser: the address changes, and the page did not ask for it.
+function OtherAddress() {
+  const [, setAddress] = useQueryState("painel");
+  return <button onClick={() => void setAddress("a")}>Voltar do navegador</button>;
 }
 
 function open(address = "") {
@@ -98,9 +110,9 @@ function open(address = "") {
       return HttpResponse.json({ data: panels });
     }),
     http.post("*/api/dashboards", ({ request }) => save("POST", request)),
-    http.put("*/api/dashboards/painel", ({ request }) => save("PUT", request)),
-    http.delete("*/api/dashboards/painel", () => {
-      panels = [];
+    http.put("*/api/dashboards/:id", ({ request, params }) => save("PUT", request, String(params.id))),
+    http.delete("*/api/dashboards/:id", ({ params }) => {
+      panels = panels.filter(({ id }) => id !== params.id);
       return removal();
     }),
     http.post("*/api/dashboard-numbers", async ({ request }) => {
@@ -117,6 +129,7 @@ function open(address = "") {
       <QueryClientProvider client={client}>
         <DashboardsWatch />
         <DashboardPage />
+        <OtherAddress />
       </QueryClientProvider>
     </NuqsTestingAdapter>,
   );
@@ -482,36 +495,26 @@ describe("the editing", () => {
     expect(screen.queryByRole("heading", { name: "Editar painel" })).not.toBeInTheDocument();
   });
 
-  it("makes the panel again when it was erased in another place, and never a second one", async () => {
+  it("makes the panel again, beside the ones that there are, when it was erased in another place", async () => {
     const mine: Card = { id: "income", kind: "numbers", title: "Receitas", width: 1, height: 1, chart: "number", source: "finance_results", measures: ["income"], period: "this_month", filter: { book_id: "empresa" } };
-    const other = { ...panelOf([{ ...mine, title: "Do outro aparelho" }]), id: "outro" };
-    panels = [panelOf([mine, { ...mine, id: "expense", title: "Gastos", measures: ["expense"] }], 3)];
+    panels = [panelOf([mine, { ...mine, id: "expense", title: "Gastos", measures: ["expense"] }], 3, { name: "Vendas" })];
     await edit();
     await press("Tirar Gastos");
-    const gone = () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 });
-    // Erased, and another one was made there: this one does not go beside it.
+    const other = panelOf([], 1, { id: "outro", name: "Do outro aparelho" });
     panels = [other];
-    refusal = gone;
-    await press("Pronto");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi salvo: este painel mudou em outro lugar.");
-    expect(saved.map(({ method }) => method)).toEqual(["PUT"]);
-    // Only erased.
-    panels = [];
-    refusal = () => {
-      refusal = undefined;
-      return gone();
-    };
     await press("Pronto");
     expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
-    expect(saved.map(({ method }) => method)).toEqual(["PUT", "PUT", "POST"]);
-    expect(saved[2].body.cards).toEqual([mine]);
+    expect(saved.map(({ method }) => method)).toEqual(["PUT", "POST"]);
+    expect(saved[1].body).toEqual({ name: "Vendas", cards: [mine] });
+    expect(panels).toHaveLength(2);
     expect(titles()).toEqual(["Receitas"]);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Vendas");
   });
 
   it.each([false, true])("made again, leaves nothing of the erased one behind it, with the answer lost: %s", async (isLost) => {
-    panels = [{ ...panelOf([]), id: "apagado" }];
-    server.use(http.put("*/api/dashboards/apagado", () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 })));
+    panels = [panelOf([], 1, { id: "apagado" })];
     await edit();
+    server.use(http.put("*/api/dashboards/apagado", gone));
     await press("Pôr cartão");
     await press("Pôr: Clientes novos");
     panels = [];
@@ -525,10 +528,10 @@ describe("the editing", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel foi salvo.");
     }
     await press("Pronto");
-    await userEvent.click(await screen.findByRole("button", { name: "Editar painel" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
     expect(saved.map(({ method }) => method)).toEqual(["POST"]);
-    await press("Voltar ao painel pronto");
-    await press("Apagar o meu e voltar");
+    await press("Excluir painel");
+    await press("Excluir");
     expect(await card("Receitas")).toBeInTheDocument();
     expect(titles()).toHaveLength(8);
   });
@@ -548,13 +551,14 @@ describe("the editing", () => {
     expect(titles()).toHaveLength(7);
   });
 
-  it("does not make a second panel when another device made the first one meanwhile", async () => {
+  it("keeps both when another device made the first one meanwhile", async () => {
     await edit();
     await press("Tirar Gastos");
-    panels = [panelOf([])];
+    panels = [panelOf([], 1, { name: "Do outro aparelho" })];
     await press("Pronto");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi salvo");
-    expect(saved).toEqual([]);
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(panels.map(({ name }) => name)).toEqual(["Do outro aparelho", "Painel"]);
+    expect(titles()).toHaveLength(7);
   });
 
   it("offers only the cards of what the person opens, and says of which book each one is", async () => {
@@ -599,35 +603,6 @@ describe("the editing", () => {
     expect(within(table).getByRole("columnheader", { name: "Categoria" })).toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /Marketing/ })).toHaveTextContent("MarketingR$ 6,00");
     expect(within(await card("Gastos por categoria")).queryByRole("button", { name: /^Ver em/ })).not.toBeInTheDocument();
-  });
-
-  it("goes back to the ready panel, after asking, also when the answer of the first try is lost", async () => {
-    panels = [panelOf([])];
-    await edit();
-    removal = () => HttpResponse.error();
-    await press("Voltar ao painel pronto");
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("são apagados, e não dá para desfazer");
-    await press("Apagar o meu e voltar");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel pronto voltou.");
-    removal = () => HttpResponse.json({ error: { code: "not_found", message: "Não existe" } }, { status: 404 });
-    await press("Voltar ao painel pronto");
-    await press("Apagar o meu e voltar");
-    expect(await card("Receitas")).toBeInTheDocument();
-    expect(titles()).toHaveLength(8);
-  });
-
-  it("goes back to the ready panel in one try", async () => {
-    panels = [panelOf([])];
-    await edit();
-    await press("Voltar ao painel pronto");
-    await press("Apagar o meu e voltar");
-    expect(await card("Receitas")).toBeInTheDocument();
-    expect(titles()).toHaveLength(8);
-  });
-
-  it("has no way back while the ready panel is the one being changed", async () => {
-    await edit();
-    expect(screen.queryByRole("button", { name: "Voltar ao painel pronto" })).not.toBeInTheDocument();
   });
 
   it("stands still while it is saved, so that no change is lost without a word", async () => {
@@ -928,6 +903,205 @@ describe("the editing", () => {
     const [name, file] = vi.mocked(downloadCsv).mock.lastCall!;
     expect(name).toBe("imobflix-receitas.csv");
     expect(file.split("\r\n").slice(-4)).toEqual(['"Período: dezembro de 2026."', '"Só o efetivado."', '"Livro: =Livro ""novo"""', ""]);
+  });
+});
+
+describe("several panels", () => {
+  const sales: Card = { id: "sales", kind: "numbers", title: "Negócios fechados", width: 3, height: 4, chart: "number", source: "closed_deals", measures: ["count"], period: "this_month" };
+  const two = () => [panelOf([sales], 1, { id: "a", name: "Vendas" }), panelOf([{ ...sales, id: "new", title: "Clientes novos", source: "customers" }], 5, { id: "b", name: "Clientes" })];
+  const openName = () => screen.getByRole("heading", { level: 1 }).textContent;
+  const waitForPanel = (name: string) => screen.findByRole("heading", { level: 1, name });
+  const nameField = () => screen.getByRole("textbox", { name: "Nome" });
+  const rename = async (name: string) => {
+    await userEvent.clear(nameField());
+    await userEvent.type(nameField(), name);
+  };
+  // It waits for the credit cards of the book.
+  const create = async () => userEvent.click(await screen.findByRole("button", { name: "Criar painel" }));
+  async function start() {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Novo painel" }));
+  }
+
+  it("starts from a ready arrangement of what the person opens, each with its own drawing", async () => {
+    await start();
+    const names = ["Visão geral", "Dinheiro do mês", "Vendas e clientes", "Vazio"];
+    expect(screen.getAllByRole("radio").map((option) => option.getAttribute("value"))).toEqual(names);
+    const drawings = names.map((name) => screen.getByRole("radio", { name }).parentElement?.querySelector("svg")?.innerHTML);
+    expect(new Set(drawings).size).toBe(names.length);
+    await userEvent.click(screen.getByRole("radio", { name: "Vendas e clientes" }));
+    expect(nameField()).toHaveValue("Vendas e clientes");
+    expect(screen.getByText(/^Vem com: Negócios fechados, Clientes novos, /)).toBeInTheDocument();
+    await create();
+    await waitForPanel("Vendas e clientes");
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ method: "POST", body: { name: "Vendas e clientes" } });
+    expect(titles()).toEqual(["Negócios fechados", "Clientes novos", "Negócios abertos por etapa", "Negócios fechados por mês", "Perdidos por motivo", "Clientes por origem"]);
+    // One panel: nothing to choose.
+    expect(screen.queryByRole("combobox", { name: "Painel aberto" })).not.toBeInTheDocument();
+  });
+
+  it("puts the chosen book and its credit card in the arrangement", async () => {
+    books.push({ id: "pessoal", name: "Pessoal" });
+    creditCards.pessoal = [{ id: "roxo", name: "Cartão Roxo", invoice: { due_on: "2027-01-12" } }];
+    await start();
+    await userEvent.click(screen.getByRole("radio", { name: "Dinheiro do mês" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Livro" }), "Pessoal");
+    await create();
+    await waitForPanel("Dinheiro do mês");
+    const { cards } = saved[0].body;
+    expect(cards.find(({ id }) => id === "invoice")?.filter).toEqual({ book_id: "pessoal", card_id: "roxo" });
+    expect(cards.every(({ kind, filter }) => kind === "formula" || filter?.book_id === "pessoal")).toBe(true);
+  });
+
+  it("copies the open panel, without what the server would refuse, with a name that is not taken", async () => {
+    const formula: Card = { id: "f", kind: "formula", title: "Conta", width: 3, height: 4, text: "={x}*2", format: "number" };
+    panels = [panelOf([sales, { id: "x", kind: "unknown", width: 3, height: 4 }, formula], 1, { name: "Vendas" }), panelOf([], 1, { id: "b", name: "Cópia de Vendas" })];
+    await start();
+    await userEvent.click(screen.getByRole("radio", { name: "Cópia deste painel" }));
+    await create();
+    await waitForPanel("Cópia de Vendas 2");
+    expect(saved[0].body.cards).toEqual([sales]);
+    expect(screen.getByRole("combobox", { name: "Painel aberto" })).toHaveDisplayValue("Cópia de Vendas 2");
+  });
+
+  it("opens the one of the address, switches, and opens the first when the address has another", async () => {
+    panels = two();
+    open("?painel=b");
+    await waitForPanel("Clientes");
+    const links = within(screen.getByRole("navigation", { name: "Meus painéis" }));
+    expect(links.getByRole("link", { name: "Vendas" })).toHaveAttribute("href", "/painel?painel=a");
+    expect(links.getByRole("link", { name: "Clientes" })).toHaveAttribute("aria-current", "page");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Painel aberto" }), "Vendas");
+    expect(openName()).toBe("Vendas");
+    await waitFor(() => expect(asked.at(-1)?.map(({ id }) => id)).toEqual(["sales"]));
+    cleanup();
+    open("?painel=apagado");
+    await waitForPanel("Vendas");
+  });
+
+  it("goes on editing the same panel when the address changes, and saves only that one", async () => {
+    panels = two();
+    open("?painel=b");
+    await userEvent.click(await screen.findByRole("button", { name: "Editar painel" }));
+    expect(screen.queryByRole("combobox", { name: "Painel aberto" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Novo painel" })).not.toBeInTheDocument();
+    await press("Tirar Clientes novos");
+    await press("Voltar do navegador");
+    expect(screen.getByRole("heading", { name: "Editar painel" })).toBeInTheDocument();
+    expect(openName()).toBe("Clientes");
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved).toEqual([{ method: "PUT", id: "b", body: { version: 5, name: "Clientes", cards: [] } }]);
+    expect(openName()).toBe("Clientes");
+  });
+
+  it("changes only the name, and keeps what was typed when the panel changed in another place", async () => {
+    panels = two();
+    open("?painel=b");
+    await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+    await rename("  Meus   clientes ");
+    refusal = () => HttpResponse.json({ error: { code: "conflict", message: "Mudou" } }, { status: 409 });
+    await press("Salvar");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi salvo: este painel mudou em outro lugar.");
+    refusal = undefined;
+    panels = [panels[0], { ...panels[1], version: 6, cards: [sales] }];
+    await press("Recarregar");
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    await press("Salvar");
+    await waitForPanel("Meus clientes");
+    expect(saved.at(-1)).toEqual({ method: "PUT", id: "b", body: { version: 6, name: "Meus clientes", cards: [sales] } });
+  });
+
+  it("asks for a name before it sends", async () => {
+    panels = two();
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+    await userEvent.clear(nameField());
+    await press("Salvar");
+    expect(nameField()).toHaveAccessibleDescription("Dê um nome ao painel.");
+    expect(nameField()).toHaveFocus();
+    expect(saved).toEqual([]);
+  });
+
+  it("opens first the one that was chosen in this browser, without sending anything", async () => {
+    panels = two();
+    open("?painel=b");
+    await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Abrir este painel primeiro" }));
+    await press("Salvar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(saved).toEqual([]);
+    cleanup();
+    open();
+    await waitForPanel("Clientes");
+    await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+    expect(screen.getByText("Este é o painel que abre primeiro neste aparelho.")).toBeInTheDocument();
+    cleanup();
+    // Erased in another place, the oldest one opens.
+    panels = [panels[0], { ...panels[1], id: "c" }];
+    open();
+    await waitForPanel("Vendas");
+  });
+
+  it("erases the open one after asking, and the ready panel comes back after the last, also with the first answer lost", async () => {
+    panels = two();
+    open("?painel=b");
+    const erase = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+      await press("Excluir painel");
+    };
+    await erase();
+    expect(screen.getByRole("alertdialog", { name: "Excluir “Clientes”?" })).not.toHaveTextContent("painel pronto");
+    await press("Excluir");
+    await waitForPanel("Vendas");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    removal = () => HttpResponse.error();
+    await erase();
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Sem outro painel seu, volta o painel pronto.");
+    await press("Excluir");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel foi excluído.");
+    removal = gone;
+    await press("Excluir painel");
+    await press("Excluir");
+    expect(await card("Receitas")).toBeInTheDocument();
+    expect(titles()).toHaveLength(8);
+    expect(screen.queryByRole("button", { name: "Opções do painel" })).not.toBeInTheDocument();
+  });
+
+  it("says the limit in place of the form, and the words of the server when the last one was made in another place", async () => {
+    const many = (count: number) => Array.from({ length: count }, (_, index) => panelOf([], 1, { id: `p${index}`, name: `Painel ${index + 1}` }));
+    panels = many(10);
+    await start();
+    expect(screen.getByText("Você já tem 10 painéis, que é o máximo. Exclua um para criar outro.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Criar painel" })).not.toBeInTheDocument();
+    cleanup();
+    panels = many(9);
+    await start();
+    await rename("Mais um");
+    const message = "Você já tem 10 painéis nesta conta. Apague um para criar outro.";
+    refusal = () => HttpResponse.json({ error: { code: "dashboard_limit", message } }, { status: 409 });
+    await create();
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(nameField()).toHaveValue("Mais um");
+  });
+
+  it("sent again after a lost answer, with another name, makes no second panel", async () => {
+    panels = two();
+    await start();
+    await userEvent.click(screen.getByRole("radio", { name: "Vazio" }));
+    refusal = () => {
+      panels = [...panels, panelOf(saved[0].body.cards, 1, { id: "c", name: saved[0].body.name })];
+      return HttpResponse.error();
+    };
+    await create();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel foi criado.");
+    refusal = undefined;
+    await rename("Outro nome");
+    await create();
+    await waitForPanel("Outro nome");
+    expect(saved.map(({ method, id }) => [method, id])).toEqual([["POST", undefined], ["PUT", "c"]]);
+    expect(panels).toHaveLength(3);
   });
 });
 
