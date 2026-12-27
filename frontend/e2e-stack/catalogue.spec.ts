@@ -137,7 +137,7 @@ test("a property is offered, found and asked for, and its address opens only whi
       await expectWhole(ofAna);
     });
 
-    const card = seen.getByRole("link", { name: new RegExp(`^${title}, R\\$\\s450\\.000, Setor Inventado$`) });
+    const card = seen.getByRole("link", { name: new RegExp(`^R\\$\\s450\\.000\\s+${title}\\s+Setor Inventado, Goiânia`) });
     const [offer] = await get<Card[]>(caio, cards);
     const cover = offer.cover.images.at(-1)!.url;
 

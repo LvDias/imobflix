@@ -115,7 +115,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(title(page, "dezembro de 2026")).toBeVisible();
     await expect(button(page, /Enviar a tabela/)).toBeVisible();
     await expectAccessible(page, 1280);
-    await button(page, "terça-feira, 22 de dezembro de 2026: ver o dia").press("Enter");
+    await page.getByRole("button", { name: "terça-feira, 22 de dezembro de 2026: ver o dia", exact: true }).press("Enter");
     await expect(title(page, "terça-feira, 22 de dezembro de 2026")).toBeFocused();
   });
 
