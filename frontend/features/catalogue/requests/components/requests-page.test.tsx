@@ -18,6 +18,8 @@ const second = received({
 const mark = "O proprietário concordou em mostrar o endereço a este corretor.";
 const press = async (name: string | RegExp, inside: Pick<typeof screen, "findByRole"> = screen) =>
   userEvent.click(await inside.findByRole("button", { name }));
+// The corner of every sheet has a "Fechar" of its own, after this one.
+const close = async (sheet: Pick<typeof screen, "findAllByRole">) => userEvent.click((await sheet.findAllByRole("button", { name: "Fechar" }))[0]!);
 const card = async (name: RegExp) => screen.findByRole("listitem", { name });
 
 async function openRelease() {
@@ -112,7 +114,7 @@ it("with a request that ended in another tab, says it in place of the steps and 
   await next(sheet, "Liberar");
   expect(await sheet.findByText("Este pedido mudou. Veja a situação de agora.")).toBeVisible();
   expect(sheet.queryByRole("button", { name: "Liberar" })).not.toBeInTheDocument();
-  await press("Fechar", sheet);
+  await close(sheet);
   expect(await screen.findByText("Retirado por quem pediu")).toBeInTheDocument();
   expect(screen.queryByText("Endereço liberado.")).not.toBeInTheDocument();
 });
@@ -139,7 +141,7 @@ it("does not release a request that expired with the sheet open", async () => {
   ];
   await next(sheet, "Liberar");
   expect(await sheet.findByText("Este pedido mudou. Veja a situação de agora.")).toBeVisible();
-  await press("Fechar", sheet);
+  await close(sheet);
   expect(await screen.findByText("Venceu sem resposta em 03/01/2026")).toBeInTheDocument();
   expect(screen.queryByText("Endereço liberado.")).not.toBeInTheDocument();
 });
@@ -167,7 +169,7 @@ it.each([
   await client.invalidateQueries({ queryKey: catalogueKey });
   expect(await sheet.findByText(/^O endereço ou o seu WhatsApp para parceiros mudou\./)).toBeVisible();
   expect(sheet.queryByRole("button", { name: "Liberar" })).not.toBeInTheDocument();
-  await press("Fechar", sheet);
+  await close(sheet);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   const again = await openRelease();
   expect(again.getByText(line)).toBeVisible();

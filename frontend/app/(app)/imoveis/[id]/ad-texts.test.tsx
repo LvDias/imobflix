@@ -208,7 +208,7 @@ it("sends the same again after a lost answer", async () => {
   await sheet();
   server.use(
     http.put<{ channel: string }, Schemas["SavePropertyAdTextBody"]>(
-      `${at}/portal`,
+      `${at}/:channel`,
       async ({ params, request }) => {
         const body = await request.json();
         sent.push({ channel: params.channel, body });
