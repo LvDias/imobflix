@@ -130,7 +130,7 @@ impl ItemsToErase {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnonymizeResult {
-    Anonymized(Erased),
+    Anonymized(Box<Erased>),
     OtherName,
     Retained {
         closed_on: Date,

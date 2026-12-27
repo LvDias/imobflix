@@ -1043,7 +1043,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
-        Ok(AnonymizeResult::Anonymized(erased))
+        Ok(AnonymizeResult::Anonymized(Box::new(erased)))
     }
 }
 
