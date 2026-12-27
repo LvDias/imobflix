@@ -25,7 +25,7 @@ Let a person of our team open the area with one more proof of who they are, and 
 | Of the team, without a valid entry | the form |
 | Of the team, with a valid entry | the page asked for; `/equipe` alone goes to `/equipe/creci` |
 
-**The server of the pages asks first.** `/equipe` and everything under it asks `GET /api/platform/entry` with the access cookie of the visitor before it draws anything: a 200 or a 403 is somebody of the team, and everything else, no answer too, is the page of an address that does not exist, with its title. Nothing of the area goes in the answer.
+**The server of the pages asks first.** `/equipe` and everything under it asks `GET /api/platform/entry` with the access cookie of the visitor before it draws anything: a 200 or a 403 is somebody of the team, and everything else, no answer too, is the page of an address that does not exist, with its title. No text, data or code of the area goes in the answer. **Known limit:** what is on the screen, the title and the status are the same, but the source of the page is not: Next writes in it the names of its route (`(platform)`, `equipe`), and draws this 404 in the browser. Only a rewrite in `proxy.ts`, as the one of the sites, makes the two equal.
 
 1. **Signed out is a 404 too,** and not `/entrar`: sending there would say that the area exists. A person of the team signs in first, and then opens `/equipe`.
 2. **After 15 minutes without using the system the access cookie is over,** and the first opening of `/equipe` is a 404 for the team too. That page renews the session by itself, as every page of the app: loading it again opens the area. To say more there would tell the others.
