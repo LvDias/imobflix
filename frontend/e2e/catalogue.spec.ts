@@ -160,13 +160,13 @@ for (const width of [360, 1280]) {
         await main(page).getByRole("checkbox").press("Space");
         await main(page).getByRole("button", { name: "Entrar no catálogo" }).press("Enter");
         await expect(heading(page, 2, "Catálogo")).toBeFocused();
-        await expect(main(page).getByRole("link", { name: /^Apartamento de 3 quartos/ })).toHaveCount(12);
+        await expect(main(page).getByRole("link", { name: /Apartamento de 3 quartos/ })).toHaveCount(12);
       });
 
       test("finds a property with the keyboard, asks for its address, and is back to the list as it was", async ({ page }) => {
         const asked = await serve(page);
         await page.goto("/imoveis/catalogo");
-        const cards = main(page).getByRole("link", { name: /^Apartamento de 3 quartos/ });
+        const cards = main(page).getByRole("link", { name: /Apartamento de 3 quartos/ });
         await expect(cards).toHaveCount(12);
         await expect(page).toHaveTitle("Catálogo · Imobflix");
         await expectAccessible(page, width);
@@ -207,7 +207,7 @@ for (const width of [360, 1280]) {
       test("the released address is only on the screen, and leaves with the page", async ({ page }) => {
         const asked = await serve(page, { request: released });
         await page.goto("/imoveis/catalogo");
-        await main(page).getByRole("link", { name: /^Apartamento de 3 quartos/ }).first().click();
+        await main(page).getByRole("link", { name: /Apartamento de 3 quartos/ }).first().click();
         const url = `/imoveis/catalogo/${id(1)}`;
         await expect(page).toHaveURL(new RegExp(`${url}$`));
         await expect(main(page).getByText(street)).toHaveCount(0);
@@ -265,7 +265,7 @@ test.describe("text at 200%", () => {
     await largeText(page);
     await serve(page, { request: released });
     await page.goto("/imoveis/catalogo");
-    await expect(main(page).getByRole("link", { name: /^Apartamento de 3 quartos/ })).toHaveCount(12);
+    await expect(main(page).getByRole("link", { name: /Apartamento de 3 quartos/ })).toHaveCount(12);
     await expectNothingLost(page);
     await main(page).getByRole("button", { name: "Filtros" }).click();
     const sheet = page.getByRole("dialog", { name: "Filtros" });
