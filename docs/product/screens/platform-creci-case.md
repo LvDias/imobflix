@@ -23,8 +23,8 @@ When checking again, or in a case found by the search, "Carteira" does not exist
 
 - Closed: "A foto só aparece quando você abrir. A abertura fica registrada, e {nome} vê a data." Button "Abrir a foto da carteira". Loading: "Abrindo…".
 - Open: the photo, at most as wide as the page, with "Ampliar" (in a `Dialog`, scrolling both ways) and "Fechar a foto". `alt`: "Carteira enviada por {nome}". From `lg`, beside the data of the profile, to compare without scrolling.
-- It is an image in memory: closing it, leaving or losing the entry drops it, and opening again is another record.
-- Failure after the record: "A foto não abriu, e a tentativa ficou registrada. Tente de novo." 429: "Muitas fotos abertas em pouco tempo. Tente de novo em {N} minutos."
+- It is an image in memory, out of the cache of the readings: closing it, leaving, going to another page of the area or losing the entry drops it, and opening again is another record. The same goes for the profile photo, without the record.
+- Failure after the record (502): "A foto não abriu, e a tentativa ficou registrada. Tente de novo." No answer, or another 5xx: "A foto não abriu, e a tentativa pode ter ficado registrada. Verifique sua conexão e tente de novo." 409: the sentence and the button of the decision, below. 429: "Muitas fotos abertas em pouco tempo. Tente de novo em {N} minutos."
 - An image that cannot be read (422 on `card`): "Esta foto não abre. Você pode recusar com 'Não conseguimos ler a foto da carteira'."
 
 ### Conselho
@@ -69,7 +69,8 @@ After any of them: toast "Conferência aprovada.", "Pedido recusado." or "Confer
 | Own request | the data, without card and without decision: "É o seu CRECI. Outra pessoa da equipe precisa conferir." |
 | 409 in "Aprovar" and "Recusar": decided by another person, the data changed, or another person was checked with this number since the page was read. "Suspender" never has it | in the sheet, what was written stays: "Este pedido mudou enquanto você conferia. Recarregue para ver como está." and "Recarregar" |
 | 422 | on the field; without a field, on top of the sheet |
-| No answer, 5xx | "Não deu para confirmar se a decisão foi salva. Recarregue antes de repetir." and "Recarregar" |
+| No answer, 5xx | "Não deu para confirmar se a decisão foi salva. Recarregue antes de repetir." and "Recarregar". Until then the sheet does not send |
+| "Recarregar" | closes the sheet and reads the case again. The reason and the message come back when the same sheet is opened; the four confirmations do not |
 | Entry ended | `platform-entry.md` |
 
 ## Layout
@@ -80,7 +81,7 @@ After any of them: toast "Conferência aprovada.", "Pedido recusado." or "Confer
 
 - Order of focus is the visual one of 360 px. The whole line of each box is the target.
 - Opening the photo moves the focus to it; closing gives it back to the button.
-- "Copiar" announces "Número copiado".
+- "Copiar" announces "Copiado", as everywhere.
 - The signs are read right after the title, not as an interruption.
 
 ## Not included
