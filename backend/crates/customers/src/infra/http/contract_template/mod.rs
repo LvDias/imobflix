@@ -127,9 +127,7 @@ impl From<ContractTemplate> for ContractTemplateResponse {
 
 #[derive(Deserialize, ToSchema)]
 struct RegisterContractTemplateBody {
-    #[schema(
-        description = "One for each attempt to register: sent again with it, the same content is saved once"
-    )]
+    /// One for each attempt to register: sent again with it, the same content is saved once
     action_id: Uuid,
     #[serde(default)]
     #[schema(required = true, min_length = 1, max_length = 80)]
@@ -142,7 +140,7 @@ struct RegisterContractTemplateBody {
 
 #[derive(Deserialize, ToSchema)]
 struct UpdateContractTemplateBody {
-    #[schema(description = "The version that was read")]
+    /// The version that was read
     version: i64,
     #[serde(default)]
     #[schema(required = true, min_length = 1, max_length = 80)]
