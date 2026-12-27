@@ -302,8 +302,8 @@ async fn only_what_is_compared_leaves_the_area(pool: PgPool) {
     let whole = case.json();
     let data = &whole["data"];
     let fields = "asked_at can_be_suspended check_again_on creci_number creci_state creci_type decided_at document \
-        full_name has_photo history is_card_opened is_own message next_check_on professional_name reason same_number \
-        state user_id version was_refused_or_suspended";
+        full_name has_photo history is_card_opened is_own message next_check_on professional_name reason \
+        same_document_refused same_number state user_id version was_refused_or_suspended";
     assert_eq!(keys(data).join(" "), fields);
     assert_eq!(data["document"], json!({ "type": "cpf", "ending": "25" }));
     assert_eq!(data["check_again_on"], "2026-01-01");
@@ -742,7 +742,11 @@ async fn who_was_suspended_is_noticed_in_another_login_also_while_waiting(pool: 
     let signs = async |person: Uuid| {
         let case = bruno.case(person).await;
         let sign = |name: &str| case[name].as_bool().unwrap();
-        (sign("same_number"), sign("was_refused_or_suspended"))
+        [
+            sign("same_number"),
+            sign("same_document_refused"),
+            sign("was_refused_or_suspended"),
+        ]
     };
 
     // Suspended, then waiting, and then waiting with another number.
@@ -754,10 +758,39 @@ async fn who_was_suspended_is_noticed_in_another_login_also_while_waiting(pool: 
         if step > 0 {
             world.ask(ana, 0).await;
         }
-        assert_eq!(signs(same_number).await, (true, false), "{step}");
-        assert_eq!(signs(same_document).await, (false, true), "{step}");
-        assert_eq!(signs(new_number).await, (step == 2, false), "{step}");
-        assert_eq!(signs(stranger).await, (false, false), "{step}");
+        assert_eq!(signs(same_number).await, [true, false, false], "{step}");
+        assert_eq!(signs(same_document).await, [false, true, false], "{step}");
+        let repeated = step == 2;
+        assert_eq!(signs(new_number).await, [repeated, false, false], "{step}");
+        assert_eq!(signs(stranger).await, [false; 3], "{step}");
+    }
+
+    // A photo that nobody could read says nothing of the other logins with that document, and a real refusal does.
+    for (reason, is_noticed) in [("card_unreadable", false), ("not_found", true)] {
+        let mut body = refusal(&bruno.case(stranger).await);
+        body["reason"] = json!(reason);
+        assert_eq!(bruno.post(stranger, "refusal", body).await.status, 204);
+        let [_, by_document, by_login] = signs(new_number).await;
+        assert_eq!((by_document, by_login), (is_noticed, false), "{reason}");
+        let [_, by_document, by_login] = signs(stranger).await;
+        assert_eq!((by_document, by_login), (false, true), "{reason}");
+        world.ask(stranger, 0).await;
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_impostor_refused_with_the_document_of_somebody_does_not_accuse_the_owner(pool: PgPool) {
+    let world = World::new(&pool).await;
+    let bruno = world.bruno().await;
+    let ana = world.asking(1, "12345").await;
+    let impostor = world.asking(2, "999").await;
+    let body = refusal(&bruno.case(impostor).await);
+    assert_eq!(bruno.post(impostor, "refusal", body).await.status, 204);
+
+    for (person, by_login, by_document) in [(ana, false, true), (impostor, true, false)] {
+        let case = bruno.case(person).await;
+        assert_eq!(case["was_refused_or_suspended"], by_login);
+        assert_eq!(case["same_document_refused"], by_document);
     }
 }
 

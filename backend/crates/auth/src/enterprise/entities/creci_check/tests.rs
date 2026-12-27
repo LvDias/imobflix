@@ -214,7 +214,8 @@ fn nobody_approves_without_having_seen_the_card_and_what_there_is_now() {
     let same = profile(complete());
     let waiting = ask(None, &same);
     let before = NOW - Duration::seconds(1);
-    let cases: [(&str, fn(&mut Evidence)); 4] = [
+    type Change = fn(&mut Evidence);
+    let cases: [(&str, Change); 4] = [
         ("refused", |seen| seen.card_opened_at = None),
         ("conflict", |seen| seen.version = 0),
         ("conflict", |seen| seen.same_number_now = true),
@@ -354,6 +355,7 @@ fn the_version_of_the_consent_is_of_the_text_on_the_screen() {
         "../../../../../../../frontend/features/profile/components/creci-check-card.tsx"
     );
     assert!(screen.contains(&format!("description=\"{text}\"")));
+    assert!(screen.contains(&format!("consentVersion = {CONSENT_VERSION};")));
     let guide = include_str!("../../../../../../../docs/product/screens/creci-check.md");
     assert!(guide.contains(text));
 }

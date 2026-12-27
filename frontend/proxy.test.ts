@@ -215,6 +215,11 @@ describe("the area of the team", () => {
     expect(api).toHaveBeenCalledTimes(4);
   });
 
+  it.each(["/equipe/creci/%E0%A4%A", "/%65quipe/%E0%A4%A", "/equipe%2Fcreci"])("asks for %s too", async (path) => {
+    api.mockImplementation(answers(404));
+    expect((await visit(path)).headers.get("x-middleware-request-x-outsider")).toBe("1");
+  });
+
   it("does not wait more than 2 seconds", async () => {
     const limit = new AbortController();
     const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);

@@ -288,7 +288,7 @@ describe("asking", () => {
     expect(await screen.findByText("Conferência pedida em 26/12/2026")).toBeInTheDocument();
     await waitFor(() => expect(cardHeading()).toHaveFocus());
     expect(notices()).toEqual(["Pedido enviado."]);
-    expect(bodies).toEqual([{ identification_version: 1, creci_version: 2 }]);
+    expect(bodies).toEqual([{ identification_version: 1, creci_version: 2, consent_version: 1 }]);
   });
 
   it("holds the photo, the button and saving until the answer, also after leaving the step and coming back", async () => {
@@ -345,9 +345,17 @@ describe("asking", () => {
     await ask();
     await screen.findByText("Conferência pedida em 26/12/2026");
     expect(bodies).toEqual([
-      { identification_version: 1, creci_version: 2 },
-      { identification_version: 1, creci_version: 7 },
+      { identification_version: 1, creci_version: 2, consent_version: 1 },
+      { identification_version: 1, creci_version: 7, consent_version: 1 },
     ]);
+  });
+
+  it("asks to load the page again when the text of the question changed", async () => {
+    const text = "O texto deste pedido mudou. Atualize a página e leia de novo antes de pedir.";
+    answer(() => failWith(409, "refused", null, text));
+    await ask();
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    expect(screen.queryByRole("button", { name: "Recarregar" })).not.toBeInTheDocument();
   });
 
   it("shows how it is when it was already asked", async () => {

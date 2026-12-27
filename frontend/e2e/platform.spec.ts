@@ -80,6 +80,7 @@ async function openTeam(context: BrowserContext, { isInside = false } = {}) {
           next_check_on: "2027-06-25",
           same_number: true,
           was_refused_or_suspended: false,
+          same_document_refused: false,
           can_be_suspended: true,
           is_card_opened: team.looks > 0,
           history: [{ ...asked, event: "asked" }],
@@ -136,7 +137,7 @@ for (const [who, access] of Object.entries({
 })) {
   test(`${who}: status, headers and source are the ones of an address that does not exist`, async ({ request }) => {
     const cookie = access && `__Host-access=${access}`;
-    for (const rest of ["", "/creci", `/creci/${ana}`, "/nada-aqui"]) {
+    for (const rest of ["", "/creci", `/creci/${ana}`, "/creci/%E0%A4%A", "/nada-aqui"]) {
       const area = await answerTo(request, `/equipe${rest}`, { asked: "equipe", cookie });
       expect(area, rest).toEqual(await answerTo(request, `/ninguem${rest}`, { asked: "ninguem", cookie }));
       expect(area.status).toBe(404);

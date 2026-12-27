@@ -74,6 +74,9 @@ function Case({ check, onReload }: { check: CreciCase; onReload: () => Promise<u
         </Sign>
       )}
       {check.was_refused_or_suspended && <Sign>Já recusamos ou suspendemos esta pessoa antes. Veja o histórico.</Sign>}
+      {check.same_document_refused && (
+        <Sign>Outro login com este CPF ou CNPJ já foi recusado ou suspenso. Pode ser de outra pessoa.</Sign>
+      )}
       <div className="grid gap-6 lg:grid-cols-2">
         <ProfileData title={titleOf("Dados do perfil")} check={check} />
         {isForMe && isWaiting && (

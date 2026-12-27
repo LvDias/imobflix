@@ -10,7 +10,7 @@ Compare three things, the profile, the card and the page of the council, and dec
 
 1. "← CRECI", back to the list the person came from.
 2. `h1` with the full name. Under it, how it is: "Pediu em 26/12/2026 14:05", "Conferido em …, conferir de novo em …", "Recusado em …", "Suspenso em …".
-3. **Signs,** `Alert` with `TriangleAlert`, only when there are: "Outra pessoa já foi conferida com este número. Pode ser normal em uma empresa. Em uma pessoa, confira com mais cuidado." and "Já recusamos ou suspendemos esta pessoa antes. Veja o histórico."
+3. **Signs,** `Alert` with `TriangleAlert`, only when there are: "Outra pessoa já foi conferida com este número. Pode ser normal em uma empresa. Em uma pessoa, confira com mais cuidado.", "Já recusamos ou suspendemos esta pessoa antes. Veja o histórico." and "Outro login com este CPF ou CNPJ já foi recusado ou suspenso. Pode ser de outra pessoa."
 4. `h2` **"1. Dados do perfil"**, a `dl`: "Nome completo", "Nome profissional", "Número do CRECI" (with "Copiar"), "Estado (UF)", "Tipo", "CPF" or "CNPJ" masked, "•••.•••.•••-12", and the profile photo, 160 px, asked for with `…/photo` and kept only in memory. Without one: "Sem foto de perfil". No "Mostrar".
 5. `h2` **"2. Carteira"**, only in a waiting request.
 6. `h2` **"3. Conselho"**.

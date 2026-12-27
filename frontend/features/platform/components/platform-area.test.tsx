@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { delay, http, HttpResponse } from "msw";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
 import { closed, enter, entered, fail, inHours, notOfTheTeam, press, readsEntry, renderArea, signedIn } from "./test-support";
@@ -167,6 +167,38 @@ it.each([
   expect(await screen.findByText("Sua entrada terminou. Confirme que é você para continuar.")).toBeVisible();
   expect(shown()).not.toBeInTheDocument();
   await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ["creci-checks"] })).toEqual([]));
+});
+
+it.each([
+  ["the renewal of the session", 0],
+  ["the second question", 3],
+])("ends by the clock also when %s never answers", async (_name, silentAt) => {
+  // The clock of AbortSignal.timeout is not the one of the test.
+  const start = AbortSignal.timeout.bind(AbortSignal);
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((limit) => start(limit === 10_000 ? 300 : limit));
+  onTestFinished(() => timeout.mockRestore());
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const until = inHours(4);
+  let isOver = false;
+  let reads = 0;
+  server.use(
+    readsEntry(async () => {
+      if (!isOver) return ok({ has_two_factor: true, entered_until: until });
+      if (++reads === silentAt) await delay("infinite");
+      return notOfTheTeam();
+    }),
+    http.get("*/api/me", async () => {
+      if (silentAt === 0) await delay("infinite");
+      return ok({ id: "bruno", workspace: null });
+    }),
+  );
+  renderArea(page);
+  await waitFor(() => expect(shown()).toBeVisible());
+  isOver = true;
+  vi.setSystemTime(Date.now() + 4 * 3_600_000 + 1_000);
+  fireEvent(document, new Event("visibilitychange"));
+  expect(await screen.findByText("Sua entrada terminou. Confirme que é você para continuar.", {}, { timeout: 3_000 })).toBeVisible();
+  expect(shown()).not.toBeInTheDocument();
 });
 
 describe.each([

@@ -27,7 +27,7 @@ fn with_the_review(pool: &PgPool, accounts: Option<CreciReviewAccounts>) -> Rout
     )
 }
 
-async fn ask(
+pub(super) async fn ask(
     router: &Router,
     cookies: &str,
     site: &str,
@@ -78,6 +78,44 @@ async fn for_everybody_else_the_area_of_the_team_is_an_unknown_address(pool: PgP
     let (_, me) = get_as(&on, &owner, "/api/me").await;
     assert_eq!(me["data"]["pending_terms"]["outdated"], true);
 
+    assert_unknown(&[
+        (&on, "", "signed out"),
+        (&on, owner.as_str(), "an owner with new terms"),
+        (&off, owner.as_str(), "turned off"),
+    ])
+    .await;
+}
+
+/// With nothing else to stop them: no new terms, and the account of the screen in each request.
+#[sqlx::test(migrations = false)]
+async fn neither_an_administrator_nor_who_was_removed_from_the_team_sees_the_area(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [_, bia, caio]) = customer_ownership::agency(&pool).await;
+    sqlx::query("UPDATE auth.members SET role = 'admin' WHERE user_id = $1")
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let administrator = bia.sign_in(&router).await;
+    let removed = enter_the_team(&pool, &router, &caio).await;
+    let list = "/api/platform/creci-checks?list=waiting";
+    assert_eq!(get_as(&router, &removed, list).await.0, StatusCode::OK);
+    sqlx::query("UPDATE auth.platform_members SET removed_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_unknown(&[
+        (&router, administrator.as_str(), "an administrator"),
+        (&router, removed.as_str(), "removed from the team"),
+    ])
+    .await;
+    app.close().await;
+}
+
+/// Every address of the area answers these people as one that does not exist, whatever they send.
+async fn assert_unknown(people: &[(&Router, &str, &str)]) {
     let mut paths: Vec<String> = contract()["paths"]
         .as_object()
         .unwrap()
@@ -89,11 +127,7 @@ async fn for_everybody_else_the_area_of_the_team_is_an_unknown_address(pool: PgP
     paths.extend(["/api/platform", "/api/platform/", "/api/platform/nope"].map(String::from));
     let too_big = "a".repeat(300 * 1024);
     let mut wrong = Vec::new();
-    for (router, cookies, who) in [
-        (&on, "", "signed out"),
-        (&on, owner.as_str(), "an owner with new terms"),
-        (&off, owner.as_str(), "turned off"),
-    ] {
+    for &(router, cookies, who) in people {
         for (site, body) in [
             ("same-origin", "{}"),
             ("same-origin", "not json"),
@@ -116,30 +150,25 @@ async fn for_everybody_else_the_area_of_the_team_is_an_unknown_address(pool: PgP
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The other tests of the entry are of the owner of the database, who may do everything.
-#[sqlx::test(migrations = false)]
-async fn the_app_role_opens_the_area_with_the_password_and_the_code(pool: PgPool) {
-    let app = app_role_pool(&pool).await;
-    let ana = Person::ana(&pool).await;
-    let router = router(app.clone());
-    let session = ana.sign_in(&router).await;
+/// By the API, in a new session with the password and a code.
+pub(super) async fn enter_the_team(pool: &PgPool, router: &Router, person: &Person) -> String {
+    let session = person.sign_in(router).await;
     let password = json!({ "current_password": PASSWORD });
-    let (_, setup) = send(&router, "POST", "/api/two-factor", &session, password).await;
+    let (_, setup) = send(router, "POST", "/api/two-factor", &session, password).await;
     let code = json!({ "code": person_record::totp(setup["data"]["secret"].as_str().unwrap()) });
-    let (_, on) = send(&router, "POST", "/api/two-factor/confirm", &session, code).await;
-    // As `platform-team.sql` does it, which is not of this role.
-    sqlx::query("INSERT INTO auth.platform_members SELECT gen_random_uuid(), user_id, id, now(), NULL FROM auth.two_factors")
-        .execute(&pool)
-        .await
-        .unwrap();
-
+    let (_, on) = send(router, "POST", "/api/two-factor/confirm", &session, code).await;
+    // As `platform-team.sql` does it, which is not of the role of the API.
+    sqlx::query(
+        "INSERT INTO auth.platform_members SELECT gen_random_uuid(), user_id, id, now(), NULL \
+         FROM auth.two_factors WHERE user_id = $1",
+    )
+    .bind(person.user_id)
+    .execute(pool)
+    .await
+    .unwrap();
     let code = &on["data"]["recovery_codes"][0];
     let entry = json!({ "password": PASSWORD, "code": code });
-    let (_, entered) = send(&router, "POST", "/api/platform/entries", &session, entry).await;
-
+    let (_, entered) = send(router, "POST", "/api/platform/entries", &session, entry).await;
     assert!(entered["data"]["entered_until"].is_string(), "{entered}");
-    let (status, read) = get_as(&router, &session, "/api/platform/entry").await;
-    assert_eq!(status, 200);
-    assert_eq!(read, entered);
-    app.close().await;
+    session
 }

@@ -51,6 +51,7 @@ While the photo of the card is being sent or removed, the button gives its place
 | 422 | the link of what is missing, with the focus on it |
 | 409 `conflict` | shared copy, "Recarregar" |
 | 409 `refused` | the profile is read again, and the card shows how it is |
+| 409 `refused`, the text of the question changed since the page was loaded | "O texto deste pedido mudou. Atualize a página e leia de novo antes de pedir." † Without "Recarregar", which reads the profile again and would leave the old text |
 | 429 | "Você já pediu várias vezes hoje. Tente de novo amanhã." |
 | No answer, 5xx | "Não deu para confirmar se o pedido foi enviado. Confira aqui antes de repetir." and the profile is read again. Without any answer, as in the other forms, "Verifique sua conexão e confira aqui antes de repetir." |
 

@@ -182,14 +182,16 @@ async fn facts(
         .bind(check.user_id)
         .fetch_one(&mut *conn)
         .await?;
-    let (was_ever_approved, was_refused_or_suspended, card_shown_at): (
+    let (was_ever_approved, was_refused_or_suspended, same_document_refused, card_shown_at): (
+        bool,
         bool,
         bool,
         Option<OffsetDateTime>,
     ) = sqlx::query_as(
         "SELECT coalesce(bool_or(event = 'approved'), false), \
-         coalesce(bool_or(event IN ('refused', 'suspended')), false) OR EXISTS (SELECT 1 FROM auth.creci_checks c \
+         coalesce(bool_or(event IN ('refused', 'suspended')), false), EXISTS (SELECT 1 FROM auth.creci_checks c \
          JOIN auth.creci_check_events e ON e.user_id = c.user_id AND e.event IN ('refused', 'suspended') \
+         AND e.reason IS DISTINCT FROM 'card_unreadable' \
          WHERE c.user_id <> $1 AND (c.document_type, c.document) = ($3, $4)), \
          max(occurred_at) FILTER (WHERE event = 'card_shown' AND team_user_id = $2) \
          FROM auth.creci_check_events WHERE user_id = $1",
@@ -207,6 +209,7 @@ async fn facts(
         same_number,
         was_ever_approved,
         was_refused_or_suspended,
+        same_document_refused,
         card_shown_at,
     })
 }

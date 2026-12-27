@@ -86,9 +86,10 @@ Read on 2026-12-26. No broker was searched and no form was sent.
 
 19. **In a case:** full name, professional name, CRECI number, state and type, CPF or CNPJ **masked**, profile photo, the day it was asked, history, and the link to the page of the council. And the signs, which never decide alone:
     - "Outra pessoa já foi conferida com este número." † Same state, and same number without spaces, dots, case and the zeros on the left. It counts who is checked with it, and who was ever suspended with it, also while they wait again. A number of only zeros is no number: it is the same as nobody's, and the search refuses it. Normal for a company; for a person, it asks for care.
-    - "Já recusamos ou suspendemos esta pessoa antes." † In this login, or in another one whose check has the same CPF or CNPJ, also while they wait. By the number it would accuse the owner of a number that somebody else used.
+    - "Já recusamos ou suspendemos esta pessoa antes." † Only in this login, also while they wait.
+    - "Outro login com este CPF ou CNPJ já foi recusado ou suspenso. Pode ser de outra pessoa." † Another login whose check has the same CPF or CNPJ, also while it waits. A sign of its own, because whoever typed the document of somebody else would make us accuse its owner. A refusal for a photo that could not be read does not count.
 20. **Never in the area:** e-mail, phone, address, bank data, accounts, customers, properties, finance, the CPF in full.
-21. **Nobody checks their own request.** The server refuses it and the database too, by a `CHECK`. **Nor through another login:** a check with the CPF or CNPJ of the profile, or of the individual account, of who decides is their own, to open the card and to decide. The server alone knows this one: the `CHECK` only sees the login. **Known limit:** somebody of the team with two logins and another document in both is not noticed.
+21. **Nobody checks their own request.** The server refuses it and the database too, by a `CHECK`. **Nor through another login:** a check with the CPF or CNPJ of the profile, or of the individual account, of who decides is their own, to open the card and to decide. The server alone knows this one: the `CHECK` only sees the login. **Known limit:** somebody of the team with two logins and another document in both is not noticed. Nor is who changes the document of their own profile, decides on their other login and puts it back: only the document of the individual account stops them.
 
 ### The card
 
@@ -205,7 +206,7 @@ auth.creci_check_events                       -- only grows
   id UUID PK · user_id → auth.users (whose CRECI) · team_user_id NULL (null: the person)
   event TEXT CHECK (asked, card_opened, card_shown, approved, refused, suspended)
   creci_number · creci_state · reason NULL · message NULL · source NULL
-  consent_version INT NULL                    -- only of asked: the text the person read, written by the server
+  consent_version INT NULL                    -- only of asked: the text the person read; the server refuses any but the one of today
   session_id UUID · occurred_at
   CHECK (team_user_id <> user_id) · CHECK ((event = 'asked') = (team_user_id IS NULL))
   CHECK ((event = 'asked') = (consent_version IS NOT NULL))
@@ -237,7 +238,7 @@ auth.notices.kind  + 'creci_check_ended'
 | Route | Who | Does |
 |---|---|---|
 | `GET /api/profile` | `Actor` | gains `creci_check`: null with the review off or without any account of the person in the list; else `state`, `is_barred` (criterion 33, in any state), `since`, `reason`, `message`, `missing`, and `history`, the last 20 |
-| `POST /api/profile/creci-check-requests` | `Actor`, web | asks. Body: `identification_version`, `creci_version`, the ones on the screen; another is 409. 422 with the first missing field; 409 `refused` when already waiting or checked |
+| `POST /api/profile/creci-check-requests` | `Actor`, web | asks. Body: `identification_version`, `creci_version`, the ones on the screen; another is 409 `conflict`. And `consent_version`, of the text that the person read: another is 409 `refused`, with a sentence that asks to load the page again. 422 with the first missing field; 409 `refused` when already waiting or checked |
 | `GET /api/platform/entry` | team, not entered yet | `has_two_factor`, `entered_until` or null |
 | `POST /api/platform/entries` | same | password and code; 403 `two_factor_required` without two steps |
 | `GET /api/platform/creci-checks?list=waiting\|due&page=` | team, entered | rows and the two counts |
@@ -346,7 +347,7 @@ Part 0 is the tables and then the contract. After it A, B1, B2, C and D run at t
 | **G** | Journey | `frontend/e2e-stack/creci-check.spec.ts` | all above |
 | **H** | The list of the site (criterion 33) | `crates/sites/src/application/door.rs`; `app/src/{site_ports,config}.rs`, `app/src/tests/{sites,site_ports}.rs`; in `crates/auth/src`: `infra/database/postgres_public_broker_repository.rs`, `enterprise/entities/public_broker.rs`, `infra/http/session/mod.rs`, `with_site_accounts` of `context.rs`; the text of the panel of the site | A, and the lot of the site merged |
 
-- **What 0 left ready, and what is in:** every route is in the contract, and written; the rule is whole in `enterprise/entities/creci_check.rs`; the reading and the writing of the row and its events, for A and B2, in `infra/database/creci_check_rows.rs`; the e-mail is written; **A, B1, B2 and the guides and script of F are in.**
+- **What 0 left ready, and what is in:** every route is in the contract, and written; the rule is whole in `enterprise/entities/creci_check.rs`; the reading and the writing of the row and its events, for A and B2, in `infra/database/creci_check_rows.rs`; the e-mail is written; **A, B1, B2, E and the guides and script of F are in.**
 - **Each part has its modules declared and empty.** It uses them by their path (`repositories::traits::creci_check_repository::…`), so that no `mod.rs` changes. Each file with `allow(dead_code)` says who takes that line out.
 - **H is in.** With the review off and nobody ever checked, the site is as it was before it. Who is barred is out also with the review off (criterion 35).
 - **The switch:** `CRECI_REVIEW_ENABLED=true` stops the API out of `APP_ENV=development`. That line leaves `config.rs` only after `security-qa` reads the code of A, B1 and B2.
