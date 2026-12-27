@@ -65,7 +65,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 - A number shows the month before in reais, "Em novembro: R$ 3.200,00" †, and not a percentage: in the first days of a month it would always look like a fall.
 - **Bars and ring** have the name and the number of each part written beside them. The ring draws the five largest and "Demais" †, which is the rest of the total. When a part is below zero, bars take its place.
-- **By month** a card may be columns, lines, area or a table; **by part**, bars, ring or a table; and a number may become the months of a year. Lines are straight between the months, and two areas are not summed.
+- **By month** a card may be columns, lines, area or a table; **by part**, bars, ring or a table; and a number may become the months of a year. Lines are straight between the months, and two areas are not summed. A month with a value between months without one, as January of a new year, is a point: a line would have nothing to join.
 - **Columns, lines and area** have "Ver em tabela", as in Financeiro, and a sentence for screen readers with the highest month. The library of charts is downloaded only when the chart is seen; if its file does not come, the table still has the numbers.
 - Income and expense keep the colours of Financeiro.
 
@@ -164,7 +164,7 @@ A grid of twelve columns and steps of 40 px (2.5rem, with the gap). A card has f
 
 - **Smallest:** a number, 3 × 4; a formula, 3 × 3; a chart by month, 4 × 7; bars, ring and table, 4 × 5; the invoice of a credit card, 4 × 5, and its limit, 3 × 5. A smaller size that was saved is shown with the smallest one.
 - **What is in a card may make it taller** than what was chosen, as a long list of parts or large text: nothing is cut. A table is as tall as the card, and its rows scroll.
-- **With large text on a phone** a number is smaller than twice its size, as in Resumo, so that it stays inside its card. In a card of one number, hundreds of thousands fit in one line; a longer amount breaks in two.
+- **With large text on a phone** a number is smaller than twice its size, as in Resumo, so that it stays inside its card. In a card of one number, hundreds of thousands fit in one line; a longer amount breaks in two. In a card of a quarter of the line of a computer, an amount from a million reais on is written smaller, and fits in one line up to hundreds of millions.
 - **One number on a phone** is in a line: its name and period at the left, the number at the right. In the ready panel, which nobody arranged, it is as tall as its text. In a saved panel the height of the person counts. It has no "Baixar em planilha" there, only from 768 px.
 - **The place is the order.** Each card goes after the one before, in the same line or below, and never back to fill a hole: what is seen is in the order in which it is heard, and no card is alone in the middle of nothing.
 

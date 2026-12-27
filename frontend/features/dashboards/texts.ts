@@ -57,6 +57,12 @@ export function creditCardNotes({ name, limit, invoice }: NonNullable<Numbers["c
   ];
 }
 
+/** A month whose neighbours have no value: a line has nothing to join there, and would draw nothing. */
+export function isAlone(rows: NonNullable<Numbers["rows"]>, place: number, column: number) {
+  const has = (index: number) => typeof rows[index]?.values[column] === "number";
+  return has(place) && !has(place - 1) && !has(place + 1);
+}
+
 /** For who hears a chart by month. */
 export function highest({ rows, columns, unit }: { rows: NonNullable<Numbers["rows"]>; columns: Numbers["columns"]; unit: Unit }) {
   return columns

@@ -356,6 +356,27 @@ for (const [name, mark] of [
   });
 }
 
+for (const chart of ["line", "area"] as const) {
+  test(`the only month with a value is seen, as ${chart}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const cards: Panel["cards"] = [
+      { id: "result", kind: "numbers", title: "Resultado", width: 6, height: 8, chart, source: "finance_results", measures: ["result"], group_by: "month", period: "this_year", filter: { book_id: "empresa" } },
+    ];
+    const onlyJanuary = (numbers: Numbers): Numbers => ({ ...numbers, rows: numbers.rows && numbers.rows.map((row, index) => (index ? { ...row, values: [null] } : row)) });
+    await open(page, onlyJanuary, undefined, [panelOf("a", { name: "Janeiro", cards })]);
+    await expect(page.getByRole("img", { name: /^Resultado, 2026\./ }).locator("circle")).toHaveCount(1);
+  });
+}
+
+test("an amount of millions is in one line in a quarter of the line", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, (numbers) => (numbers.id === "income" ? { ...numbers, columns: numbers.columns.map((column) => ({ ...column, total: 12_345_678_900 })) } : numbers));
+  const amount = cardOf(page, "Receitas").locator(".text-2xl");
+  await expect(amount).toContainText("123.456.789,00");
+  expect((await boxOf(amount)).height).toBeLessThan(40);
+  await expectNumbersInside(page);
+});
+
 type Touch = (type: "start" | "move" | "end", x: number, y: number) => Promise<unknown>;
 
 // Chromium takes a real touch, and then the page only scrolls if the handle lets it. WebKit has no such thing for a test:

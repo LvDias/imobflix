@@ -107,7 +107,7 @@ export function PanelCardBox({
         (card.kind === "unknown" ? (
           <Unread icon={CircleAlert}>{tools ? "Esta versão não conhece este cartão. Tire-o para salvar o painel." : "Esta versão não mostra este cartão."}</Unread>
         ) : card.kind === "formula" ? (
-          result && <FormulaResult result={result} isBeside={!tools} />
+          result && <FormulaResult result={result} card={card} isBeside={!tools} />
         ) : isReading ? (
           <Waiting className={card.chart === "number" ? "h-9 w-32" : "min-h-28 w-full flex-1"} />
         ) : (
@@ -134,6 +134,8 @@ function Unread({ icon: Icon, children }: { icon: typeof Lock; children: React.R
 
 // With large text on a phone, an amount as large as this one would leave the card.
 const bigNumber = "text-2xl font-semibold wrap-anywhere tabular-nums large-text:text-lg";
+// From a million reais on, it would break in two lines in a quarter of the line of a computer.
+const longNumber = (cents: number, card?: Card) => card && card.width < 4 && Math.abs(cents) >= 100_000_000 && "xl:text-lg";
 const beside = "max-md:ml-auto max-md:max-w-full";
 
 // Of an individual account there is nothing to tell apart.
@@ -162,7 +164,7 @@ function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers
   if (card.chart === "number") {
     return (
       <div className={isBrief ? undefined : beside}>
-        <p className={cn(bigNumber, !isBrief && "max-md:text-right")}>
+        <p className={cn(bigNumber, unit === "cents" && longNumber(main.total ?? 0, card), !isBrief && "max-md:text-right")}>
           <Amount value={main.total} unit={unit} />
         </p>
         {!isBrief && from && typeof main.previous_total === "number" && (
@@ -210,14 +212,14 @@ function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers
   );
 }
 
-// `isBeside`: in a card of a phone, whose name is at the left. In the sheet of the formula it is alone.
-export function FormulaResult({ result, isBeside = false }: { result: Result; isBeside?: boolean }) {
+// `isBeside`: in a card of a phone, whose name is at the left. In the sheet of the formula it is alone, and has no `card`.
+export function FormulaResult({ result, card, isBeside = false }: { result: Result; card?: Card; isBeside?: boolean }) {
   if (result.state === "loading") return <Waiting className="h-9 w-32" />;
   if (result.state !== "ready") return <Unread icon={result.state === "denied" ? Lock : CircleAlert}>{result.message}</Unread>;
   const { value, isPartial, notes } = result;
   return (
     <div className={isBeside ? beside : undefined}>
-      <p className={cn(bigNumber, isBeside && "max-md:text-right")}>
+      <p className={cn(bigNumber, "unit" in value && value.unit === "money" && longNumber(value.units, card), isBeside && "max-md:text-right")}>
         {"text" in value ? (
           value.text
         ) : value.unit === "money" ? (

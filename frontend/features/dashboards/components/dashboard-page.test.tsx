@@ -242,6 +242,13 @@ describe("the ready panel", () => {
     expect(await steps("Receitas")).toBe("4");
   });
 
+  it("writes smaller an amount from a million on, only in a narrow card", async () => {
+    replace("income", { columns: [column("Receitas", 1_250_000_000)] });
+    open();
+    expect((await screen.findByText("R$ 12.500.000,00")).closest("p")).toHaveClass("xl:text-lg");
+    expect(screen.getByText("R$ 5.750,00").closest("p")).not.toHaveClass("xl:text-lg");
+  });
+
   it("gives the numbers of a chart in a table", async () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Ver em tabela: Receitas e gastos por mês" }));
