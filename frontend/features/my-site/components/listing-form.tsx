@@ -61,8 +61,10 @@ type Checked = z.output<typeof listingSchema>;
 const textsOf = ({ description, photos, title }: Checked) =>
   JSON.stringify([title, description, photos.map(({ caption, is_chosen }) => is_chosen && caption)]);
 
-function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved: () => void; onReload: () => Promise<unknown> }) {
+function DraftForm({ draft: current, onSaved, onReload }: { draft: ListingDraft; onSaved: () => void; onReload: () => Promise<unknown> }) {
   const { saveListing } = useSiteWrites();
+  // As it was opened: read again under the form, a newer version would go with the texts of the one before.
+  const [draft] = useState(current);
   const { code, has_changed_text, is_chosen: isOnSite, new_photos, photos, property_id: id, version } = draft;
   const [failure, setFailure] = useState<Error>();
   // What the server found in these texts. With another text it looks again.

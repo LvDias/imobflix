@@ -1,10 +1,11 @@
 import { http, HttpResponse } from "msw";
 import { useRef } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { staleVersion } from "@/components/shared/messages";
 import { flat } from "@/features/properties/shared/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
@@ -128,6 +129,19 @@ describe("choosing", () => {
 });
 
 describe("checking the texts", () => {
+  it("saves with the version that the texts were read with, also when the draft is read again under the form", async () => {
+    const { client } = open({ chosen: [listing()], checking: listing().property_id });
+    const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    await userEvent.click(await sheet.findByRole("checkbox", { name: check }));
+    given = draft({ version: 4, site_description: "Texto de outro aparelho.", photos: draft().photos.toReversed() });
+    await act(() => client.refetchQueries({ queryKey: ["my-site", "draft"] }));
+    await click("Salvar", sheet);
+    expect(await sheet.findByText(staleVersion)).toBeInTheDocument();
+    expect(sent[0].body).toMatchObject({ version: 3, description: "Sol da manhã." });
+    await click("Recarregar", sheet);
+    await waitFor(() => expect(sheet.getByRole("textbox", { name: "Descrição no site" })).toHaveValue("Texto de outro aparelho."));
+  });
+
   it("shows what was found, asks for the check again, and accepts only the same texts", async () => {
     open({ chosen: [listing()], checking: listing().property_id });
     const findings = "Os textos parecem ter: telefone “(62) 99999-0000”. Confira antes de salvar.";
