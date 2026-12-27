@@ -436,6 +436,15 @@ describe("the charge form", () => {
     expect(screen.getByText("O próximo vencimento será contado a partir do dia do cadastro.")).toBeInTheDocument();
   });
 
+  it("does not say so when an expense that entered by itself still waits", async () => {
+    charges = [charge("Aluguel", { ...late, paid_until: null, waiting: ["2026-10-10"] })];
+    openPage();
+    await press("Aluguel");
+    await openData();
+    await type("Dia do vencimento", "5");
+    expect(screen.queryByText("O próximo vencimento será contado a partir do dia do cadastro.")).not.toBeInTheDocument();
+  });
+
   it("asks for another choice when the category or the person is gone", async () => {
     charges = [charge("Aluguel", { category: { id: "velha", name: "Categoria velha" }, responsible: null })];
     openPage();
