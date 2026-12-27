@@ -29,4 +29,6 @@ pub struct CustomersContext {
     pub referrals_enabled: bool,
     /// `VISITS_ENABLED`: off, a visit is shown as the follow-up it is, and none is scheduled.
     pub visits_enabled: bool,
+    /// `PROPOSALS_ENABLED`: off, a proposal with a state is shown as the line it is, and none is registered or answered.
+    pub proposals_enabled: bool,
 }

@@ -50,6 +50,9 @@ impl EntryAtDeparture {
                     EntryFate::OnlyKindAndDate
                 }
             }
+            HistoryChange::ProposalAnswered { .. } if self.was_written_by_the_broker => {
+                EntryFate::Goes
+            }
             // Someone left out, a colleague, or a matter of the agency.
             HistoryChange::PartyAdded { .. }
             | HistoryChange::PartyRemoved { .. }
@@ -66,7 +69,8 @@ impl EntryAtDeparture {
             | HistoryChange::ContactAssigned { .. }
             | HistoryChange::DealEdited { .. }
             | HistoryChange::ReferralChanged { .. }
-            | HistoryChange::ReferralRemoved { .. } => EntryFate::Stays,
+            | HistoryChange::ReferralRemoved { .. }
+            | HistoryChange::ProposalAnswered { .. } => EntryFate::Stays,
         }
     }
 }
@@ -75,7 +79,9 @@ impl EntryAtDeparture {
 mod tests {
     use super::*;
     use crate::enterprise::entities::ActivityTarget;
-    use crate::enterprise::value_objects::{LossReason, Ownership, PartyRole, RecordKind};
+    use crate::enterprise::value_objects::{
+        LossReason, Ownership, PartyRole, ProposalStatus, RecordKind,
+    };
 
     const MINE: Uuid = Uuid::from_u128(1);
     const OTHER: Uuid = Uuid::from_u128(2);
@@ -103,6 +109,7 @@ mod tests {
             kind: RecordKind::Proposal,
             text: Some("segredo".into()),
             amount_cents: Some(1),
+            proposal: None,
         };
         let lost = history(HistoryChange::DealLost {
             reason: Some(LossReason::Other),
@@ -116,6 +123,16 @@ mod tests {
         ] {
             assert_eq!(fate(&proposal, by_the_broker, left_out), record);
             assert_eq!(fate(&lost, by_the_broker, left_out), loss);
+            let answer = history(HistoryChange::ProposalAnswered {
+                status: ProposalStatus::Accepted,
+                amount_cents: Some(1),
+            });
+            let answered = if by_the_broker {
+                Goes
+            } else {
+                EntryFate::Stays
+            };
+            assert_eq!(fate(&answer, by_the_broker, left_out), answered);
         }
     }
 

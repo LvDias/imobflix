@@ -70,6 +70,7 @@ async fn app_with(
         departures: Default::default(),
         referrals_enabled: false,
         visits_enabled,
+        proposals_enabled: false,
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(directory),
@@ -437,6 +438,7 @@ async fn the_database_refuses_a_second_completion_and_its_activity(pool: PgPool)
                 kind: RecordKind::Call,
                 text: None,
                 amount_cents: None,
+                proposal: None,
             },
         };
         Activity::new(workspace_id, data, now).unwrap()

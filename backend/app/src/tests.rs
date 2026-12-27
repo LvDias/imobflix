@@ -57,6 +57,7 @@ mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod customer_proposals;
 mod customer_referrals;
 mod customer_visits;
 mod dashboard_numbers;
@@ -313,6 +314,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         departures: DepartureSwitches::default(),
         referrals_enabled: true,
         visits_enabled: auth.visits_enabled(),
+        proposals_enabled: auth.proposals_enabled(),
     }
 }
 
@@ -352,6 +354,7 @@ fn auth_config() -> AuthConfig {
         rental_months_enabled: true,
         agency_properties_enabled: false,
         visits_enabled: false,
+        proposals_enabled: false,
         person_event_retention: None,
     }
 }

@@ -1,12 +1,15 @@
 use std::fmt;
 
 use shared_kernel::UseCaseError;
-use time::OffsetDateTime;
+use shared_kernel::clock::business_date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::RequestStatus;
 use crate::enterprise::value_objects::text::{self, LONG, MIN_YEAR};
-use crate::enterprise::value_objects::{LossReason, Ownership, PartyRole, RecordKind, StageKind};
+use crate::enterprise::value_objects::{
+    LossReason, Ownership, PartyRole, ProposalSide, ProposalStatus, RecordKind, StageKind,
+};
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum HistoryChange {
@@ -88,6 +91,11 @@ pub enum HistoryChange {
         referrer_ids: Vec<Uuid>,
         reason: Option<String>,
     },
+    /// `Open` when the answer was undone.
+    ProposalAnswered {
+        status: ProposalStatus,
+        amount_cents: Option<i64>,
+    },
 }
 
 impl fmt::Debug for HistoryChange {
@@ -113,6 +121,7 @@ impl fmt::Debug for HistoryChange {
             Self::DealEdited { .. } => "DealEdited",
             Self::ReferralChanged { .. } => "ReferralChanged",
             Self::ReferralRemoved { .. } => "ReferralRemoved",
+            Self::ProposalAnswered { .. } => "ProposalAnswered",
         })
     }
 }
@@ -123,6 +132,22 @@ pub enum ActivityTarget {
     Deal(Uuid),
 }
 
+/// What a record of a proposal has when it has a state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Proposal {
+    pub made_by: ProposalSide,
+    pub valid_until: Option<Date>,
+    pub status: ProposalStatus,
+    /// The one that this counter-offer answers.
+    pub answers_id: Option<Uuid>,
+}
+
+impl Proposal {
+    pub fn is_expired(&self, today: Date) -> bool {
+        self.status == ProposalStatus::Open && self.valid_until.is_some_and(|day| day < today)
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum ActivityContent {
     Record {
@@ -130,6 +155,7 @@ pub enum ActivityContent {
         kind: RecordKind,
         text: Option<String>,
         amount_cents: Option<i64>,
+        proposal: Option<Proposal>,
     },
     History {
         deal_id: Option<Uuid>,
@@ -172,6 +198,7 @@ impl ActivityData {
                 kind,
                 text,
                 amount_cents,
+                proposal,
             } => {
                 let text = text::paragraph("text", text, LONG)?;
                 if kind == RecordKind::Note && text.is_none() {
@@ -183,11 +210,33 @@ impl ActivityData {
                         "Só a proposta tem valor.",
                     ));
                 }
+                if let Some(proposal) = &proposal {
+                    if kind != RecordKind::Proposal || !matches!(target, ActivityTarget::Deal(_)) {
+                        return Err(UseCaseError::validation(
+                            "proposal",
+                            "Só a proposta de um negócio tem situação.",
+                        ));
+                    }
+                    if amount_cents.is_none() {
+                        return Err(UseCaseError::validation(
+                            "amount_cents",
+                            "Informe o valor da proposta.",
+                        ));
+                    }
+                    let made_on = business_date(self.occurred_at);
+                    if proposal.valid_until.is_some_and(|day| day < made_on) {
+                        return Err(UseCaseError::validation(
+                            "valid_until",
+                            "O prazo não pode ser antes do dia da proposta.",
+                        ));
+                    }
+                }
                 ActivityContent::Record {
                     target,
                     kind,
                     text,
                     amount_cents: text::cents("amount_cents", amount_cents)?,
+                    proposal,
                 }
             }
             history => history,
@@ -216,6 +265,29 @@ impl Activity {
         ))
     }
 
+    /// `Open` undoes the answer it has.
+    pub fn answered(&self, version: i64, status: ProposalStatus) -> Result<Self, UseCaseError> {
+        let mut data = self.data.clone();
+        let ActivityContent::Record {
+            proposal: Some(proposal),
+            ..
+        } = &mut data.content
+        else {
+            return Err(UseCaseError::NotFound("activity"));
+        };
+        if self.version != version {
+            return Err(UseCaseError::Conflict("activity".into()));
+        }
+        if (proposal.status == ProposalStatus::Open) == (status == ProposalStatus::Open) {
+            return Err(UseCaseError::Refused(
+                "Esta proposta já tem outra situação. Desfaça a resposta antes de dar outra."
+                    .into(),
+            ));
+        }
+        proposal.status = status;
+        Ok(Self::restore(self.id, self.workspace_id, version + 1, data))
+    }
+
     pub fn restore(id: Uuid, workspace_id: Uuid, version: i64, data: ActivityData) -> Self {
         Self {
             id,
@@ -241,6 +313,13 @@ impl Activity {
         &self.data
     }
 
+    pub fn proposal(&self) -> Option<&Proposal> {
+        match &self.data.content {
+            ActivityContent::Record { proposal, .. } => proposal.as_ref(),
+            ActivityContent::History { .. } => None,
+        }
+    }
+
     pub fn deal_id(&self) -> Option<Uuid> {
         match self.data.content {
             ActivityContent::Record {
@@ -262,7 +341,7 @@ impl fmt::Debug for Activity {
 #[cfg(test)]
 mod tests {
     use time::Duration;
-    use time::macros::datetime;
+    use time::macros::{date, datetime};
 
     use super::*;
 
@@ -279,6 +358,7 @@ mod tests {
             kind,
             text: text.map(String::from),
             amount_cents,
+            proposal: None,
         };
         let data = ActivityData {
             author_id: Some(Uuid::now_v7()),
@@ -319,6 +399,89 @@ mod tests {
             let error = result.unwrap_err();
             assert_eq!(error.body().error.field.as_deref(), Some(field));
         }
+    }
+
+    fn proposal(
+        target: ActivityTarget,
+        kind: RecordKind,
+        amount_cents: Option<i64>,
+        valid_until: Option<Date>,
+    ) -> Result<Activity, UseCaseError> {
+        let data = ActivityData {
+            author_id: None,
+            occurred_at: datetime!(2026-12-22 02:00 UTC),
+            content: ActivityContent::Record {
+                target,
+                kind,
+                text: None,
+                amount_cents,
+                proposal: Some(Proposal {
+                    made_by: ProposalSide::Buyer,
+                    valid_until,
+                    status: ProposalStatus::Open,
+                    answers_id: None,
+                }),
+            },
+        };
+        Activity::new(Uuid::now_v7(), data, NOW)
+    }
+
+    #[test]
+    fn a_state_needs_a_deal_an_amount_and_a_deadline_that_is_not_before_the_proposal() {
+        let deal = ActivityTarget::Deal(Uuid::now_v7());
+        let contact = ActivityTarget::Contact(Uuid::now_v7());
+        let kind = RecordKind::Proposal;
+        // 23:00 of the 21st in São Paulo.
+        assert!(proposal(deal, kind, Some(1), Some(date!(2026 - 12 - 21))).is_ok());
+        assert!(proposal(deal, kind, Some(1), None).is_ok());
+        for (result, field) in [
+            (proposal(contact, kind, Some(1), None), "proposal"),
+            (proposal(deal, RecordKind::Call, None, None), "proposal"),
+            (proposal(deal, kind, None, None), "amount_cents"),
+            (
+                proposal(deal, kind, Some(1), Some(date!(2026 - 12 - 20))),
+                "valid_until",
+            ),
+        ] {
+            let error = result.unwrap_err();
+            assert_eq!(error.body().error.field.as_deref(), Some(field));
+        }
+    }
+
+    #[test]
+    fn an_answer_is_undone_before_another_and_only_an_open_one_expires() {
+        use ProposalStatus::{Accepted, Countered, Open, Refused, Withdrawn};
+        let last_day = date!(2026 - 12 - 24);
+        let deal = ActivityTarget::Deal(Uuid::now_v7());
+        let open = proposal(deal, RecordKind::Proposal, Some(1), Some(last_day)).unwrap();
+        let is_expired = |one: &Activity, today| one.proposal().unwrap().is_expired(today);
+        assert!(!is_expired(&open, last_day));
+        assert!(is_expired(&open, date!(2026 - 12 - 25)));
+        let refusal = |result: Result<Activity, UseCaseError>| result.unwrap_err();
+        assert!(matches!(
+            refusal(open.answered(1, Open)),
+            UseCaseError::Refused(_)
+        ));
+        for status in [Accepted, Refused, Withdrawn, Countered] {
+            let answered = open.answered(1, status).unwrap();
+            assert_eq!((answered.id(), answered.version()), (open.id(), 2));
+            assert!(!is_expired(&answered, date!(2026 - 12 - 25)));
+            assert!(matches!(
+                refusal(answered.answered(1, Open)),
+                UseCaseError::Conflict(_)
+            ));
+            assert!(matches!(
+                refusal(answered.answered(2, Refused)),
+                UseCaseError::Refused(_)
+            ));
+            let undone = answered.answered(2, Open).unwrap();
+            assert!(undone.data() == open.data());
+        }
+        let line = record(RecordKind::Proposal, None, Some(1), NOW).unwrap();
+        assert!(matches!(
+            refusal(line.answered(1, Accepted)),
+            UseCaseError::NotFound(_)
+        ));
     }
 
     #[test]

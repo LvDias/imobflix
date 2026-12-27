@@ -112,6 +112,7 @@ impl Config {
                     env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
                 )?,
                 visits_enabled: switch("VISITS_ENABLED")?,
+                proposals_enabled: switch("PROPOSALS_ENABLED")?,
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,
@@ -740,6 +741,17 @@ mod tests {
             assert!(compose.contains("VISITS_ENABLED: ${VISITS_ENABLED:-false}"));
         }
         assert!(include_str!("../../../.env.example").contains("\nVISITS_ENABLED=false\n"));
+    }
+
+    #[test]
+    fn the_proposals_with_a_state_are_off_until_somebody_turns_them_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("PROPOSALS_ENABLED: ${PROPOSALS_ENABLED:-false}"));
+        }
+        assert!(include_str!("../../../.env.example").contains("\nPROPOSALS_ENABLED=false\n"));
     }
 
     #[test]

@@ -45,7 +45,7 @@ A new customer route needs a case in `every_customer_route_hides_the_customer_of
 | A person creates, moves or reopens a deal into a stage of kind `documentation` | `documentation` |
 | Closing the deal, or between two stages of that kind (today an account has only one) | nothing |
 | The author removes their proposal or turns it into something else | ends that fact |
-| Correcting a proposal that stays one, or anyone else editing or removing it | nothing |
+| Correcting a proposal that stays one, answering it or undoing the answer, or anyone else editing or removing it | nothing |
 | Taking the deal out of Documentação, or reopening into an open stage a deal closed from there | ends the `documentation` ones |
 | Perdido, or removing the deal | ends all |
 | Anonymizing that erases the deal | ends all, with nobody in `ended_by_member_id` |

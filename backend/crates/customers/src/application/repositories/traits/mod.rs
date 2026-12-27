@@ -32,7 +32,7 @@ mod site_lead_repository;
 mod stage_repository;
 mod waiting_term_repository;
 
-pub use activity_repository::{ActivityRepository, TimelineFilter, TimelineItem};
+pub use activity_repository::{ActivityRepository, ProposalAnswer, TimelineFilter, TimelineItem};
 pub use arrival_card_repository::{ArrivalCard, ArrivalCardRepository, ArrivalStep};
 pub use arrival_repository::{ArrivalRepository, ArrivedFile, Arriving, PackedFile};
 pub use broker_request_repository::{

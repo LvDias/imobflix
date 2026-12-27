@@ -18,7 +18,9 @@ mod referral;
 mod stage;
 mod waiting_term;
 
-pub use activity::{Activity, ActivityContent, ActivityData, ActivityTarget, HistoryChange};
+pub use activity::{
+    Activity, ActivityContent, ActivityData, ActivityTarget, HistoryChange, Proposal,
+};
 pub use checklist_item::{ChecklistItem, MAX_CHECKLIST_ITEMS, checklist_limit_reached};
 pub use closing_check::PartyIdentity;
 pub use contact::{Address, Contact, ContactData};

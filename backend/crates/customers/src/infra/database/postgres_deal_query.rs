@@ -25,7 +25,8 @@ use crate::infra::database::{deals, departure_hold, leads};
 const LAST_MOVEMENT: &str = "greatest(d.created_at, \
      (SELECT max(a.occurred_at) FROM customers.activities a \
       WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id AND a.deleted_at IS NULL \
-      AND a.kind IN ('call', 'message', 'visit', 'proposal', 'note', 'stage_changed', 'deal_reopened')), \
+      AND a.kind IN ('call', 'message', 'visit', 'proposal', 'note', 'stage_changed', 'deal_reopened', \
+      'proposal_answered')), \
      (SELECT max(f.completed_at) FROM customers.follow_ups f \
       WHERE f.workspace_id = d.workspace_id AND f.deal_id = d.id AND f.deleted_at IS NULL))";
 
