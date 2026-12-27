@@ -180,7 +180,7 @@ describe("who sees it", () => {
     await addReader(sheet, "99999");
     expect(await sheet.findByText("Não encontramos este CRECI no catálogo. Confira o número com a pessoa.")).toBeInTheDocument();
     await userEvent.clear(sheet.getByRole("textbox", { name: "Número do CRECI" }));
-    await addReader(sheet, "22222");
+    await addReader(sheet, "22222-J");
     expect(await sheet.findByText("Carla Fictícia · CRECI-GO 22222-J")).toBeInTheDocument();
     expect(sheet.getByText("Carla Fictícia adicionado")).toBeInTheDocument();
     expect(sheet.getByRole("textbox", { name: "Número do CRECI" })).toHaveFocus();
@@ -190,7 +190,7 @@ describe("who sees it", () => {
     // Only this block changes: the texts and the photos go as they were checked.
     expect(sent[0].body).toMatchObject({
       audience: "chosen",
-      readers: [{ number: "22222", state: "GO" }],
+      readers: [{ number: "22222-J", state: "GO" }],
       description: "Sol da manhã.",
       is_checked: true,
       keeps_new_photos: true,
@@ -214,6 +214,22 @@ describe("who sees it", () => {
     await waitFor(() => expect(sheet.getByRole("button", { name: "Tirar Carla Fictícia" })).toHaveFocus());
     await press("Tirar Carla Fictícia", sheet);
     await waitFor(() => expect(sheet.getByRole("textbox", { name: "Número do CRECI" })).toHaveFocus());
+  });
+
+  it("sends a company back with its J, and does not take it for the person of the same number", async () => {
+    const person = { ...bruno, creci: { ...carla.creci, is_company: false } };
+    const opened = draft({ audience: "chosen", readers: [person, carla], reader_count: 2, has_askers: true });
+    const { sent } = serveDesk({ offered: [row({ audience: "chosen", reader_count: 2 })], opened });
+    renderAs(<OffersPage />);
+    await press("Mais ações de IM-0042");
+    await press(/^Quem vê/);
+    const sheet = await sheetOf("Quem vê no catálogo");
+    await sheet.findByText("Carla Fictícia · CRECI-GO 22222-J");
+    await press("Tirar Bruno Inventado", sheet);
+    expect(sheet.getByText(/Quem sair da lista perde agora o acesso ao endereço/)).toBeInTheDocument();
+    await press("Salvar", sheet);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toMatchObject({ readers: [{ number: "22222-J", state: "GO" }] });
   });
 
   it("opens the texts too while they wait to be checked", async () => {
@@ -356,7 +372,7 @@ describe("after a restore", () => {
     await press("Tirar Bruno Inventado", sheet);
     await press("Confirmar com 1 corretor", sheet);
     await waitFor(() =>
-      expect(sent).toEqual([{ what: "confirm readers", body: { version: 3, readers: [{ number: "22222", state: "GO" }] } }]),
+      expect(sent).toEqual([{ what: "confirm readers", body: { version: 3, readers: [{ number: "22222-J", state: "GO" }] } }]),
     );
   });
 });

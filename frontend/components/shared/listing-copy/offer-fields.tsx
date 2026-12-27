@@ -12,7 +12,7 @@ import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { useCurrentUser } from "@/lib/session";
 import { blockOf, type DeskDraft } from "./holds";
 import type { OfferValues } from "./offer-schema";
-import { ReadersList } from "./readers-list";
+import { isSame, ReadersList } from "./readers-list";
 import { useOwnProperty } from "./use-own-property";
 
 export function Warning({ children }: { children: React.ReactNode }) {
@@ -104,7 +104,7 @@ export function AudienceFields({ draft }: { draft: DeskDraft }) {
   const { control } = useFormContext<OfferValues>();
   const [audience, readers] = useWatch({ control, name: ["audience", "readers"] });
   const isKept = ({ creci }: DeskDraft["readers"][number]) =>
-    readers.some((reader) => reader.creci.number === creci.number && reader.creci.state === creci.state);
+    readers.some((reader) => isSame(reader.creci, creci));
   const somebodyLeaves =
     audience === "chosen" &&
     (draft.audience === "everyone" || (draft.audience === "chosen" && (draft.absent_readers > 0 || !draft.readers.every(isKept))));
