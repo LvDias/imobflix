@@ -4,14 +4,18 @@ use shared_kernel::{Actor, AuditAction, Channel};
 use time::Duration;
 
 use super::*;
-use crate::application::audit::{duplicate_dismissed, lead_form_event};
+use crate::application::audit::{contact_merged, deal_event, duplicate_dismissed, lead_form_event};
 use crate::application::ports::fakes::InMemoryPropertyDirectory;
 use crate::application::queries::{DealCard, DealFilter, DealQuery, DealSort};
-use crate::application::repositories::traits::{LeadFormRepository, SiteSubmission};
+use crate::application::repositories::traits::{
+    ContactMerge, LeadFormRepository, MergeResult, PrivacyRepository, SiteSubmission,
+};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactData, Lead, LeadData, LeadForm, Utm};
 use crate::enterprise::value_objects::{LeadSource, LegalBasis};
-use crate::infra::database::{PostgresDealQuery, PostgresLeadFormRepository};
+use crate::infra::database::{
+    PostgresDealQuery, PostgresLeadFormRepository, PostgresPrivacyRepository,
+};
 use crate::test_support::{
     activities_of_deal, actor, broker, encryption, insert_contact, insert_deal, lead_form_data,
     no_properties,
@@ -477,6 +481,10 @@ async fn a_lead_is_new_until_somebody_acts_on_the_deal_or_the_person(pool: PgPoo
             "deals SET deleted_at = NULL WHERE workspace_id = $1 AND id = $2",
         ),
         (
+            "contacts SET deleted_at = now() WHERE workspace_id = $1 AND $2::uuid IS NOT NULL",
+            "contacts SET deleted_at = NULL WHERE workspace_id = $1 AND $2::uuid IS NOT NULL",
+        ),
+        (
             "contacts SET transferred_at = now() WHERE workspace_id = $1 AND $2::uuid IS NOT NULL",
             "contacts SET transferred_at = NULL WHERE workspace_id = $1 AND $2::uuid IS NOT NULL",
         ),
@@ -563,6 +571,47 @@ async fn the_name_is_of_who_wrote_and_not_of_the_main_customer(pool: PgPool) {
         let sql = "UPDATE customers.leads SET deleted_at = now() WHERE workspace_id = $1 AND deal_id = $2";
         new.run(sql, deal.id()).await;
     }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_keeps_the_new_lead_under_the_record_that_stays(pool: PgPool) {
+    let (site, new) = new_leads(&pool).await;
+    let kept = insert_contact(&pool, new.workspace_id, "Carla Inventada").await;
+    let lead = site.lead("62900000002", LeadIntent::Buy);
+    site.repository.receive(&lead).await.unwrap();
+    let deal = new.ids().await;
+
+    let after = kept.merged_with(&lead.contact).unwrap();
+    let merged = PostgresPrivacyRepository::new(pool.clone(), encryption(), no_properties())
+        .merge(ContactMerge {
+            scope: Scope::everything_in(new.workspace_id),
+            before: &kept,
+            after: &after,
+            removed: &lead.contact,
+            author_id: site.owner.user_id(),
+            audit: &|member| contact_merged(&site.owner, &kept, &after, &lead.contact, member),
+            deal_audit: &|before, after| {
+                deal_event(&site.owner, AuditAction::Updated, Some(before), after)
+            },
+        })
+        .await;
+    assert!(matches!(merged.unwrap(), MergeResult::Merged));
+
+    assert_eq!(new.ids().await, deal);
+    let [card] = &new.cards().await[..] else {
+        panic!("one new lead");
+    };
+    assert_eq!(card.waiting_name.as_deref(), Some("Carla Inventada"));
+    sqlx::query(
+        "INSERT INTO customers.activities (id, workspace_id, contact_id, kind, occurred_at, created_at, updated_at) \
+         VALUES (gen_random_uuid(), $1, $2, 'call', now(), now() + interval '1 minute', now())",
+    )
+    .bind(new.workspace_id)
+    .bind(kept.id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(new.ids().await.is_empty());
 }
 
 #[sqlx::test(migrations = "./migrations")]
