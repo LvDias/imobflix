@@ -45,6 +45,7 @@ No command: it is all in the area. Nobody is told when a request arrives, so som
 
 ## Once a month
 
+- Save "The list of who is off the air", below, also without a refusal or a suspension: nobody is told when a broker changes the profile.
 - Compare who is in the team with the list: `platform-team.md`.
 - Open the link of each council in the area and see that it still leads to the search. If not, tell whoever keeps the system, and enter by the official site meanwhile.
 
@@ -54,14 +55,18 @@ A copy from before does not know who was refused or suspended since, and after a
 
 ```
 docker exec -i "$P" psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
-SELECT user_id AS person, (barred_at AT TIME ZONE 'America/Sao_Paulo')::date AS since
-  FROM auth.creci_checks WHERE barred_at IS NOT NULL ORDER BY barred_at;
+SELECT c.user_id AS person, (c.barred_at AT TIME ZONE 'America/Sao_Paulo')::date AS since
+  FROM auth.creci_checks c LEFT JOIN auth.broker_profiles p ON p.user_id = c.user_id
+ WHERE c.barred_at IS NOT NULL OR (c.decision = 'approved'
+       AND (c.full_name, c.professional_name, c.document_type, c.document, c.creci_number, c.creci_state, c.creci_type)
+           IS DISTINCT FROM (p.full_name, p.professional_name, p.document_type, p.document, p.creci_number, p.creci_state, p.creci_type))
+ ORDER BY c.barred_at, c.user_id;
 SQL
 ```
 
 Write the day and put the whole answer in the place of the one before: it is always complete. `(0 rows)` means that nobody is. An `ERROR` said nothing: keep the former list and ask for help.
 
-Who only changed the profile after an approval is not in it, and does not need to be: with an older copy the checked data comes back too.
+**An empty `since` is not an error:** nobody refused nor suspended this person. They were approved, and changed one of the checked data afterwards, which takes them off the air until a new check. Keep the line with the empty day. It is the same list that "A CRECI is barred", in `restore-after-changes.md`, makes.
 
 ## Before a list of accounts becomes `*`
 
@@ -110,7 +115,9 @@ The sum has to be the number of ids of the variable. **To go back,** put the ids
 
 ## After a restore
 
-After the **complete** restore (`restore-after-changes.md`), with the current database readable, there is nothing to do: the checks stay as they were just before it. If it stops because of a CRECI, that guide has the way out.
+After the **complete** restore (`restore-after-changes.md`), with the current database readable, there is nothing to do: the checks stay as they were just before it. If it stops because of a CRECI, "A CRECI is barred", in that guide, has the way out.
+
+**Except when it stopped with `the backup has CRECI checks`:** the way out erases every check. Who had one asks again. The accounts that you took out of `BROKER_SITES_WORKSPACES` there only go back to it after a new approval, and nobody is in the team until you add them again (`platform-team.md`, "After a restore").
 
 After the **plain** restore (`backup.md`), and after a complete one when the current database was lost, somebody who was suspended may be approved again. **Before the site opens:**
 
@@ -178,7 +185,7 @@ After the **plain** restore (`backup.md`), and after a complete one when the cur
 | `nobody decides on their own CRECI` | put in `TEAM` the `id` of another person of the team |
 | any other `ERROR`, or no `APPLIED` | nothing changed. Run it again once; if it repeats, keep the site closed and ask for help |
 
-4. Only for the ids that the table sends here. This finds the account of each one. Take these accounts out of `BROKER_SITES_WORKSPACES`, in the panel, before the Deploy that opens the site. **If that variable is `*`, take `BROKER_SITES_ENABLED` out instead,** and ask for help:
+4. Only for the ids that the table sends here. Take the account of each one out of `BROKER_SITES_WORKSPACES`, in the panel, before the Deploy that opens the site. **If that variable is `*`, there is nothing to take out:** it only lets in who has an approved check, and these have none. Otherwise, this finds them:
 
    ```
    PEOPLE='<id>,<id>'
