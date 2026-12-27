@@ -30,6 +30,8 @@ pub struct InMemoryCatalogue {
     pub offers: Mutex<Vec<Offer>>,
     /// By offer, only of the ones to chosen accounts.
     pub audiences: Mutex<BTreeMap<Uuid, Vec<Uuid>>>,
+    /// How many times the captors of a page were read.
+    pub pages_of_captors: Mutex<u32>,
     /// By key, with the bytes of every width.
     pub photos: Mutex<BTreeMap<Uuid, Vec<u8>>>,
     pub addresses: Mutex<BTreeMap<Uuid, FullAddress>>,
@@ -224,6 +226,21 @@ impl OfferReader for InMemoryCatalogue {
             code_number: offer.card.code_number,
             is_reserved: offer.card.is_reserved,
         }))
+    }
+
+    async fn captors_of(
+        &self,
+        reader: &CatalogueReader,
+        offer_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, OfferCaptor>, UseCaseError> {
+        *locked(&self.pages_of_captors)? += 1;
+        let mut captors = BTreeMap::new();
+        for id in offer_ids {
+            if let Some(captor) = self.captor_of(reader, *id).await? {
+                captors.insert(*id, captor);
+            }
+        }
+        Ok(captors)
     }
 }
 

@@ -16,8 +16,8 @@ use catalogue::{
 };
 use properties::catalogue_desk::{self, CatalogueDeskUseCases, DeskRowView};
 use properties::catalogue_reader::{
-    OfferedCard, OfferedCity, OfferedFilter, OfferedHold, OfferedPhoto, OfferedProperties,
-    OfferedProperty, OfferedSort,
+    OfferedCaptor, OfferedCard, OfferedCity, OfferedFilter, OfferedHold, OfferedPhoto,
+    OfferedProperties, OfferedProperty, OfferedSort,
 };
 use properties::postgres_catalogue_desk_repository::{self as captor_side, Cause};
 use properties::postgres_catalogue_reader_repository::offered_properties;
@@ -238,11 +238,18 @@ impl OfferReader for OffersOfProperties {
         offer_id: Uuid,
     ) -> Result<Option<OfferCaptor>, UseCaseError> {
         let found = self.0.offers.captor_of(&viewer(reader), offer_id).await?;
-        Ok(found.map(|captor| OfferCaptor {
-            workspace_id: captor.workspace_id,
-            code_number: captor.code_number,
-            is_reserved: captor.is_reserved,
-        }))
+        Ok(found.map(captor))
+    }
+
+    async fn captors_of(
+        &self,
+        reader: &CatalogueReader,
+        offer_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, OfferCaptor>, UseCaseError> {
+        let offers = &self.0.offers;
+        let found = offers.captors_of(&viewer(reader), offer_ids).await?;
+        let found = found.into_iter().map(|(id, found)| (id, captor(found)));
+        Ok(found.collect())
     }
 }
 
@@ -434,6 +441,14 @@ same_options!(hold_of_desk: catalogue_desk::OfferHold => OfferHold {
     Restored, Sold, Rented, OffMarket, NoAuthorization, AuthorizationWithoutFile,
     PartnersNotConfirmed, NoPrice, NoPhoto, NotChecked, Held,
 });
+
+fn captor(found: OfferedCaptor) -> OfferCaptor {
+    OfferCaptor {
+        workspace_id: found.workspace_id,
+        code_number: found.code_number,
+        is_reserved: found.is_reserved,
+    }
+}
 
 fn asked_city(city: &City) -> OfferedCity {
     OfferedCity {

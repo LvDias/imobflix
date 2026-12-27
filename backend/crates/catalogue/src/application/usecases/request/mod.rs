@@ -3,6 +3,7 @@ mod asking;
 mod opening;
 mod reading;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use shared_kernel::{
@@ -58,23 +59,23 @@ impl AddressRequests {
         }
     }
 
-    /// Of an offer that this account sees now.
-    async fn captor(
+    /// Of the offers that this account sees now, in one reading.
+    async fn captors(
         &self,
         entered: &Entered,
-        offer_id: Uuid,
-    ) -> Result<Option<(OfferCaptor, Broker)>, UseCaseError> {
-        let captor = self
-            .ports
-            .offers
-            .captor_of(&entered.reader, offer_id)
-            .await?;
-        let known = captor.and_then(|captor| {
+        offer_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, (OfferCaptor, Broker)>, UseCaseError> {
+        if offer_ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let offers = &self.ports.offers;
+        let captors = offers.captors_of(&entered.reader, offer_ids).await?;
+        let known = captors.into_iter().filter_map(|(offer_id, captor)| {
             let mut brokers = entered.brokers.iter();
-            let broker = brokers.find(|broker| broker.workspace_id == captor.workspace_id);
-            broker.cloned().map(|broker| (captor, broker))
+            let broker = brokers.find(|broker| broker.workspace_id == captor.workspace_id)?;
+            Some((offer_id, (captor, broker.clone())))
         });
-        Ok(known)
+        Ok(known.collect())
     }
 
     async fn member(&self, actor: &Actor) -> Result<Uuid, UseCaseError> {
@@ -83,29 +84,51 @@ impl AddressRequests {
         member_id.ok_or(UseCaseError::Forbidden)
     }
 
-    async fn sent(
+    async fn sent_one(
         &self,
         entered: &Entered,
         request: AddressRequest,
     ) -> Result<SentRequest, UseCaseError> {
-        let request = request.at(clock::now());
-        let captor = match self.captor(entered, request.offer_id).await? {
-            None => None,
-            Some((_, broker)) => {
-                let whatsapp = if request.is_released() {
-                    let participant = self.participants.find(broker.workspace_id).await?;
-                    participant.map(|participant| participant.partner_whatsapp)
-                } else {
-                    None
-                };
-                Some(SentCaptor { broker, whatsapp })
-            }
-        };
-        Ok(SentRequest { request, captor })
+        let mut sent = self.sent(entered, vec![request]).await?;
+        let lost = || UseCaseError::Internal("the request sent was lost".into());
+        sent.pop().ok_or_else(lost)
+    }
+
+    async fn sent(
+        &self,
+        entered: &Entered,
+        requests: Vec<AddressRequest>,
+    ) -> Result<Vec<SentRequest>, UseCaseError> {
+        let now = clock::now();
+        let requests: Vec<_> = requests
+            .into_iter()
+            .map(|request| request.at(now))
+            .collect();
+        let offer_ids: Vec<_> = requests.iter().map(|request| request.offer_id).collect();
+        let captors = self.captors(entered, &offer_ids).await?;
+        let released = requests.iter().filter(|request| request.is_released());
+        let to_talk_to: Vec<_> = released
+            .filter_map(|request| captors.get(&request.offer_id))
+            .map(|(captor, _)| captor.workspace_id)
+            .collect();
+        let whatsapps = self.participants.whatsapps(&to_talk_to).await?;
+        let sent = requests.into_iter().map(|request| {
+            let captor = captors.get(&request.offer_id);
+            let captor = captor.map(|(captor, broker)| SentCaptor {
+                broker: broker.clone(),
+                whatsapp: whatsapps
+                    .get(&captor.workspace_id)
+                    .filter(|_| request.is_released())
+                    .cloned(),
+            });
+            SentRequest { request, captor }
+        });
+        Ok(sent.collect())
     }
 
     /// Why a live request never opens nor is released any more: one of its three numbers is old, or another
-    /// authorization was in force for a day. No number goes down, so an answer is good for ever.
+    /// authorization took the place of the one confirmed. Neither is undone, so an answer is good for ever. What may come
+    /// back, as an authorization that only expired, is of the gate and never of here.
     async fn dead(&self, request: &AddressRequest) -> Result<Option<EndCause>, UseCaseError> {
         let Some(asker) = request.asker_workspace_id else {
             return Ok(Some(EndCause::AccountErased));

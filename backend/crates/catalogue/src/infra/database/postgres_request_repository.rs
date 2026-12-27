@@ -16,9 +16,9 @@ use crate::enterprise::entities::{
     AddressRequest, EndCause, Reason, Status, first_day_after_refusal,
 };
 
-/// Who has a request locked asks the numbers through another connection. With every connection of the pool waiting for
-/// one more, all would stop: so few are locked at a time.
-const LOCKED_AT_A_TIME: usize = 2;
+/// Whoever may wait for a lock holds a connection of the pool of the whole API, and who has a request locked asks the
+/// numbers through one more. So few wait at a time, and the others wait here, without a connection.
+const WAITING_AT_A_TIME: usize = 2;
 const PER_DAY: i64 = 10;
 const WAITING_FOR_ONE_CAPTOR: i64 = 5;
 
@@ -33,15 +33,21 @@ const PAST_DATE: &str = "(r.status = 'open' AND r.expires_at <= $1::timestamptz 
 
 pub struct PostgresRequestRepository {
     pool: PgPool,
-    locks: Arc<Semaphore>,
+    turns: Arc<Semaphore>,
 }
 
 impl PostgresRequestRepository {
     pub fn new(pool: PgPool) -> Self {
         Self {
             pool,
-            locks: Arc::new(Semaphore::new(LOCKED_AT_A_TIME)),
+            turns: Arc::new(Semaphore::new(WAITING_AT_A_TIME)),
         }
+    }
+
+    /// Before the connection. Never asked for by who already has one.
+    async fn turn(&self) -> Result<OwnedSemaphorePermit, UseCaseError> {
+        let turn = self.turns.clone().acquire_owned().await;
+        turn.map_err(|error| UseCaseError::Internal(error.to_string()))
     }
 }
 
@@ -170,7 +176,7 @@ async fn end_in(
 struct PostgresLockedRequest {
     tx: Transaction<'static, Postgres>,
     request: AddressRequest,
-    _permit: OwnedSemaphorePermit,
+    _turn: OwnedSemaphorePermit,
 }
 
 #[async_trait]
@@ -384,6 +390,7 @@ impl RequestRepository for PostgresRequestRepository {
             return Err(UseCaseError::Internal("a request without an asker".into()));
         };
         let now = request.asked_at;
+        let _turn = self.turn().await?;
         let mut tx = self.pool.begin().await?;
         // Two of the same account at the same instant never pass a number together.
         sqlx::query(
@@ -479,8 +486,7 @@ impl RequestRepository for PostgresRequestRepository {
         party: Party,
         id: Uuid,
     ) -> Result<Option<Box<dyn LockedRequest>>, UseCaseError> {
-        let permit = self.locks.clone().acquire_owned().await;
-        let permit = permit.map_err(|error| UseCaseError::Internal(error.to_string()))?;
+        let turn = self.turn().await?;
         let (column, workspace_id) = party.column();
         let mut tx = self.pool.begin().await?;
         let found: Option<AddressRequest> = sqlx::query_as(selected(&format!(
@@ -496,11 +502,12 @@ impl RequestRepository for PostgresRequestRepository {
         Ok(Some(Box::new(PostgresLockedRequest {
             tx,
             request,
-            _permit: permit,
+            _turn: turn,
         })))
     }
 
     async fn end(&self, which: Ending<'_>, now: OffsetDateTime) -> Result<u64, UseCaseError> {
+        let _turn = self.turn().await?;
         let mut tx = self.pool.begin().await?;
         // Two servers that end many rows in two orders would wait for each other.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('catalogue.endings', 0))")

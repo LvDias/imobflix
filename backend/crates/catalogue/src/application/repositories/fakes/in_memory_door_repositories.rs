@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -35,6 +35,18 @@ impl ParticipantRepository for InMemoryParticipantRepository {
         let participants = self.participants.lock().unwrap();
         let mut found = participants.iter();
         Ok(found.find(|one| one.workspace_id == workspace_id).cloned())
+    }
+
+    async fn whatsapps(
+        &self,
+        workspace_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, String>, UseCaseError> {
+        let participants = self.participants.lock().unwrap();
+        let asked = participants.iter();
+        let asked = asked.filter(|one| workspace_ids.contains(&one.workspace_id));
+        Ok(asked
+            .map(|one| (one.workspace_id, one.partner_whatsapp.clone()))
+            .collect())
     }
 
     async fn accepted(

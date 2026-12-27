@@ -8,6 +8,7 @@ use shared_kernel::{
     Channel, OutboxEvent, PROPERTY_OFFER_ACCESS_ENDED, PROPERTY_OFFER_CLOSED, clock,
 };
 use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
 use time::Duration;
 use time::macros::date;
 use tower::ServiceExt;
@@ -19,8 +20,10 @@ use crate::application::ports::{
     AreaUnit, CataloguePhoto, Category, DeskDraft, DeskRow, EpochCause, FullAddress, ImageSize,
     Offer, OfferCard,
 };
+use crate::application::repositories::traits::{Ending, NewRequest, Party, RequestRepository};
 use crate::application::switches::{CatalogueSwitches, Creci};
 use crate::context::CataloguePorts;
+use crate::enterprise::entities::AddressRequest;
 use crate::infra::events::{OfferEndedConsumer, end_requests};
 
 const STREET: &str = "Rua Marcada do Endereço";
@@ -811,6 +814,122 @@ async fn an_old_number_neither_opens_nor_is_released_and_a_new_request_works(poo
     scene.raise_account(a);
     assert_eq!(scene.open(e, &of_e).await, 404);
     assert_eq!(scene.status(&of_e).await, words("ended", "participation"));
+}
+
+/// Criteria 18 and 29: the same authorization, only expired, shuts the gate, and only another one ends the release.
+#[sqlx::test(migrations = false)]
+async fn a_gate_that_is_only_shut_ends_nothing(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let b = scene.b;
+    let id = scene.released(b).await;
+    let offers = std::mem::take(&mut *scene.catalogue.offers.lock().unwrap());
+    assert_eq!(scene.open(b, &id).await, 404);
+    assert_eq!(scene.round().await, 0);
+    assert_eq!(scene.status(&id).await, live("released"));
+    // The date of the authorization was extended.
+    *scene.catalogue.offers.lock().unwrap() = offers;
+    assert_eq!(scene.open(b, &id).await, 200);
+    scene.authorize(b, false);
+    assert_eq!(scene.open(b, &id).await, 404);
+    let cause = "authorization_or_owner";
+    assert_eq!(scene.status(&id).await, words("ended", cause));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_page_reads_its_captors_once_and_each_row_has_its_own(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let Scene { a, b, .. } = scene;
+    let released = scene.released(b).await;
+    let waiting = scene.ask(b, scene.put_offer(43)).await;
+    let hidden = scene.put_offer(44);
+    let out = scene.ask(b, hidden).await;
+    let audiences = &scene.catalogue.audiences;
+    audiences.lock().unwrap().insert(hidden, Vec::new());
+    let readings = || *scene.catalogue.pages_of_captors.lock().unwrap();
+    let before = readings();
+    let sent = scene.get(b, "requests/sent").await;
+    assert_eq!(readings(), before + 1);
+    let rows = sent["data"].as_array().unwrap().iter();
+    let rows: Vec<_> = rows
+        .map(|row| {
+            let name = &row["captor"]["professional_name"];
+            json!([row["id"], row["code"], name, row["captor_whatsapp"]])
+        })
+        .collect();
+    let expected = [
+        json!([out, "IM-0044", null, null]),
+        json!([waiting, "IM-0043", a.name, null]),
+        json!([released, "IM-0042", a.name, a.whatsapp]),
+    ];
+    assert_eq!(rows, expected);
+}
+
+/// The pool is of the whole API: whoever waits for a lock of the requests leaves a connection for the others.
+#[sqlx::test(migrations = false)]
+async fn who_waits_for_a_lock_never_takes_the_whole_pool(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let Scene { a, b, .. } = scene;
+    let id = Uuid::parse_str(&scene.released(b).await).unwrap();
+    let small = PgPoolOptions::new()
+        .max_connections(3)
+        .acquire_timeout(std::time::Duration::from_secs(2))
+        .connect_with((*scene.pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let repository = Arc::new(PostgresRequestRepository::new(small));
+    let party = Party::Asker(b.id);
+    let request = repository.find(party, id).await.unwrap().unwrap();
+    let new = || {
+        let event = OutboxEvent::new(b.id, PROPERTY_OFFER_CLOSED, json!({}));
+        NewRequest {
+            action_id: Uuid::now_v7(),
+            asked_by_member_id: b.user_id,
+            request: AddressRequest {
+                id: Uuid::now_v7(),
+                ..request.clone()
+            },
+            dead: None,
+            record: event,
+        }
+    };
+
+    for kind in ["open", "end", "ask"] {
+        let mut held = scene.pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM catalogue.address_requests FOR UPDATE")
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('catalogue.asking:' || $1::text, 0))",
+        )
+        .bind(b.id)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+        let mut waiting = tokio::task::JoinSet::new();
+        for _ in 0..6 {
+            let (repository, new) = (repository.clone(), new());
+            waiting.spawn(async move {
+                match kind {
+                    "open" => repository.lock(party, id).await.map(|_| ()),
+                    "end" => {
+                        let ending = Ending::Offer(new.request.offer_id);
+                        repository.end(ending, clock::now()).await.map(|_| ())
+                    }
+                    _ => repository.ask(new).await.map(|_| ()),
+                }
+            });
+        }
+        wait_for_a_blocked_query(&scene.pool).await;
+        // Time for all six to come.
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let read = repository.find(Party::Captor(a.id), id).await;
+        assert!(read.is_ok_and(|found| found.is_some()), "{kind}");
+        held.commit().await.unwrap();
+        while let Some(done) = waiting.join_next().await {
+            assert!(done.unwrap().is_ok(), "{kind}");
+        }
+    }
 }
 
 /// What happens after the address was read and before the request is locked.
