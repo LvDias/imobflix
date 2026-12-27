@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { formatMoney } from "@/components/shared/money";
 import { RadioField } from "@/components/shared/radio-field";
@@ -13,8 +14,10 @@ import { FinancePage } from "@/features/finance/shared/components/finance-page";
 import { ImportLink } from "@/features/finance/shared/components/import-link";
 import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart";
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
+import { csvName, downloadCsv } from "@/lib/formula/csv";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useCashFlow, type CashFlow, type Totals } from "../api/use-reports";
+import { cashFlowFile } from "../cash-flow-file";
 import { detailLines, totalAndSettled } from "../statement-lines";
 import { CashFlowList } from "./cash-flow-list";
 import { CashFlowTable } from "./cash-flow-table";
@@ -38,16 +41,28 @@ function CashFlowContent({ book, year }: { book: Book; year: number }) {
       {(data) => (
         <div className="space-y-6">
           <AccumulatedChart data={data} part={part} />
-          <RadioField
-            legend="Mostrar"
-            className="flex flex-wrap gap-x-6 gap-y-0"
-            value={shown ?? "total"}
-            onValueChange={(value) => void setShown(value === "efetivado" ? value : null)}
-            options={[
-              { value: "total", label: "Total" },
-              { value: "efetivado", label: "Só efetivado" },
-            ]}
-          />
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <RadioField
+              legend="Mostrar"
+              className="flex flex-wrap gap-x-6 gap-y-0"
+              value={shown ?? "total"}
+              onValueChange={(value) => void setShown(value === "efetivado" ? value : null)}
+              options={[
+                { value: "total", label: "Total" },
+                { value: "efetivado", label: "Só efetivado" },
+              ]}
+            />
+            <Button
+              variant="outline"
+              className="h-11 md:h-9"
+              onClick={() =>
+                downloadCsv(csvName(`Fluxo de caixa de ${data.opening_balance.year}`), cashFlowFile(data, part, book.name))
+              }
+            >
+              <Download aria-hidden />
+              Baixar em planilha
+            </Button>
+          </div>
           {wide ? <CashFlowTable data={data} part={part} /> : <CashFlowList data={data} part={part} />}
         </div>
       )}
