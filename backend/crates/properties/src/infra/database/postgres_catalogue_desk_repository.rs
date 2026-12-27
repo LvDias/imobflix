@@ -11,7 +11,7 @@ pub use super::catalogue_epoch::Cause;
 use super::catalogue_epoch::raise_offers;
 use super::catalogue_gate::{had_authorization_since, shown};
 use super::photo_row::{self, PhotoRow};
-use super::postgres_property_repository::current_authorization;
+use super::postgres_property_repository::{current_authorization, may_be_the_same};
 use super::postgres_site_listing_repository::{held, lock_listings, write_copy};
 use super::property_row::stored;
 use super::site_listing_copy::{close_offers, name_offer_photos};
@@ -380,17 +380,28 @@ async fn insert_offer(
     audience: &OfferAudience,
 ) -> Result<(), UseCaseError> {
     let property_id = change.copy.property_id;
-    let (is_for_sale, offers): (bool, i64) = sqlx::query_as(
+    // A removed one has an offer only while it is held: nobody could free its place, and it is still the same property.
+    let sql = format!(
         "SELECT p.purpose IN ('sale', 'sale_and_rent'), \
-         (SELECT count(*) FROM properties.catalogue_offers o WHERE o.workspace_id = $1) \
+         (SELECT count(*) FROM properties.catalogue_offers c JOIN properties.properties o \
+            ON o.workspace_id = c.workspace_id AND o.id = c.property_id \
+            WHERE c.workspace_id = $1 AND o.deleted_at IS NULL), \
+         EXISTS (SELECT 1 FROM properties.catalogue_offers c JOIN properties.properties o \
+            ON o.workspace_id = c.workspace_id AND o.id = c.property_id \
+            WHERE c.workspace_id = $1 AND c.held_at IS NOT NULL AND {}) \
          FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2",
-    )
-    .bind(workspace_id)
-    .bind(property_id)
-    .fetch_one(&mut *conn)
-    .await?;
+        may_be_the_same()
+    );
+    let (is_for_sale, offers, is_held): (bool, i64, bool) = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(property_id)
+        .fetch_one(&mut *conn)
+        .await?;
     if !is_for_sale {
         return Err(UseCaseError::Refused(NOT_FOR_SALE.into()));
+    }
+    if is_held {
+        return Err(UseCaseError::Refused(HELD.into()));
     }
     if usize::try_from(offers).is_ok_and(|offers| offers >= MAX_OFFERS) {
         return Err(UseCaseError::Refused(FULL.into()));
