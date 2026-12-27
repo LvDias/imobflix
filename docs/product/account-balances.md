@@ -25,7 +25,7 @@ Reading the balance from the bank or from the statement file; a balance per card
 ### The typed balance
 
 1. In a book, for each active account, whoever opens the book types the balance of the bank **at the end of a day**: day (up to today, São Paulo) and amount, which may be negative or zero. In cents, up to R$ 999.999.999,99, never in floating point.
-2. One balance per account and day. Typing a day again changes it, with `version`: a stale one is 409 and nothing is saved; the same content again without a version answers 200 and writes nothing, and with the current one it counts as typed now, which is how the notice of criterion 11 goes out when the amount did not change. Removing asks first. A removed account takes no new balance.
+2. One balance per account and day. Typing a day again changes it, with `version`: a stale one is 409 and nothing is saved, and another amount without a version is 422 on the day, because the day may be older than the 12 on the screen; the same content again without a version answers 200 and writes nothing, and with the current one it counts as typed now, which is how the notice of criterion 11 goes out when the amount did not change. Removing asks first. A removed account takes no new balance.
 3. The 12 newest typed balances of each account are listed, each with "Alterar".
 
 ### The balance now

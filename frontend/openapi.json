@@ -12780,7 +12780,7 @@
             }
           },
           "409": {
-            "description": "The day has another balance, or someone else saved it first",
+            "description": "Someone else changed the balance of the day, or saved it first",
             "content": {
               "application/json": {
                 "schema": {
@@ -12790,7 +12790,7 @@
             }
           },
           "422": {
-            "description": "Invalid amount, or a day after today",
+            "description": "Invalid amount, a day after today, or, without a version, a day that has another balance",
             "content": {
               "application/json": {
                 "schema": {

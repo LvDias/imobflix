@@ -23789,7 +23789,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The day has another balance, or someone else saved it first */
+            /** @description Someone else changed the balance of the day, or saved it first */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23798,7 +23798,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid amount, or a day after today */
+            /** @description Invalid amount, a day after today, or, without a version, a day that has another balance */
             422: {
                 headers: {
                     [name: string]: unknown;

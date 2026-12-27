@@ -268,7 +268,7 @@ async fn a_balance_is_typed_changed_and_removed_with_its_version(pool: PgPool) {
     for (amount, version, expected) in [
         (1_000, None, Ok(1)),
         (1_000, None, Ok(1)),
-        (2_000, None, Err(409)),
+        (2_000, None, Err(422)),
         (2_000, Some(2), Err(409)),
         (-2_000, Some(1), Ok(2)),
         (3_000, Some(1), Err(409)),
@@ -461,6 +461,42 @@ async fn only_what_touches_the_money_of_the_account_counts_as_changed_behind_it(
     let batch = EntryBatch::new(&scene.ana).update(before, after);
     entries.save(&batch).await.unwrap();
     assert_eq!(scene.accounts().await[0]["changed_before"], 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_day_older_than_the_ones_listed_is_refused_on_the_day(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let account = scene.company.account;
+    for days in -13..0 {
+        scene.type_balance(account, days, 1_000).await;
+    }
+    let listed = scene.accounts().await;
+    assert_eq!(listed[0]["balances"].as_array().unwrap().len(), 12);
+    let body = json!({ "amount": 5, "version": null });
+    let oldest = scene.balance_of(account, -13);
+    let (status, answer) = scene.send(&scene.ana, "PUT", &oldest, body).await;
+    assert_eq!((status, &answer["error"]["field"]), (422, &json!("date")));
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_first_balances_at_the_same_time_save_one(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let uri = scene.balance_of(scene.company.account, 0);
+    let first = |amount: i64| {
+        let body = json!({ "amount": amount, "version": null });
+        scene.send(&scene.ana, "PUT", &uri, body)
+    };
+    let answers = tokio::join!(first(1_000), first(2_000));
+    let mut statuses = [answers.0.0, answers.1.0];
+    statuses.sort_unstable();
+    assert_eq!(statuses[0], 200);
+    assert!([409, 422].contains(&statuses[1]), "{answers:?}");
+    for table in [
+        "SELECT count(*) FROM finance.account_balances",
+        "SELECT count(*) FROM kernel.outbox",
+    ] {
+        assert_eq!(scene.count(table).await, 1, "{table}");
+    }
 }
 
 #[sqlx::test(migrations = false)]

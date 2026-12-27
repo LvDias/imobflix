@@ -72,6 +72,11 @@ impl SetAccountBalanceUseCase {
                     .update(&current, &changed, &event)
                     .await?;
             }
+            // The screen lists only the newest ones, so it may not know this one, and reading them again would not show it.
+            (Some(_), None) => {
+                let message = "Este dia já tem outro saldo informado. Escolha outro dia.";
+                return Err(UseCaseError::validation("date", message));
+            }
             _ => return Err(UseCaseError::Conflict("account balance".into())),
         }
         let data = find()

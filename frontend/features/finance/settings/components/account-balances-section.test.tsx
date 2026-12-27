@@ -253,6 +253,28 @@ describe("AccountBalancesSection", () => {
     });
   });
 
+  it("does not promise a new balance of today when a newer one was typed", async () => {
+    check = { ...matching, date: "2026-01-05", stated: 1, difference: -5_000 };
+    open();
+    await press("Conferir saldo de Conta Exemplo");
+    await type(amountLabel, "0,01");
+    await press("Conferir");
+    expect(await screen.findByRole("button", { name: "Usar o saldo do banco" })).toHaveAccessibleDescription(
+      "O saldo de hoje não muda: ele começa no que você informou em 10/01/2026. A diferença continua sem explicação.",
+    );
+  });
+
+  it("says on the day that an older one, out of the list, was already typed", async () => {
+    open();
+    const message = "Este dia já tem outro saldo informado. Escolha outro dia.";
+    server.use(http.put(`${inBook}/accounts/:id/balances/:date`, () => refuse(422, "validation", message, "date")));
+    await press("Informar saldo de Conta Exemplo");
+    await type(amountLabel, "1,00");
+    await press("Salvar");
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByLabelText("Dia")).toHaveAccessibleDescription(message);
+  });
+
   it("puts a refusal of the day beside the field", async () => {
     open();
     const message = "Para conferir este dia, informe antes o saldo de um dia anterior.";

@@ -163,8 +163,8 @@ async fn list_account_balances(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not an active account of a book this person can open", body = ErrorBody),
-        (status = 409, description = "The day has another balance, or someone else saved it first", body = ErrorBody),
-        (status = 422, description = "Invalid amount, or a day after today", body = ErrorBody),
+        (status = 409, description = "Someone else changed the balance of the day, or saved it first", body = ErrorBody),
+        (status = 422, description = "Invalid amount, a day after today, or, without a version, a day that has another balance", body = ErrorBody),
     )
 )]
 async fn set_account_balance(

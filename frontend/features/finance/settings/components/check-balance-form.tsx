@@ -63,6 +63,7 @@ export function CheckBalanceForm({
     reloading,
   } = useRecordAction(onClose, "Saldos informados");
   const { data: result, error } = checking;
+  const newest = balances[0];
 
   const check = (stated: BalanceOutput) => {
     if (sending.current || isUsing) return;
@@ -116,7 +117,10 @@ export function CheckBalanceForm({
                   {isUsing ? "Aguarde…" : "Usar o saldo do banco"}
                 </Button>
                 <p id="usar-saldo-do-banco" className="text-muted-foreground">
-                  O novo saldo passa a valer a partir deste dia. A diferença continua sem explicação.
+                  {newest && newest.date > result.date
+                    ? `O saldo de hoje não muda: ele começa no que você informou em ${formatDay(newest.date)}.`
+                    : "O novo saldo passa a valer a partir deste dia."}{" "}
+                  A diferença continua sem explicação.
                 </p>
               </div>
             </>
