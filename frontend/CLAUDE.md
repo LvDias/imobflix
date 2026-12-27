@@ -39,4 +39,4 @@ Commands: `pnpm dev`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, 
 
 In development `/api/*` is rewritten to `API_URL` (default `http://localhost:8080`).
 
-If you create `frontend/public/`, add a `COPY` for it in `frontend/Dockerfile` (standalone output does not include `public/`, so its files would 404 in the image).
+`public/` has only `licencas.txt`, the licences of the code of others that the site sends: generated, never edit. After a change in the dependencies, `pnpm gen:notices` (`docs/conventions/frontend.md`, "Licences of others"). The standalone output does not include `public/`: `Dockerfile` and `make e2e-run` copy it.
