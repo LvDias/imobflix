@@ -356,6 +356,9 @@ describe("refusing and suspending", () => {
       "Outro motivo",
     ]);
     expect(form.getByText("Ana Exemplo recebe um e-mail e lê o motivo no perfil.")).toBeVisible();
+    expect(
+      form.getByText("Se o motivo não for a foto da carteira, o que depende da conferência, como o site, também sai do ar."),
+    ).toBeVisible();
     await userEvent.click(form.getByRole("button", { name: "Recusar pedido" }));
     expect(await form.findByText("Escolha um motivo.")).toBeVisible();
     await userEvent.click(form.getByRole("radio", { name: both[2] }));

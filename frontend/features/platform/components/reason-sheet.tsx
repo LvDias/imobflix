@@ -15,7 +15,7 @@ import { useDecision } from "./use-decision";
 const texts = {
   refusal: {
     title: "Recusar",
-    description: undefined,
+    description: "Se o motivo não for a foto da carteira, o que depende da conferência, como o site, também sai do ar.",
     submit: "Recusar pedido",
     pending: "Recusando…",
     done: "Pedido recusado.",
