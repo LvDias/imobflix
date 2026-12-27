@@ -113,6 +113,7 @@ impl Config {
                     env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
                 )?,
                 visits_enabled: switch("VISITS_ENABLED")?,
+                property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
@@ -756,6 +757,18 @@ mod tests {
             assert!(compose.contains("VISITS_ENABLED: ${VISITS_ENABLED:-false}"));
         }
         assert!(include_str!("../../../.env.example").contains("\nVISITS_ENABLED=false\n"));
+    }
+
+    #[test]
+    fn the_match_with_properties_is_off_until_somebody_turns_it_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("PROPERTY_MATCH_ENABLED: ${PROPERTY_MATCH_ENABLED:-false}"));
+        }
+        let example = include_str!("../../../.env.example");
+        assert!(example.contains("\nPROPERTY_MATCH_ENABLED=false\n"));
     }
 
     #[test]

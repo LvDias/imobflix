@@ -52,6 +52,7 @@ pub struct AuthConfig {
     pub rental_months_enabled: bool,
     pub agency_properties_enabled: bool,
     pub visits_enabled: bool,
+    pub property_match_enabled: bool,
     pub person_event_retention: Option<Duration>,
 }
 
@@ -144,6 +145,10 @@ impl AuthContext {
 
     pub fn visits_enabled(&self) -> bool {
         self.config.visits_enabled
+    }
+
+    pub fn property_match_enabled(&self) -> bool {
+        self.config.property_match_enabled
     }
 
     pub fn departures_enabled(&self) -> bool {

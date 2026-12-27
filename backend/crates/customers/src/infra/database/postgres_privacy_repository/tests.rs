@@ -209,6 +209,10 @@ const TREATED: &[(&str, &str)] = &[
         "answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id",
     ),
     (
+        "property_searches",
+        "bedrooms_from categories city city_key contact_id district_keys districts has_other_author is_filled price_from_cents price_to_cents purpose recorded_by_user_id state updated_at version workspace_id",
+    ),
+    (
         "referrals",
         "contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
     ),
@@ -2116,4 +2120,92 @@ async fn an_erasure_clears_the_history_of_the_person_and_what_mentions_them_only
             ("Pessoa removida", true, 2),
         ]
     );
+}
+
+/// Recorded by somebody with the id of the account. Each `text` is a district, which only its search has.
+async fn searches(pool: &PgPool, contact: &Contact, text: Option<&str>, version: i64) {
+    sqlx::query(
+        "INSERT INTO customers.property_searches (workspace_id, contact_id, state, city, districts, categories, \
+         recorded_by_user_id, updated_at, version) \
+         SELECT $1, $2, CASE WHEN $3::text IS NOT NULL THEN 'GO' END, CASE WHEN $3 IS NOT NULL THEN 'Goiânia' END, \
+         array_remove(ARRAY[$3], NULL), '{}', $1, now(), $4",
+    )
+    .bind(contact.workspace_id())
+    .bind(contact.id())
+    .bind(text)
+    .bind(version)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+type LeftSearch = (Uuid, Vec<String>, i64, bool);
+
+async fn searches_of(pool: &PgPool, workspace_id: Uuid) -> Vec<LeftSearch> {
+    sqlx::query_as(
+        "SELECT contact_id, districts, version, has_other_author FROM customers.property_searches \
+         WHERE workspace_id = $1",
+    )
+    .bind(workspace_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// What each one of the merge has: nothing, a search that was emptied, or one with a district.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_keeps_the_search_of_who_stays_or_takes_the_other_when_there_is_none(pool: PgPool) {
+    let repository = repository(&pool).await;
+    for (of_kept, of_removed, expected) in [
+        (Some(Some("Fica")), Some(Some("Vai")), Some(("Fica", 3))),
+        (Some(Some("Fica")), None, Some(("Fica", 3))),
+        (None, Some(Some("Vai")), Some(("Vai", 6))),
+        (Some(None), Some(Some("Vai")), Some(("Vai", 9))),
+        (Some(Some("Fica")), Some(None), Some(("Fica", 3))),
+        (None, Some(None), None),
+        (None, None, None),
+    ] {
+        let workspace_id = Uuid::now_v7();
+        let kept = insert_contact(&pool, workspace_id, "Fica").await;
+        let removed = insert_contact(&pool, workspace_id, "Vai").await;
+        for (contact, search, version) in [(&kept, of_kept, 3), (&removed, of_removed, 5)] {
+            if let Some(text) = search {
+                searches(&pool, contact, text, version).await;
+            }
+        }
+        merge(&repository, &kept, &removed).await.unwrap();
+        let left = searches_of(&pool, workspace_id).await;
+        let expected: Vec<_> = expected
+            .into_iter()
+            // Who merged is not who recorded it, and only what moved was written by them.
+            .map(|(text, version)| (kept.id(), vec![text.to_string()], version, text == "Vai"))
+            .collect();
+        assert_eq!(left, expected, "{of_kept:?} {of_removed:?}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_search_is_exported_whole_and_erased_with_the_person(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let eva = insert_contact(&pool, workspace_id, "Eva Inventada").await;
+    let merged = insert_contact(&pool, workspace_id, "Eva Repetida").await;
+    merge(&repository, &eva, &merged).await.unwrap();
+    searches(&pool, &eva, Some("Segredo bairro"), 1).await;
+    let audit = contact_revealed(&actor(workspace_id, &[]), eva.id(), "export").unwrap();
+    let everything = Scope::everything_in(workspace_id);
+    let export = repository
+        .export(everything, eva.id(), audit)
+        .await
+        .unwrap();
+    let search = export.property_search.unwrap();
+    assert_eq!(search.districts, ["Segredo bairro"]);
+    assert_eq!(search.city.as_deref(), Some("Goiânia"));
+
+    let eva = current(&pool, &eva).await;
+    let result = anonymize(&repository, &eva, NOW).await.unwrap();
+    assert!(matches!(result, AnonymizeResult::Anonymized { .. }));
+    assert!(searches_of(&pool, workspace_id).await.is_empty());
+    let stored = dump(&pool, workspace_id).await;
+    assert!(!stored.contains("segredo"), "{stored}");
 }

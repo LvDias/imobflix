@@ -15,7 +15,7 @@ pub use application::usecases::rental_month::numbers::RentalMonthNumbersUseCase;
 pub use application::usecases::rental_month::sum_account::SumAccountMonthsResponse;
 pub use context::PropertiesContext;
 pub use enterprise::entities::{MonthSums, RentalMonth};
-pub use enterprise::value_objects::{BuildingUse, Category, FollowedStage};
+pub use enterprise::value_objects::{BuildingUse, Category, FollowedStage, Purpose};
 pub use infra::database::ownership::{
     AllAuthorizationsGiven, ArrivedFiles, ArrivingFile, ArrivingPhoto, ArrivingProperty,
     AuthorizationsGiven, CaptorLeaving, CapturedProperty, CopiedPropertyFile, DepartedProperty,
@@ -39,9 +39,10 @@ pub use infra::database::ownership::{
 };
 pub use infra::database::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, NamedCustomer,
-    OwnerLock, deal_copy, developer_names, development_copy, hold_development, hold_property,
-    hold_property_owners, linked_floor_plans, named_properties, overviewed_properties,
-    property_owners, refuse_own_properties,
+    OwnerLock, PropertyOffer, WantedProperty, deal_copy, developer_names, development_copy,
+    hold_development, hold_property, hold_property_owners, linked_floor_plans, named_properties,
+    overviewed_properties, property_offer, property_owners, refuse_own_properties,
+    wanted_properties,
 };
 pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};

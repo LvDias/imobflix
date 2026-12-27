@@ -3,17 +3,18 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
-use shared_kernel::{Actor, UseCaseError};
+use shared_kernel::{Actor, PageRequest, UseCaseError};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
     FloorPlanLink, Limit, Limits, LiveAccount, Member, MemberDirectory, PasswordCheck,
-    PropertyDirectory, PropertyName, RegisteredDevelopment, RegisteredFloorPlan,
+    PropertyDirectory, PropertyName, PropertyOffer, RegisteredDevelopment, RegisteredFloorPlan,
     RegisteredProperty,
 };
 use crate::application::repositories::traits::DevelopmentCopied;
+use crate::enterprise::entities::PropertySearch;
 use crate::infra::database::PropertyLock;
 
 pub const PASSWORD: &str = "senha inventada";
@@ -171,6 +172,7 @@ async fn members_of_another_workspace_are_absent() {
 #[derive(Default)]
 pub struct InMemoryPropertyDirectory {
     properties: Vec<(Uuid, RegisteredProperty)>,
+    offers: Vec<(Uuid, PropertyOffer)>,
     /// With every floor plan of each one. None while they are turned off.
     developments: Option<Vec<InMemoryDevelopment>>,
 }
@@ -180,6 +182,11 @@ type InMemoryDevelopment = (Uuid, RegisteredDevelopment, Vec<RegisteredFloorPlan
 impl InMemoryPropertyDirectory {
     pub fn with(mut self, workspace_id: Uuid, property: RegisteredProperty) -> Self {
         self.properties.push((workspace_id, property));
+        self
+    }
+
+    pub fn with_offer(mut self, workspace_id: Uuid, offer: PropertyOffer) -> Self {
+        self.offers.push((workspace_id, offer));
         self
     }
 
@@ -201,6 +208,32 @@ impl InMemoryPropertyDirectory {
 
 #[async_trait]
 impl PropertyDirectory for InMemoryPropertyDirectory {
+    fn has_properties(&self, _: &Actor) -> bool {
+        true
+    }
+
+    async fn offer(&self, actor: &Actor, id: Uuid) -> Result<Option<PropertyOffer>, UseCaseError> {
+        let mut offers = self.offers.iter();
+        let found = offers.find(|(of, offer)| *of == actor.workspace_id() && offer.id == id);
+        Ok(found.map(|(_, offer)| offer.clone()))
+    }
+
+    /// Every one of the account: the comparison is in SQL, and its tests are of the database.
+    async fn wanted(
+        &self,
+        actor: &Actor,
+        _: &PropertySearch,
+        _: PageRequest,
+    ) -> Result<(Vec<PropertyOffer>, u64), UseCaseError> {
+        let offers = self.offers.iter();
+        let found: Vec<_> = offers
+            .filter(|(of, _)| *of == actor.workspace_id())
+            .map(|(_, offer)| offer.clone())
+            .collect();
+        let total = found.len() as u64;
+        Ok((found, total))
+    }
+
     async fn names(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<PropertyName>, UseCaseError> {
         let named = self
             .properties

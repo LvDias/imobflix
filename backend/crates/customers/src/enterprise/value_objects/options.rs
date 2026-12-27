@@ -70,6 +70,27 @@ options! {
     }
     PartyRole { Buyer = "buyer", CoBuyer = "co_buyer", Seller = "seller" }
     PropertyUse { Residential = "residential", Commercial = "commercial" }
+    SearchPurpose { Sale = "sale", Rent = "rent" }
+    // The kinds of property of `properties`. A test of the app compares the two lists.
+    SearchedCategory {
+        Apartment = "apartment",
+        Studio = "studio",
+        Flat = "flat",
+        Loft = "loft",
+        Penthouse = "penthouse",
+        House = "house",
+        Townhouse = "townhouse",
+        CondominiumHouse = "condominium_house",
+        Office = "office",
+        Store = "store",
+        FloorSlab = "floor_slab",
+        CommercialPoint = "commercial_point",
+        Lot = "lot",
+        Land = "land",
+        Smallholding = "smallholding",
+        CountryPlace = "country_place",
+        Farm = "farm",
+    }
     DocumentKind {
         Identity = "identity",
         Cpf = "cpf",

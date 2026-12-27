@@ -65,6 +65,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         departures: Default::default(),
         referrals_enabled: false,
         visits_enabled: false,
+        property_match_enabled: false,
         owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),

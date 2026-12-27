@@ -3,6 +3,7 @@ mod deal_copies;
 #[cfg(test)]
 mod departed_reads;
 mod departure_columns;
+mod matches;
 mod owner_lock;
 pub mod ownership;
 mod photo_row;
@@ -26,6 +27,7 @@ pub use deal_copies::{
     development_copy, hold_development, hold_property, hold_property_owners, linked_floor_plans,
     named_properties, overviewed_properties, property_owners,
 };
+pub use matches::{PropertyOffer, WantedProperty, property_offer, wanted_properties};
 pub use owner_lock::{HeldCustomer, NamedCustomer, OwnerLock};
 pub use postgres_authorization_repository::PostgresAuthorizationRepository;
 pub use postgres_development_repository::{

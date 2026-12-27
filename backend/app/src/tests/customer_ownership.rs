@@ -249,6 +249,24 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             json!({ "referrer_id": own }),
         ),
         (
+            "GET",
+            "/api/contacts/{id}/property-search",
+            at("/api/contacts/{id}/property-search", contact),
+            none.clone(),
+        ),
+        (
+            "PUT",
+            "/api/contacts/{id}/property-search",
+            at("/api/contacts/{id}/property-search", contact),
+            json!({ "search": { "districts": [], "categories": [], "bedrooms_from": 1 } }),
+        ),
+        (
+            "GET",
+            "/api/contacts/{id}/matching-properties",
+            at("/api/contacts/{id}/matching-properties", contact),
+            none.clone(),
+        ),
+        (
             "POST",
             "/api/contacts/{id}/referral/remove",
             at("/api/contacts/{id}/referral/remove", contact),
@@ -906,6 +924,8 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
 
     covered.extend(ABOUT_NO_CUSTOMER.map(String::from));
     covered.extend(OF_A_DEPARTURE.map(String::from));
+    // Proved in property_match.rs, where the agency has properties.
+    covered.insert("GET /api/properties/{id}/matching-contacts".into());
     let routes = customer_routes();
     assert!(routes.len() > 50, "{}", routes.len());
     assert_eq!(
@@ -1029,6 +1049,7 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
                 shown["data"] != json!([])
                     || route.ends_with("/consents")
                     || route.ends_with("/referrals-made")
+                    || route.ends_with("/matching-properties")
                     || uri.contains("?deal_id="),
                 "{role} {route} is empty"
             );

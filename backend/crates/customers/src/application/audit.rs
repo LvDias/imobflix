@@ -79,6 +79,17 @@ pub fn referral_event(actor: &Actor, change: ReferralChange) -> Result<OutboxEve
         .into_event(actor.workspace_id())
 }
 
+/// The names of the fields of what the customer looks for, never a value.
+pub fn property_search_event(
+    actor: &Actor,
+    contact_id: Uuid,
+    fields: &[&'static str],
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("property_search_fields", json!(fields));
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
 pub struct ContactAtDeparture<'a> {
     pub contact_id: Uuid,
     /// It waits in the agency for a deal.

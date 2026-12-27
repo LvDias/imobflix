@@ -70,6 +70,7 @@ async fn app_with(
         departures: Default::default(),
         referrals_enabled: false,
         visits_enabled,
+        property_match_enabled: false,
         owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),

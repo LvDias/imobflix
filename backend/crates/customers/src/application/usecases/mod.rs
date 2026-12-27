@@ -14,5 +14,6 @@ pub mod lead_form;
 pub mod owner_notice;
 pub mod ownership;
 pub mod privacy;
+pub mod property_match;
 pub mod referral;
 pub mod stage;

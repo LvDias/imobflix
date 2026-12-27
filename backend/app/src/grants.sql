@@ -65,6 +65,8 @@ GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, contest_until, contest
     ON customers.erasure_requests TO imobflix_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (contact_id, referrer_id, note, invalidated_at, invalid_reason, has_other_author, version)
     ON customers.referrals TO imobflix_app;
+GRANT SELECT, INSERT, DELETE, UPDATE (contact_id, purpose, state, city, districts, categories, bedrooms_from, price_from_cents,
+    price_to_cents, has_other_author, updated_at, version) ON customers.property_searches TO imobflix_app;
 GRANT SELECT ON customers.erased_accounts TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON customers.confirmed_erasures TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (confirmed_at, confirmed_by_member_id) ON customers.erasure_closings TO imobflix_app;

@@ -12,6 +12,7 @@
 | `leads` | C2, C7 | C1 (source filter), C2 |
 | `activities` | C3 (records), `deals::*` (history) | C2 (stopped), C3 |
 | `follow_ups` | C3 | C1, C2 (next action, late) |
+| `property_searches` | `property_match`. Emptied, the row stays, so that its version never repeats | `property_match`, which compares it with the properties by `PropertyDirectory` |
 | `labels` | C5 | C1, C2 (filter, cards) |
 | `contact_labels`, `deal_labels` | C5 | C1, C2 |
 | `deal_checklist_items` | C5 | C2 ("3/7") |

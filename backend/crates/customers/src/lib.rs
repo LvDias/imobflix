@@ -6,8 +6,8 @@ mod infra;
 pub use application::ports::{
     ErasureEmail, FloorPlanLink, Limit, Limits, ListedPrice, LiveAccount, LossEmail, LostBy,
     Member, MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory,
-    PropertyName, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty, RequestEmail,
-    SiteFormLimits, StuckBy, StuckProperty, WaitingEmail, WaitingMailer,
+    PropertyName, PropertyOffer, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+    RequestEmail, SiteFormLimits, StuckBy, StuckProperty, WaitingEmail, WaitingMailer,
 };
 pub use application::queries::{
     Group as NumberGroup, Measure, Numbers, Period, Total as NumberTotal,
@@ -39,7 +39,8 @@ pub use application::usecases::departure::lost_property_files::{
 };
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;
-pub use enterprise::value_objects::{PropertyUse, SimpleStage};
+pub use enterprise::entities::PropertySearch;
+pub use enterprise::value_objects::{PropertyUse, SearchPurpose, SearchedCategory, SimpleStage};
 pub use infra::database::departure::{Leaving, depart, hold_for_departure};
 pub use infra::database::{
     AccountManagers, FollowedDeal, HeldContact, LastAnonymized, NamedContact, NamedDeal,

@@ -14,6 +14,7 @@ mod lead;
 mod lead_form;
 mod owner_notice;
 mod ownership_request;
+mod property_search;
 mod referral;
 mod stage;
 mod waiting_term;
@@ -42,6 +43,7 @@ pub use owner_notice::{NoticeAbout, OwnerNotice, OwnerNoticeKind, PreviousContac
 pub use ownership_request::{
     AgencyMember, OwnershipChange, OwnershipRequest, RequestSide, RequestStatus,
 };
+pub use property_search::PropertySearch;
 pub use referral::{ReferralState, referral_note, referral_reason, required_reason};
 pub use stage::{Funnel, Stage};
 pub use waiting_term::{WaitingTerm, found_since};

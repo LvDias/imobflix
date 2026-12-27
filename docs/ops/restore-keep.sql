@@ -435,6 +435,8 @@ END $$;
 -- Who referred each customer, as it is now: one removed or erased after the backup does not come back.
 CALL pg_temp.replace_rows('customers.referrals',
     'EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id) AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.referrer_id)');
+-- What each customer looks for, the same: one changed, emptied or erased since does not come back.
+CALL pg_temp.replace_rows('customers.property_searches', 'EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)');
 DO $$ BEGIN
     IF to_regclass('customers.ownership_requests') IS NOT NULL THEN
         DELETE FROM customers.ownership_requests;

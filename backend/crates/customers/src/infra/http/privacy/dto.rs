@@ -27,6 +27,7 @@ use crate::infra::http::options::{
     LegalBasisDto, LossReasonDto, MaritalStatusDto, OwnershipDto, PartyRoleDto, PropertyUseDto,
     RequestStatusDto, iso_date,
 };
+use crate::infra::http::property_match::dto::PropertySearchDto;
 use crate::infra::http::referral::dto::ReferralStateDto;
 
 #[derive(Deserialize, ToSchema)]
@@ -806,6 +807,10 @@ pub struct ContactExportDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     referrals_made: Vec<ExportedMadeReferralDto>,
+    /// What the person looks for, as it was written down.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    property_search: Option<PropertySearchDto>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -1354,6 +1359,7 @@ impl From<ContactExport> for ContactExportResponse {
                         state: referral.state.into(),
                     })
                     .collect(),
+                property_search: export.property_search.map(Into::into),
                 files: exported(export.documents, |document| (&document).into()),
             },
         }

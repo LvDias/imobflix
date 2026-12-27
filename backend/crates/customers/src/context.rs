@@ -30,6 +30,8 @@ pub struct CustomersContext {
     pub referrals_enabled: bool,
     /// `VISITS_ENABLED`: off, no new visit is scheduled.
     pub visits_enabled: bool,
+    /// `PROPERTY_MATCH_ENABLED`: docs/product/property-match.md.
+    pub property_match_enabled: bool,
     /// None: no notice to who brought a customer is erased by time.
     pub owner_notice_retention: Option<Duration>,
 }

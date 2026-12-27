@@ -8,7 +8,7 @@ use super::{ContactConsent, KeptByRental, LabelTag};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
-    ReferralState, RequestStatus,
+    PropertySearch, ReferralState, RequestStatus,
 };
 use crate::enterprise::value_objects::{Ownership, retention};
 
@@ -554,6 +554,7 @@ pub struct ContactExport {
     pub rental_transfers: Vec<Exported<ExportedRentalTransfer>>,
     pub referral: Option<ExportedReferral>,
     pub referrals_made: Vec<ExportedMadeReferral>,
+    pub property_search: Option<PropertySearch>,
 }
 
 pub struct RemovedContact {

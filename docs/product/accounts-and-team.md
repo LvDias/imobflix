@@ -404,6 +404,7 @@ The agency and the broker's individual account are treated here as two controlle
 | History: calls, messages, visits, proposals, notes written by the broker; follow-ups they were in charge of | goes, with text, except in a deal with someone left out (criterion 41) | Texts can still name third parties. The departure screen tells the broker |
 | History written by other people | only kind and date, without text or author | |
 | Who referred the customer (`referral-and-reviews.md`, criterion 18) | goes, with the note, only when the broker recorded it, nobody else changed it, and who referred goes too; otherwise it stays, and nothing says so | It speaks of another person, and somebody of the agency may have written the note |
+| What the customer looks for (`property-match.md`, criterion 19) | goes only when the broker recorded it and nobody else changed it; otherwise it stays | Somebody of the agency may have written it |
 | Automatic history (stages, value, participants) | goes, without people left out and without the names of members | |
 | Requests to erase, with the answers of the agency about its own 5 years of a closed deal and who gave them | stays | |
 | Closed deal, before or during the hold | stays; the broker keeps property and close date | The 5 years |

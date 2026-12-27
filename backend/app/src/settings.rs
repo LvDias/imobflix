@@ -105,6 +105,7 @@ pub fn log(
         departure_wait_term = on(departures.waits),
         referrals = on(referrals_enabled),
         visits = on(auth.visits_enabled),
+        property_match = of_properties(auth.property_match_enabled),
         chat = on(has_chat),
         person_events_kept_days = %kept_days(auth.person_event_retention),
         owner_notices_kept_days = %kept_days(owner_notice_retention),

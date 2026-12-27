@@ -1,10 +1,11 @@
 use async_trait::async_trait;
 use customers::{
     DevelopmentCopied, FloorPlanLink, ListedPrice, PropertyDirectory, PropertyLock, PropertyName,
-    PropertyUse, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+    PropertyOffer, PropertySearch, PropertyUse, RegisteredDevelopment, RegisteredFloorPlan,
+    RegisteredProperty, SearchedCategory,
 };
-use properties::BuildingUse;
-use shared_kernel::{Actor, UseCaseError, clock};
+use properties::{BuildingUse, Category, Purpose, WantedProperty};
+use shared_kernel::{Actor, PageRequest, UseCaseError, clock};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -31,6 +32,51 @@ fn property_name((id, code, title, is_removed): (Uuid, String, String, bool)) ->
     }
 }
 
+fn unknown_option() -> UseCaseError {
+    UseCaseError::Internal("customers and properties do not have the same options".into())
+}
+
+fn property_offer(offer: properties::PropertyOffer) -> Result<PropertyOffer, UseCaseError> {
+    let category = SearchedCategory::parse(offer.category.as_str());
+    Ok(PropertyOffer {
+        id: offer.id,
+        code: offer.code,
+        title: offer.title,
+        is_available: offer.is_available,
+        is_for_sale: offer.is_for_sale,
+        is_for_rent: offer.is_for_rent,
+        category: category.ok_or_else(unknown_option)?,
+        state: offer.state,
+        city: offer.city,
+        district: offer.district,
+        bedrooms: offer.bedrooms,
+        sale_price_cents: offer.sale_price_cents,
+        rent_cents: offer.rent_cents,
+    })
+}
+
+fn wanted_property(search: &PropertySearch) -> Result<WantedProperty, UseCaseError> {
+    let categories = search
+        .categories
+        .iter()
+        .map(|one| Category::parse(one.as_str()));
+    let purpose = search.purpose.map(|one| Purpose::parse(one.as_str()));
+    Ok(WantedProperty {
+        purpose: purpose
+            .map(|found| found.ok_or_else(unknown_option))
+            .transpose()?,
+        state: search.state.clone(),
+        city: search.city.clone(),
+        districts: search.districts.clone(),
+        categories: categories
+            .collect::<Option<_>>()
+            .ok_or_else(unknown_option)?,
+        bedrooms_from: search.bedrooms_from,
+        price_from_cents: search.price_from_cents,
+        price_to_cents: search.price_to_cents,
+    })
+}
+
 impl PropertiesOfDeals {
     fn is_open(&self, actor: &Actor) -> bool {
         self.is_enabled && (actor.agency_member_id().is_none() || self.is_open_to_agencies)
@@ -39,6 +85,34 @@ impl PropertiesOfDeals {
 
 #[async_trait]
 impl PropertyDirectory for PropertiesOfDeals {
+    fn has_properties(&self, actor: &Actor) -> bool {
+        self.is_open(actor)
+    }
+
+    async fn offer(&self, actor: &Actor, id: Uuid) -> Result<Option<PropertyOffer>, UseCaseError> {
+        if !self.is_open(actor) {
+            return Ok(None);
+        }
+        let found = properties::property_offer(&self.pool, actor, id).await?;
+        found.map(property_offer).transpose()
+    }
+
+    async fn wanted(
+        &self,
+        actor: &Actor,
+        search: &PropertySearch,
+        page: PageRequest,
+    ) -> Result<(Vec<PropertyOffer>, u64), UseCaseError> {
+        if !self.is_open(actor) {
+            return Ok((Vec::new(), 0));
+        }
+        let wanted = wanted_property(search)?;
+        let (found, total) =
+            properties::wanted_properties(&self.pool, actor, &wanted, page).await?;
+        let offers = found.into_iter().map(property_offer);
+        Ok((offers.collect::<Result<_, _>>()?, total))
+    }
+
     async fn names(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<PropertyName>, UseCaseError> {
         if !self.is_open(actor) {
             return Ok(Vec::new());

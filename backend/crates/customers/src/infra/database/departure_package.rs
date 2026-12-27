@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::activities::{self, ActivityRow, PackagedEntry};
 use super::contacts::{self, Strength};
 use super::postgres_departure_repository::{has_someone_left_out, people_of};
+use super::property_searches::{self, SearchColumns};
 use super::{data_facts, stored};
 use crate::application::repositories::traits::{Departed, FileCopy};
 use crate::enterprise::entities::{Activity, DataBlock, EntryAtDeparture, EntryFate};
@@ -33,6 +34,9 @@ pub struct PackagedContact {
     closed_deals: Vec<PackagedClosedDeal>,
     /// The ones they are in that go, each in a row of its own.
     deal_ids: Vec<Uuid>,
+    /// Missing in a package made before it existed.
+    #[serde(default)]
+    property_search: Option<SearchColumns>,
 }
 
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
@@ -335,6 +339,8 @@ pub async fn insert(
         .fetch_all(&mut *conn)
         .await?,
         deal_ids,
+        property_search: property_searches::written_only_by(conn, workspace_id, contact_id, broker)
+            .await?,
     };
 
     let package_id = Uuid::now_v7();
@@ -1389,6 +1395,49 @@ mod tests {
         .await
         .unwrap();
         assert_eq!((named, kept), (0, true));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn what_a_customer_looks_for_arrives_only_when_nobody_else_wrote_in_it(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for (is_of_the_broker, has_other_author, arrives) in [
+            (true, false, true),
+            (true, true, false),
+            (false, false, false),
+        ] {
+            let left = left(&pool).await;
+            sqlx::query(
+                "INSERT INTO customers.property_searches (workspace_id, contact_id, purpose, state, city, districts, \
+                 categories, bedrooms_from, price_from_cents, price_to_cents, recorded_by_user_id, has_other_author, \
+                 updated_at) VALUES ($1, $2, 'rent', 'GO', 'Goiânia', '{Setor Bueno}', '{house}', 2, 100, 200, $3, $4, now())",
+            )
+            .bind(left.workspace_id)
+            .bind(left.ana.id())
+            .bind(if is_of_the_broker { left.broker } else { Uuid::now_v7() })
+            .bind(has_other_author)
+            .execute(&pool)
+            .await
+            .unwrap();
+            left.copy(&pool, &left.ana).await;
+            let own_id = Uuid::now_v7();
+            let mut conn = pool.acquire().await.unwrap();
+            left.arrive(&mut conn, &left.ana, own_id).await;
+            let there: Vec<(String, Uuid, i64)> = sqlx::query_as(
+                "SELECT concat_ws(' ', purpose, state, city, districts, categories, bedrooms_from, price_from_cents, \
+                 price_to_cents), recorded_by_user_id, version FROM customers.property_searches WHERE workspace_id = $1",
+            )
+            .bind(own_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            let whole = r#"rent GO Goiânia {"Setor Bueno"} {house} 2 100 200"#;
+            let expected = arrives.then(|| (whole.to_string(), left.broker, 1));
+            assert_eq!(
+                there,
+                Vec::from_iter(expected),
+                "{is_of_the_broker} {has_other_author}"
+            );
+        }
     }
 
     #[sqlx::test(migrations = "./migrations")]
