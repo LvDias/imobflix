@@ -199,9 +199,12 @@ export const withCheckedSites = (workspaceId: string, work: (urls: ServerUrls) =
  * sends.
  */
 export const openAt = (context: BrowserContext, { apiUrl, siteUrl }: ServerUrls) =>
-  context.route(`${webUrl}/**`, (route) => {
+  context.route(`${webUrl}/**`, async (route) => {
     const { pathname, search } = new URL(route.request().url());
-    return route.continue({ url: new URL(pathname + search, pathname.startsWith("/api/") ? apiUrl : siteUrl).href });
+    const url = new URL(pathname + search, pathname.startsWith("/api/") ? apiUrl : siteUrl).href;
+    if (route.request().resourceType() !== "document") return route.continue({ url });
+    // With `continue`, Chromium takes the other address as the 'self' of the policy of the page, which then blocks its own files.
+    return route.fulfill({ response: await route.fetch({ url, maxRedirects: 0 }) });
   });
 
 /** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
