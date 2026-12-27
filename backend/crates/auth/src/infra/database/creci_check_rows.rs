@@ -6,6 +6,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::postgres_profile_repository::{document, stored_file};
+use crate::application::repositories::traits::creci_check_repository::LAST_EVENTS;
 use crate::enterprise::entities::creci_check::{
     CheckedData, CreciCheck, CreciCheckEvent, CreciCheckState, Decision, Outcome, Reason,
     WaitingRequest,
@@ -19,8 +20,6 @@ use crate::enterprise::value_objects::{
 /// What `comparable_number` says, in the database: exactly this, or the index does not serve.
 pub const COMPARABLE_NUMBER: &str =
     "ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0')";
-
-const LAST_EVENTS: i64 = 20;
 
 /// The check of a person beside what their profile says at the same moment.
 pub struct Compared {
@@ -183,7 +182,7 @@ pub async fn last_events(
          ORDER BY occurred_at DESC, id DESC LIMIT $2",
     )
     .bind(user_id)
-    .bind(LAST_EVENTS)
+    .bind(i64::from(LAST_EVENTS))
     .fetch_all(conn)
     .await?;
     rows.into_iter().map(EventRow::into_event).collect()

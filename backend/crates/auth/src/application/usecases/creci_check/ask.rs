@@ -3,38 +3,40 @@ use std::sync::Arc;
 use shared_kernel::{Actor, Channel, SignedInUser, UseCaseError, clock};
 
 use crate::application::rate_limiter::RateLimiter;
-use crate::application::repositories::traits::ProfileRepository;
 use crate::application::repositories::traits::creci_check_repository::{
-    AskedFrom, CreciCheckRepository,
+    AskedFrom, CreciCheckRecord, CreciCheckRepository, LAST_EVENTS,
 };
+use crate::application::usecases::creci_check::get::CreciCheckView;
+use crate::enterprise::entities::Profile;
 use crate::enterprise::entities::creci_check::{CreciCheck, CreciCheckEvent};
 use crate::enterprise::value_objects::{ProfileStep, RateLimit};
 
-pub struct AskCreciCheckRequest {
+pub struct AskCreciCheckRequest<'a> {
+    /// The one that goes in the same answer.
+    pub profile: &'a Profile,
     /// What the screen shows: with another version, what would be compared is not what the person saw.
     pub from: AskedFrom,
 }
 
 pub struct AskCreciCheckUseCase {
     pub creci_check_repository: Arc<dyn CreciCheckRepository>,
-    pub profile_repository: Arc<dyn ProfileRepository>,
     pub rate_limiter: Arc<RateLimiter>,
     pub requests_per_user: RateLimit,
 }
 
 impl AskCreciCheckUseCase {
+    /// Nothing is read after the request is stored: an error there would make the person ask again.
     pub async fn handle(
         &self,
         actor: &Actor,
         signed_in: &SignedInUser,
-        request: AskCreciCheckRequest,
-    ) -> Result<(), UseCaseError> {
+        request: AskCreciCheckRequest<'_>,
+    ) -> Result<CreciCheckView, UseCaseError> {
         if actor.channel() != Channel::Web {
             return Err(UseCaseError::Forbidden);
         }
         let user_id = actor.user_id();
-        let profile = self.profile_repository.find_by_user_id(user_id).await?;
-        let profile = profile.ok_or(UseCaseError::NotFound("profile"))?;
+        let profile = request.profile;
         let now_saved = AskedFrom {
             identification: profile.version(ProfileStep::Identification),
             creci: profile.version(ProfileStep::Creci),
@@ -44,8 +46,11 @@ impl AskCreciCheckUseCase {
         }
         let now = clock::now();
         let previous = self.creci_check_repository.find(user_id).await?;
-        let previous = previous.map(|record| record.check);
-        let check = CreciCheck::ask(previous, user_id, &profile, now)?;
+        let (previous, mut events) = previous
+            .map_or((None, Vec::new()), |CreciCheckRecord { check, events }| {
+                (Some(check), events)
+            });
+        let check = CreciCheck::ask(previous, user_id, profile, now)?;
         // Only the ones that would reach our team count.
         let reservation = self
             .rate_limiter
@@ -56,10 +61,16 @@ impl AskCreciCheckUseCase {
             .creci_check_repository
             .ask(&check, &event, request.from)
             .await;
-        if asked.is_err() {
-            self.rate_limiter.release(reservation).await?;
+        if let Err(refused) = asked {
+            if let Err(error) = self.rate_limiter.release(reservation).await {
+                tracing::error!(%error, "a request that was not stored still counts today");
+            }
+            return Err(refused);
         }
-        asked
+        events.insert(0, event);
+        events.truncate(LAST_EVENTS.into());
+        let record = CreciCheckRecord { check, events };
+        Ok(CreciCheckView::new(profile, Some(record)))
     }
 }
 
@@ -68,11 +79,9 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::application::repositories::fakes::InMemoryRateLimitRepository;
     use crate::application::repositories::fakes::in_memory_creci_check_repository::InMemoryCreciCheckRepository;
-    use crate::application::repositories::fakes::{
-        InMemoryProfileRepository, InMemoryRateLimitRepository,
-    };
-    use crate::enterprise::entities::Registration;
+    use crate::enterprise::entities::{ProfileData, Registration};
     use crate::test_support::secrets;
 
     #[tokio::test]
@@ -86,10 +95,9 @@ mod tests {
             holder_document: None,
         };
         let checks = Arc::new(InMemoryCreciCheckRepository::default());
-        let profiles = InMemoryProfileRepository::with_user(signed_in.user_id, registration);
+        let profile = Profile::restore(registration, ProfileData::default());
         let use_case = AskCreciCheckUseCase {
             creci_check_repository: checks.clone(),
-            profile_repository: Arc::new(profiles),
             rate_limiter: Arc::new(RateLimiter::new(
                 Arc::new(InMemoryRateLimitRepository::default()),
                 secrets(),
@@ -108,10 +116,12 @@ mod tests {
                 identification: 0,
                 creci,
             };
-            let refused = use_case
-                .handle(&actor, &signed_in, AskCreciCheckRequest { from })
-                .await;
-            assert_eq!(refused.unwrap_err().status().as_u16(), status);
+            let request = AskCreciCheckRequest {
+                profile: &profile,
+                from,
+            };
+            let refused = use_case.handle(&actor, &signed_in, request).await;
+            assert_eq!(refused.err().unwrap().status().as_u16(), status);
         }
         assert!(checks.check.lock().unwrap().is_none());
     }

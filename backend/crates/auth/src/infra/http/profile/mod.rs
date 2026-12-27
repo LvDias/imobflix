@@ -70,7 +70,7 @@ struct ProfileState {
 impl ProfileState {
     /// Every route gives the whole profile back, and with it what changed in the check.
     async fn answer(&self, actor: &Actor, view: ProfileView) -> ProfileResult {
-        let check = match self.context.creci_review_reaches(actor.workspace_id()) {
+        let check = match self.context.creci_review_reaches(actor.user_id()).await? {
             true => Some(self.get_check.handle(actor, &view.profile).await?),
             false => None,
         };
@@ -108,7 +108,6 @@ pub fn router(context: &AuthContext) -> Router {
         get_check: Arc::new(GetCreciCheckUseCase::new(checks.clone())),
         ask_check: Arc::new(AskCreciCheckUseCase {
             creci_check_repository: checks,
-            profile_repository: repository,
             rate_limiter: context.rate_limiter.clone(),
             requests_per_user: context.config.limits.creci_check_requests_per_user,
         }),

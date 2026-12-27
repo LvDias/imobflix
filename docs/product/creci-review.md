@@ -152,7 +152,7 @@ There is **no internal note:** all that the team writes about a person, that per
 
 **Until the review is on,** our team looks only at the public page of the council and does not open the card (S 50). It bars nobody by this rule: it takes the id out of the list.
 
-34. **Opening little by little** (`marketplace-map.md`, "Every release"): `CRECI_REVIEW_WORKSPACES`, ids or `*`, is where the block of the profile appears. Required with the switch on, read as `ASSISTANT_WORKSPACES`. A wrong value of either variable stops the API.
+34. **Opening little by little** (`marketplace-map.md`, "Every release"): `CRECI_REVIEW_WORKSPACES`, ids or `*`, is for whom the block of the profile appears. The profile is of the person and not of the account, so what counts is that **any account of theirs** is in the list, whichever is open now; a membership in a listed agency counts too. Who has none learns nothing: no block, and the same 404 of a route that does not exist. Required with the switch on, read as `ASSISTANT_WORKSPACES`. A wrong value of either variable stops the API.
 35. **Turned off,** the block and the area do not exist, the routes answer 404, and nothing is erased. Who is barred stays barred.
 
 ## 5. Server
@@ -232,7 +232,7 @@ auth.notices.kind  + 'creci_check_ended'
 
 | Route | Who | Does |
 |---|---|---|
-| `GET /api/profile` | `Actor` | gains `creci_check`: null with the review off or the account out of the list; else `state`, `is_barred` (criterion 33, in any state), `since`, `reason`, `message`, `missing`, and `history`, the last 20 |
+| `GET /api/profile` | `Actor` | gains `creci_check`: null with the review off or without any account of the person in the list; else `state`, `is_barred` (criterion 33, in any state), `since`, `reason`, `message`, `missing`, and `history`, the last 20 |
 | `POST /api/profile/creci-check-requests` | `Actor`, web | asks. Body: `identification_version`, `creci_version`, the ones on the screen; another is 409. 422 with the first missing field; 409 `refused` when already waiting or checked |
 | `GET /api/platform/entry` | team, not entered yet | `has_two_factor`, `entered_until` or null |
 | `POST /api/platform/entries` | same | password and code; 403 `two_factor_required` without two steps |
@@ -265,7 +265,7 @@ auth.notices.kind  + 'creci_check_ended'
 | Who of the team opened the case | as the line above: with the login of whose case it is, and erased with it. A search that found nobody says nothing of anybody, and is never cleaned. Whether a shorter time is enough **[confirmar]** |
 
 39. **Erasing** (`erase-account.sql`): the five tables enter the list of the person. It refuses somebody who is still in the team: first `platform-team.sql`.
-40. **"Baixar meus dados":** what was checked, decisions, reasons, days and looks at the card. Never who, nor the session. Nor that a case was opened (`creci_case_views`): it is the control of our team **[confirmar]**.
+40. **"Baixar meus dados":** what was checked, decisions, reasons, days and looks at the card. Never who, nor the session. Nor that a case was opened (`creci_case_views`): it is the control of our team **[confirmar]**. Nor the version of the text that the person accepted when asking: whether it has to go too, as the version of the Terms does **[confirmar]**, for the lawyer.
 41. **Restore.** The complete one keeps the five tables as they are now. The plain one goes back in time, and what was opened since the copy is lost: somebody removed may be in the team again, and a suspension may be an approval again. So `docs/ops/` keeps two lists **outside the database**, as for suspended accounts, with ids and days only: who is of the team, and who is barred. Both are applied before the site opens, and every approval gets today as the day to check again. The complete one stops when somebody is barred, also by a change of the data that no column says, and the version restored has no `creci_checks`, as it does for a suspended account. It also stops the other way around: the backup has checks, and the current database has no place for them.
 
 ## 7. Threats

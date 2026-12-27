@@ -1,0 +1,14 @@
+import type { APIRequestContext } from "@playwright/test";
+
+// What differs in every request is left out: the address itself, the time, the nonce and the order of the scripts.
+export async function answerTo(
+  request: APIRequestContext,
+  path: string,
+  { asked = path.split("/").at(-1)!, cookie }: { asked?: string; cookie?: string } = {},
+) {
+  const response = await request.get(path, { headers: cookie ? { Cookie: cookie } : {} });
+  const headers = Object.entries(response.headers()).filter(([name]) => name !== "date");
+  const nonce = /'nonce-([^']+)'/.exec(response.headers()["content-security-policy"])![1];
+  const same = (text: string) => text.replaceAll(nonce, "NONCE").replaceAll(asked, "ASKED");
+  return { status: response.status(), headers: same(JSON.stringify(headers)), text: same(await response.text()).replace(/<script[\s\S]*?<\/script>/g, "") };
+}

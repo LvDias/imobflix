@@ -790,8 +790,52 @@ async fn out_of_the_review_there_is_no_check_nor_a_way_to_ask(pool: PgPool) {
     let response = off.response("POST", ASK, Body::empty()).await;
     assert_eq!(response.status().as_u16(), 404);
 
-    let hers = only(Some(workspace_of(&pool, &ana).await));
-    assert_eq!(check_of(&hers).await["state"], "not_asked");
+    let hers = workspace_of(&pool, &ana).await;
+    assert_eq!(check_of(&only(Some(hers))).await["state"], "not_asked");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_review_reaches_a_person_by_any_account_of_theirs(pool: PgPool) {
+    let (ana, bia) = ana_and_bia(&pool).await;
+    ready_to_ask(&ana).await;
+    let hers = workspace_of(&pool, &ana).await;
+    let agency = insert_agency(&pool, "11222333000181").await;
+    for client in [&ana, &bia] {
+        insert_member(&pool, agency, client.user_id, Role::Broker).await;
+        sqlx::query("UPDATE auth.sessions SET active_workspace_id = $1 WHERE user_id = $2")
+            .bind(agency)
+            .bind(client.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let mut context = context(pool.clone());
+    context.config.creci_review = Some(CreciReviewAccounts::Only([hers].into()));
+    let router = crate::infra::http::router(context.clone());
+    let router = showing_the_active_account(protect(router, &context));
+    let [ana, bia] = [ana, bia].map(|client| Client {
+        router: router.clone(),
+        ..client
+    });
+
+    // The agency is open, and only the individual account of ana is in the list.
+    assert_eq!(ask_for_the_check(&ana).await.0, 200);
+    assert_eq!(check_of(&ana).await["state"], "waiting");
+    // A colleague in the same agency learns nothing.
+    assert_eq!(check_of(&bia).await, Value::Null);
+    assert_eq!(bia.send("POST", ASK, "{}").await.0, 404);
+
+    for gone in [
+        "UPDATE auth.members SET deleted_at = now() WHERE workspace_id = $1",
+        "UPDATE auth.workspaces SET deleted_at = now() WHERE id = $1",
+    ] {
+        sqlx::query(gone).bind(hers).execute(&pool).await.unwrap();
+        assert_eq!(check_of(&ana).await, Value::Null, "{gone}");
+        let back = gone.replace("now()", "NULL");
+        let back = sqlx::query(sqlx::AssertSqlSafe(back)).bind(hers);
+        back.execute(&pool).await.unwrap();
+        assert_eq!(check_of(&ana).await["state"], "waiting", "{gone}");
+    }
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -827,4 +871,36 @@ async fn only_what_reaches_our_team_counts_for_the_five_requests_of_a_day(pool: 
     // Each person has their own five.
     ready_to_ask(&bia).await;
     assert_eq!(ask_for_the_check(&bia).await.0, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_error_around_a_request_does_not_change_what_the_person_hears(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    ready_to_ask(&ana).await;
+
+    // The profile changes before the request is stored, and then the count cannot be given back.
+    let mut held = pool.begin().await.unwrap();
+    let change = "UPDATE auth.broker_profiles SET creci_version = creci_version + 1";
+    sqlx::query(change).execute(&mut *held).await.unwrap();
+    let commit = async {
+        wait_for_a_blocked_query(&pool).await;
+        let no_count = "ALTER TABLE auth.rate_limits RENAME TO gone";
+        sqlx::query(no_count).execute(&mut *held).await.unwrap();
+        held.commit().await.unwrap();
+    };
+    let ((status, body), ()) = tokio::join!(ask_for_the_check(&ana), commit);
+    assert_eq!((status, &body["error"]["code"]), (409, &json!("conflict")));
+
+    // From the moment it is stored, nothing can be read.
+    let nothing_after = "ALTER TABLE auth.gone RENAME TO rate_limits; \
+        CREATE FUNCTION auth.hide_profiles() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+        ALTER TABLE auth.broker_profiles RENAME TO hidden; RETURN NULL; END $$; \
+        CREATE TRIGGER hide_profiles AFTER INSERT ON auth.creci_check_events \
+        FOR EACH ROW EXECUTE FUNCTION auth.hide_profiles()";
+    sqlx::raw_sql(nothing_after).execute(&pool).await.unwrap();
+    let (status, body) = ask_for_the_check(&ana).await;
+    assert_eq!(status, 200, "{body}");
+    let check = &body["data"]["creci_check"];
+    assert_eq!(check["state"], "waiting");
+    assert_eq!(check["history"][0]["event"], "asked");
 }

@@ -102,7 +102,7 @@ pub struct CreciCheckRequestBody {
         (status = 200, description = "Our team may open the card from now on; the whole profile comes back", body = ProfileResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No workspace yet, or not the web channel", body = ErrorBody),
-        (status = 404, description = "The review is off, or does not reach this account", body = ErrorBody),
+        (status = 404, description = "The review is off, or does not reach this person", body = ErrorBody),
         (status = 409, description = "conflict: the profile was saved by another session. refused: already waiting or checked", body = ErrorBody),
         (status = 422, description = "The first of the missing items, on its field", body = ErrorBody),
         (status = 429, description = "More than 5 requests today, with Retry-After", body = ErrorBody),
@@ -118,7 +118,8 @@ pub(super) async fn request_creci_check(
         return Err(UseCaseError::Forbidden);
     }
     // Before the body, so that a wrong one does not say that the review exists.
-    if !state.context.creci_review_reaches(actor.workspace_id()) {
+    let reaches = state.context.creci_review_reaches(actor.user_id());
+    if !reaches.await? {
         return Err(UseCaseError::NotFound("route"));
     }
     let Json(body) = Json::<CreciCheckRequestBody>::from_request(request, &()).await?;
@@ -126,8 +127,11 @@ pub(super) async fn request_creci_check(
         identification: body.identification_version,
         creci: body.creci_version,
     };
-    let request = AskCreciCheckRequest { from };
-    state.ask_check.handle(&actor, &signed_in, request).await?;
-    let response = state.get.handle(&actor, GetProfileRequest).await?;
-    state.answer(&actor, response.data).await
+    let view = state.get.handle(&actor, GetProfileRequest).await?.data;
+    let request = AskCreciCheckRequest {
+        profile: &view.profile,
+        from,
+    };
+    let check = state.ask_check.handle(&actor, &signed_in, request).await?;
+    Ok(Json(ProfileResponse::new(view, Some(check))))
 }
