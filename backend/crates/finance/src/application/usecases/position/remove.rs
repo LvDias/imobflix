@@ -29,6 +29,7 @@ impl<D: PositionData> RemovePositionUseCase<D> {
         actor: &Actor,
         request: RemovePositionRequest,
     ) -> Result<RemovePositionResponse<D>, UseCaseError> {
+        actor.require_change()?;
         let record = self.desk.find(actor, request.book_id, request.id).await?;
         ensure_version(&record, request.version)?;
         let event = audit::deleted(actor, D::ENTITY, record.id(), audit_fields(&record))?;

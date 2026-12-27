@@ -31,6 +31,7 @@ impl UndoChargePaymentUseCase {
         actor: &Actor,
         request: UndoChargePaymentRequest,
     ) -> Result<UndoChargePaymentResponse, UseCaseError> {
+        actor.require_change()?;
         let before = self.desk.find(actor, request.book_id, request.id).await?;
         let last = self
             .desk

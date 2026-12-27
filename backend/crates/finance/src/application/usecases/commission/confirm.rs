@@ -50,6 +50,7 @@ impl ConfirmCommissionUseCase {
         actor: &Actor,
         request: ConfirmCommissionRequest,
     ) -> Result<ConfirmCommissionResponse, UseCaseError> {
+        actor.require_change()?;
         let book = self.desk.book_access.open(actor, request.book_id).await?;
         if book.kind() != BookKind::Business {
             return Err(UseCaseError::validation(

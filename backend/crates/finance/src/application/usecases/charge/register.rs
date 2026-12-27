@@ -33,6 +33,7 @@ impl RegisterChargeUseCase {
         actor: &Actor,
         request: RegisterChargeRequest,
     ) -> Result<RegisterChargeResponse, UseCaseError> {
+        actor.require_change()?;
         let (book_id, today) = (request.book_id, request.today);
         self.desk.book_access.open(actor, book_id).await?;
         let action = Action::new(actor, "charge.register", request.action_id);

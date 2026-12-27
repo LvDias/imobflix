@@ -31,6 +31,7 @@ impl<D: PositionData> RegisterPositionUseCase<D> {
         actor: &Actor,
         request: RegisterPositionRequest<D>,
     ) -> Result<RegisterPositionResponse<D>, UseCaseError> {
+        actor.require_change()?;
         let book = self.desk.book_access.open(actor, request.book_id).await?;
         let action = Action::new(actor, D::REGISTER, request.action_id);
         let repository = &self.desk.position_repository;

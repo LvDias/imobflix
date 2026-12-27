@@ -35,6 +35,7 @@ impl PayLoanUseCase {
         actor: &Actor,
         request: PayLoanRequest,
     ) -> Result<PayLoanResponse, UseCaseError> {
+        actor.require_change()?;
         let positions = &self.desk.positions;
         let before = positions
             .find(actor, request.book_id, request.loan_id)

@@ -30,6 +30,7 @@ impl UndoLoanPaymentUseCase {
         actor: &Actor,
         request: UndoLoanPaymentRequest,
     ) -> Result<UndoLoanPaymentResponse, UseCaseError> {
+        actor.require_change()?;
         let positions = &self.desk.positions;
         let before = positions
             .find(actor, request.book_id, request.loan_id)
