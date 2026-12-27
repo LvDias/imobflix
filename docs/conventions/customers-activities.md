@@ -67,7 +67,7 @@ A visit (`../product/visits.md`) is a follow-up with `visit` (`property_id`, `no
 - `visit` in `POST` makes one, and nothing changes the kind later. `PUT` without `visit` keeps the property and the note, for a page from before, but another `action` takes the property off; a `seen` without `visit` does not compare them.
 - `property_id` is checked only when it changes: it has to be a property the person sees, neither removed, erased nor leaving. Any other answers the same 422.
 - `property_code` comes null when the property was removed or the person does not see it. The text stays.
-- `complete` takes `visit_outcome` (`happened`, `missed`, `cancelled`), a `text` up to 500, and `seen`, with the 409 `refused` of `PUT`. The place, the day and the hour go into the text of the timeline; only `happened` is of the kind `visit`.
+- `complete` takes `visit_outcome` (`happened`, `missed`, `cancelled`), a `text` up to 500, and `seen`, with the 409 `refused` of `PUT`. `happened` before the day of the visit is 422. The place, the day and the hour go into the text of the timeline; only `happened` is of the kind `visit`.
 - Switched off, `visit` and `visit_outcome` are refused with 422 and no answer has `visit`. Nothing is erased.
 
 An id inside a body that is not in this workspace is always 422 on its field, never 404, so that 404 and 409 `conflict` mean "Este follow-up já foi concluído ou removido". The contact must take part in the deal, checked when either of them changes. `due_time` is `HH:MM`.

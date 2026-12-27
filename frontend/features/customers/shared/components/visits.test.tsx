@@ -11,7 +11,7 @@ import { ana, bia, refusal, renderSignedIn, serveMembers } from "./test-support"
 const visit: FollowUp = {
   id: "visita",
   action: "Visita: Casa Exemplo",
-  due_on: "2026-12-23",
+  due_on: "2026-12-22",
   due_time: "14:00:00",
   contact: { id: "bia", name: "Bia Inventada" },
   assignee: ana,
@@ -19,7 +19,7 @@ const visit: FollowUp = {
 };
 const seen = {
   action: "Visita: Casa Exemplo",
-  due_on: "2026-12-23",
+  due_on: "2026-12-22",
   due_time: "14:00",
   assignee_id: "membro-ana",
   contact_id: "bia",
@@ -242,6 +242,20 @@ describe("visits", () => {
     expect(complete).toHaveBeenCalledExactlyOnceWith("visita", { visit_outcome: "happened", seen });
     expect(screen.getByLabelText("O que fazer?")).toHaveValue("");
     expect(await screen.findByText("Resultado da visita salvo.")).toBeInTheDocument();
+  });
+
+  it("does not take as happened a visit of a day to come, and takes the other results", async () => {
+    const complete = vi.fn(async () => {});
+    open({ change: { complete }, item: { ...visit, due_on: "2026-12-23" } });
+    const sheet = await openResult();
+    await userEvent.click(sheet.getByRole("radio", { name: "Aconteceu" }));
+    await press("Salvar resultado");
+    expect(await screen.findByText("O dia desta visita ainda não chegou. Se ela já aconteceu, corrija a data antes.")).toBeInTheDocument();
+    expect(complete).not.toHaveBeenCalled();
+    await userEvent.click(sheet.getByRole("radio", { name: "Não aconteceu" }));
+    await press("Salvar resultado");
+    await closed();
+    expect(complete).toHaveBeenCalledOnce();
   });
 
   it("keeps the result that was typed when the visit was rescheduled elsewhere", async () => {

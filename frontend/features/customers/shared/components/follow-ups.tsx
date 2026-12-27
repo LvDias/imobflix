@@ -196,7 +196,7 @@ export function FollowUpProvider({
         )}
         {step.kind === "complete" && (
           <CompletionForm
-            isVisit={Boolean(visit)}
+            visitOn={visit ? step.followUp.due_on : undefined}
             cancels={step.cancels}
             onComplete={(result) => {
               const seen = visit && result ? { ...result, seen: valuesOf(step.followUp) } : result;

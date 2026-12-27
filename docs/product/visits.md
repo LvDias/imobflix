@@ -35,7 +35,7 @@ Reminder messages, to the broker or to the customer; external calendar; route, m
 
 ### Result
 
-10. "Concluir" asks what happened: "Aconteceu", "Não aconteceu" or "Foi cancelada". Required, with none chosen beforehand; and a short text, optional, up to 500 characters.
+10. "Concluir" asks what happened: "Aconteceu", "Não aconteceu" or "Foi cancelada". Required, with none chosen beforehand; and a short text, optional, up to 500 characters. "Aconteceu" is refused, on the screen and with 422, while the day of the visit has not come [R]: "O dia desta visita ainda não chegou. Se ela já aconteceu, corrija a data antes." On the day itself it is taken before the hour too. The other two are taken any day.
 11. The result goes to the timeline of the deal, or of the customer when there is no deal, with place, day and hour. Only a visit that happened is of the kind "Visita"; the other two are notes [R], so that the timeline never says that a visit took place when it did not.
 12. A result is saved once. A second one, or one over a visit that was rescheduled elsewhere, answers 409.
 13. After it, the person can create the next follow-up, which is not a visit.

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { invalidDate, isValidDate } from "@/components/shared/business-date";
+import { businessDate, invalidDate, isValidDate } from "@/components/shared/business-date";
 import { recordKinds } from "./activity";
 import { invalidTime, isValidTime, text } from "./text";
 
@@ -40,7 +40,14 @@ export const completionSchema = z.object({
   another: z.boolean(),
 });
 
-export const visitResultSchema = completionSchema.extend({
-  text: text(500),
-  visit_outcome: z.string().min(1, "Diga o que aconteceu com a visita."),
-});
+export const visitResultSchema = (visitOn: string) =>
+  completionSchema.extend({
+    text: text(500),
+    visit_outcome: z
+      .string()
+      .min(1, "Diga o que aconteceu com a visita.")
+      .refine(
+        (outcome) => outcome !== "happened" || visitOn <= businessDate(),
+        "O dia desta visita ainda não chegou. Se ela já aconteceu, corrija a data antes.",
+      ),
+  });

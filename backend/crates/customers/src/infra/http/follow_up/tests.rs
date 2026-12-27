@@ -822,17 +822,17 @@ async fn a_visit_is_scheduled_moved_and_its_result_goes_to_the_timeline(pool: Pg
         (
             "happened",
             "visit",
-            "Aconteceu. Visita: Casa no Bueno, 02/01/2027 às 16:30.",
+            "Aconteceu. Visita: Casa no Bueno, 02/12/2026 às 16:30.",
         ),
         (
             "missed",
             "note",
-            "Não aconteceu. Visita: Casa no Bueno, 02/01/2027 às 16:30.",
+            "Não aconteceu. Visita: Casa no Bueno, 02/12/2026 às 16:30.",
         ),
         (
             "cancelled",
             "note",
-            "Foi cancelada. Visita: Casa no Bueno, 02/01/2027 às 16:30.",
+            "Foi cancelada. Visita: Casa no Bueno, 02/12/2026 às 16:30.",
         ),
     ] {
         let mut opened = visit_to(Some(house.id), &me, ana.id());
@@ -846,7 +846,7 @@ async fn a_visit_is_scheduled_moved_and_its_result_goes_to_the_timeline(pool: Pg
         let uri = format!("/follow-ups/{}", created["data"]["id"].as_str().unwrap());
 
         let mut moved = opened.clone();
-        moved["due_on"] = json!("2027-01-02");
+        moved["due_on"] = json!("2026-12-02");
         moved["due_time"] = json!("16:30");
         moved["seen"] = opened.clone();
         let (status, saved) = send(&app, &broker, "PUT", &uri, moved.clone()).await;
@@ -896,6 +896,39 @@ async fn a_visit_is_scheduled_moved_and_its_result_goes_to_the_timeline(pool: Pg
             audit.iter().all(|text| !text.contains(secret)),
             "{secret}: {audit:?}"
         );
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_visit_of_a_day_to_come_did_not_happen_yet(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), VISITOR);
+    let workspace_id = broker.workspace_id();
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let app = app_with(&pool, &[(workspace_id, &me)], Default::default(), true).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let today = clock::business_date(clock::now());
+    // Two days on, so that midnight during the test changes nothing.
+    let later = today + time::Duration::days(2);
+    for (day, outcome, expected) in [
+        (later, "happened", 422),
+        (later, "missed", 200),
+        (later, "cancelled", 200),
+        (today, "happened", 200),
+    ] {
+        let mut visit = visit_to(None, &me, ana.id());
+        visit["due_on"] = json!(day.to_string());
+        visit["due_time"] = json!("23:59");
+        let (_, created) = send(&app, &broker, "POST", "/follow-ups", visit).await;
+        let id = created["data"]["id"].as_str().unwrap();
+        let uri = format!("/follow-ups/{id}/complete");
+        let result = json!({ "visit_outcome": outcome });
+        let before = stored(&pool).await;
+        let (status, answer) = send(&app, &broker, "POST", &uri, result).await;
+        assert_eq!(status, expected, "{day} {outcome} {answer}");
+        if status == 422 {
+            assert_eq!(answer["error"]["field"], "visit_outcome");
+            assert_eq!(stored(&pool).await, before);
+        }
     }
 }
 

@@ -26678,7 +26678,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid kind, text or visit_outcome, also of what is not a visit */
+            /** @description Invalid kind, text or visit_outcome, also of what is not a visit or, when it happened, of a day to come */
             422: {
                 headers: {
                     [name: string]: unknown;

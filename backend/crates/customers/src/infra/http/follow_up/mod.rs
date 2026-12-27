@@ -226,7 +226,7 @@ async fn update_follow_up(
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "conflict: already completed; refused, with the message to show: it is no longer as in seen", body = ErrorBody),
-        (status = 422, description = "Invalid kind, text or visit_outcome, also of what is not a visit", body = ErrorBody),
+        (status = 422, description = "Invalid kind, text or visit_outcome, also of what is not a visit or, when it happened, of a day to come", body = ErrorBody),
     )
 )]
 async fn complete_follow_up(
