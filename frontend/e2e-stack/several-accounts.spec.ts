@@ -621,6 +621,8 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   const personal = await createBook(context, `Pessoal ${mark}`, "personal");
   expect((await sendFile(context, { contact_id: contact }, `contrato-${mark}.pdf`)).status()).toBe(201);
   const entry = await createEntry(context, book, { category: "Marketing", date: today, amount: 100, description: `Gasto ${mark}` });
+  ids.accounts = await create(`/finance/books/${book.id}/accounts`, { name: `Conta ${mark}` });
+  await send(context, "PUT", `/finance/books/${book.id}/accounts/${ids.accounts}/balances/2026-01-02`, { amount: 100, version: null });
   ids.cards = await create(`/finance/books/${book.id}/cards`, { name: `Cartão ${mark}`, limit: 500_000, closing_day: 10, due_day: 20 });
   const charge = await create(`/finance/books/${book.id}/charges`, {
     action_id: randomUUID(), name: `Cobrança ${mark}`, payment_method: "pix", amount: 100, frequency: "monthly", due_day: 10, notice_day: 5,
@@ -674,8 +676,9 @@ function readings({ ids, book, personal }: Account) {
     }
     const kind = template.endsWith("/rental-month-notices") ? "&kind=late" : "&kind=business";
     const owner = template.endsWith("/contact-documents") ? `&contact_id=${ids.contacts}` : "";
+    const balance = template.endsWith("/balance-check") ? `&date=${today}&amount=100` : "";
     const group = template === "/api/departure-preview/customers" ? "&group=goes" : "";
-    return [{ template, path: `${path}?${query}${kind}${owner}${group}`, byAddress: template.includes("{") }];
+    return [{ template, path: `${path}?${query}${kind}${owner}${balance}${group}`, byAddress: template.includes("{") }];
   });
   return { found, missing };
 }
@@ -814,6 +817,10 @@ test("nothing of one account shows or changes in another of the same person", as
   const agency = await fillAccount(context, "Boreal");
   expect(readings(own).missing).toEqual([
     "/api/assistant/conversations/{id}",
+    // Off in production: `catalogue.spec.ts` asks for the three from another account.
+    "/api/catalogue/desk/{property_id}",
+    "/api/catalogue/offers/{offer_id}",
+    "/api/catalogue/offers/{offer_id}/photos/{catalogue_key}/{width}",
     "/api/departure-preview/customers/{id}",
     "/api/finance/books/{book_id}/cards/{id}/invoices/{closing_on}",
     "/api/finance/books/{book_id}/confirmed-imports/{id}",
