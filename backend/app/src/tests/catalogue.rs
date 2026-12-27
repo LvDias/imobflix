@@ -1,5 +1,8 @@
+use std::path::Path;
+
 use ::catalogue::{CatalogueContext, CataloguePorts, CatalogueSwitches, InMemoryCatalogue};
 
+use super::grants::sources;
 use super::*;
 
 /// On, with nobody in the list.
@@ -99,5 +102,72 @@ async fn every_route_of_the_catalogue_is_not_found_for_a_signed_in_account(pool:
             let answer = (status, &answer["error"]["code"]);
             assert_eq!(answer, (404, &json!("not_found")), "{method} {path}");
         }
+    }
+}
+
+/// Criterion 44: where something of another account may be read or written. A new line is read by security-qa.
+#[test]
+fn only_these_files_reach_another_account() {
+    let backend = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut files = Vec::new();
+    for folder in ["app/src", "crates"] {
+        sources(&backend.join(folder), &mut files);
+    }
+    let naming = |names: &[&str]| -> Vec<String> {
+        let mut found = Vec::new();
+        for path in &files {
+            let text = std::fs::read_to_string(path).unwrap();
+            if names.iter().any(|name| text.contains(name)) {
+                let file = path.strip_prefix(backend).unwrap();
+                found.push(file.to_str().unwrap().to_owned());
+            }
+        }
+        found.sort();
+        found
+    };
+    let tables = [
+        "catalogue.participants",
+        "catalogue.address_",
+        "catalogue.readings",
+        "catalogue.showings",
+        "catalogue.daily_totals",
+        "catalogue.blocks",
+        "properties.catalogue_",
+    ];
+    let closed: [(&[&str], &[&str]); 5] = [
+        (
+            &tables,
+            &[
+                "crates/catalogue/src/infra/database/postgres_block_repository.rs",
+                "crates/catalogue/src/infra/database/postgres_participant_repository.rs",
+                "crates/properties/src/infra/database/site_listing_copy.rs",
+            ],
+        ),
+        (
+            &["CatalogueReader"],
+            &[
+                "crates/catalogue/src/application/door.rs",
+                "crates/catalogue/src/application/fakes.rs",
+                "crates/catalogue/src/application/ports.rs",
+                "crates/catalogue/src/lib.rs",
+                "crates/properties/src/application/scope.rs",
+            ],
+        ),
+        (
+            &["CatalogueReader::new("],
+            &["crates/catalogue/src/application/door.rs"],
+        ),
+        (
+            &["CatalogueViewer"],
+            &[
+                "crates/properties/src/application/scope.rs",
+                "crates/properties/src/lib.rs",
+            ],
+        ),
+        // The adapter in `app`, and no other, when it exists.
+        (&["CatalogueViewer::admitted("], &[]),
+    ];
+    for (names, expected) in closed {
+        assert_eq!(naming(names), expected, "{names:?}");
     }
 }

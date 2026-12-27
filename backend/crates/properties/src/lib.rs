@@ -15,6 +15,7 @@ pub use application::repositories::traits::{
     PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms, ShownCounts, SiteListing,
     SitePhoto,
 };
+pub use application::scope::CatalogueViewer;
 pub use application::usecases::property::numbers::{
     Counted, PropertyMeasure, PropertyNumbers, PropertyNumbersUseCase,
 };

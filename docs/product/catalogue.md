@@ -454,8 +454,8 @@ catalogue.blocks                            only read by the API
 | WhatsApp for partners | `catalogue.participants` | reads the number of the other side | criterion 9 |
 | consumer of the events, and the routine of criterion 29 | `catalogue.address_requests` | writes `cancelled` or `ended`, and the cause, by the id of the offer or of the account, never by one of a request | criteria 21 and 29 |
 
-    - The functions that receive a reader other than the owner take a type of their own, `CatalogueReader`, which only the entrance of `catalogue` makes, after criterion 1. A repository that takes `workspace_id` never takes it.
-    - **A test reads the source with two closed lists:** the files that name a table of `catalogue`, `site_listings` or `CatalogueReader`, and the functions that take a `CatalogueReader`. Adding a line to one of them is read by `security-qa`. The filter by account is proved by the tests of section 9, because many queries are put together while running.
+    - The functions that receive a reader other than the owner take a type of their own, `CatalogueReader`, which only the entrance of `catalogue` makes, after criterion 1. A repository that takes `workspace_id` never takes it. `properties` does not know that type, so it has its own, `CatalogueViewer`, which only the adapter of `app` makes, from a `CatalogueReader`.
+    - **A test reads the source with two closed lists:** the files that name a table of the catalogue, `CatalogueReader` or `CatalogueViewer`, or that make one of the two, and the functions that take one of them. Adding a line to one of them is read by `security-qa`. The filter by account is proved by the tests of section 9, because many queries are put together while running.
     - A second test compares the columns that each function above asks for with criteria 7, 8 and 25.
 
 ## 9. Isolation tests
