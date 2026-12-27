@@ -34,10 +34,12 @@ import { LocationSection } from "./location-section";
 import { usePriceListEditor } from "./price-list-form";
 import { RemovalSection } from "./removal-section";
 import { DescriptionSection, NotesSection } from "./text-sections";
+import { UnitsSection } from "./units-section";
 
 const sections = {
   missing: { id: "falta-preencher", title: "Falta preencher" },
   plans: { id: "plantas", title: "Plantas e preços" },
+  units: { id: "unidades", title: "Unidades" },
   photos: { id: "imagens", title: "Imagens" },
   data: { id: "dados", title: "Dados do empreendimento" },
   location: { id: "localizacao", title: "Localização" },
@@ -143,6 +145,7 @@ function Sections({
   const { data: user } = useCurrentUser();
   const Deals = deals?.Section;
   const seesDeals = Boolean(Deals && user?.workspace?.permissions.includes("customer:read"));
+  const hasUnits = Boolean(user?.development_units_enabled);
   const editorOf = useEditors();
   const { can_manage, id, is_delivery_overdue, missing: fields, zip_code } = development;
 
@@ -171,8 +174,12 @@ function Sections({
   }
   const hasMissing = canWrite && missing.length > 0;
   const editable = (name: SectionName) => ({ ...sections[name], development, editor: editorOf(sections[name].id) });
-  const shown = (["plans", "photos", "data", "location", "description", "notes", "deals", "history", "removal"] as const).filter(
-    (name) => (name !== "notes" || canWrite) && (name !== "deals" || seesDeals) && (name !== "removal" || can_manage),
+  const shown = (["plans", "units", "photos", "data", "location", "description", "notes", "deals", "history", "removal"] as const).filter(
+    (name) =>
+      (name !== "units" || hasUnits) &&
+      (name !== "notes" || canWrite) &&
+      (name !== "deals" || seesDeals) &&
+      (name !== "removal" || can_manage),
   );
 
   return (
@@ -190,6 +197,7 @@ function Sections({
       <SectionJump sections={[...(hasMissing ? [sections.missing] : []), ...shown.map((name) => sections[name])]} />
       {hasMissing && <MissingSection {...sections.missing} missing={missing} what="o empreendimento" />}
       <FloorPlansSection {...sections.plans} development={development} editor={planEditor} listEditor={listEditor} CreateDeal={deals?.Create} send={send} />
+      {hasUnits && <UnitsSection {...sections.units} development={development} />}
       <AlbumSection {...sections.photos} album={developmentAlbum(development)} canWrite={canWrite} />
       <DataSection {...editable("data")} />
       <LocationSection {...editable("location")} />

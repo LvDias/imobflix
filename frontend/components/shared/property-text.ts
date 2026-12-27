@@ -13,6 +13,12 @@ export const propertyStatuses: Record<Schemas["PropertyStatusDto"], Status> = {
   off_market: { label: "Fora do mercado", icon: CircleOff, tone: "muted" },
 };
 
+// Of a unit of a development, as in "Bloco A · Unidade 101". Somebody may type "Torre Sul" as the block.
+export function unitName({ block, number }: Pick<Schemas["UnitDto"], "block" | "number">) {
+  if (!block) return `Unidade ${number}`;
+  return `${/^(bloco|torre)\b/i.test(block) ? block : `Bloco ${block}`} · Unidade ${number}`;
+}
+
 export const guaranteeLabels: Record<Schemas["PropertyGuaranteeDto"], string> = {
   deposit: "Caução",
   guarantor: "Fiador",

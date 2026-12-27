@@ -257,7 +257,8 @@ After "Plantas e preços". Under the title, always: "A situação oficial é a d
 - **A reservation starts in the deal,** where the customer is. The unit says "Para reservar, abra o negócio e escolha esta unidade."
 - "Adicionar unidade": "Bloco ou torre (se tiver)", "Número da unidade", "Andar (se tiver)", "Planta", "Preço só desta unidade (se tiver)". Help of the number: "Não escreva o nome do cliente." Repeated: "Já existe uma unidade com este bloco e número."
 - "Liberar": "Liberar a reserva?", "A unidade volta a ficar disponível aqui. Avise a construtora." "Marcar como vendida": "Marcar a unidade como vendida?", "Vale para venda feita por você ou por outra pessoa." With a reservation in force: "Esta unidade está reservada. Libere a reserva antes de marcar como vendida."
-- "Remover": "Remover a unidade?", "Dá para restaurar em Unidades removidas." Below the list, "Unidades removidas", with "Restaurar".
+- "Remover": "Remover a unidade?", "Dá para restaurar em Unidades removidas." Below the list, "Unidades removidas", with "Restaurar", or "Nenhuma unidade removida."
+- Notices after each one: "Unidade adicionada.", "Unidade salva.", "Conferência de hoje anotada.", "Reserva renovada.", "Reserva liberada.", "Unidade marcada como vendida.", "Venda desfeita.", "Unidade removida.", "Unidade restaurada."
 - "Histórico": day, time, what changed and who; whoever left has no name. A renewal says both ends.
 
 | State | Content |
@@ -279,8 +280,8 @@ After "Plantas e preços". Under the title, always: "A situação oficial é a d
 
 Inside "Imóvel e valores", under the floor plan, only with one linked:
 
-- Without a unit: "Unidade não escolhida." and "Escolher unidade", a sheet with radios of the units of that floor plan, each with its situation, and "Nenhuma": "Salvar". A sold one cannot be chosen.
-- With one: its name, the situation, and by it "Reservar" (available or with a reservation that ended), "Renovar" and "Liberar" (reserved for this deal), or "Reservada para outro negócio." with nothing about it. "Trocar unidade" goes on there.
+- Without a unit: "Unidade não escolhida." and "Escolher unidade", a sheet with radios of the units of that floor plan, each with its situation, and "Nenhuma": "Salvar". A sold one cannot be chosen. A floor plan without units: "Nenhuma unidade nesta planta. Cadastre em Unidades, na página do empreendimento."
+- With one: its name, the situation, and by it "Reservar" (available or with a reservation that ended), "Renovar" and "Liberar" (reserved for this deal), or "Reservada para outro negócio." with nothing about it. "Trocar unidade" goes on there. Removed: "A unidade ligada foi removida."
 - **"Reservar unidade":** "Isto não reserva na construtora. Registre aqui depois que ela confirmar.", "Reservada até": day and time, empty. "Informe o dia e a hora.", "Escolha um dia e uma hora que ainda não passaram." Without the registration of the development, a checkbox: "O registro de incorporação não foi informado. Já conferi com a construtora que a unidade pode ser reservada." **[confirmar]** Toast "Reserva registrada."
 - **"Renovar reserva":** the same field and "Hoje vale até 05/01/2027 às 14:00."
 - Changing the unit of a deal with a reservation: "A reserva da unidade anterior continua até alguém liberar."
@@ -319,7 +320,7 @@ Without a floor plan, the sheet says in its place: "Planta não escolhida. Você
 - **"Tabelas de preços vencendo ou vencidas" (n),** after the authorizations, the first 5: name as link, "Vence em 31/01/2027" or "Venceu em 31/01/2027". From 5 days before the last day; it leaves with a newer list. "Ver empreendimentos" †, or "Ver empreendimentos (mais 4)" †, opens the whole list, which marks only the ones that ended. Loading and failing show nothing.
 - **"Reservas para responder" (n)** (P7b, †), after the price lists, the first 5: name of the unit and of the development as link, "Vence em 05/01/2027 às 14:00", "Venceu em 05/01/2027 às 14:00" or "O negócio desta reserva não está mais aberto." From 24 hours before the end until somebody answers. Never the customer.
 - **Auditoria:** "Empreendimento", "Construtora", "Planta", "Unidade", "Reserva", "Tabela de preços" and "Imagem de empreendimento", also for the image of a floor plan. A new order of the images shows as a change of the development or of the floor plan.
-- **Anonimizar** (P7b, †): "Unidades que saem do negócio (n)", with the name of each unit and of its development, and "Reservas que perdem o negócio: 2." In P7a, no new block. A development is not the person's, and the deal keeps the copied text as today. **Exportar dados** says "Os negócios vão com o empreendimento e a planta." † The developer is not in that file. The private notes of a development never go in it.
+- **Anonimizar** (P7b, †): "Unidades que saem do negócio (n)", with the name of each unit and of its development, and "Reservas que perdem o negócio: 2." In P7a, no new block. A development is not the person's, and the deal keeps the copied text as today. **Exportar dados** says "Os negócios vão com o empreendimento e a planta." †, and in P7b "Os negócios vão com o empreendimento, a planta, a unidade e as reservas deles." † The developer is not in that file. The private notes of a development never go in it.
 
 ## Keyboard and screen readers
 

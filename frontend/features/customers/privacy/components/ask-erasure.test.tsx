@@ -25,7 +25,7 @@ const refuse = (status: number, message: string, field: string | null = null, co
 
 let earlier: ErasureRequest[];
 let sent: string[];
-let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "rentals" | "erased_rental_files" | "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations"> &
+let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "rentals" | "erased_rental_files" | "leaving_units" | "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations"> &
   Partial<Pick<components["schemas"]["AnonymizationPreviewDto"], "properties">>;
 let answer: () => Response;
 let contestUntil: string | null;
@@ -62,7 +62,7 @@ beforeEach(async () => {
   earlier = [];
   sent = [];
   contestUntil = "2027-01-03";
-  kept = { rentals: [], erased_rental_files: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
+  kept = { rentals: [], erased_rental_files: [], leaving_units: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   answer = () => HttpResponse.json({ data: { id: "novo" } }, { status: 201 });
   serveMembers([{ ...member("ana", "Ana Exemplo", true), role: "owner" }, member("caio", "Caio Teste")]);
   server.use(
@@ -121,6 +121,7 @@ it("says that the files of rentals are erased, also as the only thing of a prope
     erased_rental_files: [
       { id: "f1", property_id: "imovel", code: "IM-0002", is_property_removed: false, has_left: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
     ],
+    leaving_units: [],
   };
   open();
   await press("Pedir para apagar");
@@ -366,6 +367,7 @@ const leaving = (): typeof kept => ({
   erased_rental_files: [
     { id: "f1", property_id: "i1", code: "IM-0001", is_property_removed: false, has_left: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
   ],
+  leaving_units: [],
 });
 
 it.each([

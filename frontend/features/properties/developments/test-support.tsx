@@ -1,4 +1,5 @@
 import type { Development, DevelopmentSummary, FloorPlan } from "./api/use-developments";
+import type { Unit } from "./api/use-units";
 
 export const inventado: Development = {
   id: "0193e0a0-0000-7000-8000-0000000000e1",
@@ -72,3 +73,25 @@ export const twoBedrooms: FloorPlan = {
   photos_count: 0,
   price: { price_cents: 59_600_000, down_payment_cents: 6_000_000, installment_cents: 250_000 },
 };
+
+export const unit101: Unit = {
+  id: "0193e0a0-0000-7000-8000-0000000000c1",
+  version: 4,
+  development_id: inventado.id,
+  floor_plan_id: twoBedrooms.id,
+  block: "A",
+  number: "101",
+  floor: "10",
+  price_cents: null,
+  situation: "available",
+  checked_on: "2026-12-27",
+  is_removed: false,
+  reservation: null,
+};
+
+export const reservedUnit = (dealId: string | null, more: Partial<Unit> = {}): Unit => ({
+  ...unit101,
+  situation: "reserved",
+  reservation: { ends_at: "2027-01-05T17:00:00Z", is_deal_open: true, deal_id: dealId },
+  ...more,
+});

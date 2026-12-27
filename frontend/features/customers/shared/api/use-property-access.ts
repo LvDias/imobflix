@@ -19,6 +19,7 @@ export function usePropertyAccess() {
     isOn: Boolean(user?.properties_enabled),
     canRead,
     canReadDevelopments: canRead && Boolean(user?.developments_enabled),
+    canReadUnits: canRead && Boolean(user?.development_units_enabled),
     canWrite: Boolean(user?.can_register_properties),
     seesOnlySome,
   };
