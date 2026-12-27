@@ -35,7 +35,7 @@ async fn a_suspension_closes_only_that_account_and_lifting_it_gives_it_back(pool
     // The two commands of the guide, which send nothing where the last line is not whole.
     let sent: Vec<&str> = GUIDE
         .lines()
-        .filter(|line| line.contains("docker exec -i"))
+        .filter(|line| line.contains("| docker exec -i"))
         .collect();
     assert_eq!(sent.len(), 2);
     for command in sent {

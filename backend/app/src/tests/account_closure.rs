@@ -224,7 +224,7 @@ async fn the_preview_and_a_step_cut_in_the_middle_change_nothing(pool: PgPool) {
     // Where that line is not whole, as with the line ends of Windows, neither command sends anything.
     let sent: Vec<&str> = GUIDE
         .lines()
-        .filter(|line| line.contains("docker exec -i"))
+        .filter(|line| line.contains("| docker exec -i"))
         .collect();
     assert_eq!(sent.len(), 2);
     for command in sent {

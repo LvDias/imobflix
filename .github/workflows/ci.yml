@@ -48,6 +48,9 @@ jobs:
       # A guide may name a commit that exists only after its merge: a mark holds its place, and never reaches main.
       - name: The guides name every commit
         run: "! grep -rn 'SHA_OF_PR_' docs/ops"
+      # An address may carry commands for the shell: the reader types it into `read -r E_MAIL`, never into a command.
+      - name: No guide puts an e-mail inside a command
+        run: "! grep -rnEi --include='*.md' '@example[.]com|<e-?mail>' docs/ops"
       - name: The image of the backup builds
         if: github.event_name == 'pull_request'
         run: git diff --quiet HEAD^1 HEAD -- deploy/backup || docker build deploy/backup

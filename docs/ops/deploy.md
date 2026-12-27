@@ -113,10 +113,18 @@ docker logs <api container> 2>&1 | grep 'settings in force' | tail -n 1
 
 If something is not what the panel should say, read the name of that variable letter by letter. The line does not show the memory nor the processor (`API_MEMORY_LIMIT`, `API_CPUS`), `EASYPANEL_PROXY`, the limits of `FILE_UPLOADS_…`, nor the variables of the backup. With `RUST_LOG` above `info`, it does not come out. This is how much memory the API may use, in bytes: `docker inspect -f '{{.HostConfig.Memory}}' <api container>`. `3g` is 3221225472.
 
-**The id of an account, for `OWN_ACCOUNT_INVITERS`.** On the server, with the e-mail that the owner of the account uses to sign in, in place of `pessoa@example.com`:
+**The id of an account, for `OWN_ACCOUNT_INVITERS`.** On the server, with the e-mail that the owner of the account uses to sign in. **Somebody else chose this e-mail, and an address may carry commands for the server. Never put it inside a command.** Copy this line alone and press Enter. Nothing shows. Then type the e-mail, by hand, and press Enter:
 
 ```
-docker exec -e PGOPTIONS='-c default_transaction_read_only=on' <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 -At -c "SELECT w.id FROM auth.users u JOIN auth.members m ON m.user_id = u.id AND m.role = 'owner' AND m.deleted_at IS NULL JOIN auth.workspaces w ON w.id = m.workspace_id AND w.kind = 'individual' AND w.deleted_at IS NULL WHERE lower(u.email) = lower('pessoa@example.com') AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL"
+read -r E_MAIL
+```
+
+Now this one, changing only `<postgres container>`:
+
+```
+docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 -At -v email="$E_MAIL" <<'SQL'
+SELECT w.id FROM auth.users u JOIN auth.members m ON m.user_id = u.id AND m.role = 'owner' AND m.deleted_at IS NULL JOIN auth.workspaces w ON w.id = m.workspace_id AND w.kind = 'individual' AND w.deleted_at IS NULL WHERE lower(u.email) = lower(:'email') AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL;
+SQL
 ```
 
 It only reads, and shows only the id: copy the whole line to the variable. Nothing at all means that nobody with that e-mail confirmed owns an individual account: check the e-mail letter by letter. Never write a real e-mail or id in this repository, which is public.
