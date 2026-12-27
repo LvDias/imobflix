@@ -128,6 +128,32 @@ async fn a_lost_answer_is_accepted_and_a_change_from_before_is_not(pool: PgPool)
     assert!(events.iter().all(|event| !event.contains("Goiânia")));
 }
 
+/// The mark keeps the search with the agency when its first author leaves.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_search_that_somebody_else_wrote_in_stays_marked(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let ana = actor(Uuid::now_v7(), &[]);
+    let bia = actor(ana.workspace_id(), &[]);
+    let eva = insert_contact(&pool, ana.workspace_id(), "Eva Inventada").await;
+    let steps = [(&ana, false), (&ana, false), (&bia, true), (&ana, true)];
+    for (n, (who, expected)) in (0i16..).zip(steps) {
+        let search = PropertySearch {
+            bedrooms_from: Some(n + 1),
+            ..Default::default()
+        };
+        let version = (n > 0).then_some(i64::from(n));
+        save(&repository, who, &eva, search, version).await.unwrap();
+        let marked =
+            "SELECT has_other_author FROM customers.property_searches WHERE contact_id = $1";
+        let marked: bool = sqlx::query_scalar(marked)
+            .bind(eva.id())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(marked, expected, "step {n}");
+    }
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn two_people_who_write_the_first_search_at_once_never_lose_one_in_silence(pool: PgPool) {
     let repository = repository(&pool).await;

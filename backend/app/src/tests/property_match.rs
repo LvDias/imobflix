@@ -60,10 +60,10 @@ fn a_customer_looks_for_the_same_kinds_that_a_property_has() {
     let searched = customers::SearchedCategory::ALL
         .iter()
         .map(|one| one.as_str());
-    let registered = properties::Category::ALL.iter().map(|one| one.as_str());
+    let registered = ::properties::Category::ALL.iter().map(|one| one.as_str());
     assert_eq!(searched.collect::<Vec<_>>(), registered.collect::<Vec<_>>());
     for purpose in customers::SearchPurpose::ALL {
-        assert!(properties::Purpose::parse(purpose.as_str()).is_some());
+        assert!(::properties::Purpose::parse(purpose.as_str()).is_some());
     }
 }
 

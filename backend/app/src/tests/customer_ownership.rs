@@ -789,7 +789,12 @@ fn customer_routes() -> BTreeSet<String> {
 #[sqlx::test(migrations = false)]
 async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool) {
     let app = app_role_pool(&pool).await;
-    let router = router(app.clone());
+    // Without properties in the agency, what a customer looks for would answer 404 to everybody.
+    let config = AuthConfig {
+        agency_properties_enabled: true,
+        ..auth_config()
+    };
+    let router = properties::configured(&app, config);
     let (_, [ana, bia, caio]) = agency(&pool).await;
     let of_bia = bia.sign_in(&router).await;
     let of_caio = caio.sign_in(&router).await;
@@ -839,6 +844,11 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
             status != 200 || !is_same || ["/api/stages", "/api/lead-forms"].contains(&route),
             "{route} proves nothing"
         );
+    }
+    for path in ["property-search", "matching-properties"] {
+        let uri = format!("/api/contacts/{}/{path}", hidden.contact);
+        let (status, answer) = get_as(&router, &of_bia, &uri).await;
+        assert_eq!(status, 200, "{path} proves nothing: {answer}");
     }
     let me = member_of(&pool, &caio).await;
     let stage = &stages["data"][0]["id"];
@@ -973,7 +983,8 @@ async fn snapshot(pool: &PgPool) -> String {
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.deal_checklist_items t), \
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.contact_documents t), \
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.leads t), \
-         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.ownership_requests t))",
+         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.ownership_requests t), \
+         (SELECT string_agg(t::text, ' ' ORDER BY contact_id) FROM customers.property_searches t))",
     )
     .fetch_one(pool)
     .await

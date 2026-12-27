@@ -406,6 +406,15 @@ async fn merge(
     removed: &Contact,
 ) -> Result<MergeResult, UseCaseError> {
     let author = actor(before.workspace_id(), &[]);
+    merge_as(&author, repository, before, removed).await
+}
+
+async fn merge_as(
+    author: &shared_kernel::Actor,
+    repository: &PostgresPrivacyRepository,
+    before: &Contact,
+    removed: &Contact,
+) -> Result<MergeResult, UseCaseError> {
     let after = before.merged_with(removed)?;
     repository
         .merge(ContactMerge {
@@ -414,9 +423,9 @@ async fn merge(
             after: &after,
             removed,
             author_id: author.user_id(),
-            audit: &|member| contact_merged(&author, before, &after, removed, member),
+            audit: &|member| contact_merged(author, before, &after, removed, member),
             deal_audit: &|before, after| {
-                deal_event(&author, AuditAction::Updated, Some(before), after)
+                deal_event(author, AuditAction::Updated, Some(before), after)
             },
         })
         .await
@@ -2186,6 +2195,62 @@ async fn a_merge_keeps_the_search_of_who_stays_or_takes_the_other_when_there_is_
             .collect();
         assert_eq!(left, expected, "{of_kept:?} {of_removed:?}");
     }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn in_a_merge_only_comprar_never_deletes_a_complete_search(pool: PgPool) {
+    let repository = repository(&pool).await;
+    for (of_kept, of_removed, expected) in [
+        (None, Some("Vai"), (Some("Vai"), "rent", 9)),
+        (Some("Fica"), None, (Some("Fica"), "sale", 3)),
+        (None, None, (None, "sale", 3)),
+    ] {
+        let workspace_id = Uuid::now_v7();
+        let kept = insert_contact(&pool, workspace_id, "Fica").await;
+        let removed = insert_contact(&pool, workspace_id, "Vai").await;
+        for (contact, text, version, purpose) in [
+            (&kept, of_kept, 3, "sale"),
+            (&removed, of_removed, 5, "rent"),
+        ] {
+            searches(&pool, contact, text, version).await;
+            let said = "UPDATE customers.property_searches SET purpose = $2 WHERE contact_id = $1";
+            let said = sqlx::query(said).bind(contact.id()).bind(purpose);
+            said.execute(&pool).await.unwrap();
+        }
+        merge(&repository, &kept, &removed).await.unwrap();
+        let left: Vec<(Uuid, Option<String>, String, i64)> = sqlx::query_as(
+            "SELECT contact_id, districts[1], purpose, version FROM customers.property_searches \
+             WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let (text, purpose, version) = expected;
+        let expected = (kept.id(), text.map(String::from), purpose.into(), version);
+        assert_eq!(left, [expected], "{of_kept:?} {of_removed:?}");
+    }
+}
+
+/// Who merges and recorded it is its only author still.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_search_taken_in_a_merge_by_who_recorded_it_has_no_other_author(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let author = actor(Uuid::now_v7(), &[]);
+    let workspace_id = author.workspace_id();
+    let kept = insert_contact(&pool, workspace_id, "Fica").await;
+    let removed = insert_contact(&pool, workspace_id, "Vai").await;
+    searches(&pool, &removed, Some("Vai"), 5).await;
+    sqlx::query("UPDATE customers.property_searches SET recorded_by_user_id = $1")
+        .bind(author.user_id())
+        .execute(&pool)
+        .await
+        .unwrap();
+    merge_as(&author, &repository, &kept, &removed)
+        .await
+        .unwrap();
+    let left = searches_of(&pool, workspace_id).await;
+    assert_eq!(left, [(kept.id(), vec!["Vai".to_string()], 6, false)]);
 }
 
 #[sqlx::test(migrations = "./migrations")]

@@ -115,7 +115,7 @@ export function PropertySearchForm({
             <TagField
               {...field}
               label="Bairros"
-              help="Digite um bairro e toque em Adicionar."
+              help="Digite um bairro e toque em Adicionar. Escreva o bairro como está no imóvel."
               problemOf={districtProblem}
               error={fieldState.error?.message}
             />

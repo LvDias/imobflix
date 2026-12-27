@@ -109,17 +109,10 @@ pub async fn property_offer(
     row.map(TryInto::try_into).transpose()
 }
 
-/// The available ones that `actor` sees at least in the overview, the last changed first, and how many they are. What a
-/// property does not say never satisfies what was asked for.
-pub async fn wanted_properties(
-    pool: &PgPool,
-    actor: &Actor,
-    wanted: &WantedProperty,
-    page: PageRequest,
-) -> Result<(Vec<PropertyOffer>, u64), UseCaseError> {
-    let seen = Scope::from(actor).seen(Access::Overview);
+/// The parameters are the ones of `bind_wanted`, up to `$11`. No index has the city: the account finds the rows.
+fn found() -> String {
     let price = "CASE $2 WHEN 'sale' THEN p.sale_price_cents WHEN 'rent' THEN p.rent_cents END";
-    let found = format!(
+    format!(
         "FROM properties.properties p WHERE p.workspace_id = $1 AND p.deleted_at IS NULL AND {AVAILABLE} \
          AND ($2::text IS NULL OR p.purpose IN ($2, 'sale_and_rent')) \
          AND ($3::text IS NULL OR p.state = $3) \
@@ -131,34 +124,47 @@ pub async fn wanted_properties(
          AND ($8::bigint IS NULL OR {price} >= $8) \
          AND ($9::bigint IS NULL OR {price} <= $9) AND {}",
         seen_by("p", 10)
-    );
-    let categories: Vec<&str> = wanted.categories.iter().map(|one| one.as_str()).collect();
-    macro_rules! bind_wanted {
-        ($query:expr) => {
-            bind_seen!(
-                $query
-                    .bind(seen.workspace_id)
-                    .bind(wanted.purpose.map(Purpose::as_str))
-                    .bind(&wanted.state)
-                    .bind(&wanted.city)
-                    .bind(&wanted.districts)
-                    .bind(&categories)
-                    .bind(wanted.bedrooms_from)
-                    .bind(wanted.price_from_cents)
-                    .bind(wanted.price_to_cents),
-                seen
-            )
-        };
-    }
+    )
+}
+
+macro_rules! bind_wanted {
+    ($query:expr, $seen:expr, $wanted:expr) => {{
+        let categories: Vec<&str> = $wanted.categories.iter().map(|one| one.as_str()).collect();
+        bind_seen!(
+            $query
+                .bind($seen.workspace_id)
+                .bind($wanted.purpose.map(Purpose::as_str))
+                .bind(&$wanted.state)
+                .bind(&$wanted.city)
+                .bind(&$wanted.districts)
+                .bind(categories)
+                .bind($wanted.bedrooms_from)
+                .bind($wanted.price_from_cents)
+                .bind($wanted.price_to_cents),
+            $seen
+        )
+    }};
+}
+
+/// The available ones that `actor` sees at least in the overview, the last changed first, and how many they are. What a
+/// property does not say never satisfies what was asked for.
+pub async fn wanted_properties(
+    pool: &PgPool,
+    actor: &Actor,
+    wanted: &WantedProperty,
+    page: PageRequest,
+) -> Result<(Vec<PropertyOffer>, u64), UseCaseError> {
+    let seen = Scope::from(actor).seen(Access::Overview);
+    let found = found();
     let total = format!("SELECT count(*) {found}");
-    let total: i64 = bind_wanted!(sqlx::query_scalar(AssertSqlSafe(total)))
+    let total: i64 = bind_wanted!(sqlx::query_scalar(AssertSqlSafe(total)), seen, wanted)
         .fetch_one(pool)
         .await?;
     let sql = format!(
         "SELECT {} {found} ORDER BY p.updated_at DESC, p.id LIMIT $12 OFFSET $13",
         columns()
     );
-    let rows: Vec<OfferRow> = bind_wanted!(sqlx::query_as(AssertSqlSafe(sql)))
+    let rows: Vec<OfferRow> = bind_wanted!(sqlx::query_as(AssertSqlSafe(sql)), seen, wanted)
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(pool)
@@ -166,3 +172,6 @@ pub async fn wanted_properties(
     let offers = rows.into_iter().map(TryInto::try_into);
     Ok((offers.collect::<Result<_, _>>()?, total.unsigned_abs()))
 }
+
+#[cfg(test)]
+mod tests;

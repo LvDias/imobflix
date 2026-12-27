@@ -27,10 +27,7 @@ type Decision = (&'static str, usize, &'static str);
 const DECIDED: [(&str, &[Decision]); 29] = [
     (
         "matches.rs",
-        &[
-            ("property_offer", 1, HIDES),
-            ("wanted_properties", 1, HIDES),
-        ],
+        &[("property_offer", 1, HIDES), ("found", 1, HIDES)],
     ),
     (
         "deal_copies.rs",

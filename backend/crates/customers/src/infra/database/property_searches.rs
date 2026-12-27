@@ -115,8 +115,9 @@ pub async fn insert(
     Ok(inserted.rows_affected() > 0)
 }
 
-/// The caller holds both customers. The kept one stays with its own, and takes the one of the other only when it has
-/// nothing filled. The version passes both, so that no screen open on either saves over it.
+/// The caller holds both customers. The kept one stays with its own, and takes the one of the other only when that one
+/// is more filled: comprar or alugar alone matches nothing, and never deletes a complete one. The version passes both, so
+/// that no screen open on either saves over it.
 pub async fn merge(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -137,18 +138,19 @@ pub async fn merge(
     let (mut of_kept, mut of_removed) = (None, None);
     for row in rows {
         let search: PropertySearch = row.columns.try_into()?;
-        let is_empty = search == PropertySearch::default();
+        let filled = (search.is_filled(), search != PropertySearch::default());
         let side = if row.contact_id == kept {
             &mut of_kept
         } else {
             &mut of_removed
         };
-        *side = Some((row.version, is_empty));
+        *side = Some((row.version, filled));
     }
-    let Some((removed_version, is_removed_empty)) = of_removed else {
+    let Some((removed_version, removed_filled)) = of_removed else {
         return Ok(());
     };
-    let stays = of_kept.is_some_and(|(_, is_empty)| !is_empty) || is_removed_empty;
+    let (kept_version, kept_filled) = of_kept.unwrap_or_default();
+    let stays = kept_filled >= removed_filled;
     let lost = if stays { removed } else { kept };
     sqlx::query(
         "DELETE FROM customers.property_searches WHERE workspace_id = $1 AND contact_id = $2",
@@ -160,7 +162,6 @@ pub async fn merge(
     if stays {
         return Ok(());
     }
-    let kept_version = of_kept.map_or(0, |(version, _)| version);
     sqlx::query(
         "UPDATE customers.property_searches SET contact_id = $3, version = $4, updated_at = $5, \
          has_other_author = has_other_author OR recorded_by_user_id <> $6 \
