@@ -7,7 +7,7 @@ import { auditedNote, revealFailure } from "@/components/shared/sensitive-field"
 import { Button } from "@/components/ui/button";
 import { revealField } from "@/features/customers/shared/api/contact-record";
 import { tooManyReveals } from "@/features/customers/shared/components/identity-fields";
-import { revealKey, type ProtectedNumber } from "./fill-template";
+import type { ProtectedNumber } from "./fill-template";
 
 export function ProtectedNumbers({
   numbers,
@@ -25,17 +25,14 @@ export function ProtectedNumbers({
       </h3>
       <p className="text-sm text-muted-foreground">Mostre só os que vão no texto. {auditedNote}</p>
       <ul className="divide-y">
-        {numbers.map((number) => {
-          const key = revealKey(number.contactId, number.key);
-          return (
-            <NumberRow
-              key={key}
-              number={number}
-              isShown={revealed[key] !== undefined}
-              onChange={(value) => onChange(key, value)}
-            />
-          );
-        })}
+        {numbers.map((number) => (
+          <NumberRow
+            key={number.id}
+            number={number}
+            isShown={revealed[number.id] !== undefined}
+            onChange={(value) => onChange(number.id, value)}
+          />
+        ))}
       </ul>
     </section>
   );

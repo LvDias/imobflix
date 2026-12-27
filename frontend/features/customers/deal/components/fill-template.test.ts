@@ -95,20 +95,26 @@ describe("protected numbers", () => {
 
   it("stay blank and marked until each one is shown", () => {
     expect(fill(text)).toBe("________ [não mostrado: CPF de Bia Inventada] ________ [não mostrado: RG de Bia Inventada]");
-    const revealed = { [revealKey(bia.contact_id, "cpf")]: "52998224725" };
+    const revealed = { [revealKey(contactOf(buyer), "cpf")]: "52998224725" };
     expect(fill(text, { revealed })).toBe("529.982.247-25 ________ [não mostrado: RG de Bia Inventada]");
     expect(fillTemplate(text, filling({ revealed }))[0].is).toBe("revealed");
+  });
+
+  it("hide again when the customer changed after they were shown", () => {
+    const revealed = { [revealKey(contactOf(buyer), "cpf")]: "52998224725" };
+    const contacts = new Map([[bia.contact_id, contactOf(buyer, { version: biaContact.version + 1 })]]);
+    expect(fill("{cpf_comprador}", { revealed, contacts })).toBe("________ [não mostrado: CPF de Bia Inventada]");
   });
 
   it("are asked once for each customer, with the name of the document of a company", () => {
     const contacts = new Map([[bia.contact_id, contactOf(buyer, { document: { type: "cnpj", ending: "81" }, rg: null })]]);
     expect(numbersToReveal(`${text} {cpf_comprador}`, filling({ contacts }))).toEqual([
-      { contactId: bia.contact_id, key: "cpf", label: "CNPJ de Bia Inventada" },
+      { id: revealKey(contactOf(buyer), "cpf"), contactId: bia.contact_id, key: "cpf", label: "CNPJ de Bia Inventada" },
     ]);
   });
 
   it("are neither offered nor filled without the permission", () => {
-    const revealed = { [revealKey(bia.contact_id, "cpf")]: "52998224725" };
+    const revealed = { [revealKey(contactOf(buyer), "cpf")]: "52998224725" };
     expect(fill("{cpf_comprador}", { canSeeDocuments: false, revealed })).toBe("________ [sem acesso: CPF de Bia Inventada]");
     expect(numbersToReveal(text, filling({ canSeeDocuments: false }))).toEqual([]);
   });
