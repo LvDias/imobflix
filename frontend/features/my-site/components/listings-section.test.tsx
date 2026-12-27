@@ -9,7 +9,7 @@ import { staleVersion } from "@/components/shared/messages";
 import { flat } from "@/features/properties/shared/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
-import { useMySite } from "../api/use-my-site";
+import { photosLast, useMySite } from "../api/use-my-site";
 import { ListingsSection } from "./listings-section";
 import { draft, listing, page, refuse, renderPanel, serveSite, takenOff } from "./test-support";
 
@@ -167,6 +167,27 @@ describe("checking the texts", () => {
     expect(sent[0].body).toMatchObject({ version: 3, description: "Sol da manhã." });
     await click("Recarregar", sheet);
     await waitFor(() => expect(sheet.getByRole("textbox", { name: "Descrição no site" })).toHaveValue("Texto de outro aparelho."));
+  });
+
+  it("reads the addresses of the photos again on coming back to the tab only after they ended", async () => {
+    let reads = 0;
+    open({ chosen: [listing()], checking: listing().property_id });
+    server.use(
+      http.get("*/api/site/listings/:id", () => {
+        reads += 1;
+        const photos = draft().photos.map((photo) => ({ ...photo, images: [{ ...photo.images[0], url: `https://arquivos.exemplo/leitura-${reads}` }] }));
+        return HttpResponse.json({ data: draft({ photos }) });
+      }),
+    );
+    const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    const image = await sheet.findByRole("img", { name: "Foto 1 de 2" });
+    const comeBack = () => act(async () => void fireEvent(document, new Event("visibilitychange", { bubbles: true })));
+    await comeBack();
+    expect(reads).toBe(1);
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + photosLast + 1);
+    onTestFinished(() => now.mockRestore());
+    await comeBack();
+    await waitFor(() => expect(image).toHaveAttribute("src", "https://arquivos.exemplo/leitura-2"));
   });
 
   it("shows what was found, asks for the check again, and accepts only the same texts", async () => {

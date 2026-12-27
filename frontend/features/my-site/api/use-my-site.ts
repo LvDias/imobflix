@@ -112,6 +112,8 @@ export const useListingDraft = (id: string) =>
     staleTime: Infinity,
     gcTime: 0,
     refetchInterval: photosLast,
+    // The interval stops in a tab left behind, and the addresses do not wait for it.
+    refetchOnWindowFocus: ({ state }) => (Date.now() - state.dataUpdatedAt > photosLast ? "always" : false),
   });
 
 export const useListedProperty = (id: string) =>
