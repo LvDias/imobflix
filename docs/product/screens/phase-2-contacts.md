@@ -121,6 +121,7 @@ R1a of `../referral-and-reviews.md`, criteria 1 to 14. Both rows are there only 
 - When it applies: "Este imóvel já estava cadastrado em {data}." †.
 - "O histórico do imóvel guarda quem trocou e quando, sem os nomes." †, "O histórico do imóvel guarda quem removeu e quando, sem o nome de quem indicou." † and, going back to valid, "A situação volta a vir do imóvel, e o motivo de não valer é apagado." †.
 - Refused: "Esta pessoa é proprietária do imóvel. Escolha outra." † under the search, and "Este cliente é quem indicou o imóvel. Remova a indicação antes." † in "Adicionar proprietário".
+- "Remover indicação" has no "Motivo" when who referred is "Pessoa removida".
 - Who may not change the owners reads it without the buttons.
 - "Histórico": "Indicação" † in the list of what changed, and "Motivo: {texto}" † below.
 
