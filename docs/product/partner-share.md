@@ -42,7 +42,7 @@ Not chosen: taking the share out of the income (the statement would not match, a
 8. In Lançamentos the expense shows where it comes from. Only its category, subcategory and note change there: the amount, the date, the account and the situation change in the commission.
 9. A commission without a partner, also every one recorded before, keeps the same entries and the same numbers.
 10. When the deal is reopened: with nothing received and nothing passed on, the share is cancelled with the installments. With something passed on, or received, nothing changes and the commission goes to Pendências, which says the reason.
-11. In Pendências, and after it is resolved, the share can still be changed, passed on, undone or removed. In a commission that the reopening closed, the partner can only be removed.
+11. In Pendências, and after it is resolved, the share can still be changed, passed on, undone or removed. While something received or passed on of it is still in the book, the next commission of the same deal warns about it. In a commission that the reopening closed, the partner can only be removed.
 12. Only who opens the book sees or changes any of it. For the others it answers 404, as the commission does.
 13. Two people changing at once: the second gets 409, sees the commission as it is now, and nothing is half saved. Who lost an answer and tries again gets a success, and nothing is recorded twice.
 14. The audit says who recorded, changed, passed on, undid or removed, with the amounts. Of the partner it says only which data changed, never the name nor the CRECI.

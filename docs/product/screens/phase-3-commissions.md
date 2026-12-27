@@ -47,7 +47,7 @@ A deal reopened **after some of the commission was already received, or with an 
 - With `passed_on`, nothing was received and the partner already was paid: "Negócio reaberto depois do repasse ao parceiro" †.
 - "Ver lançamentos" opens the entries of this commission, where each can be cancelled or changed.
 - "Marcar como resolvida": `ConfirmDialog` (not destructive) "Marcar como resolvida?", "Os lançamentos ficam como estão agora.", "Marcar como resolvida". Toast "Pendência resolvida."
-- The same deal closed again shows a new commission in A revisar, even while this one is pending: "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Lançamentos e confirme aqui só o que falta receber." †, on the card and again in the sheet "Revisar comissão". It goes on after "Marcar como resolvida", while a settled entry of that commission is in the book: so it points to Lançamentos, and not to Pendências.
+- The same deal closed again shows a new commission in A revisar, even while this one is pending: "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Lançamentos e confirme aqui só o que falta receber." †, on the card and again in the sheet "Revisar comissão". It goes on after "Marcar como resolvida", while a settled entry of that commission, received or passed on to the partner, is in the book: so it points to Lançamentos, and not to Pendências.
 
 ## Confirmed
 

@@ -4,7 +4,7 @@ use time::macros::date;
 use super::*;
 use crate::application::usecases::commission::review::ReviewStep;
 use crate::application::usecases::commission::scene::{Scene, closed_deal, field, status};
-use crate::enterprise::entities::ShareInput;
+use crate::enterprise::entities::{ClosedDeal, ShareInput};
 use crate::enterprise::value_objects::{Amount, CommissionIssue, CommissionStatus};
 
 fn partner(share: ShareInput) -> PartnerData {
@@ -283,7 +283,15 @@ async fn a_reopened_deal_cancels_a_waiting_share_and_keeps_one_passed_on() {
             assert_eq!(record.issue, Some(CommissionIssue::PassedOn));
             assert_eq!(scene.totals(), before);
             scene.review(id, ReviewStep::Resolve).await.unwrap();
+            let again = ClosedDeal {
+                closing_id: Uuid::now_v7(),
+                ..deal
+            };
+            scene.close(&again).await;
+            let waiting = scene.list_to_review().await;
+            assert!(waiting[0].has_other_issue, "the share is still in the book");
             scene.partner(id, PartnerStep::UndoPassing).await.unwrap();
+            assert!(!scene.list_to_review().await[0].has_other_issue);
         } else {
             assert_eq!(record.status, CommissionStatus::Reopened);
             assert_eq!(scene.totals(), (0, 0));
