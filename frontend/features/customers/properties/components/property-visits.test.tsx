@@ -58,18 +58,21 @@ beforeEach(() => {
 
 it("counts the visits that happened and their customers, apart from the scheduled ones", async () => {
   const inDeal = visit("terceira", { id: "caio", name: "Caio Inventado", access: "deal" });
+  const erased = visit("quarta", { id: "eva", name: "Pessoa removida", is_removed: true });
   answers = {
     scheduled: { data: [visit("marcada", { id: "rui", name: "Rui Inventado" })], customers: 1 },
-    happened: { data: [visit("primeira", bia), visit("segunda", bia), inDeal], customers: 2 },
+    happened: { data: [visit("primeira", bia), visit("segunda", bia), inDeal, erased], customers: 3 },
   };
   open();
   const shown = await block();
-  expect(await shown.findByText("3 visitas, de 2 clientes.")).toBeInTheDocument();
+  expect(await shown.findByText("4 visitas, de 3 clientes.")).toBeInTheDocument();
   expect(await shown.findByRole("button", { name: "Concluir: Visita: Casa Exemplo" })).toBeInTheDocument();
   expect(shown.getAllByRole("link", { name: "Bia Inventada" })).toHaveLength(2);
-  expect(shown.getAllByText("10/01/2026 às 10:00").length).toBeGreaterThanOrEqual(3);
+  expect(shown.getAllByText("10/01/2026 às 10:00").length).toBeGreaterThanOrEqual(4);
   expect(shown.queryByRole("link", { name: "Caio Inventado" })).not.toBeInTheDocument();
   expect(shown.getByText("Caio Inventado")).toBeInTheDocument();
+  expect(shown.queryByRole("link", { name: "Pessoa removida" })).not.toBeInTheDocument();
+  expect(shown.getByText("Pessoa removida")).toBeInTheDocument();
   expect(shown.getByText(note)).toBeInTheDocument();
 });
 

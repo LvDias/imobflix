@@ -210,7 +210,7 @@ export function PropertiesPage({ lateRents }: { lateRents?: React.ReactNode }) {
                   variant="outline"
                   className="h-11 md:h-9"
                   onClick={() => {
-                    void address.goTo(1);
+                    address.goTo(1);
                     headingRef.current?.focus();
                   }}
                 >
@@ -231,7 +231,7 @@ export function PropertiesPage({ lateRents }: { lateRents?: React.ReactNode }) {
                   totalPages={totalPages}
                   total={total}
                   onPageChange={(next) => {
-                    void address.goTo(next);
+                    address.goTo(next);
                     headingRef.current?.focus();
                   }}
                 />

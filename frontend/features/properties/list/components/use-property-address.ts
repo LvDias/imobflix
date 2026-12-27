@@ -69,6 +69,8 @@ export function usePropertyAddress() {
   const [address, setAddress] = useQueryStates(parsers);
   // What cannot be in the address of the page stays only here.
   const [hiddenSearch, setHiddenSearch] = useState("");
+  // Its page too, or going back would show that page of all the properties. It is of these filters and this order only.
+  const [hiddenPage, setHiddenPage] = useState({ number: 1, of: "" });
   // The page stays hidden after leaving: a link that brings its own filters must not find this search.
   useEffect(() => () => setHiddenSearch(""), []);
   const places = usePlaces();
@@ -116,6 +118,7 @@ export function usePropertyAddress() {
     bedrooms_from: quartos ?? undefined,
     sort: ordem === "updated" ? undefined : ordem,
   };
+  const listed = JSON.stringify(filters);
   const chosen = [
     finalidade,
     situacao,
@@ -133,7 +136,7 @@ export function usePropertyAddress() {
 
   return {
     values: { finalidade, situacao, autorizacao, de_quem, captador, repetido, chegada, categoria, cidade, bairro, de, ate, quartos, ordem },
-    page: Math.max(1, address.pagina),
+    page: hiddenSearch ? (hiddenPage.of === listed ? hiddenPage.number : 1) : Math.max(1, address.pagina),
     isAdding: address.novo !== null,
     places,
     captors,
@@ -149,6 +152,7 @@ export function usePropertyAddress() {
     applySearch(text: string) {
       const hidden = searchesOwners || staysOutOfAddress(text);
       setHiddenSearch(hidden ? text : "");
+      setHiddenPage({ number: 1, of: "" });
       void setAddress({ busca: hidden ? null : text || null, pagina: null });
     },
     clearChoices: () => setAddress(noChoices),
@@ -156,7 +160,10 @@ export function usePropertyAddress() {
       setHiddenSearch("");
       return setAddress({ ...noChoices, busca: null });
     },
-    goTo: (page: number) => setAddress({ pagina: page === 1 ? null : page }, { history: "push" }),
+    goTo(page: number) {
+      if (hiddenSearch) setHiddenPage({ number: page, of: listed });
+      else void setAddress({ pagina: page === 1 ? null : page }, { history: "push" });
+    },
     setAdding: (adding: boolean) => setAddress({ novo: adding ? "1" : null }),
   };
 }
