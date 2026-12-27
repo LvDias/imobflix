@@ -8,6 +8,7 @@ import type { z } from "zod";
 import { businessDate, isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
+import { useFormSteps } from "@/components/shared/form-steps";
 import { formatMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
@@ -45,6 +46,11 @@ type Form = UseFormReturn<Input, unknown, ChargeFields>;
 
 const mainFields = ["name", "amount", "frequency", "month", "due_day", "notice_day", "category"] as const;
 const detailFields = ["subcategory", "payment_method", "card", "responsible", "paid_until", "notify"] as const;
+
+const fieldsOfSteps = [
+  ["name", "amount", "category"],
+  ["frequency", "month", "due_day", "notice_day", ...detailFields],
+] as const;
 
 const months = Array.from({ length: 12 }, (_, index) => ({
   value: String(index + 1),
@@ -105,6 +111,7 @@ function Fields({
       notify: charge?.notify ?? true,
     },
   });
+  const steps = useFormSteps(form, fieldsOfSteps);
   const { isDirty } = useFormState({ control: form.control });
   const detailsRef = useRef<FoldedHandle>(null);
   const outdatedId = useId();
@@ -152,6 +159,10 @@ function Fields({
       >
         {(control) => <MoneyField {...control} {...form.register("amount")} />}
       </FormField>
+    </>
+  );
+  const schedule = (
+    <>
       <Controller
         control={form.control}
         name="frequency"
@@ -186,18 +197,20 @@ function Fields({
           numeric
         />
       </div>
-      <SelectField
-        form={form}
-        name="category"
-        label="Categoria"
-        help={removed(categories, charge?.category)}
-        options={optionsOf(categories)}
-        onChange={(id) => {
-          const chosen = form.getValues("subcategory");
-          if (!fitting(id).some((subcategory) => subcategory.id === chosen)) form.setValue("subcategory", "");
-        }}
-      />
     </>
+  );
+  const categoryField = (
+    <SelectField
+      form={form}
+      name="category"
+      label="Categoria"
+      help={removed(categories, charge?.category)}
+      options={optionsOf(categories)}
+      onChange={(id) => {
+        const chosen = form.getValues("subcategory");
+        if (!fitting(id).some((subcategory) => subcategory.id === chosen)) form.setValue("subcategory", "");
+      }}
+    />
   );
   const details = (
     <>
@@ -250,6 +263,37 @@ function Fields({
       <NotifyField form={form} />
     </>
   );
+  const bill = (
+    <>
+      {main}
+      {categoryField}
+    </>
+  );
+  const dates = (
+    <>
+      {schedule}
+      <Folded
+        ref={detailsRef}
+        form={form}
+        names={detailFields}
+        label={() => (
+          <span className="min-w-0 flex-1 wrap-anywhere">
+            <span className="block font-semibold">Mais detalhes</span>{" "}
+            <FilledDetails form={form} catalog={catalog} responsibles={responsibles} />
+          </span>
+        )}
+      >
+        {details}
+      </Folded>
+      <NextDates
+        form={form}
+        onPaidUntil={() => {
+          detailsRef.current?.open();
+          form.setFocus("paid_until");
+        }}
+      />
+    </>
+  );
 
   return (
     <RecordForm
@@ -259,11 +303,22 @@ function Fields({
         charge ? updateCharge(charge, fields) : registerCharge(bookId, { ...fields, action_id: actionId(fields) })
       }
       done="Cobrança salva."
+      steps={
+        charge
+          ? undefined
+          : {
+              control: steps,
+              items: [
+                { title: "A conta", content: bill },
+                { title: "Vencimento e aviso", content: dates },
+              ],
+            }
+      }
       blockedBy={isOutdated ? outdatedId : undefined}
       headingRef={headingRef}
       onClose={onClose}
     >
-      {charge ? (
+      {charge && (
         <SavedCharge
           charge={charge}
           unsaved={isDirty}
@@ -295,34 +350,12 @@ function Fields({
             )}
           >
             {main}
+            {schedule}
+            {categoryField}
             {details}
             <NextDates form={form} charge={charge} />
           </Folded>
         </SavedCharge>
-      ) : (
-        <>
-          {main}
-          <Folded
-            ref={detailsRef}
-            form={form}
-            names={detailFields}
-            label={() => (
-              <span className="min-w-0 flex-1 wrap-anywhere">
-                <span className="block font-semibold">Mais detalhes</span>{" "}
-                <FilledDetails form={form} catalog={catalog} responsibles={responsibles} />
-              </span>
-            )}
-          >
-            {details}
-          </Folded>
-          <NextDates
-            form={form}
-            onPaidUntil={() => {
-              detailsRef.current?.open();
-              form.setFocus("paid_until");
-            }}
-          />
-        </>
       )}
     </RecordForm>
   );

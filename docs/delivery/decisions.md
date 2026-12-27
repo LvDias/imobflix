@@ -2,6 +2,16 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-27 — Reminders of the agenda
+
+**Asked by Luan:** the agenda sends notifications with sound. **Assumed while writing `docs/product/reminders.md`; Luan may revisit:**
+
+- **Off on each device until the person turns it on.** Why: the browser only lets a page sound after a touch, and so nothing new is read for who does not want it.
+- **10 minutes before and at the hour, and up to 30 minutes late.** Nothing for a follow-up without an hour: "Para hoje" already is that notice.
+- **The sound is made in the browser,** with two notes and no file, so there is no licence to keep.
+- **Every tab shows the notice and one makes the sound.** Why: a notice only in a hidden tab would not be seen.
+- **A tab left open reads the list every 5 minutes,** so its session counts as in use. It still ends 90 days after the sign-in.
+
 ## 2026-12-27 — The fee of the rentals goes to Financeiro through a review
 
 **Decided by the product owner:** P4c2 of `rentals-monthly.md` may be built, and comes switched off (`RENTAL_FEES_ENABLED`) until he approves it. P4c3 waits.
@@ -11,6 +21,18 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **What was recorded with the switch off never goes to a review.** Why: the screens told the person to type that fee by hand, so it would enter twice.
 - **While a fee of a rental is in the book with a wrong amount, no other of that rental is confirmed.** Why: a receipt removed and recorded again is another record, and without this the same month would have two entries. The cost: one more step before the next fee.
 - **After a complete return from a backup, every review of today is asked for again.** Why: the months stay as today and the finance goes back, so a fee would be lost in silence, or stay with an old amount.
+
+## 2026-12-27 — "Melhorar com IA" in the texts of the profile
+
+**Decided by the product owner:** a button with a glitter icon beside "Apresentação" and "Experiência", which sends the text to Claude with the key of EasyPanel and improves it.
+
+**Decided while building; reversible:**
+
+- **It works with the chat turned off by the owner, and without the acceptance of the chat.** Why: only the text that the person typed goes, when they ask, and nothing is read from the records. The notice stays beside the button. The cost: turning the chat off does not turn this off; only the server does, by the key or by the list of accounts.
+- **No variable of its own.** The five of the chat turn on both, for the same accounts.
+- **Each use counts as one of the 30 messages of the day, and in the same ceilings.** Why: one count needs no new table, and the spend is the same money.
+- **A text with a valid CPF or CNPJ is refused, not masked.** Why: a mask would end in the public presentation.
+- **What is typed while the AI writes wins, and the answer is dropped,** although it was charged.
 
 ## 2026-12-25 — Migrations over a database with data
 
@@ -1296,7 +1318,7 @@ Decided by the Maestro; the product owner may review it:
 - **Three columns in `customers.follow_ups`, and not a table of visits.** Why: access, hand-over, merge, erasure, departure, restore and the agenda already work for follow-ups, and a visit needs the same in all of them. A page or a version from before it still shows "Visita: {lugar}". The cost: a visit has one property and no list of its own.
 - **The hour is required, cancelling keeps a trace, and only a visit that happened is of the kind "Visita" in the timeline.** "Aconteceu" waits for the day of the visit.
 - **The switch stops only new visits.** Why: shown as plain follow-ups, the ones already scheduled would lose the property and the note in an edit or in "Remover" and "Desfazer".
-- **No reminder, external calendar or route.** The brief does not ask for them.
+- **No external calendar or route.** The brief does not ask for them. The reminder came later: "Reminders of the agenda", above.
 
 ## 2026-12-27 — A proposal with a state is the record "Proposta" with three more facts
 
@@ -1326,3 +1348,22 @@ Decided by the Maestro, over `creci-review.md`; the product owner may review it.
 - **The area is a router apart, and answers 404 to everybody else,** also to a write from another site and with the database down.
 - **The team receives both photos as bytes and without their metadata,** never by a link.
 - **The catalogue between brokers is out of this build.**
+
+## 2026-12-27 — The calendar of the Agenda
+
+**Asked by the product owner:** an agenda that works like Google Calendar. **Assumed while writing it (`docs/product/screens/phase-2-agenda.md`, "Calendar"); Luan may revisit:**
+
+- **The calendar is the first thing in Agenda, and the lists stay beside it.** The links that promise a list open the list.
+- **An event has no duration.** Follow-ups and visits have no end in the database, and drawing one hour would say something that nobody typed. The cost: two visits that overlap in real life only show it when their hours are close.
+- **Completed ones show in the calendar, crossed out,** so that a past week is not empty. The outcome of a visit stays in the timeline.
+- **The colour says only the state,** as in the design system. The kind is told by icon and text.
+- **Changing the date by dragging, repetition and other calendars are left for later.**
+- **No index.** A period reads every follow-up of the account by the index of the customers, completed ones included. Look at it again when an account has tens of thousands.
+
+## 2026-12-27 — What is finished comes on by itself
+
+Decided by the product owner: he does not want a finished screen to arrive hidden and wait for a variable in the panel.
+
+- **The default in `deploy/compose.prod.yml` is `true` for what is finished** and passed the tests. The variable stays only to turn one off in a hurry, with `false`.
+- **Still off, because this version does not let them work or they need an answer first:** agencies and the departure of a broker, the public sites, the check of the CRECI, new terms, what erases by a term, and what needs a key of another company.
+- **A new switch is born with this default** when its function is finished in the same pull request.

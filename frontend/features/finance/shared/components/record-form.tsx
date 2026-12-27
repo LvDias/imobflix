@@ -16,6 +16,7 @@ import {
   useSheetRefused,
   useUnconfirmedText,
 } from "@/components/shared/form-sheet";
+import { FormSteps, type FormStep, type FormStepsControl } from "@/components/shared/form-steps";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { dropDoubt, lastingNotice, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { useLateSubmit } from "@/components/shared/late-submit";
@@ -78,6 +79,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   arriving = [],
   blockedBy,
   removal,
+  steps,
   headingRef,
   onClose,
   onSaved = onClose,
@@ -98,10 +100,12 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   // The id of the text that says why nothing here can be saved any more.
   blockedBy?: string;
   removal?: Removal<Removed>;
+  // In place of `children`, only to register: with them go neither `removal` nor `blockedBy`.
+  steps?: { control: FormStepsControl; items: FormStep[] };
   headingRef: HeadingRef;
   onClose: () => void;
   onSaved?: (saved: Saved) => void;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   const client = useQueryClient();
   const element = useRef<HTMLFormElement>(null);
@@ -209,7 +213,12 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
         if (place !== "shown") toast.error(failure.message, { description: describe(place) });
         return;
       }
-      if (showFieldFailure(form, failure, fieldNames)) save.reset();
+      if (showFieldFailure(form, failure, fieldNames)) {
+        save.reset();
+        // Also on a page left behind: whoever comes back would find another step, with nothing said.
+        const place = placeOf();
+        if (place === "shown" || place === "hidden") steps?.control.showProblem();
+      }
       return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved }, failure);
     }
     doubts.current.save = undefined;
@@ -243,10 +252,22 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
 
   const waitForLists = (errors: FieldErrors<Input>) => {
     if (Object.keys(errors).every((name) => arriving.some((late) => late === name))) wait();
+    else steps?.control.showProblem();
   };
+  const submit = () => form.handleSubmit(send, waitForLists)();
 
   return (
-    <form ref={element} noValidate method="post" onSubmit={(event) => void form.handleSubmit(send, waitForLists)(event)} className="space-y-6" {...giveUpProps}>
+    <form
+      ref={element}
+      noValidate
+      method="post"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void (steps ? steps.control.submit(submit) : submit());
+      }}
+      className="space-y-6"
+      {...giveUpProps}
+    >
       {error && (
         <WriteFailure
           error={error}
@@ -280,15 +301,26 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
           </ConfirmDialog>
         </div>
       )}
-      <FormSheetFooter
-        dirty={isDirty}
-        pending={saving || removing || waiting || reloading.isPending || Boolean(blockedBy)}
-        isChecking={(reloading.isPending || Boolean(blockedBy)) && !saving && !removing}
-        pendingLabel={removing || ((reloading.isPending || blockedBy) && !saving) ? (saveLabel ?? "Salvar") : undefined}
-        describedBy={blockedBy}
-      >
-        {saveLabel}
-      </FormSheetFooter>
+      {steps ? (
+        <FormSteps
+          control={steps.control}
+          steps={steps.items}
+          dirty={isDirty}
+          pending={saving || waiting}
+          saveLabel={saveLabel}
+          onSave={() => void submit()}
+        />
+      ) : (
+        <FormSheetFooter
+          dirty={isDirty}
+          pending={saving || removing || waiting || reloading.isPending || Boolean(blockedBy)}
+          isChecking={(reloading.isPending || Boolean(blockedBy)) && !saving && !removing}
+          pendingLabel={removing || ((reloading.isPending || blockedBy) && !saving) ? (saveLabel ?? "Salvar") : undefined}
+          describedBy={blockedBy}
+        >
+          {saveLabel}
+        </FormSheetFooter>
+      )}
     </form>
   );
 }

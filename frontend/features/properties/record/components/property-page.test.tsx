@@ -1129,6 +1129,19 @@ describe("features, location and texts", () => {
     expect(sent[0].body).not.toHaveProperty("condominium_name");
   });
 
+  it.each([
+    ["closed while there is none", [], "false", "Nada ainda"],
+    ["open when there is any", ["A 200 m do parque"], "true", ""],
+  ])("starts the reference points %s", async (_, reference_points, isOpen, says) => {
+    open({ reference_points });
+    const dialog = await edit("Localização");
+    const row = within(dialog).getByRole("button", { name: "Pontos de referência (opcional)" });
+    expect(row).toHaveAttribute("aria-expanded", isOpen);
+    expect(row).toHaveAccessibleDescription(says);
+    if (isOpen === "false") await userEvent.click(row);
+    expect(within(dialog).getByRole("textbox", { name: "Ponto 1" })).toHaveValue(reference_points[0] ?? "");
+  });
+
   it("warns about a price in the description without blocking", async () => {
     open();
     const dialog = await edit("Descrição");

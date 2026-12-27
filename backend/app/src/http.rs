@@ -146,6 +146,7 @@ fn asking(pool: PgPool, auth: &AuthContext, chat: Option<Chat>, api: Router) -> 
     let Some(Chat {
         config,
         model,
+        improver,
         stopping,
         ..
     }) = chat
@@ -160,6 +161,7 @@ fn asking(pool: PgPool, auth: &AuthContext, chat: Option<Chat>, api: Router) -> 
             api: Router::new().nest("/api", api),
         }),
         model,
+        improver,
         stopping,
     )
 }

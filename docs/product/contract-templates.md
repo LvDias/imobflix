@@ -28,7 +28,7 @@ First slice. Screen texts marked † were not read by the owner yet; legal doubt
 5. **Two people editing.** `PUT` carries the version that was read. Another version answers 409, and nothing is saved over what the other person wrote.
 6. **Lost answer.** `POST` carries `action_id`: the same one answers what was already saved, without a second template, also when two arrive together. `PUT` with an old version and exactly what is already saved answers 200, without a new version or a new audit record.
 7. **Audit.** Creating, changing and removing write one record each, `contract_template`, with the kind, and only *that* the name and the text changed. Never the name or the text. Filling, copying and printing are not recorded. Reading a CPF or an RG is, by the reveal that already exists.
-8. **Switch.** With `CONTRACT_TEMPLATES_ENABLED` off, the default, the routes answer 404, `/api/me` says `contract_templates_enabled: false`, and nothing shows in Configurações nor in the deal. What was saved stays.
+8. **Switch.** With `CONTRACT_TEMPLATES_ENABLED` off (in production it comes on), the routes answer 404, `/api/me` says `contract_templates_enabled: false`, and nothing shows in Configurações nor in the deal. What was saved stays.
 9. Only the web reaches these routes: the chat and any other channel are refused, as in every route that `channel_routes.rs` does not open.
 
 ### Configurações → Modelos de contrato †

@@ -1,5 +1,6 @@
 import { useQuery, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { dropLeftBehind } from "@/components/shared/drop-left-behind";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/lib/api/answer";
 import { api } from "@/lib/api/client";
 import type { paths } from "@/lib/api/schema";
@@ -36,6 +37,21 @@ export function useCreditCards(bookId: string | undefined) {
     networkMode: "always",
     retry: false,
   });
+}
+
+// Both with the key and the answer of the screens that own them.
+export function useCategories(bookId: string | undefined) {
+  return useQuery({
+    ...keptForReturn,
+    queryKey: ["finance", bookId, "catalog"],
+    queryFn: () => answer(api.GET("/api/finance/books/{book_id}/catalog", { params: { path: { book_id: bookId ?? "" } } })),
+    select: ({ categories }) => categories,
+    enabled: Boolean(bookId),
+  });
+}
+
+export function useStages(enabled: boolean) {
+  return useQuery({ ...keptForReturn, queryKey: ["customers", "stages"], queryFn: () => answer(api.GET("/api/stages")), enabled });
 }
 
 // Read when the page opens and when the person asks. Nothing outlives the page: what was allowed then may not be now.

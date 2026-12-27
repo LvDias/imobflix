@@ -1155,6 +1155,106 @@
         }
       }
     },
+    "/api/assistant/text-improvements": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "improveText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImproveTextBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The same text, clearer and correct, up to 2,000 characters. Nothing is saved. It does not ask for the chat to be on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovedTextResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "answer_refused: the model refused this text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body, or the text has a CPF or a CNPJ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "daily_limit_reached or monthly_limit_reached, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "No whole text came",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-records": {
       "get": {
         "tags": [
@@ -2412,11 +2512,29 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "From today to 30 days ahead, the nearest first. February 29 is on the 28th in common years",
+            "description": "From today to 30 days ahead, or from and to, both or none and at most 42 days. The nearest first. February 29 is on the 28th in common years",
             "content": {
               "application/json": {
                 "schema": {
@@ -21528,7 +21646,7 @@
         "tags": [
           "follow_up"
         ],
-        "description": "Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first",
+        "description": "Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first. With from and to, both or none and at most 42 days, only those of these days, and the completed ones too",
         "operationId": "listFollowUps",
         "parameters": [
           {
@@ -21589,6 +21707,24 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           }
         ],
@@ -51605,6 +51741,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "is_completed": {
+            "type": "boolean",
+            "description": "Only when true: in the list of a period, one that was already completed."
+          },
           "visit": {
             "oneOf": [
               {
@@ -52035,6 +52175,51 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ImproveTextBody": {
+        "type": "object",
+        "required": [
+          "field",
+          "text"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/ImprovedFieldDto"
+          },
+          "text": {
+            "type": "string",
+            "description": "Up to 2,000 characters"
+          }
+        }
+      },
+      "ImprovedFieldDto": {
+        "type": "string",
+        "enum": [
+          "presentation",
+          "experience"
+        ]
+      },
+      "ImprovedTextDto": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ImprovedTextResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ImprovedTextDto"
           }
         }
       },

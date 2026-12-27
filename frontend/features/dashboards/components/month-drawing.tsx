@@ -2,7 +2,7 @@ import { Area, Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "rec
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip } from "@/components/ui/chart";
 import type { Numbers } from "../api/use-dashboard";
 import type { Chart } from "../catalog";
-import type { Unit } from "../texts";
+import { isAlone, type Unit } from "../texts";
 import { Amount } from "./amount";
 
 const short = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
@@ -76,9 +76,12 @@ export function MonthDrawing({ chart, rows, columns, colors, unit, fact, wide, i
         )}
         {columns.map(({ label }, index) => {
           const shared = { dataKey: `value${index}`, isAnimationActive: false };
-          const stroke = { stroke: colors[index], strokeWidth: 2, dot: false, activeDot: { r: 4 } };
-          if (chart === "line") return <Line key={label} {...shared} {...stroke} />;
-          if (chart === "area") return <Area key={label} {...shared} {...stroke} fill={colors[index]} fillOpacity={0.15} />;
+          const stroke = { stroke: colors[index], strokeWidth: 2, activeDot: { r: 4 } };
+          const dot = ({ index: place, cx, cy }: { index: number; cx?: number | string; cy?: number | string }) => (
+            <g key={place}>{isAlone(rows, place, index) && <circle cx={cx} cy={cy} r={4} fill={colors[index]} />}</g>
+          );
+          if (chart === "line") return <Line key={label} {...shared} {...stroke} dot={dot} />;
+          if (chart === "area") return <Area key={label} {...shared} {...stroke} fill={colors[index]} fillOpacity={0.15} dot={dot} />;
           return <Bar key={label} {...shared} fill={colors[index]} maxBarSize={24} radius={[4, 4, 0, 0]} />;
         })}
       </ComposedChart>

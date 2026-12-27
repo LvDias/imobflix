@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
 use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError, clock};
-use time::Duration;
+use time::{Date, Duration};
 
 use crate::application::repositories::traits::{BirthdayContact, ContactRepository};
 
 const DAYS_AHEAD: Duration = Duration::days(30);
 
 pub struct ListBirthdaysRequest {
+    /// Without it, from today to `DAYS_AHEAD`.
+    pub period: Option<(Date, Date)>,
     pub page: PageRequest,
 }
 
@@ -32,10 +34,13 @@ impl ListBirthdaysUseCase {
     ) -> Result<ListBirthdaysResponse, UseCaseError> {
         actor.require("customer:read")?;
 
-        let today = clock::business_date(clock::now());
+        let (from, to) = request.period.unwrap_or_else(|| {
+            let today = clock::business_date(clock::now());
+            (today, today + DAYS_AHEAD)
+        });
         let (data, total) = self
             .contact_repository
-            .list_birthdays(actor.into(), today, today + DAYS_AHEAD, request.page)
+            .list_birthdays(actor.into(), from, to, request.page)
             .await?;
 
         Ok(ListBirthdaysResponse {
@@ -74,18 +79,24 @@ mod tests {
                 all.with(&born(days))
             });
         let use_case = ListBirthdaysUseCase::new(Arc::new(repository));
-        let request = || ListBirthdaysRequest {
+        let request = |period| ListBirthdaysRequest {
+            period,
             page: PageRequest::default(),
         };
 
         let reader = actor(workspace_id, &["customer:read"]);
-        let found = use_case.handle(&reader, request()).await.unwrap();
+        let found = use_case.handle(&reader, request(None)).await.unwrap();
         let names: Vec<&str> = found.data.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["0", "30"]);
         assert_eq!(found.meta.total, 2);
+        let yesterday = today - Duration::days(1);
+        let period = request(Some((yesterday, today)));
+        let found = use_case.handle(&reader, period).await.unwrap();
+        let names: Vec<&str> = found.data.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["-1", "0"]);
 
         let finance = actor(workspace_id, &["finance:access"]);
-        let refused = use_case.handle(&finance, request()).await;
+        let refused = use_case.handle(&finance, request(None)).await;
         assert!(matches!(refused, Err(UseCaseError::Forbidden)));
     }
 }

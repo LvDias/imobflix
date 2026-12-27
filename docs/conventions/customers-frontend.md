@@ -124,6 +124,15 @@ Behavior: `product/screens/properties.md`, sections 3 and 5. Nothing of it is dr
 - **What a merge keeps** is computed in `merge-rows.tsx` with the rules of `filled_from` in `backend/crates/customers/src/enterprise/entities/contact.rs`. Change both together. The screen only has masked CPF, CNPJ and RG, so `merge-comparison` says which ones differ.
 - **The export** never goes through a query or a mutation, so the content stays in no cache. Closing the sheet cancels it.
 
+## Reminders of the agenda
+
+`features/customers/agenda/components/reminders-watch.tsx`, once in the `(app)` layout. Behavior: `product/reminders.md`.
+
+- It looks at the clock every 15 seconds, and never waits with one long `setTimeout`: that one stops while the computer sleeps.
+- `claimReminder` is what keeps one sound for all the tabs and no notice again after a reload: `localStorage` inside a lock. The keys are ids, dates and hours, never a name, and leave after a day.
+- `canSound` is asked before a claim: a tab that the browser keeps silent leaves the sound to another one.
+- The reading is of its own key under `followUpsKey`, so completing or moving in the same tab reads it again.
+
 ## To confirm when the routes exist
 
 The values of `documentKindLabels` (C4), `reasons` of a match (C1), and the field names of a 422 of follow-ups and activities (C3): `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id`, and `property_id`, `note` and `visit_outcome` of a visit; `kind`, `occurred_at`, `amount_cents`, `text`, and `valid_until` of a proposal.

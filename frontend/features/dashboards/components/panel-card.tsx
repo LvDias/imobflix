@@ -6,11 +6,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { csvName, csvOf, downloadCsv } from "@/lib/formula/csv";
 import type { Result } from "@/lib/formula/panel";
-import type { Numbers } from "../api/use-dashboard";
+import { useCategories, useStages, type Numbers } from "../api/use-dashboard";
 import { leastOf, type Size } from "../arrange";
 import { engineCards } from "../calculation";
 import { entryOf, type Card } from "../catalog";
-import { creditCardGone, creditCardNotes, failed, highest, inPeriod, monthBefore, nameOf, noAccess, partial, periodText } from "../texts";
+import { creditCardGone, creditCardNotes, failed, highest, inPeriod, monthBefore, nameOf, noAccess, partial, periodText, stageGone } from "../texts";
 import { Amount } from "./amount";
 import { CreditCardNumbers } from "./credit-card";
 import { MonthChart } from "./month-chart";
@@ -27,6 +27,18 @@ export const cardPlace = ({ width, height }: Size, phoneHeight = height) =>
 // very short one on everything (globals.css), and the height read right after a change would still be the old one.
 const liftedClass =
   "data-lifted:absolute data-lifted:z-20 data-lifted:min-h-min data-lifted:border-ring data-lifted:shadow-xl data-lifted:transition-none data-lifted:[grid-area:auto]";
+
+/** The one category or stage of a card. The name comes from the lists of now, is never saved, and leaves with the access. */
+function useOnlyOne({ filter }: Card, isShown: boolean) {
+  // Without access nothing is asked: a refusal would also drop what the other pages keep.
+  const { book_id, category_id, stage_id } = (isShown && filter) || {};
+  const categories = useCategories(category_id && book_id ? book_id : undefined);
+  const stages = useStages(Boolean(stage_id));
+  const nameIn = (list: { id: string; name: string }[] | undefined, id: string) => list?.find((each) => each.id === id)?.name;
+  // Removed, or not read: the card still says that it does not count all of them.
+  if (category_id) return nameIn(categories.data, category_id) ?? "só uma categoria";
+  if (stage_id) return nameIn(stages.data, stage_id) ?? "só uma etapa";
+}
 
 export function PanelCardBox({
   card,
@@ -62,11 +74,12 @@ export function PanelCardBox({
   const isOneNumber = card.kind === "formula" || (card.chart === "number" && card.source !== "credit_card");
   const period = numbers?.state === "ok" && card.source !== "credit_card" && periodText(numbers, card);
   // Resumo, in Financeiro, has numbers with these names that also add what is still pending.
-  const settled = period && card.source === "finance_results" && "efetivado";
+  const settled = period && card.source === "finance_results" && (card.filter?.with_pending ? "efetivado e pendente" : "efetivado");
+  const onlyOne = useOnlyOne(card, numbers ? numbers.state === "ok" : Boolean(tools));
   const hasFile = !tools && (card.kind === "formula" ? result?.state === "ready" : card.kind === "numbers" && !isReading && numbers?.state === "ok");
   // Written at the click, from what is on the screen, and kept nowhere.
   function download() {
-    const said = [...(credit ? creditCardNotes(credit, card) : []), period && `Período: ${period}.`, settled && "Só o efetivado.", (credit ? ownBook : book) && `Livro: ${ownBook}`, numbers?.counted && countedText[numbers.counted]].filter(
+    const said = [...(credit ? creditCardNotes(credit, card) : []), period && `Período: ${period}.`, settled && (card.filter?.with_pending ? "Efetivado e pendente." : "Só o efetivado."), onlyOne && `Só: ${onlyOne}`, (credit ? ownBook : book) && `Livro: ${ownBook}`, numbers?.counted && countedText(card, numbers.counted)].filter(
       (note) => typeof note === "string",
     );
     const file = csvOf(engineCards([card], numbers && [numbers])[0], result, said);
@@ -93,8 +106,8 @@ export function PanelCardBox({
             {nameOf(card)}
           </h2>
           {/* The buttons take the line of the period while the person edits: the card keeps its size. */}
-          {((!tools && period) || book) && (
-            <p className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{[period, settled, book].filter(Boolean).join(" · ")}</p>
+          {((!tools && period) || onlyOne || book) && (
+            <p className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{[period, settled, onlyOne, book].filter(Boolean).join(" · ")}</p>
           )}
         </div>
         {hasFile && (
@@ -107,7 +120,7 @@ export function PanelCardBox({
         (card.kind === "unknown" ? (
           <Unread icon={CircleAlert}>{tools ? "Esta versão não conhece este cartão. Tire-o para salvar o painel." : "Esta versão não mostra este cartão."}</Unread>
         ) : card.kind === "formula" ? (
-          result && <FormulaResult result={result} isBeside={!tools} />
+          result && <FormulaResult result={result} card={card} isBeside={!tools} />
         ) : isReading ? (
           <Waiting className={card.chart === "number" ? "h-9 w-32" : "min-h-28 w-full flex-1"} />
         ) : (
@@ -134,13 +147,22 @@ function Unread({ icon: Icon, children }: { icon: typeof Lock; children: React.R
 
 // With large text on a phone, an amount as large as this one would leave the card.
 const bigNumber = "text-2xl font-semibold wrap-anywhere tabular-nums large-text:text-lg";
+// From a million reais on, it would break in two lines in a quarter of the line of a computer.
+const longNumber = (cents: number, card?: Card) => card && card.width < 4 && Math.abs(cents) >= 100_000_000 && "xl:text-lg";
 const beside = "max-md:ml-auto max-md:max-w-full";
 
 // Of an individual account there is nothing to tell apart.
-const countedText = { account: undefined, agency: "Todos os imóveis da imobiliária.", captured: "Só os imóveis em que você é o captador." };
+const everyOne = { account: undefined, agency: "Todos os imóveis da imobiliária.", captured: "Só os imóveis em que você é o captador." };
+// Only by status every one counts.
+const onOffer = {
+  account: "Só os disponíveis e os reservados.",
+  agency: "Os disponíveis e os reservados de toda a imobiliária.",
+  captured: "Só os disponíveis e os reservados em que você é o captador.",
+};
+const countedText = ({ group_by }: Card, counted: NonNullable<Numbers["counted"]>) => (group_by === "status" ? everyOne : onOffer)[counted];
 
 function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers; isBrief: boolean }) {
-  if (numbers?.state === "no_access") return <Unread icon={Lock}>{card.source === "credit_card" ? creditCardGone : noAccess}</Unread>;
+  if (numbers?.state === "no_access") return <Unread icon={Lock}>{card.source === "credit_card" ? creditCardGone : card.filter?.stage_id ? stageGone : noAccess}</Unread>;
   const main = numbers?.columns[0];
   if (numbers?.state !== "ok" || !main || !numbers.unit) return <Unread icon={CircleAlert}>{failed}</Unread>;
   if (card.source === "credit_card") {
@@ -154,7 +176,7 @@ function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers
         <p className="text-xs text-muted-foreground">Fora desta conta: {numbers.undated} sem o dia da perda.</p>
       )}
       {!numbers.is_whole && rows && <p className="text-xs text-muted-foreground">Só as primeiras {rows.length.toLocaleString("pt-BR")} linhas.</p>}
-      {numbers.counted && countedText[numbers.counted] && <p className="text-xs text-muted-foreground">{countedText[numbers.counted]}</p>}
+      {numbers.counted && countedText(card, numbers.counted) && <p className="text-xs text-muted-foreground">{countedText(card, numbers.counted)}</p>}
       {!numbers.covers_everything && <p className="text-xs text-muted-foreground">{partial}</p>}
     </>
   );
@@ -162,7 +184,7 @@ function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers
   if (card.chart === "number") {
     return (
       <div className={isBrief ? undefined : beside}>
-        <p className={cn(bigNumber, !isBrief && "max-md:text-right")}>
+        <p className={cn(bigNumber, unit === "cents" && longNumber(main.total ?? 0, card), !isBrief && "max-md:text-right")}>
           <Amount value={main.total} unit={unit} />
         </p>
         {!isBrief && from && typeof main.previous_total === "number" && (
@@ -180,7 +202,7 @@ function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers
     return (
       <>
         <p className="text-sm text-muted-foreground">
-          {empty} {inPeriod(numbers, card)}.
+          {card.filter?.with_pending ? "Nada efetivado nem pendente" : empty} {inPeriod(numbers, card)}.
         </p>
         {note}
       </>
@@ -210,14 +232,14 @@ function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers
   );
 }
 
-// `isBeside`: in a card of a phone, whose name is at the left. In the sheet of the formula it is alone.
-export function FormulaResult({ result, isBeside = false }: { result: Result; isBeside?: boolean }) {
+// `isBeside`: in a card of a phone, whose name is at the left. In the sheet of the formula it is alone, and has no `card`.
+export function FormulaResult({ result, card, isBeside = false }: { result: Result; card?: Card; isBeside?: boolean }) {
   if (result.state === "loading") return <Waiting className="h-9 w-32" />;
   if (result.state !== "ready") return <Unread icon={result.state === "denied" ? Lock : CircleAlert}>{result.message}</Unread>;
   const { value, isPartial, notes } = result;
   return (
     <div className={isBeside ? beside : undefined}>
-      <p className={cn(bigNumber, isBeside && "max-md:text-right")}>
+      <p className={cn(bigNumber, "unit" in value && value.unit === "money" && longNumber(value.units, card), isBeside && "max-md:text-right")}>
         {"text" in value ? (
           value.text
         ) : value.unit === "money" ? (

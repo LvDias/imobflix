@@ -6,10 +6,12 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { FilledValues } from "@/components/shared/filled-values";
 import { AddressFields } from "@/components/shared/address-fields";
+import { ClosedGroup } from "@/components/shared/closed-group";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
+import { nothingYet } from "@/components/shared/record-rows";
 import { formatZipCode } from "@/components/shared/zip-code";
-import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useCurrentUser } from "@/lib/session";
 import { findMatches, usePlaces, usePropertyWrites, type PropertyMatch } from "../../shared/api/use-properties";
@@ -23,6 +25,7 @@ import {
   toAddress,
   toLocation,
   toLocationChange,
+  toPoints,
   type LocationValues,
 } from "../schemas/location";
 import { EditableSection, type SectionProps } from "./editable-section";
@@ -128,14 +131,19 @@ function LocationForm(props: PropertyFormProps) {
       <AddressFields fields={["district", "city", "state"]} suggestions={suggestions} />
       {lists}
       {hasField(property.category, "condominium_name") && field("condominium_name", "Condomínio")}
-      <FieldSet className="gap-4">
-        <FieldLegend variant="label" className="mb-0">
-          Pontos de referência
-        </FieldLegend>
-        {pointFields.map((name, index) =>
-          field(name, `Ponto ${index + 1}`, index === 0 ? "Exemplo: a 200 m do parque" : undefined),
-        )}
-      </FieldSet>
+      <ClosedGroup<LocationValues>
+        title="Pontos de referência"
+        optional
+        startsOpen={property.reference_points.length > 0}
+        names={pointFields}
+        summary={(values) => toPoints(values).join(" · ") || nothingYet}
+      >
+        <FieldSet aria-label="Pontos de referência" className="gap-4">
+          {pointFields.map((name, index) =>
+            field(name, `Ponto ${index + 1}`, index === 0 ? "Exemplo: a 200 m do parque" : undefined),
+          )}
+        </FieldSet>
+      </ClosedGroup>
     </PropertyForm>
   );
 }

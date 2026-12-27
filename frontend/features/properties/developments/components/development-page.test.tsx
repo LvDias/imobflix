@@ -33,7 +33,9 @@ function open(development: Partial<Development> = {}, permissions = broker) {
   );
 }
 
+const openRows = async () => userEvent.click(await screen.findByRole("button", { name: "Abrir tudo" }));
 async function edit(name: string) {
+  await openRows();
   await userEvent.click(await screen.findByRole("button", { name: `Editar ${name}` }));
   return screen.findByRole("dialog", { name: `Editar ${name}` });
 }
@@ -71,8 +73,9 @@ describe("record", () => {
     expect(screen.getByText("Falta o registro de incorporação. Confirme com a construtora antes de oferecer.")).toBeInTheDocument();
     expect(screen.getByText("A entrega prevista já passou. Confirme com a construtora.")).toBeInTheDocument();
     expect(screen.getByText("Nada disso impede usar o empreendimento.")).toBeInTheDocument();
-    expect(await screen.findByText("Dados alterados. Localização alterada")).toBeInTheDocument();
-    expect(screen.getByText("Tabela de 01/01/2027 adicionada")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Histórico Última mudança em 20/12/2026" }));
+    expect(screen.getByText("Dados alterados. Localização alterada")).toBeVisible();
+    expect(screen.getByText("Tabela de 01/01/2027 adicionada")).toBeVisible();
 
     // Said once, in its own notice.
     await userEvent.click(screen.getByRole("button", { name: "Faltam 3 dados" }));
@@ -82,6 +85,20 @@ describe("record", () => {
     await userEvent.click(screen.getByRole("button", { name: "Mudar entrega" }));
     const dialog = await screen.findByRole("dialog", { name: "Editar Dados do empreendimento" });
     await waitFor(() => expect(within(dialog).getByLabelText("Entrega prevista")).toHaveFocus());
+  });
+
+  it("keeps in closed rows what is not used every day, and says what is in each", async () => {
+    open();
+    await screen.findByRole("button", { name: "Imagens Nada ainda" });
+    const rows = ["Dados do empreendimento Apartamento", "Localização Setor Bueno, Goiânia", "Descrição Nada ainda", "Anotações internas Preenchidas"];
+    for (const name of rows) expect(screen.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("heading", { level: 2, name: "Plantas e preços" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Remover empreendimento" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Editar Localização" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Ir para"), "Localização");
+    await userEvent.click(screen.getByRole("button", { name: "Ir para a seção" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Localização" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Editar Localização" })).toBeVisible();
   });
 
   it("offers a deal without a floor plan in the header, once the development is read", async () => {
@@ -95,7 +112,8 @@ describe("record", () => {
 
   it("leaves the notes and every change out for who only reads", async () => {
     open({ can_manage: false, missing: ["registration"] }, ["property:read"]);
-    await screen.findByRole("heading", { level: 2, name: "Descrição" });
+    await openRows();
+    expect(screen.getByRole("heading", { level: 2, name: "Descrição" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Anotações internas" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Remover empreendimento" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Editar|Preencher/ })).not.toBeInTheDocument();
@@ -177,6 +195,30 @@ describe("editing", () => {
         differentials: ["Piscina aquecida", "Mirante"],
       },
     ]);
+  });
+
+  it("keeps the differentials and the reference points closed while empty, and says what is typed there", async () => {
+    open({ differentials: [] });
+    const data = await edit("Dados do empreendimento");
+    const row = within(data).getByRole("button", { name: "Diferenciais (opcional)" });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(row).toHaveAccessibleDescription("Nada ainda");
+    await userEvent.click(row);
+    await userEvent.type(within(data).getByRole("textbox", { name: "Diferencial 1" }), "Mirante");
+    await userEvent.click(row);
+    expect(row).toHaveAccessibleDescription("Mirante");
+    await userEvent.click(row);
+    expect(within(data).getByRole("textbox", { name: "Diferencial 1" })).toHaveValue("Mirante");
+  });
+
+  it("opens the reference points when the API refuses one, with the focus", async () => {
+    server.use(http.patch(at, () => refuse(422, "Escreva menos.", "reference_points")));
+    open();
+    const dialog = await edit("Localização");
+    await press(dialog, "Salvar");
+    const point = await within(dialog).findByRole("textbox", { name: "Ponto 1" });
+    await waitFor(() => expect(point).toHaveFocus());
+    expect(point).toHaveAccessibleDescription(/Escreva menos\./);
   });
 
   it("corrects the name of the developer in all, after asking, without saving the rest", async () => {

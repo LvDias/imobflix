@@ -1,6 +1,6 @@
 # Visits
 
-**Status, 2026-12-27: written with its code, waiting for review.** Behind `VISITS_ENABLED`, off.
+**Status, 2026-12-27: written with its code, waiting for review.** Behind `VISITS_ENABLED`, on in production since PR 237.
 
 Marks: **[B]** in the brief. **[R]** our choice, the most conservative one, for Luan to confirm.
 
@@ -14,7 +14,7 @@ The broker schedules a visit to a property with a customer, sees it on the day, 
 
 ## Out of scope
 
-Reminder messages, to the broker or to the customer; external calendar; route, map or duration; two visits at the same hour as an error; several properties in one visit; confirmation by the customer; scheduling from the page of the property; a list or a report of past visits; visits of who has no record as a customer; undoing a result already saved. The brief asks for none of them in this delivery.
+Reminder messages to the customer (the ones to the broker are in `reminders.md`); external calendar; route, map or duration; two visits at the same hour as an error; several properties in one visit; confirmation by the customer; scheduling from the page of the property; a list or a report of past visits; visits of who has no record as a customer; undoing a result already saved. The brief asks for none of them in this delivery.
 
 ## Criteria
 
@@ -64,4 +64,4 @@ Reminder messages, to the broker or to the customer; external calendar; route, m
 - "Aconteceu" waits for the day of the visit.
 - The switch stops only new visits.
 - A cancelled visit stays in the timeline.
-- No reminder before the visit: Início and Agenda are the reminder.
+- The reminder before a visit is the one of every follow-up: `reminders.md`.

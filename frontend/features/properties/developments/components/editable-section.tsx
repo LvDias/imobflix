@@ -14,7 +14,12 @@ export function EditableSection({
   Form,
   children,
   ...section
-}: SectionProps & { Form: React.ComponentType<DevelopmentFormProps>; children: React.ReactNode }) {
+}: SectionProps & {
+  // What the closed row says.
+  summary?: string;
+  Form: React.ComponentType<DevelopmentFormProps>;
+  children: React.ReactNode;
+}) {
   const { canWrite } = usePropertyPermissions();
   const { reload } = useDevelopmentWrites();
   return (

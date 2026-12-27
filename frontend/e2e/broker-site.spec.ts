@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Page } from "@playwright/test";
-import { expectNothingLost, largeText } from "./large-text";
+import { expectNothingLost, largeText, settled } from "./large-text";
 import { expect, test } from "./test";
 
 const site = "/corretor/ana-exemplo";
@@ -21,7 +21,7 @@ const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
 
 // The site is light for everyone, so the check of the app, which looks at the theme, is not for it.
 async function expectAccessible(page: Page) {
-  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  await settled(page);
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -158,6 +158,7 @@ test("the button of the bar is beside one price, and under two or a long one", a
   ] as const) {
     await page.goto(path);
     await expect(bar).toBeInViewport({ ratio: 1 });
+    await settled(page);
     const button = await bar.boundingBox();
     const price = await page.locator(".site-amount").filter({ visible: true }).last().boundingBox();
     expect(button!.y < price!.y + price!.height, path).toBe(isBeside);

@@ -60,6 +60,7 @@ test("a property goes from the registration with only what is required to sold, 
     await location.getByLabel("CEP").fill("74000000");
     await location.getByLabel("Rua").fill("Rua Inventada");
     await location.getByLabel("Número").fill("10");
+    await location.getByRole("button", { name: "Pontos de referência (opcional)" }).click();
     await location.getByLabel("Ponto 1").fill("A 200 m do parque");
     await save("Editar Localização");
     await expect(section("Localização")).toContainText("74000-000");

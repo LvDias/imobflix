@@ -19,6 +19,7 @@ pub fn chat(
     };
     let key = read("ANTHROPIC_API_KEY").unwrap_or_default();
     let model = Anthropic::new(key.trim(), definitions())?;
+    let improver = Anthropic::for_texts(key.trim())?;
     let alert_email = match read("ASSISTANT_ALERT_EMAIL").unwrap_or_default().trim() {
         "" => None,
         address => Some(
@@ -29,6 +30,7 @@ pub fn chat(
     Ok(Some(Chat {
         config,
         model: Arc::new(model),
+        improver: Arc::new(improver),
         alert_email,
         stopping,
     }))

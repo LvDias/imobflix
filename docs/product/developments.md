@@ -1,6 +1,6 @@
 # Developments (launches): P7
 
-**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner.** P7a3 and P7a4 were added on 2026-12-27, and their texts and legal points wait for review. **P7b is approved to build since 2026-12-27, switched off by `DEVELOPMENT_UNITS_ENABLED` until the product owner approves what he sees.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
+**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner.** P7a3 and P7a4 were added on 2026-12-27, and their texts and legal points wait for review. **P7b is approved to build since 2026-12-27, behind `DEVELOPMENT_UNITS_ENABLED`, on in production since PR 237.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
 
 Goal: a broker who sells launches stops typing the development, the floor plan and the price in each deal, and does not quote a price list that is no longer valid.
 

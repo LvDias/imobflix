@@ -453,6 +453,10 @@ pub enum ArrivalFilterDto {
 pub struct ListBirthdaysQuery {
     pub page: Option<u32>,
     pub per_page: Option<u32>,
+    #[param(format = Date)]
+    pub from: Option<String>,
+    #[param(format = Date)]
+    pub to: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]

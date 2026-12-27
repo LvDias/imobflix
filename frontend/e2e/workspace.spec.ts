@@ -438,7 +438,9 @@ test("buttons and radio rows are 44px tall at 360px", async ({ page }) => {
   expect(Math.abs((await topOf(manage!)) - (await topOf(email)))).toBeLessThan(2);
   expect(await topOf(resend!)).toBe(await topOf(cancel!));
   await page.getByRole("button", { name: "Convidar pessoa" }).click();
-  for (const row of await page.getByRole("dialog").locator("label", { hasText: "Assistente" }).all()) {
+  const rows = page.getByRole("dialog").locator("label", { hasText: "Assistente" });
+  await expect(rows).not.toHaveCount(0);
+  for (const row of await rows.all()) {
     expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
 });

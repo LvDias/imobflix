@@ -530,7 +530,7 @@ test.describe("the page left behind", () => {
       await leaving;
       const failure = sheet(page).getByRole("alert");
       await expect(failure).toContainText(words);
-      expect(await failure.evaluate((alert) => alert.parentElement === document.activeElement)).toBe(true);
+      await expect.poll(() => failure.evaluate((alert) => alert.parentElement === document.activeElement)).toBe(true);
     });
   }
 

@@ -4,8 +4,11 @@ import { developmentSummary, inventado, twoBedrooms } from "../features/properti
 import { expectAccessible } from "./axe";
 import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, middleSizes } from "./middle-sizes";
+import { openRecordRows } from "./record-rows";
 import { expect, owner, test } from "./test";
 import { xlsxOf } from "../test/spreadsheet";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 
@@ -146,6 +149,10 @@ for (const width of [320, 360, 1280]) {
       await expect(page.getByRole("heading", { level: 1, name: longName })).toBeVisible();
       await expect(page.getByText("Empreendimento cadastrado")).toBeVisible();
       await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Fechar tudo" }).click();
+      await expect(page.getByText("Empreendimento cadastrado")).toBeHidden();
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Abrir tudo" }).click();
       await page.getByRole("button", { name: "Editar Dados do empreendimento" }).click();
       const data = page.getByRole("dialog", { name: "Editar Dados do empreendimento" });
       await data.getByLabel("Construtora").fill("Construtora Modelo");
