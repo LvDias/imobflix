@@ -40,7 +40,7 @@ const LAST_MOVEMENT: &str = concat!(
 );
 
 /// The entries from a form that nobody acted on, by when the action was recorded: a call may be noted with an earlier
-/// hour. What was noted on the customer counts too.
+/// hour. What was noted on the customer counts too. A follow-up always has a customer: with a deal, it is only of that deal.
 const UNANSWERED: &str = concat!(
     " FROM customers.leads l \
      JOIN customers.lead_submissions s ON s.workspace_id = l.workspace_id AND s.lead_id = l.id \
@@ -53,7 +53,7 @@ const UNANSWERED: &str = concat!(
     movement!(),
     ") \
      AND NOT EXISTS (SELECT 1 FROM customers.follow_ups f WHERE f.workspace_id = l.workspace_id \
-      AND (f.deal_id = l.deal_id OR f.contact_id = l.contact_id) AND f.deleted_at IS NULL \
+      AND (f.deal_id = l.deal_id OR (f.deal_id IS NULL AND f.contact_id = l.contact_id)) AND f.deleted_at IS NULL \
       AND (f.created_at > l.received_at OR f.completed_at > l.received_at))"
 );
 

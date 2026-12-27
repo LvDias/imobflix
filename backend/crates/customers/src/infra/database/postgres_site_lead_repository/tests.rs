@@ -486,6 +486,46 @@ async fn a_lead_is_new_until_somebody_acts_on_the_deal_or_the_person(pool: PgPoo
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_follow_up_of_one_deal_keeps_the_lead_of_the_other_deal_of_the_person(pool: PgPool) {
+    let (site, new) = new_leads(&pool).await;
+    for intent in [LeadIntent::Buy, LeadIntent::Sell] {
+        let lead = site.lead("62900000002", intent);
+        site.repository.receive(&lead).await.unwrap();
+    }
+    assert_eq!(site.count("contacts").await, 1);
+    let [purchase, sale] = new.ids().await[..] else {
+        panic!("a purchase and a sale");
+    };
+    let brokers = [purchase, sale].map(|deal| (deal, broker(new.workspace_id)));
+    for (deal, who) in &brokers {
+        sqlx::query("UPDATE customers.deal_assignees SET user_id = $1 WHERE deal_id = $2")
+            .bind(who.user_id())
+            .bind(deal)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let (before, after) = ("now() - interval '1 day'", "now() + interval '1 minute'");
+    for (created, completed) in [(after, "NULL"), (before, after)] {
+        let sql = format!(
+            "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, \
+             due_on, completed_at, created_at, updated_at) SELECT gen_random_uuid(), $1, p.contact_id, \
+             p.deal_id, gen_random_uuid(), 'Ligar', current_date, {completed}, {created}, now() \
+             FROM customers.deal_parties p WHERE p.workspace_id = $1 AND p.deal_id = $2"
+        );
+        new.run(&sql, purchase).await;
+        assert_eq!(new.ids().await, [sale]);
+        for (deal, who) in &brokers {
+            let seen = new.seen_by(Scope::from(who)).await;
+            assert_eq!(seen.len(), usize::from(*deal == sale));
+        }
+        let sql = "UPDATE customers.follow_ups SET deleted_at = now() WHERE workspace_id = $1 AND deal_id = $2";
+        new.run(sql, purchase).await;
+        assert_eq!(new.ids().await, [purchase, sale]);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn who_waits_longest_is_first_until_the_days_of_a_stopped_deal(pool: PgPool) {
     let (site, new) = new_leads(&pool).await;
     let leads = ["62900000002", "62900000003", "62900000004"]
