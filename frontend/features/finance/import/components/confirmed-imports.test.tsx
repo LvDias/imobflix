@@ -32,6 +32,7 @@ const entry = (number: number, more: Partial<Schemas["ImportedEntryDto"]> = {}):
 
 const scene = {
   isOn: true,
+  hasFees: false,
   imports: [] as Schemas["ConfirmedImportDto"][],
   items: [] as Schemas["ImportedEntryDto"][],
   undoings: 0,
@@ -41,6 +42,7 @@ const scene = {
 beforeEach(() => {
   Object.assign(scene, {
     isOn: true,
+    hasFees: false,
     imports: [
       { id: "nova", account: bank, confirmed_at: "2026-12-22T17:32:00Z", entries: 2, settled_entries: 1, undone_at: null },
       { id: "velha", account: bank, confirmed_at: "2026-12-01T12:00:00Z", entries: 1, settled_entries: 0, undone_at: "2026-12-02T12:00:00Z" },
@@ -63,6 +65,7 @@ function open() {
       ofBook({
         id: "ana",
         ...(scene.isOn && { undo_import_enabled: true }),
+        rental_fees_enabled: scene.hasFees,
         workspace: { id: "w", role: "owner", permissions: ["finance:access"] },
       }),
     ),
@@ -155,4 +158,12 @@ test("a long import shows its first entries and then more", async () => {
   await userEvent.click(within(list).getByRole("button", { name: "Mostrar mais 50" }));
   await userEvent.click(within(list).getByRole("button", { name: "Mostrar mais 15" }));
   expect(within(list).getAllByRole("listitem")).toHaveLength(75);
+});
+
+test.each([true, false])("a rental fee that stays confirmed is told only with the rental fees on: %s", async (hasFees) => {
+  scene.hasFees = hasFees;
+  open();
+  const sheet = await openSheet();
+  await within(sheet).findByRole("button", { name: "Desfazer importação" });
+  expect(within(sheet).queryAllByText(/^Uma taxa de aluguel que você marcou como “Já está no Financeiro”/)).toHaveLength(hasFees ? 1 : 0);
 });

@@ -79,7 +79,10 @@ impl UndoStatementImportUseCase {
             ));
         }
         let mut batch = EntryBatch::new(actor);
-        for one in &entries {
+        // The order in which the batch keeps them: of thousands, none has to move.
+        let mut by_id: Vec<_> = entries.iter().collect();
+        by_id.sort_by_key(|one| one.entry.id());
+        for one in by_id {
             batch = batch.update(one.entry.clone(), one.undone(catalog)?);
         }
         let event = audit::updated(

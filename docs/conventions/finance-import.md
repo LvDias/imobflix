@@ -85,7 +85,7 @@ Behind `UNDO_IMPORT_ENABLED`; the rules are in `../product/undo-import.md`. Unde
 - `confirm` records the group with the switch on or off (`postgres_confirmed_import_repository::record`), after the entries are written and before `insert_imported` replaces the line of an entry imported before. `finance.confirmed_imports` has the id of the preview; `finance.confirmed_import_entries` has the version in which each entry was left, the one of its commission, and what is needed to go back.
 - `ImportedEntry::obstacle` is the only place that decides what blocks. A new way of changing an entry has to raise its version, as `write_entries` does, or it is not seen. A closing of a period, if there is ever one, is one more reason there.
 - `undo` holds the book as the confirmation does, reads the group again and compares it whole, then writes with `write_entries`, which leaves the audit and `account_changed_at`. It takes the lines of the group out of `finance.imported_lines`, so they are `new` again, and puts back the earlier ones.
-- Not measured: undoing 5,000 entries, which are updated one by one.
+- `write_entries` updates every entry of a batch in one statement. The time of undoing 5,000 is not measured yet: `cargo test -p finance --release measure_the_undoing -- --ignored --nocapture`.
 
 ## Files and data
 
