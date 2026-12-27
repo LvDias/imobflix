@@ -2,6 +2,18 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-27 — Charges that enter the book by themselves
+
+**Decided by the product owner:** a recurring charge that the broker marks may create its expense on the due day, as Aguardando and never as paid. It comes switched off (`AUTO_CHARGES_ENABLED`). Rules: `../product/auto-charges.md`.
+
+**Decided while building; reversible:**
+
+- **The charge stays unpaid until somebody records the payment, which settles the same expense.** Why: an expense in Aguardando is not a payment, and a charge taken as paid would leave the notices while the bill is still owed. On a credit card it moves on, as its payment already does.
+- **The line of the statement does not settle it; it leads to "Registrar pagamento".** Why: settling it by the line has to move the charge too, and move it back when the import is undone. The cost: one more step for each bill.
+- **Moving "Pago até" past a month, or ending the charge, takes the expense in Aguardando out of the book.** Why: nobody could pay it any more, and it would count for ever.
+- **An equal expense already in the book keeps the month from entering.** Why: an expense too many is worse than one to record by hand.
+- **The routine makes up for at most 7 days.** Why: turned on again after months, it would fill the book with old bills.
+
 ## 2026-12-27 — The fee of the rentals goes to Financeiro through a review
 
 **Decided by the product owner:** P4c2 of `rentals-monthly.md` may be built, and comes switched off (`RENTAL_FEES_ENABLED`) until he approves it. P4c3 waits.
