@@ -340,6 +340,8 @@ it("opens each photo in the size that the public sees", async () => {
 
 describe("a property on the site", () => {
   it("is taken off, with the way back while its text is the checked one", async () => {
+    const [shown, leftOut] = draft().photos;
+    given = draft({ site_title: "Casa clara", photos: [shown, { ...leftOut, is_chosen: false }] });
     open({ chosen: [listing(), house] });
     await click("Mais ações de IM-0042");
     await click("Tirar do site IM-0042");
@@ -350,8 +352,17 @@ describe("a property on the site", () => {
     expect(await screen.findByText("Imóvel de volta ao site.")).toBeInTheDocument();
     expect(sent.map(({ what }) => what)).toEqual(["DELETE f1", "PUT f1"]);
     expect(sent[0].body).toBe("3");
-    // The photos that came after the check are still to be seen.
-    expect(sent[1].body).toMatchObject({ is_checked: true, keeps_new_photos: true });
+    expect(sent[1].body).toEqual({
+      version: 4,
+      source_hash: "lido",
+      title: "Casa clara",
+      description: "Sol da manhã.",
+      photos: [{ photo_id: shown.photo_id, caption: "Sala" }],
+      is_checked: true,
+      accepts_findings: true,
+      // The photos that came after the check are still to be seen.
+      keeps_new_photos: true,
+    });
   });
 
   it.each<[string, number, string[] | undefined, string | undefined]>([
