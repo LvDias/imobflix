@@ -234,6 +234,48 @@ describe("list", () => {
     expect(bodies).toHaveLength(before);
   });
 
+  it("keeps the page of a hidden search out of the address, and leaves both with the page", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    server.use(
+      http.post("*/api/properties/searches", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return list([summary()], 41, Number(body.page));
+      }),
+    );
+    const page = (mode: "visible" | "hidden") => (
+      <NuqsTestingAdapter onUrlUpdate={onUrlUpdate} hasMemory>
+        <Activity mode={mode}>
+          <PropertiesPage />
+        </Activity>
+      </NuqsTestingAdapter>
+    );
+    const { client, rerender } = renderSignedIn(page("visible"), [...broker, "customer:read"]);
+    act(() => {
+      client.setQueryData(currentUserKey, (user: object | undefined) => user && { ...user, owner_search_enabled: true });
+    });
+    const search = async () => userEvent.type(await screen.findByRole("searchbox", { name: /proprietário/ }), "conceição");
+    await search();
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ text: "conceição", page: 1 }));
+    await userEvent.click(await screen.findByRole("button", { name: /Próxima/ }));
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ text: "conceição", page: 2 }));
+    expect(onUrlUpdate.mock.calls.some(([{ queryString }]) => queryString.includes("pagina"))).toBe(false);
+
+    await userEvent.click(await screen.findByRole("button", { name: /Próxima/ }));
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ page: 3 }));
+    const dialog = await openFilters();
+    await userEvent.selectOptions(within(dialog).getByLabelText("Finalidade"), "Venda");
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ purpose: "sale", page: 1 }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ver resultados" }));
+
+    asked = [];
+    rerender(page("hidden"));
+    rerender(page("visible"));
+    await waitFor(() => expect(lastAsked()).toEqual({ purpose: "sale", page: "1", per_page: "20" }));
+    expect(await screen.findByRole("searchbox")).toHaveValue("");
+  });
+
   it("ignores in the address what the API would refuse", async () => {
     open("?de=200&ate=100&ordem=maior-preco&quartos=9&cidade=Goiânia&bairro=Centro&situacao=outra");
     await screen.findByRole("table");

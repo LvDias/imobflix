@@ -28,6 +28,7 @@ fn record(follow_up: FollowUp) -> FollowUpRecord {
         property_title: None,
         contact_members: Vec::new(),
         contact_has_left: false,
+        contact_is_removed: false,
         assignee_is_in_deal: false,
     }
 }

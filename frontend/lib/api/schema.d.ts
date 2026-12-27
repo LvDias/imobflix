@@ -10573,6 +10573,8 @@ export interface components {
             access?: components["schemas"]["PartyAccessDto"] | null;
             /** Format: uuid */
             id: string;
+            /** @description Only when true, and for who had the record of this customer: it does not open any more. */
+            is_removed?: boolean | null;
             name: string;
             whatsapp?: string | null;
         };

@@ -117,7 +117,7 @@ function PastVisit({ visit: { contact, deal, due_on, due_time } }: { visit: Foll
   return (
     <li tabIndex={-1} className="space-y-1 py-3 text-sm">
       <p className="flex flex-wrap gap-x-3 gap-y-2">
-        {contact.access === "deal" ? (
+        {contact.access === "deal" || contact.is_removed ? (
           <span className="wrap-anywhere">{contact.name}</span>
         ) : (
           <Link href={`/clientes/${contact.id}`} className="text-primary underline wrap-anywhere">

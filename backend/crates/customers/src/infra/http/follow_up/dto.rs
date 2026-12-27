@@ -285,6 +285,9 @@ struct FollowUpContactDto {
     whatsapp: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     access: Option<PartyAccessDto>,
+    /// Only when true, and for who had the record of this customer: it does not open any more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    is_removed: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -331,6 +334,8 @@ impl From<FollowUpView> for FollowUpDto {
                 name: record.contact_name,
                 whatsapp: record.contact_whatsapp,
                 access: view.has_full_access.map(Into::into),
+                is_removed: (record.contact_is_removed && view.has_full_access != Some(false))
+                    .then_some(true),
             },
             deal: data.deal_id.map(|id| DealLinkDto {
                 id,

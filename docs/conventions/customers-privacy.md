@@ -55,7 +55,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `lead_forms`, `lead_form_consents` | no | text accepted | belong to the broker |
 | `site_lead_notices` | no | no | only when the e-mail about new requests goes out: belongs to the broker |
 | `activities` | moves | of the person, and of the deals with nobody else | `body` erased, same rule. The amount, the deadline and the state of a proposal stay |
-| `follow_ups` | moves | of the person, with the `note` of a visit and without its property | `action` and `note` erased; open ones removed. `property_id`, `is_visit`, the day and the hour stay: ids and dates, and the row points only to `Pessoa removida` |
+| `follow_ups` | moves | of the person, with the `note` of a visit and without its property | `action` and `note` erased; open ones removed. `property_id`, `is_visit`, `result_id` (the line of the timeline that a completed one made), the day and the hour stay: ids and dates, and the row points only to `Pessoa removida` |
 | `contact_documents` and the object in the bucket | moves | list, without the content | of the person, and of the deals with nobody else: name erased, row removed, object deleted after the commit. If that fails, the 6-hour cleanup deletes it |
 | `contact_labels` | moves, without repeating | names | deleted |
 | `deal_parties` | moves; the strongest role stays | role of the person | stays, pointing to `Pessoa removida` |

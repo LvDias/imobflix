@@ -310,3 +310,41 @@ async fn the_visits_of_a_property_that_is_not_seen_do_not_exist(pool: PgPool) {
         assert_eq!(get_as(&off, caio, &uri).await.0, 404);
     }
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_past_visit_of_an_erased_customer_says_that_the_record_is_gone(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = with_visits(&app, true);
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let api = async |method: &str, uri: &str, body: Value| {
+        let (status, answer) = call(&router, &session, method, uri, body).await;
+        assert!((200..300).contains(&status), "{method} {uri} {answer}");
+        answer["data"].clone()
+    };
+    let contact = register(&router, &session, "Eva Inventada", None).await;
+    let property = api("POST", "/api/properties", body()).await;
+    let property_id = property["id"].as_str().unwrap();
+    let deal = json!({ "contact_id": contact, "value_cents": 45_000_000 });
+    let deal = api("POST", "/api/deals", deal).await;
+    let mut asked = visit(member_of(&pool, &ana).await, contact, Some(property_id));
+    asked["deal_id"] = deal["id"].clone();
+    asked["due_on"] = json!("2026-01-10");
+    let made = api("POST", "/api/follow-ups", asked).await;
+    let complete = format!("/api/follow-ups/{}/complete", made["id"].as_str().unwrap());
+    api("POST", &complete, json!({ "visit_outcome": "happened" })).await;
+
+    let uri = format!("/api/properties/{property_id}/visits?state=happened");
+    let shown = api("GET", &uri, Value::Null).await[0]["contact"].clone();
+    assert_eq!(shown["name"], "Eva Inventada");
+    assert_eq!(shown.get("is_removed"), None);
+
+    let erased = "UPDATE customers.contacts SET name = 'Pessoa removida', deleted_at = now(), \
+                  anonymized_at = now() WHERE id = $1";
+    let erased = sqlx::query(erased).bind(contact).execute(&pool).await;
+    assert_eq!(erased.unwrap().rows_affected(), 1);
+    let shown = api("GET", &uri, Value::Null).await[0]["contact"].clone();
+    assert_eq!(shown["name"], "Pessoa removida");
+    assert_eq!(shown["is_removed"], true);
+    app.close().await;
+}

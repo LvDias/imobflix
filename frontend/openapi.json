@@ -57291,6 +57291,13 @@
             "type": "string",
             "format": "uuid"
           },
+          "is_removed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only when true, and for who had the record of this customer: it does not open any more."
+          },
           "name": {
             "type": "string"
           },
