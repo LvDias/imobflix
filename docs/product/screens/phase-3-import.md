@@ -98,6 +98,21 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 - **A line that may be an awaited commission stayed out,** and that commission was not settled by another line: "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado na comissão." † or "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado em cada uma." †, never saying that it is the same money. Link "Ver lançamentos aguardando" † to the income in Aguardando of the month they were planned for, or of the whole year when there is more than one month. When any of them is not a commission: "Uma linha parecida com um lançamento em Aguardando ficou de fora. Se é o mesmo dinheiro, em Lançamentos, toque em Marcar como efetivado nele." † or "2 linhas parecidas com lançamentos em Aguardando ficaram de fora. Se é o mesmo dinheiro, em Lançamentos, toque em Marcar como efetivado em cada um." †, and the link opens every type. Planned for more than one year, one link for each: "Ver lançamentos aguardando de 2026" †. It has its own name because the button below opens another month.
 - Buttons "Ver lançamentos" (the month of the newest entry) and "Importar outro arquivo". In a PJ book with a contribution or withdrawal: link "Conciliar com o livro pessoal", with the year of the newest entry.
 
+## Undoing an import, with `undo_import_enabled`
+
+Rules: `../undo-import.md`. Every text here is †. Only in step 1, under the form, also without a bank account.
+
+- `h2` "Importações feitas". Text: "As importações antigas, de antes desta lista, não aparecem aqui e não podem ser desfeitas de uma vez. Para corrigir uma delas, mude cada lançamento para Cancelado em Lançamentos."
+- One row for each import: "{conta bancária}", "{data e hora} · 98 lançamentos importados e 1 lançamento efetivado", and the button "Desfazer importação", named with the account and the time for screen readers. An undone one has "Desfeita em {data e hora}" and no button. Without any: "Nenhuma importação para desfazer." 20 a page.
+- The button opens the sheet "Desfazer importação", with "{conta}, {data e hora}". It reads everything again each time it opens:
+  - "Vão para Cancelado (98)": description, day and amount with its sign. "Voltam para Aguardando (1)": the same, with "Volta para {data}, R$ …, {conta | sem conta}". More than 10 in a list: the first 10 and "Mostrar todos".
+  - "Os cancelados saem dos totais, das metas e dos saldos. Depois, você pode importar o mesmo arquivo de novo."
+  - Buttons "Desfazer importação" / "Desfazendo…" and "Voltar". Toast "Importação desfeita."
+- **Blocked:** "Esta importação não pode ser desfeita, e nada mudou. Estes lançamentos mudaram depois dela:", with each one and why: "Foi alterado.", "Foi excluído.", "Está em uma transferência.", "A comissão dele mudou: o negócio foi reaberto ou a parte do parceiro mudou." Then "Corrija os outros em Lançamentos.", and no button to undo.
+- **Changed while the sheet was open** (409): nothing is undone, and the sheet reads again and shows the ones that stop it.
+- **Undone meanwhile, by another person:** "Esta importação já foi desfeita."
+- **Network or 5xx:** "Não deu para confirmar se “Desfazer importação” foi feito", as in the other sheets. Repeating is safe.
+
 ## States
 
 - **Loading a large file:** "Lendo o arquivo…" with `aria-busy`; the page can be left without recording anything.
