@@ -39,7 +39,7 @@ Not chosen: taking the share out of the income (the statement would not match, a
 5. The commission shows the partner, what is theirs, what is the broker's, and "A repassar" with the planned date or "Repassado" with the day.
 6. "Marcar como repassado" asks for the day, and for the account when the book has any, and settles the expense. It can be undone, and then the expense waits again, on the day it was planned for and without the account.
 7. While it is "A repassar", all of it can be changed, and the partner can be removed: the expense leaves the book. Once passed on, both ask to undo that first.
-8. In Lançamentos the expense shows where it comes from. Only its category, subcategory and note change there: the amount, the date, the account and the situation change in the commission.
+8. In Lançamentos the expense shows where it comes from, with a link to Confirmadas that also names Pendências, or to Encerradas when the reopening cancelled it. Only its category, subcategory and note change there: the amount, the date, the account and the situation change in the commission.
 9. A commission without a partner, also every one recorded before, keeps the same entries and the same numbers.
 10. When the deal is reopened: with nothing received and nothing passed on, the share is cancelled with the installments. With something passed on, or received, nothing changes and the commission goes to Pendências, which says the reason.
 11. In Pendências, and after it is resolved, the share can still be changed, passed on, undone or removed. While something received or passed on of it is still in the book, the next commission of the same deal warns about it. In a commission that the reopening closed, the partner can only be removed.
