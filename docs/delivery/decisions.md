@@ -1285,3 +1285,12 @@ Decided by the Maestro; the product owner may review it:
 - **Three columns in `customers.follow_ups`, and not a table of visits.** Why: access, hand-over, merge, erasure, departure, restore and the agenda already work for follow-ups, and a visit needs the same in all of them. A page or a version from before it still shows "Visita: {lugar}". The cost: a visit has one property and no list of its own.
 - **The hour is required, cancelling keeps a trace, and only a visit that happened is of the kind "Visita" in the timeline.**
 - **No reminder, external calendar or route.** The brief does not ask for them.
+
+## 2026-12-27 — A proposal with a state is the record "Proposta" with three more facts
+
+**Assumed while writing `docs/product/proposals.md`; Luan may revisit:**
+
+- **Who made it, the deadline and the state are in `details` of `customers.activities`, and not in a table of proposals.** Why: the hold of a departure, the package of who leaves, the erasure, the merge and the access already work for the record, and two sources for the same offer would drift apart. The cost: the state is read from a JSON column, and "one accepted at a time" is a unique index over it.
+- **The lines "Proposta" from before are not converted.** Nobody knows whether they are open.
+- **The state does not change what holds a deal.** Changing it would take a commission away from somebody, or give one, because of a click.
+- **Accepting changes neither the stage nor the amount of the deal.** The screen offers the amount.
