@@ -55,7 +55,7 @@ export function readTemplate(text: string): TemplatePiece[] {
 }
 
 export const unknownFields = (text: string) => [
-  ...new Set(readTemplate(text).flatMap((piece) => (/^\{.+\}$/.test(piece.text) && !piece.field ? [piece.text] : []))),
+  ...new Set((text.match(/\{[^{}]*\}/g) ?? []).filter((typed) => typed.includes("\n") || !fields.has(nameOf(typed.slice(1, -1))))),
 ];
 
 export const holderOf = ({ role }: PersonField) => roleNames[role];

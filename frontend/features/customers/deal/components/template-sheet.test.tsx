@@ -1,7 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { Activity } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { freezePage } from "@/components/shared/freeze-page";
 import { bia as biaContact } from "@/features/customers/contacts/components/test-support";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
@@ -68,6 +70,7 @@ it("fills, asks for each protected number by itself, and copies and prints what 
   const sheet = await choose();
   expect(await sheet.findByText("________ [não mostrado: CPF de Bia Inventada]")).toBeInTheDocument();
   expect(sheet.getByText("2 campos em branco, marcados no texto.")).toBeInTheDocument();
+  expect(sheet.getByText(/O Imobflix não confere se este texto serve para o caso\./)).toBeInTheDocument();
   expect(reveals).toEqual([]);
 
   await user.click(sheet.getByRole("button", { name: "Mostrar CPF de Bia Inventada" }));
@@ -150,4 +153,67 @@ it("sends who only uses the templates to who creates them", async () => {
   const sheet = await open(openDeal, ["customer:read"]);
   expect(await sheet.findByText("Nenhum modelo ainda. O titular ou um administrador cria em Configurações.")).toBeInTheDocument();
   expect(sheet.queryByRole("link")).not.toBeInTheDocument();
+});
+
+it("names a field that does not exist, and does not say that nothing is blank", async () => {
+  templates = [{ ...template, text: "{comprador}, CPF {cpf_compradro}, {}" }];
+  const sheet = await choose();
+  expect(await sheet.findByText("Estes campos não existem e saem como no modelo: {cpf_compradro}, {}")).toBeInTheDocument();
+  expect(sheet.queryByText("Nenhum campo em branco.")).not.toBeInTheDocument();
+});
+
+it("says that nothing is blank when every field was filled", async () => {
+  templates = [{ ...template, text: "{comprador}" }];
+  const sheet = await choose();
+  expect(await sheet.findByText("Nenhum campo em branco.")).toBeInTheDocument();
+  expect(sheet.queryByText(/não existe/)).not.toBeInTheDocument();
+});
+
+it("leaves nothing of the text for paper in the page that stays after a change of account", async () => {
+  templates = [{ ...template, text: "Cláusula para {comprador}" }];
+  const sheet = await choose();
+  await sheet.findByRole("button", { name: "Imprimir" });
+  expect(onPaper()).toHaveTextContent("Cláusula para Bia Inventada");
+  const copy = freezePage().copies.find((node) => node.matches("[data-print]"));
+  expect(copy).toBeEmptyDOMElement();
+});
+
+it("hides the numbers again when another template is chosen", async () => {
+  templates = [template, { ...template, id: "outro", name: "Locação" }];
+  const sheet = await choose();
+  await userEvent.click(await sheet.findByRole("button", { name: "Mostrar RG de Bia Inventada" }));
+  expect(await sheet.findByText("1234567")).toBeInTheDocument();
+  await userEvent.selectOptions(sheet.getByLabelText("Modelo"), "Locação (Contrato)");
+  expect(await sheet.findByText("________ [não mostrado: RG de Bia Inventada]")).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent("1234567");
+});
+
+it("reads the list again when the chosen template was removed meanwhile", async () => {
+  templates = [template, { ...template, id: "outro", name: "Locação" }];
+  server.use(http.get("*/api/contract-templates/modelo", () => refuse(404, "not_found")));
+  const sheet = await open();
+  await sheet.findByRole("option", { name: "Compra e venda (Contrato)" });
+  templates = templates.slice(1);
+  await userEvent.selectOptions(sheet.getByLabelText("Modelo"), "Compra e venda (Contrato)");
+  await waitFor(() => expect(sheet.queryByRole("option", { name: "Compra e venda (Contrato)" })).not.toBeInTheDocument());
+  expect(sheet.getByLabelText("Modelo")).toHaveValue("");
+  expect(sheet.getByRole("option", { name: "Locação (Contrato)" })).toBeInTheDocument();
+  expect(sheet.queryByText("Não foi possível carregar o modelo.")).not.toBeInTheDocument();
+});
+
+it("drops the text for paper and the number when the page is left with the sheet open", async () => {
+  const place = (mode: "visible" | "hidden") => (
+    <Activity mode={mode}>
+      <TemplatesSection id="contratos" title="Contratos e autorizações" deal={openDeal} />
+    </Activity>
+  );
+  const { rerender } = renderSignedIn(place("visible"), owner);
+  await userEvent.click(screen.getByRole("button", { name: "Preencher um modelo" }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Preencher um modelo" }));
+  await userEvent.selectOptions(await sheet.findByLabelText("Modelo"), "Compra e venda (Contrato)");
+  await userEvent.click(await sheet.findByRole("button", { name: "Mostrar RG de Bia Inventada" }));
+  await waitFor(() => expect(onPaper()).toHaveTextContent("1234567"));
+  rerender(place("hidden"));
+  expect(onPaper()).toBeNull();
+  await waitFor(() => expect(document.body).not.toHaveTextContent("1234567"));
 });

@@ -32,7 +32,8 @@ const blank = (why: "falta" | "não mostrado" | "sem acesso", what: string): Fil
 const ofHolder = (field: PersonField) => blank("falta", `${field.label} do ${holderOf(field)}`);
 
 const isThere = (party: Party) => !isAnonymized(party) && !party.left_on;
-export const revealKey = (contactId: string, key: Numbered) => `${contactId} ${key}`;
+// With the version: a number corrected meanwhile is another one, and nobody asked to see it.
+export const revealKey = ({ id, version }: Pick<Contact, "id" | "version">, key: Numbered) => `${id} ${version} ${key}`;
 const isNumber = (key: PersonField["key"]): key is Numbered => key === "cpf" || key === "rg";
 
 function dealValue({ key }: DealField, { deal, today }: Filling) {
@@ -76,7 +77,7 @@ function personPiece(field: PersonField, party: Party, filling: Filling): Filled
   const number = `${labelOfNumber(key, contact)} de ${party.name}`;
   const saved = key === "cpf" ? contact.document : contact.rg;
   if (!saved) return blank("falta", number);
-  const value = filling.revealed[revealKey(contact.id, key)];
+  const value = filling.revealed[revealKey(contact, key)];
   if (!value) return blank("não mostrado", number);
   return { text: key === "cpf" && contact.document ? formatDocument(contact.document.type, value) : value, is: "revealed" };
 }
@@ -112,7 +113,7 @@ export const contactsToRead = (text: string, deal: Deal) => [
   ),
 ];
 
-export type ProtectedNumber = { contactId: string; key: Numbered; label: string };
+export type ProtectedNumber = { id: string; contactId: string; key: Numbered; label: string };
 
 export function numbersToReveal(text: string, { deal, contacts, canSeeDocuments }: Filling): ProtectedNumber[] {
   if (!canSeeDocuments) return [];
@@ -122,8 +123,8 @@ export function numbersToReveal(text: string, { deal, contacts, canSeeDocuments 
     return partiesOf(field, deal).flatMap((party) => {
       const contact = isThere(party) && party.access !== "deal" ? contacts.get(party.contact_id) : null;
       if (!contact || contact.anonymized_on || !(key === "cpf" ? contact.document : contact.rg)) return [];
-      return [{ contactId: contact.id, key, label: `${labelOfNumber(key, contact)} de ${party.name}` }];
+      return [{ id: revealKey(contact, key), contactId: contact.id, key, label: `${labelOfNumber(key, contact)} de ${party.name}` }];
     });
   });
-  return [...new Map(asked.map((number) => [revealKey(number.contactId, number.key), number])).values()];
+  return [...new Map(asked.map((number) => [number.id, number])).values()];
 }
