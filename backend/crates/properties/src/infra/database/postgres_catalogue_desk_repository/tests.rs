@@ -923,6 +923,9 @@ async fn no_way_out_of_the_catalogue_ends_the_hold_of_our_team(pool: PgPool) {
     let offer = scene.save(id, true, everyone()).await.offer.unwrap();
     let hold = "UPDATE properties.catalogue_offers SET held_at = now() WHERE property_id = $1";
     scene.run(hold, id).await;
+    let asked = "INSERT INTO properties.catalogue_accesses SELECT id, workspace_id, gen_random_uuid(), 0, NULL \
+         FROM properties.catalogue_offers WHERE property_id = $1";
+    scene.run(asked, id).await;
     let version = scene.row(id).await.version;
 
     let is_held = |error: Option<UseCaseError>| matches!(error, Some(UseCaseError::Refused(message)) if message == HELD);
@@ -939,8 +942,19 @@ async fn no_way_out_of_the_catalogue_ends_the_hold_of_our_team(pool: PgPool) {
 
     let uri = format!("/properties/{id}?version={}", scene.version(id).await);
     scene.send("DELETE", &uri, Value::Null).await;
-    let closed = json!({ "offer_id": offer.offer_id });
-    assert_eq!(scene.told("property.offer_closed").await, [closed]);
+    // The offer keeps its id, so an event of a closing that comes late would end what is asked after it comes back.
+    assert_eq!(scene.told("property.offer_closed").await, [] as [Value; 0]);
+    let ended = scene.told("property.offer_access_ended").await;
+    assert_eq!(ended.len(), 1);
+    let ended = (
+        &ended[0]["offer_id"],
+        &ended[0]["epoch"],
+        &ended[0]["cause"],
+    );
+    assert_eq!(
+        ended,
+        (&json!(offer.offer_id), &json!(1), &json!("offer_closed"))
+    );
     let body = json!({ "version": scene.version(id).await });
     scene
         .send("POST", &format!("/properties/{id}/restoration"), body)

@@ -168,7 +168,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 
 19. **Closed or out, the others get the same 404** of an offer that never existed. It never says why: "vendido" is news of the captor.
 20. The captor sees why each one is out and how to solve it, in "Meus no catálogo".
-21. **Closing an offer** writes `property.offer_closed` in the outbox, with ids only. Its consumer cancels the open requests and ends the releases, with the cause `offer_closed`. The event is late by a second or more and nothing leaks meanwhile, because every reading passes the gate first.
+21. **Closing an offer** writes `property.offer_closed` in the outbox, with ids only. Its consumer cancels the open requests and ends the releases, with the cause `offer_closed`. An offer that is held and whose property is removed (criterion 34) keeps its id, so instead of that event the number of every reader goes up (criterion 29), with the same cause: what is asked after it comes back is never ended by an event that is late. The event is late by a second or more and nothing leaks meanwhile, because every reading passes the gate first.
 
 ## 5. Finding
 
@@ -221,7 +221,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
       The request keeps the three numbers of when it was made: reader in the offer, captor and asker. It is only released, and only opens, while the three are equal. `property.offer_access_ended` in the outbox, with `offer_id`, `reader_workspace_id`, `epoch` (the number after it went up) and `cause`, lets its consumer write `cancelled` or `ended` afterwards. **It ends only the requests whose number of the reader is smaller than `epoch`:** the event may be late, and a request made after it is valid.
     - **An authorization that takes the place by its first day** has no transaction. So opening and releasing also ask, `ReleasedAddress` and `OfferAccess::current` from the day of the request, that the authorization confirmed was the one that counted on every day since the request: one that took its place, even for a day, ended the release. The same one that only ended, expired or is without its file ends nothing: the gate closes the address meanwhile, and it opens again when the authorization does (criterion 18).
     - **With a tolerance of up to 5 minutes, only for who leaves by their own will or for an item missing in the profile:** changing the profile or the situation of the CRECI, changing one of the checked data, or asking to close the account. A routine of `catalogue`, when the API starts and every 5 minutes, writes `cancelled` in what is open and `ended` in what is released with an account that does not take part now. The same routine closes what is past its date, an open request after `expires_at` and a release after `released_until`, with the cause `date`. Who leaves and is back between two rounds keeps the release, **also when somebody tried to open meanwhile:** that attempt reads the 404 and writes nothing. While they were out, nothing opened.
-    - **Out of the list** (`CATALOGUE_WORKSPACES`) only changes when the API starts, and the first round of the routine ends **before the API answers anything**.
+    - **Out of the list** (`CATALOGUE_WORKSPACES`) only changes when the API starts, and, with the catalogue on, the first round of the routine ends **before the API answers anything**. When that round fails, or takes more than 30 seconds, the catalogue stays off until the API starts again, the rest works, and `ALERT_EMAIL` is told. With the catalogue off, nothing waits for that round.
     - **With `CATALOGUE_ENABLED` off, no released address opens,** by any route. Nothing ends by it: when it is on again, the address opens if its date did not pass and nothing above happened meanwhile. The days that it was off are not given back. While it is off, the numbers go on going up and the routine goes on running, without counting the switch as a reason: otherwise who left and came back would have the whole time off as tolerance, and not 5 minutes. Emptying the list is not the way to turn it off: that ends the releases.
     - **While the gate is only shut** for another reason, as a missing price, the address does not open, and opens again when it is solved.
     - **Each end keeps its true cause,** `end_cause`, written by who ends it. **The captor reads the cause,** and "autorização ou proprietário" is one cause only, without the name of anybody. A change of the address has its own, `address`. **The asker reads only that it ended or was cancelled,** as in criterion 19: another authorization or another owner is news of the captor and of the owner. The asker reads two causes: the restore, which is ours, and the date, which they already know.
@@ -321,7 +321,7 @@ properties.catalogue_audiences
 
 properties.catalogue_accesses               one line for each account that asked for that offer
   offer_id · workspace_id (the captor) · reader_workspace_id · epoch BIGINT
-  epoch_cause TEXT NULL                      -- why it went up: 'authorization_or_owner', 'address' or 'audience'
+  epoch_cause TEXT NULL                      -- why it went up: 'authorization_or_owner', 'address', 'audience' or 'offer_closed'
   PK (offer_id, reader_workspace_id)
   FK (workspace_id, offer_id) → properties.catalogue_offers ON DELETE CASCADE
   INDEX (reader_workspace_id)
@@ -421,7 +421,7 @@ catalogue.blocks                            only read by the API
 
 ### Personal data
 
-39. **Copy of one's own data:** the participation, what the person opened in the last 90 days, the requests that the person made or answered, and the offers. The other side appears as professional name and CRECI. **Of a request, the file has only the column of the table of criterion 28 for that side:** for who asked, the cause of the end is empty, but for `restore` and `date`.
+39. **Copy of one's own data:** the participation, what the person opened in the last 90 days, the requests that the person made or answered, and the offers. The other side appears as professional name and CRECI. **Of a captor, only while the screen of who asked would name them:** when the offer is not seen now, or the catalogue is off, the file leaves the name out. **Of a request, the file has only the column of the table of criterion 28 for that side:** for who asked, the cause of the end is empty, but for `restore` and `date`.
 40. **Erasing an account:**
     - its offers close, with their audiences and keys of photos;
     - **as a reader,** its lines in `properties.catalogue_audiences` and `catalogue_accesses` of other accounts are erased, by `reader_workspace_id`: those tables have the captor in `workspace_id`, and the script of today erases only by it. An offer to chosen ones that is left without anybody goes on, seen by nobody;

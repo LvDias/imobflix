@@ -4,7 +4,7 @@ mod notices;
 mod options;
 mod participation;
 mod people;
-mod request;
+pub(super) mod request;
 #[cfg(test)]
 mod tests;
 

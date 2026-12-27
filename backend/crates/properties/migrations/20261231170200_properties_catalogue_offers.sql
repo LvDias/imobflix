@@ -47,7 +47,7 @@ CREATE TABLE properties.catalogue_accesses (
     workspace_id UUID NOT NULL,
     reader_workspace_id UUID NOT NULL,
     epoch BIGINT NOT NULL CHECK (epoch >= 0),
-    epoch_cause TEXT CHECK (epoch_cause IN ('authorization_or_owner', 'address', 'audience')),
+    epoch_cause TEXT CHECK (epoch_cause IN ('authorization_or_owner', 'address', 'audience', 'offer_closed')),
     PRIMARY KEY (offer_id, reader_workspace_id),
     CONSTRAINT catalogue_accesses_two_accounts CHECK (reader_workspace_id <> workspace_id),
     CONSTRAINT catalogue_accesses_raised_has_cause CHECK ((epoch > 0) = (epoch_cause IS NOT NULL)),

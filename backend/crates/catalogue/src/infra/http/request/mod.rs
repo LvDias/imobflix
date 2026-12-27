@@ -38,7 +38,7 @@ use crate::infra::database::{PostgresParticipantRepository, PostgresRequestRepos
 ))]
 pub struct ApiDoc;
 
-pub(super) fn requests(context: &CatalogueContext) -> AddressRequests {
+pub(in crate::infra) fn requests(context: &CatalogueContext) -> AddressRequests {
     AddressRequests::new(
         super::door(context),
         context.ports.clone(),
