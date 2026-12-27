@@ -256,6 +256,7 @@ pub async fn due_today(
     let filter = FollowUpFilter {
         now,
         when: Some(FollowUpWhen::Today),
+        period: None,
         assignee: Some(FollowUpAssignee::User(actor.user_id())),
         contact_id: None,
         deal_id: None,
