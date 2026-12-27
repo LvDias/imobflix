@@ -11,6 +11,7 @@ import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { DateField } from "@/components/shared/date-field";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
+import { useFormSteps } from "@/components/shared/form-steps";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -75,6 +76,13 @@ function Day({
   );
 }
 
+// In the order of the screen, for the focus to go to the first refused one.
+const fieldsOfSteps = [
+  ["signer_ids", "given_to"],
+  ["purpose", "starts_on", "term", "ends_on", "is_exclusive", "exclusive_until"],
+  ["fee_kind", "fee", "file"],
+] as const;
+
 export type AuthorizationStart = { owners: PropertyOwner[]; authorization?: Authorization; takesPlace: boolean };
 
 export function AuthorizationForm({
@@ -108,6 +116,7 @@ export function AuthorizationForm({
       purpose: allowed.length === 1 ? allowed[0] : undefined,
     }),
   });
+  const steps = useFormSteps(form, fieldsOfSteps);
   const { control, formState, register } = form;
   const [is_exclusive, term, fee_kind, signer_ids] = useWatch({
     control,
@@ -125,29 +134,8 @@ export function AuthorizationForm({
     return id;
   }
 
-  return (
-    <PropertyForm
-      {...props}
-      form={form}
-      fieldNames={{ file_name: "file" }}
-      recordId={authorization?.id}
-      notice={authorization ? "Autorização corrigida." : "Autorização registrada."}
-      pendingLabel={sending(progress)}
-      unconfirmed={() =>
-        authorization
-          ? undefined
-          : "Não deu para confirmar se a autorização foi registrada. Confira na lista antes de registrar de novo."
-      }
-      before={async () => true}
-      save={async (values) => {
-        if (authorization) return writes.correct(authorization, toTerms(values));
-        try {
-          await writes.register(actionIdOf(values), toTerms(values), values.file, values.file ? setProgress : () => {});
-        } finally {
-          setProgress(undefined);
-        }
-      }}
-    >
+  const given = (
+    <>
       {takesPlace && (
         <p className="text-sm text-muted-foreground">
           A partir do início, ela toma o lugar da atual da mesma finalidade. A anterior fica guardada.
@@ -179,6 +167,10 @@ export function AuthorizationForm({
       >
         {(field) => <Input {...field} {...register("given_to")} autoComplete="off" />}
       </FormField>
+    </>
+  );
+  const period = (
+    <>
       <Choice
         control={control}
         name="purpose"
@@ -206,6 +198,10 @@ export function AuthorizationForm({
         ]}
       />
       {is_exclusive === "yes" && <Day control={control} name="exclusive_until" label="Exclusividade até (opcional)" />}
+    </>
+  );
+  const agreed = (
+    <>
       <Choice
         control={control}
         name="fee_kind"
@@ -246,6 +242,51 @@ export function AuthorizationForm({
             />
           )}
         />
+      )}
+    </>
+  );
+
+  return (
+    <PropertyForm
+      {...props}
+      form={form}
+      fieldNames={{ file_name: "file" }}
+      steps={
+        authorization
+          ? undefined
+          : {
+              control: steps,
+              items: [
+                { title: "Quem autorizou e a quem", content: given },
+                { title: "Finalidade e prazo", later: "Os honorários e o arquivo assinado podem ficar para depois.", content: period },
+                { title: "Honorários e arquivo assinado", content: agreed },
+              ],
+            }
+      }
+      recordId={authorization?.id}
+      notice={authorization ? "Autorização corrigida." : "Autorização registrada."}
+      pendingLabel={sending(progress)}
+      unconfirmed={() =>
+        authorization
+          ? undefined
+          : "Não deu para confirmar se a autorização foi registrada. Confira na lista antes de registrar de novo."
+      }
+      before={async () => true}
+      save={async (values) => {
+        if (authorization) return writes.correct(authorization, toTerms(values));
+        try {
+          await writes.register(actionIdOf(values), toTerms(values), values.file, values.file ? setProgress : () => {});
+        } finally {
+          setProgress(undefined);
+        }
+      }}
+    >
+      {authorization && (
+        <>
+          {given}
+          {period}
+          {agreed}
+        </>
       )}
     </PropertyForm>
   );

@@ -115,9 +115,11 @@ test("a file and a signed authorization are sent with their progress, and open i
     const form = page.getByRole("dialog", { name: "Registrar autorização" });
     await expect(form.getByRole("checkbox", { name: owner.name })).toBeChecked();
     await form.getByLabel("A quem foi dada").fill("Imobiliária Inventada");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Início").fill("2026-01-02");
     await form.getByRole("radio", { name: "Prazo indeterminado" }).click();
     await form.getByRole("radio", { name: "Não", exact: true }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await choose(page, form.getByRole("button", { name: /^Arquivo assinado \(opcional\)/ }), signed);
     await expect(form.getByText(`${signed.name} (3 MB)`)).toBeVisible();
     await onSlowUpload(page, async () => {
