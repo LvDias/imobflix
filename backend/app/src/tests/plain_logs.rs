@@ -1,7 +1,7 @@
 use std::io;
 use std::sync::LazyLock;
 
-use ::sites::SiteSwitches;
+use ::sites::{SiteAccounts, SiteSwitches};
 use shared_kernel::{AUDIT_RECORDED, PROPERTY_CAPTOR_TOLD};
 use tracing::Dispatch;
 use tracing::instrument::WithSubscriber;
@@ -171,7 +171,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
     let line = async |auth: AuthConfig, departures, has_referrals, has_chat| {
         let sites = SiteSwitches {
             is_enabled: has_chat,
-            accounts: [Uuid::now_v7()].into(),
+            accounts: SiteAccounts::Only([Uuid::now_v7()].into()),
             is_indexed: true,
         };
         let (_, logs) = logs_of(async {

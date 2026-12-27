@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
 use std::num::{NonZeroU32, NonZeroUsize};
@@ -11,7 +10,7 @@ use auth::{
 use axum::http::Uri;
 use customers::DepartureSwitches;
 use shared_kernel::S3Config;
-use sites::SiteSwitches;
+use sites::{SiteAccounts, SiteSwitches};
 use time::Duration;
 use uuid::Uuid;
 
@@ -367,7 +366,10 @@ fn site_switches(
     read: impl Fn(&str) -> Option<String>,
 ) -> Result<SiteSwitches, String> {
     let switch = |name| is_on(name, read(name).as_deref());
-    let accounts = site_accounts(&read("BROKER_SITES_WORKSPACES").unwrap_or_default())?;
+    let accounts = site_accounts(
+        &read("BROKER_SITES_WORKSPACES").unwrap_or_default(),
+        switch("CRECI_REVIEW_ENABLED")?,
+    )?;
     let is_indexed = switch("BROKER_SITES_INDEXED")?;
     let is_enabled = switch("BROKER_SITES_ENABLED")?;
     // The screens and the address of the visitor behind the server of the pages come in another version.
@@ -384,13 +386,22 @@ fn site_switches(
     })
 }
 
-/// Never every account, as `ASSISTANT_WORKSPACES` lets: each one enters after its CRECI was checked.
-fn site_accounts(value: &str) -> Result<BTreeSet<Uuid>, String> {
-    if value.trim().is_empty() {
-        return Ok(BTreeSet::new());
+/// `*` is every account whose CRECI our team checked, so without the review it would be nobody: refused.
+fn site_accounts(value: &str, has_review: bool) -> Result<SiteAccounts, String> {
+    match value.trim() {
+        "" => return Ok(SiteAccounts::default()),
+        "*" if has_review => return Ok(SiteAccounts::Checked),
+        "*" => {
+            return Err(
+                "BROKER_SITES_WORKSPACES must be a list of account ids while CRECI_REVIEW_ENABLED is off"
+                    .to_string(),
+            );
+        }
+        _ => {}
     }
     let ids = value.split(',').map(|id| Uuid::parse_str(id.trim()));
     ids.collect::<Result<_, _>>()
+        .map(SiteAccounts::Only)
         .map_err(|_| "BROKER_SITES_WORKSPACES must be empty or a list of account ids".to_string())
 }
 
@@ -822,15 +833,16 @@ mod tests {
                 _ => None,
             })
         };
+        let only = |ids: &[Uuid]| SiteAccounts::Only(ids.iter().copied().collect());
         let accounts = |value| read("false", value).map(|switches| switches.accounts);
 
         for nobody in [None, Some(""), Some("  ")] {
-            assert_eq!(accounts(nobody), Ok(BTreeSet::new()), "{nobody:?}");
+            assert_eq!(accounts(nobody), Ok(only(&[])), "{nobody:?}");
         }
         let list = format!("{one}");
-        assert_eq!(accounts(Some(&list)), Ok(BTreeSet::from([one])));
+        assert_eq!(accounts(Some(&list)), Ok(only(&[one])));
         let list = format!(" {one} ,{other} ");
-        assert_eq!(accounts(Some(&list)), Ok(BTreeSet::from([one, other])));
+        assert_eq!(accounts(Some(&list)), Ok(only(&[one, other])));
 
         for wrong in [
             "*".to_string(),
@@ -851,6 +863,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn every_checked_account_has_a_site_only_with_the_review_on() {
+        let read = |review: Option<&str>, accounts: &str| {
+            site_switches(true, |name| match name {
+                "CRECI_REVIEW_ENABLED" => review.map(String::from),
+                "BROKER_SITES_WORKSPACES" => Some(accounts.to_string()),
+                _ => None,
+            })
+            .map(|switches| switches.accounts)
+        };
+        assert_eq!(read(Some("true"), " * "), Ok(SiteAccounts::Checked));
+        let one = Uuid::from_u128(1);
+        for review in [None, Some("false"), Some("true")] {
+            let only = SiteAccounts::Only([one].into());
+            assert_eq!(read(review, &one.to_string()), Ok(only), "{review:?}");
+            assert_eq!(read(review, ""), Ok(SiteAccounts::default()));
+            assert!(read(review, &format!("*,{one}")).is_err());
+        }
+        for off in [None, Some(""), Some("false")] {
+            let error = read(off, "*").unwrap_err();
+            assert!(error.contains("CRECI_REVIEW_ENABLED is off"), "{error}");
+        }
+        assert!(read(Some("yes"), "").is_err());
     }
 
     #[test]

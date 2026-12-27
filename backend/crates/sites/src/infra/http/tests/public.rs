@@ -78,7 +78,7 @@ async fn a_closed_site_answers_as_one_that_never_existed_whatever_the_reason() {
     let open = scene.sites.site(scene.ana).unwrap();
     let broker = scene.world.brokers.lock().unwrap()[&scene.ana].clone();
     type Close = fn(&Scene);
-    let reasons: [(&str, Close); 6] = [
+    let reasons: [(&str, Close); 7] = [
         ("turned off", |scene| {
             let site = scene.sites.site(scene.ana).unwrap();
             let now = site.updated_at;
@@ -89,6 +89,11 @@ async fn a_closed_site_answers_as_one_that_never_existed_whatever_the_reason() {
         }),
         ("the CRECI is not active", |scene| {
             let missing = vec![MissingItem::Creci];
+            let change = |broker: &mut crate::Broker| broker.missing = missing;
+            scene.world.change_broker(scene.ana, change);
+        }),
+        ("the CRECI is not checked", |scene| {
+            let missing = vec![MissingItem::CreciCheck];
             let change = |broker: &mut crate::Broker| broker.missing = missing;
             scene.world.change_broker(scene.ana, change);
         }),
@@ -561,7 +566,7 @@ async fn a_closed_site_asks_as_much_as_one_that_never_existed() {
     for (reason, close) in reasons {
         let scene = Scene::with(|switches| {
             if reason == "out of the list" {
-                switches.accounts.clear();
+                switches.accounts = SiteAccounts::default();
             }
         });
         let photo = scene

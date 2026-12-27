@@ -146,6 +146,10 @@ There is **no internal note:** all that the team writes about a person, that per
 - they were approved, and one of the six data is not the same any more. Put back, it counts again, as in criterion 2;
 - they lost an approval that way and asked again: they wait outside.
 
+**`*` opens the panel to every individual account, and the site only to who is checked:** otherwise nobody would find out what is missing. "Meu site" says that the check is what is missing and how it is; the reason our team gave stays in the profile. With a list by hand, who is barred also keeps the panel. The visitor gets the 404 of a site that never existed.
+
+**The check is read in the same query as the profile, at each request:** no page of a site costs one more, and a check that cannot be read is an error, never an open site. A picture that a browser already has may stay in it for up to 1 hour, as when the broker turns the site off.
+
 **Only an approval ends it.** A new request, a refusal for a bad photo, turning the review off or changing the data does not. So `barred_at` is stored, and only the third case is computed.
 
 **Order of the change, for each list:** turn the review on; ask each broker of the list to ask for the check; run the query of `docs/ops/creci-check.md`, which counts the accounts of the list whose owner is not checked; at zero, change the value to `*`. Nobody leaves the air but who is barred. Going back is putting the ids again: who is barred stays out.
@@ -344,7 +348,7 @@ Part 0 is the tables and then the contract. After it A, B1, B2, C and D run at t
 
 - **What 0 left ready, and what is in:** every route is in the contract, and written; the rule is whole in `enterprise/entities/creci_check.rs`; the reading and the writing of the row and its events, for A and B2, in `infra/database/creci_check_rows.rs`; the e-mail is written; **A, B1, B2 and the guides and script of F are in.**
 - **Each part has its modules declared and empty.** It uses them by their path (`repositories::traits::creci_check_repository::…`), so that no `mod.rs` changes. Each file with `allow(dead_code)` says who takes that line out.
-- **Until H is in, nobody leaves a site by this rule:** our team takes the id out of the list by hand, as criterion 33 says of the time before the review.
+- **H is in.** With the review off and nobody ever checked, the site is as it was before it. Who is barred is out also with the review off (criterion 35).
 - **The switch:** `CRECI_REVIEW_ENABLED=true` stops the API out of `APP_ENV=development`. That line leaves `config.rs` only after `security-qa` reads the code of A, B1 and B2.
 - Whoever builds a part adds its documents: `broker-profile.md` with C, `access-shared.md` with D.
 

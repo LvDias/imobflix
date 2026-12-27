@@ -100,7 +100,8 @@ pub struct AuthContext {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
     pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
-    pub(crate) site_accounts: Arc<[Uuid]>,
+    /// None: every individual one.
+    pub(crate) site_accounts: Option<Arc<[Uuid]>>,
     pub(crate) platform_access: Arc<dyn PlatformAccess>,
     pub(crate) photo_cleaner: Option<Arc<dyn PhotoCleaner>>,
 }
@@ -131,7 +132,7 @@ impl AuthContext {
             storage,
             manager_guard: None,
             own_dashboards: None,
-            site_accounts: Arc::default(),
+            site_accounts: Some(Arc::default()),
         }
     }
 
@@ -145,9 +146,9 @@ impl AuthContext {
         self
     }
 
-    /// The accounts that may have a site. None while the sites are turned off.
-    pub fn with_site_accounts(mut self, accounts: Vec<Uuid>) -> Self {
-        self.site_accounts = accounts.into();
+    /// The accounts that may have a site: `None` for every individual one, and an empty list while the sites are off.
+    pub fn with_site_accounts(mut self, accounts: Option<Vec<Uuid>>) -> Self {
+        self.site_accounts = accounts.map(Into::into);
         self
     }
 

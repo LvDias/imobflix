@@ -24,6 +24,21 @@ pub enum CreciCheckAnswer {
     NotChecked,
 }
 
+impl CreciCheckAnswer {
+    /// `approved_at`: of the last decision, when it is an approval and no request waits. `is_same`: the data of now
+    /// is the one that was compared.
+    pub fn of(is_barred: bool, approved_at: Option<OffsetDateTime>, is_same: bool) -> Self {
+        match approved_at {
+            _ if is_barred => Self::Barred,
+            Some(_) if !is_same => Self::Barred,
+            Some(at) => Self::Checked {
+                on: clock::business_date(at),
+            },
+            None => Self::NotChecked,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CreciCheckState {
     NotAsked,
@@ -267,16 +282,15 @@ impl CreciCheck {
     }
 
     pub fn answer(&self, said: Option<&CheckedData>) -> CreciCheckAnswer {
-        // Without the card, that only counts while a request waits.
-        let state = self.state(said, None);
-        match (&self.decision, state) {
-            _ if self.barred_at.is_some() => CreciCheckAnswer::Barred,
-            (_, CreciCheckState::DataChanged) => CreciCheckAnswer::Barred,
-            (Some(decision), CreciCheckState::Checked) => CreciCheckAnswer::Checked {
-                on: clock::business_date(decision.decided_at),
-            },
-            _ => CreciCheckAnswer::NotChecked,
-        }
+        let approved_at = self
+            .decision
+            .as_ref()
+            .filter(|decision| {
+                self.waiting.is_none() && matches!(decision.outcome, Outcome::Approved { .. })
+            })
+            .map(|decision| decision.decided_at);
+        let is_same = said == Some(&self.data);
+        CreciCheckAnswer::of(self.barred_at.is_some(), approved_at, is_same)
     }
 
     pub fn ask(

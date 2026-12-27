@@ -14,7 +14,7 @@ use finance::FinanceContext;
 use properties::PhotoSpace;
 use serde::Serialize;
 use shared_kernel::{ErrorBody, UseCaseError};
-use sites::SitesContext;
+use sites::{SiteAccounts, SitesContext};
 use sqlx::PgPool;
 use tracing::Instrument;
 use utoipa::{OpenApi, ToSchema};
@@ -225,10 +225,12 @@ fn routes(
     };
     // Off, no route of it exists, and its answers are the ones of any unknown address. A site is made of the properties.
     let sites = sites.filter(|sites| sites.switches.is_enabled && auth.properties_enabled());
-    let site_accounts = sites.iter().flat_map(|sites| &sites.switches.accounts);
-    let auth_with_sites = auth
-        .clone()
-        .with_site_accounts(site_accounts.copied().collect());
+    let site_accounts = match sites.as_ref().map(|sites| &sites.switches.accounts) {
+        None => Some(Vec::new()),
+        Some(SiteAccounts::Only(accounts)) => Some(accounts.iter().copied().collect()),
+        Some(SiteAccounts::Checked) => None,
+    };
+    let auth_with_sites = auth.clone().with_site_accounts(site_accounts);
     let sites = match sites {
         Some(sites) => site_limits::limit(sites::router(&sites), SiteLimits::default()),
         None => Router::new(),

@@ -63219,13 +63219,15 @@
       },
       "SiteMissingItemDto": {
         "type": "string",
+        "description": "`creci_check`: our team has to check the CRECI, for the first time or again. The profile says why.",
         "enum": [
           "professional_name",
           "document",
           "creci",
           "photo",
           "address",
-          "service_area"
+          "service_area",
+          "creci_check"
         ]
       },
       "SiteOffReasonDto": {

@@ -79,7 +79,7 @@ struct SessionState {
     agency_properties_enabled: bool,
     visits_enabled: bool,
     only_own_account_inviters: Option<Vec<Uuid>>,
-    site_accounts: Arc<[Uuid]>,
+    site_accounts: Option<Arc<[Uuid]>>,
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -532,7 +532,10 @@ async fn get_current_user(
         && has_properties
         && response.memberships.iter().any(|membership| {
             let id = membership.member.workspace_id();
-            Some(id) == active_id && !membership.is_suspended && state.site_accounts.contains(&id)
+            let accounts = state.site_accounts.as_ref();
+            Some(id) == active_id
+                && !membership.is_suspended
+                && accounts.is_none_or(|accounts| accounts.contains(&id))
         });
     let data = CurrentUserDto {
         own_account_invitations_closed,

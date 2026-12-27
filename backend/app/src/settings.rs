@@ -1,7 +1,7 @@
 use auth::{AuthConfig, CreciReviewAccounts};
 use customers::DepartureSwitches;
 use properties::PhotoSpace;
-use sites::SiteSwitches;
+use sites::{SiteAccounts, SiteSwitches};
 use sqlx::PgPool;
 use time::Duration;
 
@@ -100,6 +100,10 @@ pub fn log(
         Some(CreciReviewAccounts::All) => "all individual accounts".to_string(),
         Some(CreciReviewAccounts::Only(accounts)) => format!("{} accounts", accounts.len()),
     };
+    let site_accounts = match &sites.accounts {
+        SiteAccounts::Only(accounts) => accounts.len().to_string(),
+        SiteAccounts::Checked => "checked".to_string(),
+    };
     let of_properties = |is_on: bool| on(auth.properties_enabled && is_on);
     tracing::info!(
         sign_up = if auth.sign_up_open { "open" } else { "closed" },
@@ -118,7 +122,7 @@ pub fn log(
         visits = on(auth.visits_enabled),
         chat = on(has_chat),
         broker_sites = on(sites.is_enabled),
-        broker_sites_accounts = sites.accounts.len(),
+        broker_sites_accounts = %site_accounts,
         broker_sites_indexed = on(sites.is_enabled && sites.is_indexed),
         creci_review = creci_review.as_str(),
         person_events_kept_days = %kept_days(auth.person_event_retention),

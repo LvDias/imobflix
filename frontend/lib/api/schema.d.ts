@@ -13061,8 +13061,11 @@ export interface components {
         SiteMapResponse: {
             data: components["schemas"]["SiteMapDto"];
         };
-        /** @enum {string} */
-        SiteMissingItemDto: "professional_name" | "document" | "creci" | "photo" | "address" | "service_area";
+        /**
+         * @description `creci_check`: our team has to check the CRECI, for the first time or again. The profile says why.
+         * @enum {string}
+         */
+        SiteMissingItemDto: "professional_name" | "document" | "creci" | "photo" | "address" | "service_area" | "creci_check";
         /**
          * @description broker: turned off in the panel. restore: a restore of the backup turned it off, for the broker to check it
          * @enum {string}

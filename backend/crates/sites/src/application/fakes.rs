@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -8,7 +8,7 @@ use time::OffsetDateTime;
 use time::macros::datetime;
 use uuid::Uuid;
 
-use super::door::SiteSwitches;
+use super::door::{SiteAccounts, SiteSwitches};
 use super::ports::{
     AreaUnit, Broker, BrokerCreci, BrokerDirectory, Category, FormSettings, Highlights, ImageSize,
     KeyedPhoto, ListingAddress, ListingCard, ListingCounts, ListingDesk, ListingDraft,
@@ -37,7 +37,7 @@ pub fn owner(workspace_id: Uuid) -> Actor {
 pub fn switches(accounts: &[Uuid]) -> SiteSwitches {
     SiteSwitches {
         is_enabled: true,
-        accounts: accounts.iter().copied().collect::<BTreeSet<_>>(),
+        accounts: SiteAccounts::Only(accounts.iter().copied().collect()),
         is_indexed: true,
     }
 }

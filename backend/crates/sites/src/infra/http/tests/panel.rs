@@ -245,7 +245,11 @@ async fn turning_on_says_everything_that_is_missing() {
         scene.signed_in(&bia, "PUT", "/site/state", body).await
     };
     scene.world.change_broker(scene.bia, |broker| {
-        broker.missing = vec![MissingItem::Creci, MissingItem::Photo];
+        broker.missing = vec![
+            MissingItem::Creci,
+            MissingItem::Photo,
+            MissingItem::CreciCheck,
+        ];
         broker.creci = None;
     });
     let refused = turn(0, true).await;
@@ -253,7 +257,8 @@ async fn turning_on_says_everything_that_is_missing() {
     assert_eq!(
         refused.message(),
         "Falta para ligar o site: endereço do site, texto da autorização do formulário, \
-         WhatsApp ou formulário ligado, CRECI no perfil, foto no perfil."
+         WhatsApp ou formulário ligado, CRECI no perfil, foto no perfil, \
+         conferência do CRECI pela nossa equipe."
     );
     assert!(scene.sites.site(scene.bia).is_none());
 

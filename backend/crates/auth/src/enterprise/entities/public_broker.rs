@@ -1,6 +1,7 @@
 use uuid::Uuid;
 
 use super::Profile;
+use super::creci_check::CreciCheckAnswer;
 use crate::enterprise::value_objects::{CreciType, ProfileFile, PublishingItem};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,10 +31,12 @@ pub struct PublicBroker {
     /// Another one for each photo sent. It never leaves the server.
     pub photo_key: Option<String>,
     pub missing: Vec<MissingBrokerItem>,
+    /// Of the same moment as the rest. Never shown: it only opens and closes.
+    pub creci_check: CreciCheckAnswer,
 }
 
 impl PublicBroker {
-    pub fn new(user_id: Uuid, profile: &Profile) -> Self {
+    pub fn new(user_id: Uuid, profile: &Profile, creci_check: CreciCheckAnswer) -> Self {
         let creci = profile.creci();
         let area = profile.service_area();
         let presentation = profile.presentation();
@@ -70,6 +73,7 @@ impl PublicBroker {
                 .file(ProfileFile::Photo)
                 .map(|photo| photo.key.clone()),
             missing,
+            creci_check,
         }
     }
 }
