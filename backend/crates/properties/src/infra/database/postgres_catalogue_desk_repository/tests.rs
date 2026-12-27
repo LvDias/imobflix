@@ -407,6 +407,21 @@ async fn a_save_that_read_no_text_keeps_the_last_check_and_what_is_new_since_the
     scene.desk.save.handle(&scene.ana, request).await.unwrap();
     assert_ne!(scene.one::<String>(check, id).await, checked);
     assert_eq!(news().await, (false, 0));
+
+    // Who only changes who sees it does not check texts that wait for a check.
+    let is_checked = "SELECT is_checked FROM properties.site_listings WHERE property_id = $1";
+    scene
+        .run(
+            "UPDATE properties.site_listings SET is_checked = false WHERE property_id = $1",
+            id,
+        )
+        .await;
+    for keeps_new_photos in [true, false] {
+        let mut request = scene.request(id, false, everyone()).await;
+        request.copy.keeps_new_photos = keeps_new_photos;
+        scene.desk.save.handle(&scene.ana, request).await.unwrap();
+        assert_eq!(scene.one::<bool>(is_checked, id).await, !keeps_new_photos);
+    }
 }
 
 #[sqlx::test(migrations = false)]

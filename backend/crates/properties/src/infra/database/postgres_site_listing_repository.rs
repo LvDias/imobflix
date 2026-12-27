@@ -597,7 +597,8 @@ pub(super) async fn write_copy(
          sha256(convert_to(coalesce(p.description, ''), 'UTF8')), now(), now(), 1, {} \
          FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2 \
          ON CONFLICT (property_id) DO UPDATE SET title = excluded.title, \
-         description = excluded.description, is_chosen = excluded.is_chosen, is_checked = true, \
+         description = excluded.description, is_chosen = excluded.is_chosen, \
+         is_checked = CASE WHEN $6 THEN l.is_checked ELSE true END, \
          highlight_position = CASE WHEN excluded.is_chosen THEN l.highlight_position END, \
          checked_at = CASE WHEN $6 THEN l.checked_at ELSE excluded.checked_at END, \
          checked_by_member_id = CASE WHEN $6 THEN l.checked_by_member_id ELSE excluded.checked_by_member_id END, \
