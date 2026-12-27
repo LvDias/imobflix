@@ -64,6 +64,9 @@ async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers
     return route.fulfill({ json: { data: cards.map((card) => change(numbersOf(card))) } });
   });
   await page.route("**/api/finance/books/*/cards", (route) => route.fulfill({ json: { data: creditCards } }));
+  await page.route("**/api/finance/books/*/catalog", (route) =>
+    route.fulfill({ json: { data: { accounts: [], cards: [], ids_with_entries: [], subcategories: [], categories: [{ id: "marketing", name: "Marketing e anúncios em portais de imóveis", group: "expense", version: 1 }] } } }),
+  );
   await page.route("**/api/dashboards", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { data: panels } });
     const made = panelOf(panels.length ? `painel-${panels.length + 1}` : "painel", route.request().postDataJSON());
@@ -496,6 +499,26 @@ test("nothing of the formula is lost at 320px with large text", async ({ page })
   await page.getByText("Formato e tamanho").click();
   await expectNothingLost(page);
 });
+
+for (const width of [320, 360, 1280]) {
+  test(`a card counts one category and what is pending at ${width}px, with no axe violations`, async ({ page }) => {
+    if (width === 320) await largeText(page);
+    else await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await edit(page);
+    await page.getByRole("button", { name: "Ajustar Gastos", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Ajustar cartão" });
+    await sheet.getByLabel("Categoria").selectOption({ label: "Marketing e anúncios em portais de imóveis" });
+    await sheet.getByRole("checkbox", { name: "Contar também o que está pendente" }).click();
+    if (width === 320) await expectNothingLost(page);
+    else await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Aplicar" }).click();
+    await page.getByRole("button", { name: "Pronto" }).click();
+    await expect(cardOf(page, "Gastos")).toContainText("efetivado e pendente · Marketing e anúncios");
+    if (width === 320) await expectNothingLost(page);
+    else await expectAccessible(page, width);
+  });
+}
 
 test("a card is saved as a spreadsheet", async ({ page }) => {
   await open(page);

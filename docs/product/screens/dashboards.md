@@ -48,6 +48,16 @@ Two cards, each of **one** credit card. The panel says "cartão" of what is on i
 - **Removed, or without access:** "Este cartão de crédito foi excluído ou você não tem mais acesso a ele." † with no name, number or link. The server does not tell the two apart.
 - A purchase is pending until its invoice is paid, so "Gastos", which has only what was settled, does not count it yet.
 
+## Only a part of the numbers
+
+In "Ajustar cartão". The server already had these choices, so there is no switch.
+
+- **"Categoria"** †, in "Receitas" and "Gastos", as a number or by month: all of them, or one of its book. Another book starts again from "Todas" †.
+- **"Etapa"** †, in "Negócios abertos" and "Valor em negociação": all of them, or one that is open.
+- **"Contar também o que está pendente"** †, in every card of the book: the line of the period then says "efetivado e pendente" †, and the empty card "Nada efetivado nem pendente em dezembro de 2026." † A purchase on a credit card is pending, so this is how it counts before its invoice is paid.
+- **The card says what it counts** after its period, "Marketing", also while editing, and its file says "Só: Marketing" †. The name is never saved: it comes from the lists of now and is not there without access. When it is not in the list any more, or the list fails: "só uma categoria" † or "só uma etapa" †, and "Como está agora" in the choice.
+- **The title does not change by itself,** and the field says why it matters: "O cartão diz qual é. Mude também o título: é por ele que uma fórmula encontra o cartão." †
+
 ## Reading
 
 - One request for all the cards, when the page opens and with "Atualizar" †. Nothing by itself: no interval, and nothing on the way back to the tab.

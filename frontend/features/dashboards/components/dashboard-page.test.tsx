@@ -49,6 +49,7 @@ let status: number;
 let answered: Promise<void> | undefined;
 type CreditCard = NonNullable<Numbers["credit_card"]>;
 // By book. Undefined: the list fails.
+let categories: { id: string; name: string; group: string; version: number }[];
 let creditCards: Record<string, { id: string; name: string; invoice: { due_on: string } }[] | undefined>;
 const invoice: CreditCard["invoice"] = { closing_on: "2027-01-05", due_on: "2027-01-12", status: "open", total: 134_000, pending: 134_000, pending_count: 3, settled: 0 };
 const ofCredit = (id: string, change: Partial<CreditCard> = {}, value = 134_000): Numbers => ({
@@ -71,6 +72,10 @@ beforeEach(() => {
   status = 200;
   answered = undefined;
   creditCards = { empresa: [], pessoal: [] };
+  categories = [
+    { id: "marketing", name: "Marketing", group: "expense", version: 1 },
+    { id: "vendas", name: "Vendas", group: "income", version: 1 },
+  ];
   answers = [
     money("income", "Receitas", 1_000_000, 320_000),
     money("expense", "Gastos", 575_000),
@@ -110,6 +115,8 @@ function open(address = "") {
       const data = creditCards[String(params.book)];
       return data ? HttpResponse.json({ data }) : HttpResponse.json({ error: { code: "internal", message: "Falhou" } }, { status: 500 });
     }),
+    http.get("*/api/finance/books/:book/catalog", () => HttpResponse.json({ data: { accounts: [], cards: [], ids_with_entries: [], subcategories: [], categories } })),
+    http.get("*/api/stages", () => HttpResponse.json({ data: [{ id: "visita", name: "Visita", kind: "open" }, { id: "fechado", name: "Fechado", kind: "closed" }] })),
     http.get("*/api/dashboards", async () => {
       await reread;
       return HttpResponse.json({ data: panels });
@@ -960,6 +967,83 @@ describe("the editing", () => {
     const [name, file] = vi.mocked(downloadCsv).mock.lastCall!;
     expect(name).toBe("imobflix-receitas.csv");
     expect(file.split("\r\n").slice(-4)).toEqual(['"Período: dezembro de 2026."', '"Só o efetivado."', '"Livro: =Livro ""novo"""', ""]);
+  });
+});
+
+describe("only a part of the numbers", () => {
+  const optionsOf = (label: string) => within(screen.getByLabelText(label)).getAllByRole("option").map(({ textContent }) => textContent);
+  const spent = (filter: Card["filter"]): Card => ({
+    id: "a", kind: "numbers", title: "Gastos", width: 3, height: 4, chart: "number", source: "finance_results", measures: ["expense"], period: "this_month", filter: { book_id: "empresa", ...filter },
+  });
+
+  it("counts one category and what is pending, says both on the card, and never saves the name", async () => {
+    panels = [panelOf([spent({})])];
+    answers = [money("a", "Gastos", 90_000)];
+    await edit();
+    await press("Ajustar Gastos");
+    await screen.findByRole("option", { name: "Marketing" });
+    // Only the ones of expenses.
+    expect(optionsOf("Categoria")).toEqual(["Todas", "Marketing"]);
+    await userEvent.selectOptions(screen.getByLabelText("Categoria"), "Marketing");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Contar também o que está pendente" }));
+    await press("Aplicar");
+    expect(await card("Gastos")).toHaveTextContent("MarketingO número aparece quando você tocar em Pronto.");
+    await press("Pronto");
+    await waitFor(async () => expect(await card("Gastos")).toHaveTextContent("dezembro de 2026 · efetivado e pendente · MarketingR$ 900,00"));
+    expect(saved[0].body.cards[0].filter).toEqual({ book_id: "empresa", category_id: "marketing", with_pending: true });
+    expect(asked.at(-1)?.[0].filter).toEqual({ book_id: "empresa", category_id: "marketing", with_pending: true });
+    expect(JSON.stringify(saved)).not.toContain("Marketing");
+    await press("Baixar em planilha: Gastos");
+    expect(vi.mocked(downloadCsv).mock.lastCall![1].split("\r\n").slice(-4)).toEqual(['"Período: dezembro de 2026."', '"Efetivado e pendente."', '"Só: Marketing"', ""]);
+  });
+
+  it("still says that it counts one category when that one is not in the list any more", async () => {
+    panels = [panelOf([spent({ category_id: "removida" })])];
+    answers = [money("a", "Gastos", 90_000)];
+    await edit();
+    await waitFor(async () => expect(await card("Gastos")).toHaveTextContent("só uma categoria"));
+    await press("Ajustar Gastos");
+    await screen.findByRole("option", { name: "Marketing" });
+    expect(screen.getByLabelText("Categoria")).toHaveDisplayValue("Como está agora");
+  });
+
+  it("without access says nothing of the category", async () => {
+    panels = [panelOf([spent({ category_id: "marketing" })])];
+    answers = [{ ...ok, id: "a", state: "no_access", unit: null, columns: [] }];
+    open();
+    await waitFor(async () => expect(await card("Gastos")).toHaveTextContent(/^GastosVocê não tem mais acesso a estes dados\.$/));
+  });
+
+  it("offers a category only where one fits, and lets it go with its book", async () => {
+    books.push({ id: "pessoal", name: "Pessoal" });
+    panels = [panelOf([spent({ category_id: "marketing" }), { ...spent({}), id: "b", title: "Resultado", measures: ["result"] }])];
+    answers = [money("a", "Gastos", 90_000), money("b", "Resultado", 10)];
+    await edit();
+    await press("Ajustar Resultado");
+    expect(screen.queryByLabelText("Categoria")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Ajustar Gastos");
+    await userEvent.selectOptions(screen.getByLabelText("Livro"), "Pessoal");
+    expect(screen.getByLabelText("Categoria")).toHaveDisplayValue("Todas");
+    await press("Aplicar");
+    await press("Pronto");
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].body.cards[0].filter).toEqual({ book_id: "pessoal" });
+  });
+
+  it("counts the open deals of one stage", async () => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Valor em negociação", width: 3, height: 4, chart: "number", source: "open_deals", measures: ["value"] }])];
+    answers = [{ ...ok, id: "a", unit: "cents", columns: [column("Valor", 90_000)] }];
+    await edit();
+    await press("Ajustar Valor em negociação");
+    await screen.findByRole("option", { name: "Visita" });
+    expect(optionsOf("Etapa")).toEqual(["Todas", "Visita"]);
+    await userEvent.selectOptions(screen.getByLabelText("Etapa"), "Visita");
+    await press("Aplicar");
+    await press("Pronto");
+    await waitFor(async () => expect(await card("Valor em negociação")).toHaveTextContent("agora · VisitaR$ 900,00"));
+    expect(saved[0].body.cards[0].filter).toEqual({ stage_id: "visita" });
   });
 });
 

@@ -37,8 +37,8 @@ const credit = { area: "Cartão de crédito", source: "credit_card", shows: "num
 
 /** Income and expense keep the colours that they have in Financeiro. */
 export const catalog: Entry[] = [
-  { ...finance, title: "Receitas", about: "O que entrou.", measures: ["income"], shows: "series", chart: "number", colors: [first], empty: "Nada recebido" },
-  { ...finance, title: "Gastos", about: "O que saiu.", measures: ["expense"], shows: "series", chart: "number", colors: [second], empty: "Nenhum gasto efetivado" },
+  { ...finance, title: "Receitas", about: "O que entrou, no total ou de uma só categoria.", measures: ["income"], shows: "series", chart: "number", colors: [first], empty: "Nada recebido" },
+  { ...finance, title: "Gastos", about: "O que saiu, no total ou de uma só categoria.", measures: ["expense"], shows: "series", chart: "number", colors: [second], empty: "Nenhum gasto efetivado" },
   { ...finance, title: "Resultado", about: "Receitas menos gastos.", measures: ["result"], shows: "series", chart: "number", colors: [fourth], empty: "Nada efetivado" },
   { ...finance, title: "Saldo do período", about: "Tudo o que entrou menos tudo o que saiu, também investimentos, aportes e retiradas.", measures: ["balance"], shows: "series", chart: "number", colors: [fourth], empty: "Nada efetivado" },
   { ...finance, title: "Receitas e gastos por mês", about: "Lado a lado, mês a mês.", measures: ["income", "expense"], shows: "month", chart: "bar", colors: [first, second], empty: "Nada efetivado" },
@@ -73,6 +73,12 @@ export function entryOf({ source, measures, group_by }: Card) {
       entry.measures.join() === measures?.join() &&
       (entry.shows === "series" ? !group_by || group_by === "month" : (group_by ?? "number") === entry.shows),
   );
+}
+
+/** What a card may be of only one: a category of its book, or a stage of the open deals. */
+export function filterOf({ source, measures }: Pick<Card, "source" | "measures">, entry: Entry | undefined) {
+  if (source === "finance_results" && entry?.shows === "series" && (measures?.[0] === "income" || measures?.[0] === "expense")) return "category_id";
+  return source === "open_deals" && entry?.shows === "number" ? "stage_id" : undefined;
 }
 
 const byMonth: Chart[] = ["bar", "line", "area", "table"];

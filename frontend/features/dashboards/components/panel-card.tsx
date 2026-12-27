@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { csvName, csvOf, downloadCsv } from "@/lib/formula/csv";
 import type { Result } from "@/lib/formula/panel";
-import type { Numbers } from "../api/use-dashboard";
+import { useCategories, useStages, type Numbers } from "../api/use-dashboard";
 import { leastOf, type Size } from "../arrange";
 import { engineCards } from "../calculation";
 import { entryOf, type Card } from "../catalog";
@@ -27,6 +27,17 @@ export const cardPlace = ({ width, height }: Size, phoneHeight = height) =>
 // very short one on everything (globals.css), and the height read right after a change would still be the old one.
 const liftedClass =
   "data-lifted:absolute data-lifted:z-20 data-lifted:min-h-min data-lifted:border-ring data-lifted:shadow-xl data-lifted:transition-none data-lifted:[grid-area:auto]";
+
+/** The one category or stage of a card. The name comes from the lists of now, is never saved, and leaves with the access. */
+function useOnlyOne({ filter }: Card) {
+  const { book_id, category_id, stage_id } = filter ?? {};
+  const categories = useCategories(category_id && book_id ? book_id : undefined);
+  const stages = useStages(Boolean(stage_id));
+  const nameIn = (list: { id: string; name: string }[] | undefined, id: string) => list?.find((each) => each.id === id)?.name;
+  // Removed, or not read: the card still says that it does not count all of them.
+  if (category_id) return nameIn(categories.data, category_id) ?? "só uma categoria";
+  if (stage_id) return nameIn(stages.data, stage_id) ?? "só uma etapa";
+}
 
 export function PanelCardBox({
   card,
@@ -62,11 +73,13 @@ export function PanelCardBox({
   const isOneNumber = card.kind === "formula" || (card.chart === "number" && card.source !== "credit_card");
   const period = numbers?.state === "ok" && card.source !== "credit_card" && periodText(numbers, card);
   // Resumo, in Financeiro, has numbers with these names that also add what is still pending.
-  const settled = period && card.source === "finance_results" && "efetivado";
+  const settled = period && card.source === "finance_results" && (card.filter?.with_pending ? "efetivado e pendente" : "efetivado");
+  const chosenOne = useOnlyOne(card);
+  const onlyOne = (numbers ? numbers.state === "ok" : Boolean(tools)) && chosenOne;
   const hasFile = !tools && (card.kind === "formula" ? result?.state === "ready" : card.kind === "numbers" && !isReading && numbers?.state === "ok");
   // Written at the click, from what is on the screen, and kept nowhere.
   function download() {
-    const said = [...(credit ? creditCardNotes(credit, card) : []), period && `Período: ${period}.`, settled && "Só o efetivado.", (credit ? ownBook : book) && `Livro: ${ownBook}`, numbers?.counted && countedText(card, numbers.counted)].filter(
+    const said = [...(credit ? creditCardNotes(credit, card) : []), period && `Período: ${period}.`, settled && (card.filter?.with_pending ? "Efetivado e pendente." : "Só o efetivado."), onlyOne && `Só: ${onlyOne}`, (credit ? ownBook : book) && `Livro: ${ownBook}`, numbers?.counted && countedText(card, numbers.counted)].filter(
       (note) => typeof note === "string",
     );
     const file = csvOf(engineCards([card], numbers && [numbers])[0], result, said);
@@ -93,8 +106,8 @@ export function PanelCardBox({
             {nameOf(card)}
           </h2>
           {/* The buttons take the line of the period while the person edits: the card keeps its size. */}
-          {((!tools && period) || book) && (
-            <p className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{[period, settled, book].filter(Boolean).join(" · ")}</p>
+          {((!tools && period) || onlyOne || book) && (
+            <p className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{[period, settled, onlyOne, book].filter(Boolean).join(" · ")}</p>
           )}
         </div>
         {hasFile && (
@@ -189,7 +202,7 @@ function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers
     return (
       <>
         <p className="text-sm text-muted-foreground">
-          {empty} {inPeriod(numbers, card)}.
+          {card.filter?.with_pending ? "Nada efetivado nem pendente" : empty} {inPeriod(numbers, card)}.
         </p>
         {note}
       </>
