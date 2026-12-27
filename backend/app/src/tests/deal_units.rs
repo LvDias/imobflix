@@ -394,6 +394,42 @@ async fn a_unit_sold_by_a_closed_deal_is_reserved_for_nobody_else_until_it_is_an
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_unit_sold_by_a_closed_deal_is_not_removed_before_it_is_answered(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    let unit = launch.unit("101").await;
+    launch.won(&unit).await;
+    let development = format!("/api/developments/{}", launch.development);
+    for is_expired in [false, true] {
+        if is_expired {
+            expire(&pool).await;
+        }
+        for kept in [&unit, &development] {
+            let removal = format!("{kept}?version={}", launch.version(kept).await);
+            let refused = call(&router, &launch.session, "DELETE", &removal, Value::Null).await;
+            assert_eq!(refused.0, 409, "{kept} {is_expired}");
+            let message = refused.1["error"]["message"].as_str().unwrap();
+            assert!(message.contains("foi fechado"), "{message}");
+        }
+        assert_eq!(launch.shown(&unit).await.0, "deal_ended");
+    }
+
+    let sale = json!({ "version": launch.version(&unit).await });
+    launch.sent("PUT", &format!("{unit}/sale"), sale).await;
+    for kept in [&unit, &development] {
+        let removal = format!("{kept}?version={}", launch.version(kept).await);
+        let removed = launch.sent("DELETE", &removal, Value::Null).await;
+        let restoration = format!("{kept}/restoration");
+        // Only the one of the unit reads it.
+        let body = json!({ "version": removed["version"] });
+        launch.sent("POST", &restoration, body).await;
+        assert_eq!(launch.shown(&unit).await.0, "sold", "{kept}");
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_floor_plan_of_a_unit_stays_while_an_open_deal_has_the_unit(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
@@ -421,6 +457,16 @@ async fn the_floor_plan_of_a_unit_stays_while_an_open_deal_has_the_unit(pool: Pg
     launch.lose(&deal).await;
     let changed = launch.sent("PUT", &unit, body(2, &other)).await;
     assert_eq!(changed["floor_plan_id"], json!(other));
+
+    // A limit of ADR 0004: the deal comes back with the unit and its old floor plan, until somebody chooses again.
+    launch.reopen(&deal, "place").await;
+    let version = launch.version(&deal).await;
+    let chosen = json!({ "version": version, "floor_plan_id": other, "unit_id": last(&unit) });
+    launch.sent("PATCH", &deal, chosen).await;
+    let body = launch.reservation(&deal, &unit).await;
+    launch
+        .sent("POST", &format!("{unit}/reservation"), body)
+        .await;
     app.close().await;
 }
 
@@ -578,6 +624,58 @@ async fn answering_a_reservation_while_its_customer_is_erased_never_deadlocks(po
         assert_eq!(erased.0, 204, "{round}: {}", erased.1);
         assert!([200, 409].contains(&answered.0), "{round}: {}", answered.1);
         assert_eq!(links(&pool).await, (0, 0), "{round}");
+    }
+    app.close().await;
+}
+
+/// Who removes takes the development and its units, and who erases only the units: neither waits in a circle.
+#[sqlx::test(migrations = false)]
+async fn removing_a_development_while_a_customer_of_it_is_erased_never_deadlocks(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let mut one = Launch::new(&router, &pool).await;
+    for round in 0..20_u8 {
+        let name = format!("Torre Inventada {round}");
+        (one.development, one.plan) = launch(&router, &one.session, &name).await;
+        let deal = one.deal(round + 1, "Ana Cliente").await;
+        let customer = one.customer(&deal).await;
+        for number in ["101", "102"] {
+            let unit = one.unit(number).await;
+            let other = one
+                .deal(round * 2 + 30 + u8::from(number == "102"), "Rui Cliente")
+                .await;
+            one.reserve(&other, &unit).await;
+        }
+        let unit = one.unit("103").await;
+        one.reserve(&deal, &unit).await;
+        let is_expired = round % 2 == 0;
+        if is_expired {
+            expire(&pool).await;
+        }
+        let shown = shown_to_go(&router, &one.session, &customer, "Ana Cliente").await;
+        let development = format!("/api/developments/{}", one.development);
+        let removal = format!("{development}?version={}", one.version(&development).await);
+
+        let removed = spawn(&router, &one.session, "DELETE", removal, Value::Null);
+        let erasure = format!("/api/contacts/{customer}/anonymize");
+        let erased = spawn(&router, &one.session, "POST", erasure, shown);
+        let (removed, erased) = (removed.await.unwrap(), erased.await.unwrap());
+        assert_eq!(erased.0, 204, "{round}: {}", erased.1);
+        // The other two reservations are in force in the odd rounds, whoever came first.
+        let expected = if is_expired { 200 } else { 409 };
+        assert_eq!(removed.0, expected, "{round}: {}", removed.1);
+        let (of_erased, still_open): (i64, i64) = sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE r.deal_id = $1), count(*) FILTER (WHERE r.closed_at IS NULL) \
+             FROM properties.unit_reservations r JOIN properties.units u ON u.id = r.unit_id \
+             WHERE u.development_id = $2",
+        )
+        .bind(last(&deal).parse::<Uuid>().unwrap())
+        .bind(one.development.parse::<Uuid>().unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let expected = if is_expired { 0 } else { 3 };
+        assert_eq!((of_erased, still_open), (0, expected), "{round}");
     }
     app.close().await;
 }
