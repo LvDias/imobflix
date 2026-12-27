@@ -1,8 +1,6 @@
 use super::super::own_data::download;
 use super::super::*;
-use super::scene::{STREET, Scene, ended};
-
-const LIST: &str = "/api/catalogue/offers?state=GO&city=goiania";
+use super::scene::{LIST, STREET, Scene, ended};
 
 /// Criterion 54, but for the 16th day, and criterion 39.
 #[sqlx::test(migrations = false)]
