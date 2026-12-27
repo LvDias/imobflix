@@ -1155,6 +1155,106 @@
         }
       }
     },
+    "/api/assistant/text-improvements": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "improveText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImproveTextBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The same text, clearer and correct, up to 2,000 characters. Nothing is saved. It does not ask for the chat to be on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImprovedTextResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "answer_refused: the model refused this text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body, or the text has a CPF or a CNPJ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "daily_limit_reached or monthly_limit_reached, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "No whole text came",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-records": {
       "get": {
         "tags": [
@@ -52035,6 +52135,51 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ImproveTextBody": {
+        "type": "object",
+        "required": [
+          "field",
+          "text"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/ImprovedFieldDto"
+          },
+          "text": {
+            "type": "string",
+            "description": "Up to 2,000 characters"
+          }
+        }
+      },
+      "ImprovedFieldDto": {
+        "type": "string",
+        "enum": [
+          "presentation",
+          "experience"
+        ]
+      },
+      "ImprovedTextDto": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ImprovedTextResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ImprovedTextDto"
           }
         }
       },

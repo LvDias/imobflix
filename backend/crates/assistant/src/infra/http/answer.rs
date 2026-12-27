@@ -16,9 +16,9 @@ use uuid::Uuid;
 use super::conversation::ConversationMessageDto;
 use crate::application::ports::{ChatSession, Subject};
 use crate::application::usecases::ask::{Answer, AnswerEvent, AskRequest, AskResponse, AskUseCase};
+use crate::application::usecases::improve_text::REFUSED;
 
 const NO_ANSWER: &str = "A ajuda com IA não respondeu. Tente de novo em instantes.";
-const REFUSED: &str = "A IA não respondeu a este pedido. Tente perguntar de outro jeito.";
 const CUT: &str = "A resposta parou no meio. Tente de novo.";
 
 #[derive(Serialize, ToSchema)]
@@ -163,7 +163,7 @@ pub async fn answer_lines(
     Ok((headers, Body::from_stream(lines)).into_response())
 }
 
-async fn asked_to_stop(stopping: &mut watch::Receiver<bool>) {
+pub(super) async fn asked_to_stop(stopping: &mut watch::Receiver<bool>) {
     if stopping.wait_for(|stopping| *stopping).await.is_err() {
         std::future::pending().await
     }

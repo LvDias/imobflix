@@ -86,9 +86,22 @@ Every send reserves its highest cost in `assistant.model_calls` before it goes o
 - `has_outside_contact` marks a phone, an e-mail, an address of the internet or a random Pix key that is not in `email` or `whatsapp` of a record read for this answer. Known limits: a landline without the area code passes; a sequence of 10 digits that is not a phone, or a contact repeated from an earlier answer, is marked by mistake.
 - The link of `list_entries` has the same filters. Without a year the tool reads every period and the screen opens on the current month: known limit.
 
+## Improving a text
+
+`POST /assistant/text-improvements` (`improve_text.rs`, criteria 66 to 72 of `assistant-chat.md`) sends one text of the profile and answers the improved one. It is not a conversation:
+
+- It asks only for the server to be configured for the account (`AssistantConfig::require`), never for the choice of the owner nor for the acceptance: nothing is read from the records. **Whoever makes it read a record must ask for both.**
+- `Anthropic::for_texts` is the same client with `text_instructions.txt`, low effort and no tools. The text goes inside a JSON, as data.
+- One call, with the reserve, the settling and the limits of the chat (`ask/spend.rs`). Each one has an `answer_id` of its own, so it counts as a question of the day. No `action_id`: a lost answer asked again is charged again.
+- It ends at 50 seconds, because Caddy waits 60 for the headers of an answer, and also when the server is asked to stop. It runs in a task of its own, so a page that closes still settles the real cost.
+- Only a whole text of 1 to 2,000 characters comes back. A refusal is 409 `answer_refused`; anything else is 502.
+- A valid CPF or CNPJ is refused with 422, with the known limits of `hide_numbers`: some phones without parentheses are refused too.
+
+On the screen, `ImproveText` of `features/assistant` enters the profile through `app/(app)/configuracoes/perfil/profile-with-ai.tsx`. It reads the same `GET /assistant` as the entry of the chat, with no request of its own.
+
 ## Turning it on
 
-- The server decides first: without `ANTHROPIC_API_KEY`, with a wrong variable or with the account out of `ASSISTANT_WORKSPACES`, every route of `crates/assistant` answers 404. A new use case starts with `AssistantConfig::require`.
+- The server decides first: without `ANTHROPIC_API_KEY`, with a wrong variable or with the account out of `ASSISTANT_WORKSPACES`, every route of `crates/assistant` answers 404, "Melhorar com IA" of the profile included. A new use case starts with `AssistantConfig::require`.
 - Then the owner, with the current text: `account_choices` only grows and the last row counts. A higher `TEXT_VERSION` stops the chat for everybody (`new_text`) until the owner turns it on again. Then each person, in `person_acceptances`.
 - The text speaks of one model and how long Anthropic keeps the data. Another model in `ASSISTANT_MODEL` keeps the chat off: change `MODEL_OF_THE_TEXT`, the text, `TEXT_VERSION` and `assistantTextVersion` of `frontend/features/assistant/text-version.ts` together. A test fails when only one of the two versions changes; it cannot see a text that changed without a new version.
 - The words are in `frontend/features/assistant/components/acceptance-text.tsx`, with a snapshot. The screens send `assistantTextVersion`, never the `text_version` of the answer: when they differ, the page asks to reload and accepts nothing. A 404 of `GET /assistant` means that nothing about the chat appears.

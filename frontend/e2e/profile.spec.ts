@@ -671,3 +671,61 @@ test.describe("the check of the CRECI", () => {
     await expect(heading(page)).toBeFocused();
   });
 });
+
+test("improves a text of the profile with the AI, undoes it, and saves only when asked", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const api = await mockProfile(page, savedProfile);
+  const improve = page.getByRole("button", { name: "Melhorar com IA: Apresentação" });
+  await page.goto("/configuracoes/perfil?etapa=apresentacao");
+  const field = page.getByRole("textbox", { name: "Apresentação" });
+  await expect(field).toHaveValue("Atendo compra e venda.");
+  await expect(improve).toHaveCount(0);
+
+  await page.route("**/api/assistant", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          status: "off",
+          text_version: 1,
+          accepted: false,
+          can_manage: false,
+          has_conversations: false,
+          enabled_at: null,
+          enabled_by_name: null,
+          personal_books: null,
+          used_percent: null,
+        },
+      },
+    }),
+  );
+  await page.route("**/api/assistant/text-improvements", (route) =>
+    route.fulfill({ json: { data: { text: "Atendo quem compra e quem vende imóveis." } } }),
+  );
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Melhorar com IA: Experiência" })).toBeVisible();
+  expect((await improve.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await improve.click();
+  await expect(field).toHaveValue("Atendo quem compra e quem vende imóveis.");
+  await expectAccessible(page, 360);
+  await page.getByRole("button", { name: "Desfazer: Apresentação" }).click();
+  await expect(field).toHaveValue("Atendo compra e venda.");
+  await expect(improve).toBeFocused();
+
+  await improve.click();
+  await expect(field).toHaveValue("Atendo quem compra e quem vende imóveis.");
+  expect(api.saves).toEqual([]);
+  await page.getByRole("button", { name: "Salvar e continuar" }).click();
+  await expect(stepHeading(page, "Etapa 6 de 6: Dados bancários")).toBeFocused();
+  expect(api.saves).toEqual([
+    {
+      path: "/api/profile/presentation",
+      body: {
+        version: 5,
+        presentation: "Atendo quem compra e quem vende imóveis.",
+        languages: ["Português"],
+        experience: "Dez anos.",
+      },
+    },
+  ]);
+});

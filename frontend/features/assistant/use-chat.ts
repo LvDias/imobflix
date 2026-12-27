@@ -32,7 +32,7 @@ type Chat = {
   said: string;
 };
 
-const noAnswer = "A ajuda com IA não respondeu. Tente de novo em instantes.";
+export const noAnswer = "A ajuda com IA não respondeu. Tente de novo em instantes.";
 const lost = "A resposta não chegou. Verifique sua conexão e toque em Tentar novamente: isso não conta outra pergunta.";
 const cut = "A resposta parou no meio. Tente de novo.";
 const empty: Chat = { turn: 0, conversationId: null, turns: [], draft: "", isAnswering: false, said: "" };

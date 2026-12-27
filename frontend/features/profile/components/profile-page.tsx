@@ -24,7 +24,7 @@ import { IdentificationStep } from "./identification-step";
 import { PresentationStep } from "./presentation-step";
 import { PublishingSummary } from "./publishing-summary";
 import { ServiceAreaStep } from "./service-area-step";
-import type { StepProps } from "./step-form";
+import type { ImproveText, StepProps } from "./step-form";
 import { StepList } from "./step-list";
 import { firstIncomplete, steps, type Step, type StepKey } from "./steps";
 
@@ -37,7 +37,7 @@ const forms: Record<StepKey, React.ComponentType<StepProps>> = {
   bank_details: BankDetailsStep,
 };
 
-export function ProfilePage() {
+export function ProfilePage({ improveText }: { improveText?: ImproveText }) {
   return (
     <div className="space-y-6">
       <PageHeader
@@ -45,12 +45,12 @@ export function ProfilePage() {
         description="Preencha aos poucos. Cada etapa fica salva."
         before={<SettingsBackLink />}
       />
-      <ProfileContent />
+      <ProfileContent improveText={improveText} />
     </div>
   );
 }
 
-function ProfileContent() {
+function ProfileContent({ improveText }: { improveText?: ImproveText }) {
   const { data: profile, error, isFetching, refetch } = useProfile();
   const [visit, setVisit] = useState(0);
   const draftRef = useRef(false);
@@ -83,6 +83,7 @@ function ProfileContent() {
     <ProfileSteps
       key={visit}
       profile={profile}
+      improveText={improveText}
       draftRef={draftRef}
       focusTargetRef={focusTargetRef}
       onSavedAway={() => setVisit((current) => current + 1)}
@@ -99,12 +100,14 @@ function ProfileContent() {
 
 function ProfileSteps({
   profile,
+  improveText,
   draftRef,
   focusTargetRef,
   onSavedAway,
   onReload,
 }: {
   profile: Profile;
+  improveText?: ImproveText;
   draftRef: React.RefObject<boolean>;
   focusTargetRef: React.RefObject<string | null>;
   // Saved with this page left behind: the way back starts over, on the same step.
@@ -205,6 +208,7 @@ function ProfileSteps({
           <StepFields
             key={shown.key}
             profile={profile}
+            improveText={improveText}
             onDirtyChange={changeDirty}
             onSaved={saved}
             onReload={onReload}
