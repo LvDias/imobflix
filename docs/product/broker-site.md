@@ -508,6 +508,7 @@ Each one is already in the text above or in the screens. Reversible, and waiting
 - "Ligar imóvel", in a deal, searches the whole text of the interest: with "(o anúncio já tinha mudado)" it may find nothing. The link of the code may open an empty list, when the property was removed.
 - The consent keeps the WhatsApp that was put in it. Changing the number later does not change it.
 - "Conferir textos e fotos" does not repeat the text of the site beside the one of the property: it is in the field above.
+- The specification keeps the name of the condominium out of the site, but the description starts from the internal one, which may have it. Neither the search for findings nor the mark of who checks speaks of it: whoever reads the text takes it out.
 - Whoever leaves the first time at step 4 comes back to the page, not to the step.
 - With text at 200%, the longest problem of the address may take a third line and push what is below.
 
