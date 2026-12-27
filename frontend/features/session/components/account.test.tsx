@@ -116,6 +116,7 @@ describe("switcher", () => {
       can_register_properties: false,
       developments_enabled: false,
       rental_months_enabled: false,
+      rental_fees_enabled: false,
     };
     expect(newAccountsFor(person)).toEqual(kinds);
   });

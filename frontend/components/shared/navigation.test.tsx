@@ -26,6 +26,7 @@ function open(pathname: string, permissions: string[], counters?: React.Componen
           phone: "+5511912345678",
           properties_enabled: propertiesEnabled,
           rental_months_enabled: false,
+          rental_fees_enabled: false,
           workspace: { id: "conta", role: "finance", permissions },
         },
       }),

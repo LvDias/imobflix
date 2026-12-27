@@ -77,6 +77,7 @@ export function marksOf(entry: Entry) {
     invoice_payment_id && "Fatura paga",
     origin === "commission" && "Comissão",
     origin === "commission_share" && "Repasse",
+    origin === "rental_fee" && "Taxa de aluguel",
     origin === "charge" && "Cobrança",
     origin === "statement" && "Importado",
   ].filter((mark) => typeof mark === "string");

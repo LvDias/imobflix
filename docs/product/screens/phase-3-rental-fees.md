@@ -4,7 +4,7 @@ Rules: `../rentals-monthly.md`, 27 to 27.14. Address: `/financeiro/taxas-de-alug
 
 ## Where it is
 
-- "Taxas de aluguel" in "Mais em Financeiro", after "Comissões", with the number of what waits (A revisar and Pendências). Without the switch there is no item, and the address says "Esta área ainda não está ligada.", as Aluguéis do mês does.
+- "Taxas de aluguel" in "Mais em Financeiro", after "Comissões", with the number of what waits (A revisar and Pendências). Without the switch there is no item, and the address is "Página não encontrada", as Aluguéis do mês does.
 - Who sees it: as Comissões, whoever opens a company book, or manages the books.
 - Title "Taxas de aluguel", description "A sua taxa e a comissão das locações que você administra."
 
@@ -12,14 +12,14 @@ Rules: `../rentals-monthly.md`, 27 to 27.14. Address: `/financeiro/taxas-de-alug
 
 - Four views, in one select at every width: "A revisar (2)", "Pendências (1)", "Confirmadas", "Descartadas". The view and the page are in the address (`ver`, `pagina`).
 - Under A revisar: "Ficam fora de todos os totais até você confirmar. O aluguel, que é do proprietário, nunca aparece aqui."
-- One card for each review, at every width: "Taxa de administração" or "Comissão da locação" as the title; "IM-0042 · janeiro de 2027"; "Recebida em 10/02/2027"; the amount. Without the code, "Locação removida".
+- One card for each review, at every width: "Taxa de administração" or "Comissão da locação" as the title; "IM-0042 · janeiro de 2027"; "Recebida em 10/02/2027"; the amount. Of a rental that was removed, "Taxa da locação" and "Locação removida".
 
 | View | In the card | Buttons |
 |---|---|---|
 | A revisar | | "Confirmar", "Já está no Financeiro", "Descartar" |
 | Pendências | "O valor mudou na locação" (icon and text); "Você confirmou R$ 150,00 e agora é R$ 0,00. Diferença: − R$ 150,00."; "O lançamento não mudou. Corrija ou exclua no livro e marque como resolvida." | "Ver lançamentos" (when it has a book), "Marcar como resolvida" |
 | Confirmadas | "Livro: Empresa", or "Você disse que já estava no Financeiro." | "Ver lançamentos" (when it has a book) |
-| Descartadas | "Não entra no Financeiro." | "Restaurar" |
+| Descartadas | "Não entra no Financeiro." | "Restaurar", toast "Taxa de volta em A revisar." |
 
 "Ver lançamentos" opens the book in the month of the entry.
 
@@ -43,10 +43,10 @@ Rules: `../rentals-monthly.md`, 27 to 27.14. Address: `/financeiro/taxas-de-alug
 
 - Loading: 3 skeleton rows. Error: "Não foi possível carregar as taxas."
 - Empty: "Nenhuma taxa para revisar", "Quando você registrar um recebimento de aluguel, a sua taxa aparece aqui em alguns segundos."; "Nenhuma pendência."; "Nenhuma taxa confirmada."; "Nenhuma taxa descartada."
-- Without a company book: "Você precisa ter acesso a um livro da empresa para ver as taxas." For who manages the books, "As taxas entram num livro do tipo Empresa (PJ)." and "Criar livro".
+- Without a company book: "Você precisa ter acesso a um livro da empresa para ver as taxas." For who manages the books, "As taxas entram num livro do tipo Empresa (PJ)." and "Criar livro", which comes back here with the new book.
 - Focus: after a question, the next card, or the title of the list. After the sheet, the button that opened it.
 
 ## Elsewhere, only with the switch
 
-- The control of the months, "Registrar taxa", the deduction of the brokerage and the import: the texts of 27.10.
+- The control of the months, "Registrar taxa", the deduction of the brokerage, the form of the rental and the import: the texts of 27.10.
 - An entry with this origin has the mark "Taxa de aluguel" in Lançamentos, and is changed there as any other.

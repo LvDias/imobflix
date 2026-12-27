@@ -7,7 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
-import { PagePermission, RentalMonthsOnly } from "./page-permission";
+import { PagePermission, RentalFeesOnly, RentalMonthsOnly } from "./page-permission";
 import { PageHeader } from "./page-header";
 import { createQueryClient } from "./providers";
 
@@ -75,6 +75,25 @@ it.each([
   expect(await screen.findByText("Acesso não permitido")).toBeInTheDocument();
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(screen.queryAllByText(lost)).toHaveLength(notices);
+});
+
+it("opens the fees of the rentals only while their reviews are on", async () => {
+  const client = createQueryClient();
+  client.setQueryDefaults(currentUserKey, { staleTime: Infinity });
+  client.setQueryData(currentUserKey, { ...as("finance:access"), rental_fees_enabled: true });
+  render(
+    <QueryClientProvider client={client}>
+      <main>
+        <RentalFeesOnly>
+          <p>Taxas</p>
+        </RentalFeesOnly>
+      </main>
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText("Taxas")).toBeInTheDocument();
+  act(() => void client.setQueryData(currentUserKey, as("finance:access")));
+  expect(await screen.findByRole("heading", { level: 1, name: "Página não encontrada" })).toBeInTheDocument();
+  expect(screen.queryByText("Taxas")).not.toBeInTheDocument();
 });
 
 it("says that the text of a sheet is gone with the page, once, and takes the focus to the title", async () => {

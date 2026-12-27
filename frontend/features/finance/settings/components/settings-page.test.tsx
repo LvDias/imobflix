@@ -198,10 +198,11 @@ describe("books", () => {
   });
 
   it.each([
-    ["back to the commissions, with the kind already chosen", undefined, "Empresa", "/financeiro/comissoes?livro=novo"],
-    ["to the book, when another kind is chosen", /^Pessoal \(PF\)/, "Pessoal", "/financeiro?livro=novo"],
-  ])("takes who came from the commissions %s", async (_, other, name, address) => {
-    open("?secao=livros&novo=comissoes");
+    ["the commissions back to them, with the kind already chosen", "comissoes", undefined, "Empresa", "/financeiro/comissoes?livro=novo"],
+    ["the rental fees back to them", "taxas-de-aluguel", undefined, "Empresa", "/financeiro/taxas-de-aluguel?livro=novo"],
+    ["the commissions to the book, when another kind is chosen", "comissoes", /^Pessoal \(PF\)/, "Pessoal", "/financeiro?livro=novo"],
+  ])("takes who came from %s", async (_, from, other, name, address) => {
+    open(`?secao=livros&novo=${from}`);
     const bodies: Schemas["RegisterBookBody"][] = [];
     server.use(
       http.post(base, async ({ request }) => {

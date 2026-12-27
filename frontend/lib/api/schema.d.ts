@@ -2582,6 +2582,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/rental-fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRentalFees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rental-fees/{id}/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmRentalFee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/rental-fees/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["answerRentalFee"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/starting-categories": {
         parameters: {
             query?: never;
@@ -5264,6 +5312,12 @@ export interface components {
             /** @enum {string} */
             type: "error";
         };
+        /** @description discarded: it does not enter the finance. to_review: a discarded one waits again. already_recorded: the money is already in the finance, and nothing is created. resolved: the person already corrected the book. The last two need amount, the one the person saw */
+        AnswerRentalFeeBody: {
+            /** Format: int64 */
+            amount?: number | null;
+            answer: components["schemas"]["RentalFeeAnswerDto"];
+        };
         /** @enum {string} */
         AnswerSubjectDto: "contacts" | "deals" | "follow_ups" | "finance" | "charges" | "budgets";
         AnsweredCustomerRequestDto: {
@@ -6108,6 +6162,27 @@ export interface components {
             /** @description Every one of erased_rental_files. */
             erased_rental_file_ids?: string[];
         };
+        /** @description amount is the one the person saw: when the fee is another one by now, nothing is saved. date is the day the money came in, never after today */
+        ConfirmRentalFeeBody: {
+            /**
+             * Format: uuid
+             * @description The account of the book where the money is, if the person chose one.
+             */
+            account?: string | null;
+            /** Format: int64 */
+            amount: number;
+            /** Format: uuid */
+            book: string;
+            /** Format: uuid */
+            category: string;
+            /** Format: date */
+            date: string;
+            /**
+             * Format: uuid
+             * @description After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again.
+             */
+            similar_income_id?: string | null;
+        };
         ConfirmStatementImportBody: {
             lines: components["schemas"]["ChosenLineBody"][];
         };
@@ -6562,6 +6637,7 @@ export interface components {
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             properties_enabled: boolean;
+            rental_fees_enabled: boolean;
             rental_months_enabled: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
@@ -7319,7 +7395,7 @@ export interface components {
         EntriesResponse: {
             data: components["schemas"]["EntryDto"][];
         };
-        /** @description amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change */
+        /** @description amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan, commission or rental fee that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change */
         EntryDto: {
             account?: components["schemas"]["EntryReferenceDto"] | null;
             /** Format: int64 */
@@ -7380,7 +7456,7 @@ export interface components {
             totals: components["schemas"]["EntryTotalsDto"];
         };
         /** @enum {string} */
-        EntryOriginDto: "manual" | "statement" | "transfer" | "charge" | "loan" | "commission" | "commission_share";
+        EntryOriginDto: "manual" | "statement" | "transfer" | "charge" | "loan" | "commission" | "commission_share" | "rental_fee";
         EntryReferenceDto: {
             /** Format: uuid */
             id: string;
@@ -10982,6 +11058,48 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @enum {string} */
+        RentalFeeAnswerDto: "discarded" | "to_review" | "already_recorded" | "resolved";
+        RentalFeeCountsDto: {
+            /** Format: int64 */
+            issues: number;
+            /** Format: int64 */
+            to_review: number;
+        };
+        /** @description What one record of the months of a rental earned for the broker. Never the rent, a customer or an address. Amounts in cents. amount is what it is worth now, 0 when the record was removed; confirmed_amount is what it was worth when the person answered. status: to_review, discarded, confirmed, issue (confirmed, and amount is another one now) or cancelled (worth nothing before any answer, and in no view). kind, property_code, month and happened_on are null when the rental does not exist any more. book is null in a confirmed one when the person said that the money was already in the finance. entry_on is the day of its entry, null when there is none in the book */
+        RentalFeeDto: {
+            /** Format: int64 */
+            amount: number;
+            book?: components["schemas"]["EntryReferenceDto"] | null;
+            /** Format: int64 */
+            confirmed_amount?: number | null;
+            /** Format: date */
+            entry_on?: string | null;
+            /** Format: date */
+            happened_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind?: components["schemas"]["RentalFeeKindDto"] | null;
+            /** @example 2027-01 */
+            month?: string | null;
+            /** @example IM-0042 */
+            property_code?: string | null;
+            /** Format: date */
+            reviewed_on?: string | null;
+            status: components["schemas"]["RentalFeeStatusDto"];
+        };
+        /** @enum {string} */
+        RentalFeeKindDto: "administration" | "brokerage";
+        RentalFeeListResponse: {
+            counts: components["schemas"]["RentalFeeCountsDto"];
+            data: components["schemas"]["RentalFeeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        RentalFeeResponse: {
+            data: components["schemas"]["RentalFeeDto"];
+        };
+        /** @enum {string} */
+        RentalFeeStatusDto: "cancelled" | "to_review" | "discarded" | "confirmed" | "issue";
         /** @enum {string} */
         RentalFileKindDto: "contract" | "inspection";
         ReopenDealBody: {
@@ -25839,6 +25957,208 @@ export interface operations {
             };
         };
     };
+    listRentalFees: {
+        parameters: {
+            query: {
+                view: "to_review" | "issues" | "confirmed" | "discarded";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One view, newest first. counts is always of the two views that wait for a person. What went to a book this person cannot open is not here nor in any count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalFeeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open. The owner without one still sees what waits */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The reviews are off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unknown view or invalid page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirmRentalFee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmRentalFeeBody"];
+            };
+        };
+        responses: {
+            /** @description The fee is now one settled income of the book. The same person repeating it creates nothing and gets the review as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalFeeResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A book or a review this person cannot open, the reviews are off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. refused: already reviewed, worth nothing any more, or another fee of the same rental was confirmed with an amount that is not the one of now. conflict: the fee is another one by now, or the book or the category was removed. similar_income: the chosen book already has an income with this amount, up to 10 days from date, or 60 for the brokerage, that is of no other rental fee nor transfer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmCommissionErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. Fields book, category, account, amount or date */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answerRentalFee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerRentalFeeBody"];
+            };
+        };
+        responses: {
+            /** @description The answer is saved, and no entry changes. The same answer again changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RentalFeeResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a review this person can open, the reviews are off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. refused: it is in another state. conflict: the fee is another one by now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description amount is missing, or is not of this answer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listFinanceStartingCategories: {
         parameters: {
             query: {
@@ -27471,7 +27791,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;

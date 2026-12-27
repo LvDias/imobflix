@@ -60,6 +60,7 @@ export function renderSignedIn(
     departures_enabled: true,
     developments_enabled,
     rental_months_enabled,
+    rental_fees_enabled: false,
     workspace: { id: "conta", role: "broker", permissions },
     workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind }],
   });
