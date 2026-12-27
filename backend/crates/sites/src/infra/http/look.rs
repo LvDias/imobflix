@@ -10,6 +10,7 @@ use super::options::{
 };
 use super::public::portrait_images;
 use crate::application::look::{LookNotice, ShownBlock, ShownLook, ShownPicture};
+use crate::application::repositories::traits::UnreadableTemplate;
 use crate::application::usecases::template::SaveTemplateRequest;
 use crate::enterprise::entities::Template;
 use crate::enterprise::value_objects::listing_code::{code, slug};
@@ -371,6 +372,25 @@ pub struct SiteTemplatesDto {
     pub ready: Vec<SiteTemplateDto>,
     /// The ones that the account made, up to 20, by name.
     pub own: Vec<SiteOwnTemplateDto>,
+    /// The ones of the account that this version of the product cannot read. They count for the 20, and can only be deleted.
+    pub unreadable: Vec<SiteUnreadableTemplateDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct SiteUnreadableTemplateDto {
+    id: Uuid,
+    version: i64,
+    name: String,
+}
+
+impl From<UnreadableTemplate> for SiteUnreadableTemplateDto {
+    fn from(template: UnreadableTemplate) -> Self {
+        Self {
+            id: template.id,
+            version: template.version,
+            name: template.name,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]

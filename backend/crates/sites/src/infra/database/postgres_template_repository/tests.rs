@@ -55,9 +55,21 @@ async fn a_template_comes_back_as_it_was_made_and_only_to_its_account(pool: PgPo
     };
     for refused in [
         repository.update(&of_bia, &event(&of_bia)).await,
-        repository.delete(&of_bia, &event(&of_bia)).await,
+        repository
+            .delete(
+                of_bia.workspace_id,
+                (of_bia.id, of_bia.version),
+                &event(&of_bia),
+            )
+            .await,
         // Of a version that is not there yet.
-        repository.delete(&second, &event(&second)).await,
+        repository
+            .delete(
+                second.workspace_id,
+                (second.id, second.version),
+                &event(&second),
+            )
+            .await,
     ] {
         assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
     }
@@ -76,7 +88,14 @@ async fn a_template_comes_back_as_it_was_made_and_only_to_its_account(pool: PgPo
     assert_eq!(stored["accent"], "pink");
 
     assert_eq!(events(&pool).await, 2);
-    repository.delete(&second, &event(&second)).await.unwrap();
+    repository
+        .delete(
+            second.workspace_id,
+            (second.id, second.version),
+            &event(&second),
+        )
+        .await
+        .unwrap();
     assert!(repository.list(ana).await.unwrap().is_empty());
     assert_eq!(events(&pool).await, 3);
 }
@@ -141,6 +160,24 @@ async fn one_that_cannot_be_read_is_not_shown_and_stays_as_it_was(pool: PgPool) 
         .await
         .unwrap();
     assert_eq!(stored, future);
+
+    let account = one.workspace_id;
+    let told = UnreadableTemplate {
+        id: one.id,
+        version: 1,
+        name: "Do futuro".into(),
+    };
+    assert_eq!(repository.unreadable(account).await.unwrap(), [told]);
+    let other = Uuid::now_v7();
+    assert!(repository.unreadable(other).await.unwrap().is_empty());
+    assert_eq!(repository.version_of(other, one.id).await.unwrap(), None);
+    let version = repository.version_of(account, one.id).await.unwrap();
+    assert_eq!(version, Some(1));
+    let refused = repository.delete(other, (one.id, 1), &event(&one)).await;
+    assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+    let deleted = repository.delete(account, (one.id, 1), &event(&one));
+    deleted.await.unwrap();
+    assert!(repository.unreadable(account).await.unwrap().is_empty());
 }
 
 #[sqlx::test(migrations = false)]

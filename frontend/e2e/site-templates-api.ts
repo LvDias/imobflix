@@ -58,7 +58,7 @@ export async function openOwnSite(context: BrowserContext, changes: Partial<MySi
   await context.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, site_enabled: true } } }));
   await context.route("**/api/site", (route) => route.fulfill({ json: { data: site } }));
   await context.route("**/api/site/templates", (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { data: { ready: templates, own } } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { data: { ready: templates, own, unreadable: [] } } });
     const { name, accent, look } = route.request().postDataJSON() as Schemas["SaveSiteTemplateBody"];
     sent.push({ path: "/api/site/templates", body: { name, accent, look } });
     if (own.some((other) => other.name.toLowerCase() === name.toLowerCase())) {

@@ -13,28 +13,13 @@ import { useDeleteTemplate, type OwnTemplate } from "./api";
 // Also under the name, on a phone: the thumbnails are two in a row.
 const action = "h-11 w-full justify-start md:h-9";
 
-export function OwnTemplateActions({
-  template,
-  isInUse,
-  isFull,
-  headingRef,
-  onEdit,
-  onDuplicate,
-}: {
-  template: OwnTemplate;
-  isInUse: boolean;
-  isFull: boolean;
-  // Where the focus goes after the deletion.
-  headingRef: React.RefObject<HTMLElement | null>;
-  onEdit: (opener: HTMLElement) => void;
-  onDuplicate: (opener: HTMLElement) => void;
-}) {
-  const id = useId();
-  const [showsMore, setShowsMore] = useState(false);
+type Stored = Pick<OwnTemplate, "id" | "version" | "name">;
+// Where the focus goes after the deletion.
+type HeadingRef = React.RefObject<HTMLElement | null>;
+
+export function DeleteTemplate({ template, isInUse, headingRef }: { template: Stored; isInUse: boolean; headingRef: HeadingRef }) {
   const { mutateAsync, isPending } = useDeleteTemplate();
-  const { name } = template;
   const doubt = `delete-${template.id}`;
-  const about = <span className="sr-only"> {name}</span>;
 
   const erase = async () => {
     if (isPending) return;
@@ -49,6 +34,43 @@ export function OwnTemplateActions({
       toast.error(isStale(error) ? changeNotSaved : failureText(error));
     }
   };
+
+  return (
+    <ConfirmDialog
+      trigger={
+        <Button variant="ghost" className={`${action} aria-disabled:opacity-50`} aria-disabled={isPending}>
+          <Trash2 aria-hidden />
+          {isPending ? "Apagando…" : "Apagar"}
+          <span className="sr-only"> {template.name}</span>
+        </Button>
+      }
+      title={`Apagar o modelo ${template.name}?`}
+      description={`${isInUse ? "O seu site continua como está. " : ""}Não dá para desfazer.`}
+      confirmLabel="Apagar"
+      onConfirm={() => void erase()}
+      headingRef={headingRef}
+    />
+  );
+}
+
+export function OwnTemplateActions({
+  template,
+  isInUse,
+  isFull,
+  headingRef,
+  onEdit,
+  onDuplicate,
+}: {
+  template: OwnTemplate;
+  isInUse: boolean;
+  isFull: boolean;
+  headingRef: HeadingRef;
+  onEdit: (opener: HTMLElement) => void;
+  onDuplicate: (opener: HTMLElement) => void;
+}) {
+  const id = useId();
+  const [showsMore, setShowsMore] = useState(false);
+  const about = <span className="sr-only"> {template.name}</span>;
 
   return (
     <div className="mt-2 space-y-2">
@@ -66,20 +88,7 @@ export function OwnTemplateActions({
             Duplicar{about}
           </Button>
         )}
-        <ConfirmDialog
-          trigger={
-            <Button variant="ghost" className={`${action} aria-disabled:opacity-50`} aria-disabled={isPending}>
-              <Trash2 aria-hidden />
-              {isPending ? "Apagando…" : "Apagar"}
-              {about}
-            </Button>
-          }
-          title={`Apagar o modelo ${name}?`}
-          description={`${isInUse ? "O seu site continua como está. " : ""}Não dá para desfazer.`}
-          confirmLabel="Apagar"
-          onConfirm={() => void erase()}
-          headingRef={headingRef}
-        />
+        <DeleteTemplate template={template} isInUse={isInUse} headingRef={headingRef} />
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ use super::Scene;
 use super::look::{SITE, blocks, look, put_listings, put_portrait, whose};
 use crate::application::fakes::{listing, owner, sale};
 use crate::application::ports::KeyedPhoto;
-use crate::application::repositories::traits::MAX_TEMPLATES;
+use crate::application::repositories::traits::{MAX_TEMPLATES, UnreadableTemplate};
 
 const TEMPLATES: &str = "/site/templates";
 
@@ -285,6 +285,41 @@ async fn another_account_finds_nothing_of_a_template_in_any_route() {
     let of_bia = as_bia("POST", TEMPLATES, body("Meu modelo")).await;
     assert_eq!(of_bia.status, 201);
     assert_eq!(scene.templates.all()[..1], before);
+}
+
+#[tokio::test]
+async fn one_that_cannot_be_read_can_only_be_deleted_and_by_its_account() {
+    let scene = Scene::new();
+    let id = Uuid::now_v7();
+    let of_later = UnreadableTemplate {
+        id,
+        version: 3,
+        name: "Do futuro".into(),
+    };
+    scene.templates.put_unreadable(scene.ana, of_later);
+    let listed = scene.as_ana("GET", TEMPLATES, json!({})).await.data();
+    assert_eq!(listed["own"], json!([]));
+    let told = json!([{ "id": id, "version": 3, "name": "Do futuro" }]);
+    assert_eq!(listed["unreadable"], told);
+
+    let path = format!("{TEMPLATES}/{id}");
+    let bia = owner(scene.bia);
+    let of_bia = scene.signed_in(&bia, "GET", TEMPLATES, json!({})).await;
+    assert_eq!(of_bia.data()["unreadable"], json!([]));
+    let delete = format!("{path}?version=3");
+    let refused = scene.signed_in(&bia, "DELETE", &delete, json!({})).await;
+    assert_eq!(refused.error().0, 404);
+    let changed = scene.as_ana("PUT", &path, changed(3, "Outro")).await;
+    assert_eq!(changed.error().0, 404);
+    let old = format!("{path}?version=2");
+    let old = scene.as_ana("DELETE", &old, json!({})).await;
+    assert_eq!(old.error().1, "conflict");
+    assert!(scene.templates.take_events().is_empty());
+
+    assert_eq!(scene.as_ana("DELETE", &delete, json!({})).await.status, 204);
+    let listed = scene.as_ana("GET", TEMPLATES, json!({})).await.data();
+    assert_eq!(listed["unreadable"], json!([]));
+    assert_eq!(scene.templates.take_events().len(), 1);
 }
 
 #[tokio::test]

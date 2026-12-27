@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::stored_look::{read_previous, store_previous};
 use crate::application::repositories::traits::{
-    MAX_TEMPLATES, TemplateRepository, changed_meanwhile, full, name_taken,
+    MAX_TEMPLATES, TemplateRepository, UnreadableTemplate, changed_meanwhile, full, name_taken,
 };
 use crate::enterprise::entities::{PreviousLook, Template};
 
@@ -88,6 +88,38 @@ impl TemplateRepository for PostgresTemplateRepository {
         Ok(rows.into_iter().filter_map(TemplateRow::read).collect())
     }
 
+    async fn unreadable(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<UnreadableTemplate>, UseCaseError> {
+        let rows: Vec<TemplateRow> = sqlx::query_as(
+            "SELECT * FROM sites.templates WHERE workspace_id = $1 ORDER BY lower(name)",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let unreadable = rows.into_iter().filter_map(|row| {
+            let unread = UnreadableTemplate {
+                id: row.id,
+                version: row.version,
+                name: row.name,
+            };
+            read_previous(row.look.0).is_none().then_some(unread)
+        });
+        Ok(unreadable.collect())
+    }
+
+    async fn version_of(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<i64>, UseCaseError> {
+        let version = sqlx::query_scalar(
+            "SELECT version FROM sites.templates WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(version)
+    }
+
     async fn find(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Template>, UseCaseError> {
         let row: Option<TemplateRow> =
             sqlx::query_as("SELECT * FROM sites.templates WHERE workspace_id = $1 AND id = $2")
@@ -152,14 +184,19 @@ impl TemplateRepository for PostgresTemplateRepository {
         Ok(())
     }
 
-    async fn delete(&self, template: &Template, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn delete(
+        &self,
+        workspace_id: Uuid,
+        (id, version): (Uuid, i64),
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let deleted = sqlx::query(
             "DELETE FROM sites.templates WHERE id = $1 AND workspace_id = $2 AND version = $3",
         )
-        .bind(template.id)
-        .bind(template.workspace_id)
-        .bind(template.version)
+        .bind(id)
+        .bind(workspace_id)
+        .bind(version)
         .execute(&mut *tx)
         .await;
         written(deleted)?;

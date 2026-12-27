@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::application::audit::{TemplateStep, template_changed};
 use crate::application::door::PanelDoor;
 use crate::application::ports::SiteListings;
-use crate::application::repositories::traits::TemplateRepository;
+use crate::application::repositories::traits::{TemplateRepository, changed_meanwhile};
 use crate::enterprise::entities::Template;
 use crate::enterprise::value_objects::{Accent, Look, Picture};
 
@@ -80,10 +80,14 @@ impl MyTemplatesUseCase {
 
     pub async fn delete(&self, actor: &Actor, id: Uuid, version: i64) -> Result<(), UseCaseError> {
         self.door.open(actor).await?;
-        let template = self.find(actor, id).await?;
-        template.require_version(version)?;
-        let event = template_changed(actor, TemplateStep::Deleted(&template))?;
-        self.templates.delete(&template, &event).await
+        let account = actor.workspace_id();
+        match self.templates.version_of(account, id).await? {
+            None => return Err(UseCaseError::NotFound("site_template")),
+            Some(stored) if stored != version => return Err(changed_meanwhile()),
+            Some(_) => {}
+        }
+        let event = template_changed(actor, TemplateStep::Deleted(id))?;
+        self.templates.delete(account, (id, version), &event).await
     }
 
     async fn find(&self, actor: &Actor, id: Uuid) -> Result<Template, UseCaseError> {

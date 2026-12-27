@@ -62,6 +62,7 @@ The block of the state says it for the whole site (`my-site.md`, section 2): "O 
 | Reading failed | "Não foi possível carregar os modelos." + "Tentar novamente" |
 | The saved one cannot be read | above the thumbnails and in the row "Modelo": "Não deu para ler o modelo salvo no seu site, e por isso ele aparece com o modelo Vitrine. Se você trocar, não dá para voltar ao que estava salvo." † |
 | No own one | "Você ainda não criou um modelo.", "Comece de um pronto e mude o que quiser.", "Criar modelo" |
+| An own one that cannot be read | its name, "Não deu para ler este modelo. Você só pode apagar." + "Apagar" |
 | 20 own ones | "Você já tem 20 modelos. Apague um para criar outro." |
 | Repeated name | "Você já tem um modelo com este nome." |
 | 409 | the shared text and "Recarregar"; what was changed stays on the screen |

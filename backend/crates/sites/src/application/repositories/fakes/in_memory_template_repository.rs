@@ -5,13 +5,14 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    MAX_TEMPLATES, TemplateRepository, changed_meanwhile, full, name_taken,
+    MAX_TEMPLATES, TemplateRepository, UnreadableTemplate, changed_meanwhile, full, name_taken,
 };
 use crate::enterprise::entities::Template;
 
 #[derive(Default)]
 struct Stored {
     templates: Vec<Template>,
+    unreadable: Vec<(Uuid, UnreadableTemplate)>,
     events: Vec<OutboxEvent>,
 }
 
@@ -21,6 +22,11 @@ pub struct InMemoryTemplateRepository(Mutex<Stored>);
 impl InMemoryTemplateRepository {
     pub fn all(&self) -> Vec<Template> {
         self.0.lock().unwrap().templates.clone()
+    }
+
+    pub fn put_unreadable(&self, workspace_id: Uuid, template: UnreadableTemplate) {
+        let mut stored = self.0.lock().unwrap();
+        stored.unreadable.push((workspace_id, template));
     }
 
     pub fn take_events(&self) -> Vec<OutboxEvent> {
@@ -60,6 +66,23 @@ impl TemplateRepository for InMemoryTemplateRepository {
         Ok(own)
     }
 
+    async fn unreadable(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<UnreadableTemplate>, UseCaseError> {
+        let stored = self.0.lock().unwrap();
+        let own = stored.unreadable.iter();
+        let own = own.filter(|(account, _)| *account == workspace_id);
+        Ok(own.map(|(_, one)| one.clone()).collect())
+    }
+
+    async fn version_of(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<i64>, UseCaseError> {
+        let read = self.find(workspace_id, id).await?.map(|one| one.version);
+        let unread = self.unreadable(workspace_id).await?;
+        let unread = unread.into_iter().find(|one| one.id == id);
+        Ok(read.or(unread.map(|one| one.version)))
+    }
+
     async fn find(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Template>, UseCaseError> {
         let mut own = self.list(workspace_id).await?.into_iter();
         Ok(own.find(|one| one.id == id))
@@ -86,10 +109,18 @@ impl TemplateRepository for InMemoryTemplateRepository {
         Ok(())
     }
 
-    async fn delete(&self, template: &Template, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn delete(
+        &self,
+        workspace_id: Uuid,
+        (id, version): (Uuid, i64),
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        if self.version_of(workspace_id, id).await? != Some(version) {
+            return Err(changed_meanwhile());
+        }
         let mut stored = self.0.lock().unwrap();
-        let place = stored.place(template, template.version)?;
-        stored.templates.remove(place);
+        stored.templates.retain(|one| one.id != id);
+        stored.unreadable.retain(|(_, one)| one.id != id);
         stored.events.push(event.clone());
         Ok(())
     }

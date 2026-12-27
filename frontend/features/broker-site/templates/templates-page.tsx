@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { keyOf, mySiteQuery, templatesQuery, type Choice, type MySite, type OwnTemplate, type Template } from "./api";
 import { copyName } from "./draft";
-import { OwnTemplateActions } from "./own-template-actions";
+import { DeleteTemplate, OwnTemplateActions } from "./own-template-actions";
 import { TemplateDrawing } from "./template-drawing";
 import { TemplateForm, type TemplateStart } from "./template-form";
 import { UseTemplate } from "./use-template";
@@ -106,7 +106,8 @@ export function TemplatesPage({ siteClassName = "" }: { siteClassName?: string }
   const opener = useRef<HTMLElement>(null);
   const failed = [site, templates].filter(({ data, isError }) => isError && !data);
   const own = templates.data?.own ?? [];
-  const isFull = own.length >= maxTemplates;
+  const unreadable = templates.data?.unreadable ?? [];
+  const isFull = own.length + unreadable.length >= maxTemplates;
   const asked = editar ?? duplicar;
   const found = own.find(({ id }) => id === asked);
 
@@ -182,11 +183,11 @@ export function TemplatesPage({ siteClassName = "" }: { siteClassName?: string }
                 <h2 id="seus-modelos" ref={ownRef} tabIndex={-1} className="scroll-mt-24 text-lg font-semibold">
                   Seus modelos
                 </h2>
-                {own.length > 0 && !isFull && create}
+                {own.length + unreadable.length > 0 && !isFull && create}
               </div>
               {asked && !found && <p role="status">Este modelo não está na sua lista. Ele pode ter sido apagado.</p>}
               {isFull && <p className="text-sm">Você já tem 20 modelos. Apague um para criar outro.</p>}
-              {own.length > 0 ? (
+              {own.length + unreadable.length > 0 ? (
                 <ul className={grid}>
                   {own.map((template) => (
                     <Thumbnail key={template.id} template={template} site={site.data}>
@@ -199,6 +200,17 @@ export function TemplatesPage({ siteClassName = "" }: { siteClassName?: string }
                         onDuplicate={(from) => open({ duplicar: template.id }, from)}
                       />
                     </Thumbnail>
+                  ))}
+                  {unreadable.map((template) => (
+                    <li key={template.id} className="min-w-0 space-y-2">
+                      <p className="font-semibold wrap-anywhere">{template.name}</p>
+                      <p className="text-sm">Não deu para ler este modelo. Você só pode apagar.</p>
+                      <DeleteTemplate
+                        template={template}
+                        isInUse={site.data.look.from.template_id === template.id}
+                        headingRef={ownRef}
+                      />
+                    </li>
                   ))}
                 </ul>
               ) : (

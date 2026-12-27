@@ -126,6 +126,7 @@ sites.templates                 the own ones
 | `PUT /api/site/look` | `version` and one of: `ready`, `template_id` | M1 |
 | `POST /api/site/look/undo` | `version` | M1 |
 | `POST /api/site/templates`, `PUT`, `DELETE /api/site/templates/{id}` | own ones: name and arrangement; `version` in the last two | M2 |
+| `GET /api/site/templates` | `+ unreadable`: the own ones that this version cannot read, which can only be deleted | M2 |
 | `GET /api/site/preview` | `ready` or `template_id` | M1, M2 |
 | `POST /api/site/preview` | an arrangement that is still being made: nothing is saved | M2 |
 | `MySiteDto` | `+ own_template_state`: whether the own one in use is the same, has changed or was deleted. `look_notices` have the code of the property that left | M2 |

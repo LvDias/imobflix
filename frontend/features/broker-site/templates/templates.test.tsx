@@ -65,7 +65,7 @@ const saveUrl = `*/api/site/templates/${id}`;
 function serve(site: MySite, mineToo: OwnTemplate[] = []) {
   server.use(
     http.get(siteUrl, () => answer(site)),
-    http.get("*/api/site/templates", () => HttpResponse.json({ data: { ready: templates, own: mineToo } })),
+    http.get("*/api/site/templates", () => HttpResponse.json({ data: { ready: templates, own: mineToo, unreadable: [] } })),
   );
 }
 
@@ -343,6 +343,27 @@ describe("the own templates", () => {
     expect(await screen.findByText("Modelo apagado.")).toBeInTheDocument();
     expect(erased).toHaveBeenCalledExactlyOnceWith("?version=2");
     await waitFor(() => expect(screen.queryByText("Casas de campo")).not.toBeInTheDocument());
+  });
+
+  it("offers only the deletion of one that cannot be read", async () => {
+    const erased = vi.fn();
+    const unreadable = [{ id: other, version: 3, name: "Do futuro" }];
+    server.use(
+      http.get("*/api/site/templates", () => HttpResponse.json({ data: { ready: templates, own: [], unreadable } })),
+      http.delete(`*/api/site/templates/${other}`, ({ request }) => {
+        erased(new URL(request.url).search);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    page();
+    expect(await screen.findByText("Do futuro")).toBeInTheDocument();
+    expect(screen.getByText("Não deu para ler este modelo. Você só pode apagar.")).toBeInTheDocument();
+    expect(screen.queryByText("Você ainda não criou um modelo.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Do futuro$/ })).toHaveAccessibleName("Apagar Do futuro");
+    await press("Apagar Do futuro");
+    const question = await screen.findByRole("alertdialog", { name: "Apagar o modelo Do futuro?" });
+    await userEvent.click(within(question).getByRole("button", { name: "Apagar" }));
+    await waitFor(() => expect(erased).toHaveBeenCalledExactlyOnceWith("?version=3"));
   });
 
   it("says when the address is of one that was deleted", async () => {

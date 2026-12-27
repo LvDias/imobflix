@@ -12572,9 +12572,18 @@ export interface components {
             own: components["schemas"]["SiteOwnTemplateDto"][];
             /** @description The ones of the product, the same for everybody. */
             ready: components["schemas"]["SiteTemplateDto"][];
+            /** @description The ones of the account that this version of the product cannot read. They count for the 20, and can only be deleted. */
+            unreadable: components["schemas"]["SiteUnreadableTemplateDto"][];
         };
         SiteTemplatesResponse: {
             data: components["schemas"]["SiteTemplatesDto"];
+        };
+        SiteUnreadableTemplateDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            version: number;
         };
         SocialLinkDto: {
             address?: string;

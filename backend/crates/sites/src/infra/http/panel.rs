@@ -696,6 +696,7 @@ async fn list_site_templates(
     let data = SiteTemplatesDto {
         ready: found.ready.into_iter().map(Into::into).collect(),
         own: found.own.into_iter().map(Into::into).collect(),
+        unreadable: found.unreadable.into_iter().map(Into::into).collect(),
     };
     Ok(Json(SiteTemplatesResponse { data }))
 }

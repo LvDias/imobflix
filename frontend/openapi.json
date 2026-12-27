@@ -61023,7 +61023,8 @@
         "type": "object",
         "required": [
           "ready",
-          "own"
+          "own",
+          "unreadable"
         ],
         "properties": {
           "own": {
@@ -61039,6 +61040,13 @@
               "$ref": "#/components/schemas/SiteTemplateDto"
             },
             "description": "The ones of the product, the same for everybody."
+          },
+          "unreadable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteUnreadableTemplateDto"
+            },
+            "description": "The ones of the account that this version of the product cannot read. They count for the 20, and can only be deleted."
           }
         }
       },
@@ -61050,6 +61058,27 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SiteTemplatesDto"
+          }
+        }
+      },
+      "SiteUnreadableTemplateDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

@@ -129,7 +129,7 @@ export function useDeleteTemplate() {
   const client = useQueryClient();
   return useMutation({
     networkMode: "always",
-    mutationFn: async ({ id, version }: OwnTemplate) => {
+    mutationFn: async ({ id, version }: Pick<OwnTemplate, "id" | "version">) => {
       try {
         const { error, response } = await api.DELETE("/api/site/templates/{id}", {
           params: { path: { id }, query: { version } },

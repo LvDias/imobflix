@@ -1,4 +1,5 @@
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
+use uuid::Uuid;
 
 use crate::enterprise::entities::{Site, Template};
 use crate::enterprise::value_objects::LookOrigin;
@@ -46,7 +47,8 @@ pub enum TemplateStep<'a> {
         before: &'a Template,
         after: &'a Template,
     },
-    Deleted(&'a Template),
+    /// Only the id: one that cannot be read is deleted too.
+    Deleted(Uuid),
 }
 
 /// The name that somebody typed is never in it, only that it changed.
@@ -55,9 +57,9 @@ pub fn template_changed(
     step: TemplateStep<'_>,
 ) -> Result<OutboxEvent, UseCaseError> {
     let mut changes = AuditChanges::new();
-    let (action, template) = match step {
-        TemplateStep::Created(template) => (AuditAction::Created, template),
-        TemplateStep::Deleted(template) => (AuditAction::Deleted, template),
+    let (action, id) = match step {
+        TemplateStep::Created(template) => (AuditAction::Created, template.id),
+        TemplateStep::Deleted(id) => (AuditAction::Deleted, id),
         TemplateStep::Changed { before, after } => {
             if before.name != after.name {
                 changes = changes.changed("name");
@@ -69,10 +71,10 @@ pub fn template_changed(
                 let accents = [before.accent, after.accent].map(|accent| accent.as_str());
                 changes = changes.value("accent", accents.to_vec());
             }
-            (AuditAction::Updated, after)
+            (AuditAction::Updated, after.id)
         }
     };
-    AuditEntry::new(actor, action, TEMPLATE, template.id, changes).into_event(template.workspace_id)
+    AuditEntry::new(actor, action, TEMPLATE, id, changes).into_event(actor.workspace_id())
 }
 
 fn with_accent(changes: AuditChanges, before: &Site, after: &Site) -> AuditChanges {
