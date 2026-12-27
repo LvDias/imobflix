@@ -4,6 +4,8 @@ VALUES (id('s', 1), id('a', 1), id('u', 1), true, 'black', '2026-01-01T12:00Z', 
 INSERT INTO sites.addresses VALUES ('endereco-um', id('s', 1), id('a', 1), true, '2026-01-01T12:00Z');
 INSERT INTO sites.templates VALUES (id('t', 1), id('a', 1), 'Antigo', '{"format": 1, "accent": "black"}', 1, now(), now());
 INSERT INTO sites.retired_addresses VALUES ('\x01', '2026-01-01T12:00Z');
+-- A request that no e-mail had told yet.
+INSERT INTO customers.site_lead_notices VALUES (id('a', 1), '2026-01-01T12:00Z', NULL);
 INSERT INTO properties.site_listings (property_id, workspace_id, code_number, title, is_chosen, is_checked, checked_at,
     checked_by_member_id, seen_photo_ids, source_text_hash, category, sale_price_cents, guarantees, state, city, district, published_at, changed_at, version)
 SELECT id('i', n), id('a', 1), n, 'old', true, true, now(), id('m', 1), '{}', sha256('old'), 'house', 100, '{}', 'GO', 'Cidade', 'Bairro', now(), now(), 1

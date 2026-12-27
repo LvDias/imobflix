@@ -1214,6 +1214,7 @@ END $$;
 INSERT INTO audit.records
 SELECT w.* FROM was_audit.records w JOIN auth.workspaces a ON a.id = w.workspace_id ON CONFLICT DO NOTHING;
 CALL pg_temp.copy_rows('kernel.outbox', '{workspace_id,event_type,payload}');
+CALL pg_temp.replace_rows('customers.site_lead_notices', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
 -- The months of the rentals are the ones of today and the finance is the one of the backup, so every review is looked at
 -- again: one that is not there waits for a person, and a confirmed one with another amount becomes a pending issue. A
 -- version without the reviews leaves them in the queue.

@@ -552,6 +552,11 @@ async fn going_back_puts_nothing_again_on_a_site_and_frees_no_address(pool: PgPo
         ["f broker new endereco-um f", "f broker new endereco-dois t"]
     );
     assert_eq!(lines(looks).await, [r#"{"format": 1}"#, "Novo"]);
+    let untold = "SELECT workspace_id::text FROM customers.site_lead_notices WHERE waiting_since IS NOT NULL";
+    assert!(
+        lines(untold).await.is_empty(),
+        "a request already told is not told again"
+    );
     let retired = "SELECT encode(address_hash, 'hex') FROM sites.retired_addresses ORDER BY 1";
     assert_eq!(lines(retired).await, ["01", "02"]);
 
