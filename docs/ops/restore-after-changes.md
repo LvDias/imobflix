@@ -160,6 +160,7 @@ What the script copies from the current database:
 | The review of the fees of the rentals, in Financeiro | as in the backup, with its entries. Every one that existed before the restore is looked at again, against the months of now, when the API starts: a fee confirmed or discarded after the backup waits for a review again, and one confirmed with an amount that is not the one of now becomes a "Pendência". Nothing enters a book by itself. Tell each account that uses "Taxas de aluguel" to review them again. A version from before `finance.rental_fees` loses them |
 | Photos of properties, images of developments and floor plans | as they are now, with their order and captions, while what has them exists. An erased one stays erased |
 | Sites of brokers | on or off, look, templates and addresses as they are now: one turned off stays off, and no address of a site can be chosen by another account. A version from before `sites.addresses` would free them, and the script stops, with nothing changed |
+| The e-mails about requests of a site | as they are now: no request already told is told again. One from after the backup that was still to be told may be told, although the request itself is lost. A version from before `customers.site_lead_notices` has no place for them |
 | Properties on the site of their broker | the ones on it now, with the photos chosen now: one taken off stays off. Price, areas and place are the ones of the property after the restore, and one with another city or district leaves the site until the broker checks it again |
 | Developments, developers, floor plans and price lists | all of them as they are now, also the ones registered after the backup: no old price is in force again, and what was removed stays removed. A deal goes back to the backup, with the development and the floor plan it had there. A version from before `properties.developments` has no place for them: they are only in the copy of step 4, the list below has their ids, and less than an hour after the Deploy the API erases their images for good |
 | Files of a development | as they are now, while the development exists. An erased one stays erased. A version from before `properties.development_files` has no place for them: they are only in the copy of step 4, no list below has them, and that version leaves them in the storage. The next version that has the table erases them there |
@@ -391,6 +392,8 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 Then follow from step 6. What happened after the newest backup is lost.
 
 **After step 6 and before step 7, close or erase again the accounts of the list of closed accounts,** as above: here the list is the only one that knows what was closed after the newest backup.
+
+**Before step 7 too, take everybody out of our team, and off the air again who our team refused or suspended:** "After a restore", in `platform-team.md`, and then "After a restore", in `creci-check.md`. The newest backup does not know what was decided after it.
 
 **The addresses of sites chosen after the newest backup are lost, and somebody else could choose one.** Before step 7, take `BROKER_SITES_ENABLED` out of EasyPanel, and follow the last part of "The addresses of the sites", in `backup.md`: no site opens again before somebody checked them.
 

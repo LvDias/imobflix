@@ -9,6 +9,7 @@ UPDATE sites.templates SET name = 'Novo', version = 2;
 UPDATE sites.addresses SET is_current = false;
 INSERT INTO sites.addresses VALUES ('endereco-dois', id('s', 1), id('a', 1), true, '2026-01-02T12:00Z');
 INSERT INTO sites.retired_addresses VALUES ('\x02', '2026-01-02T12:00Z');
+UPDATE customers.site_lead_notices SET waiting_since = NULL, last_sent_at = '2026-01-01T12:01Z';
 -- Of an account that is lost, with a property that is lost too.
 INSERT INTO sites.sites (id, workspace_id, user_id, is_on, accent, turned_on_at, version, created_at, updated_at)
 VALUES (id('s', 9), id('a', 99), id('u', 9), true, 'blue', now(), 1, now(), now());
