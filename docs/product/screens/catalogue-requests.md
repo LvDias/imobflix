@@ -8,7 +8,8 @@ The captor decides who gets an address and for how long, and both sides read lat
 
 ## Layout
 
-- `h2` "Pedidos de endereço". Radios as tabs: "Recebidos" (default, with the number waiting) and "Enviados" (`?ver=enviados`). "Situação" (`?situacao=`): "Esperando resposta" (default when there is one), "Liberados", "Encerrados", "Todos".
+- `h3` "Pedidos de endereço", under the `h2` "Catálogo" of the shared page. Radios side by side: "Recebidos" (default; with some waiting, "Recebidos, 2 esperando") and "Enviados" (`?ver=enviados`). "Situação" (`?situacao=`): "Esperando resposta" (default when there is one), "Liberados", "Encerrados", "Todos".
+- Without `workspace:write`: "Só o titular ou um administrador da sua conta cuida dos pedidos de endereço." †, and no request is read.
 - One card for each request, newest first, 20 for each page. Not a table: each has its actions.
 
 ### "Recebidos"
@@ -44,21 +45,21 @@ The captor decides who gets an address and for how long, and both sides read lat
 
 **"Liberar endereço",** `FormSheet`:
 
-1. "Bruno Inventado vai ver:" and the address as it is now, only what is filled. Without a number or a street: "O endereço do seu imóvel está incompleto." + "Completar".
-2. "Por quanto tempo?" radios "7 dias", "15 dias", "30 dias", none chosen: "Escolha por quanto tempo."
-3. "Ele também vai ver o seu WhatsApp para parceiros, (62) 99999-1111."
-4. Checkbox, not marked: "O proprietário concordou em mostrar o endereço a este corretor." **[confirmar]** Without it: "Confirme com o proprietário antes de liberar."
-5. "O acesso também termina se a autorização, o proprietário ou o endereço mudar, se você tirar este corretor de Quem vê, ou se um de vocês deixar o catálogo."
-6. "Você pode encerrar o acesso quando quiser, mas quem já leu o endereço pode ter anotado."
-7. "Liberar". Toast "Endereço liberado."
+Three steps, one decision in each (`FormSteps`), under "IM-0042, para Bruno Inventado":
 
-- **"Não liberar",** `ConfirmDialog`: "Não liberar o endereço?", "Bruno Inventado vai ler só que não foi liberado, sem o motivo.", "Não liberar".
-- **"Encerrar acesso",** `ConfirmDialog`: "Encerrar o acesso?", "O endereço para de abrir agora para Bruno Inventado.", "Encerrar acesso".
+1. "O que Bruno Inventado vai ver" †: the address as it is now, only what is filled, in the lines that the other broker reads (one component draws both), and "WhatsApp para parceiros: (62) 99999-1111" †. Without a number or a street: "O endereço do seu imóvel está incompleto. Se você completar, este pedido é cancelado e o corretor precisa pedir de novo." † + "Completar" (new tab): a change of the address ends the request (criterion 29). It does not stop the release.
+2. "Por quanto tempo?" radios "7 dias", "15 dias", "30 dias", none chosen: "Escolha por quanto tempo." And "O acesso também termina se a autorização, o proprietário ou o endereço mudar, se você tirar este corretor de Quem vê, ou se um de vocês deixar o catálogo."
+3. "O proprietário concordou?" † Checkbox, not marked: "O proprietário concordou em mostrar o endereço a este corretor." **[confirmar]** Without it: "Confirme com o proprietário antes de liberar." And "Você pode encerrar o acesso quando quiser, mas quem já leu o endereço pode ter anotado." Button "Liberar". Toast "Endereço liberado."
+
+The steps only open after the address and the WhatsApp were read. The address stays in the memory of the open sheet, and leaves with it.
+
+- **"Não liberar",** `ConfirmDialog`: "Não liberar o endereço?", "Bruno Inventado vai ler só que não foi liberado, sem o motivo.", "Não liberar". Toast "Endereço não liberado." †
+- **"Encerrar acesso",** `ConfirmDialog`: "Encerrar o acesso?", "O endereço para de abrir agora para Bruno Inventado.", "Encerrar acesso". Toast "Acesso encerrado." †
 
 ### "Enviados"
 
 - "IM-0042, de Ana Exemplo · CRECI-GO 00000", link to the property of the catalogue; the own reason and the day.
-- The states and the buttons of "Endereço completo" in `catalogue-property.md`. "Ver endereço" opens there, not in the list.
+- The states of "Endereço completo" in `catalogue-property.md`, with "Retirar pedido", "Falar com Ana Exemplo" and "Ver endereço", which leads there: the list never shows an address. Asking again is also done there, by the link of the title. Withdrawn: "Você retirou este pedido." †
 - Cancelled by the system, whatever the reason: "Seu pedido foi cancelado em 10/01/2027." Never why: it may be about the owner. A request that expired keeps "Seu pedido venceu sem resposta.", also when a new one closed it. The other exception is the restore, which is ours: "O Imobflix voltou a uma cópia de segurança e cancelou os pedidos. Se ainda precisar, peça de novo."
 - An offer that this account does not see now, whatever the reason: "Este imóvel não está no catálogo para você agora.", without a link. Never why.
 
@@ -70,9 +71,10 @@ The captor decides who gets an address and for how long, and both sides read lat
 | Empty, "Recebidos" | "Nenhum pedido recebido", "Quando um corretor pedir o endereço de um imóvel seu, aparece aqui e no Início." |
 | Empty, "Enviados" | "Nenhum pedido enviado", "Peça o endereço na página de um imóvel do catálogo.", "Ver o catálogo" |
 | Empty by the situation | "Nenhum pedido nesta situação", "Ver todos" |
-| Withdrawn, cancelled or answered meanwhile (409) | "Este pedido mudou. Veja a situação de agora." and the list is read again |
+| Withdrawn, cancelled or answered meanwhile (409, 404) | "Este pedido mudou. Veja a situação de agora." and the list is read again. In the sheet it takes the place of the steps, with "Fechar" |
+| Its date passed with the page open | the text of who expired or ended, without buttons, before the routine writes it |
 | No answer | "Não deu para confirmar se o endereço foi liberado. Confira na lista antes de repetir." The same for the other actions, with their verb |
 
 ## Keyboard and screen readers
 
-Each button has the code and the name: "Liberar endereço do IM-0042 para Bruno Inventado". After an answer, the focus goes to the next card waiting, or to the title. The number of the tab is part of its name: "Recebidos, 2 esperando".
+Each button has the code and the name: "Liberar endereço do IM-0042 para Bruno Inventado". After an answer, the focus goes to the next card waiting, or to the title. Who comes from a line of Início lands on the card of that request.

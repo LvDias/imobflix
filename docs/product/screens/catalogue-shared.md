@@ -64,7 +64,7 @@ What was read of the catalogue leaves the memory with the access, as the other d
 
 ## Início
 
-One block, "Catálogo", only with something new, up to 5 lines, oldest first. Loading and failing show nothing.
+One block, "Catálogo", for who has `workspace:write`, only with something new, up to 5 lines, oldest first. Loading and failing show nothing.
 
 | Line | Leads to |
 |---|---|
