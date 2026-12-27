@@ -32,16 +32,17 @@ pub enum MissingCatalogueItem {
     ListedCreci,
 }
 
-/// Without spaces, dots and case, as `Creci` of the crate `catalogue`.
-fn comparable(text: &str) -> String {
-    let kept = text
-        .chars()
-        .filter(|one| !one.is_whitespace() && *one != '.');
-    kept.collect::<String>().to_uppercase()
+/// The rule of the check of the CRECI, whose function of the same name takes the place of this one.
+fn comparable_number(number: &str) -> String {
+    let kept: String = number.chars().filter(|one| one.is_alphanumeric()).collect();
+    kept.trim_start_matches('0').to_uppercase()
 }
 
 fn is_the_same(creci: &PublicCreci, state: &str, number: &str) -> bool {
-    comparable(&creci.state) == comparable(state) && comparable(&creci.number) == comparable(number)
+    let number = comparable_number(number);
+    !number.is_empty()
+        && creci.state.trim().eq_ignore_ascii_case(state.trim())
+        && comparable_number(&creci.number) == number
 }
 
 pub fn missing(listed: &ListedBroker, broker: &PublicBroker) -> Vec<MissingCatalogueItem> {
@@ -107,7 +108,12 @@ mod tests {
     fn a_broker_is_found_only_by_the_whole_creci_and_only_when_it_is_of_one() {
         let ana = broker("12.345-f");
         let all = [ana.clone(), broker("222"), broker("2.22")];
-        for (state, number) in [("GO", "12345-F"), (" go ", "12 345-f")] {
+        for (state, number) in [
+            ("GO", "12345-F"),
+            (" go ", "12 345-f"),
+            ("GO", "12345F"),
+            ("GO", "0012.345/F"),
+        ] {
             assert_eq!(by_creci(all.to_vec(), state, number), Some(ana.clone()));
         }
         for (state, number) in [
@@ -117,6 +123,8 @@ mod tests {
             ("GO", ""),
             ("", "12345-F"),
             ("GO", "%"),
+            ("GO", "000"),
+            ("GO", "123450F"),
             ("GO", "222"),
         ] {
             assert_eq!(by_creci(all.to_vec(), state, number), None, "{number}");

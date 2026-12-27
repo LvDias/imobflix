@@ -230,7 +230,7 @@ mod tests {
             },
             cities: vec!["Goiânia".into()],
         };
-        let of_a = listed(a, "12345-F");
+        let of_a = listed(a, "0012345F");
         let found = context
             .catalogue_brokers(std::slice::from_ref(&of_a))
             .await
