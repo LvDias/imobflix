@@ -597,7 +597,8 @@ impl UnitRepository for PostgresUnitRepository {
     }
 }
 
-/// Removing a development closes what expired in it, and is refused while a deal that goes on has a unit of it.
+/// Removing a development closes what expired in it. It is refused while a deal that goes on has a unit of it, and
+/// while nobody answered the reservation of a deal that was won, also past its end.
 /// The development is locked. Its units come before their reservations, as when a customer is erased.
 pub async fn close_reservations(
     conn: &mut PgConnection,
@@ -614,23 +615,38 @@ pub async fn close_reservations(
     .bind(development_id)
     .execute(&mut *conn)
     .await?;
-    let in_time: Vec<(Uuid, Uuid)> = sqlx::query_as(
-        "SELECT r.deal_id, r.unit_id FROM properties.unit_reservations r JOIN properties.units u \
+    let reserved: Vec<(Uuid, Uuid, bool)> = sqlx::query_as(
+        "SELECT r.deal_id, r.unit_id, r.ends_at > now() FROM properties.unit_reservations r JOIN properties.units u \
          ON u.workspace_id = r.workspace_id AND u.id = r.unit_id \
          WHERE r.workspace_id = $1 AND u.development_id = $2 AND r.closed_at IS NULL \
-         AND r.ends_at > now() AND r.deal_id IS NOT NULL",
+         AND r.deal_id IS NOT NULL",
     )
     .bind(workspace_id)
     .bind(development_id)
     .fetch_all(&mut *conn)
     .await?;
-    let standings = match in_time.is_empty() {
+    let pairs: Vec<_> = reserved
+        .iter()
+        .map(|(deal, unit, _)| (*deal, *unit))
+        .collect();
+    let standings = match pairs.is_empty() {
         true => Vec::new(),
-        false => deals.standing(conn, workspace_id, &in_time).await?,
+        false => deals.standing(conn, workspace_id, &pairs).await?,
+    };
+    if standings.iter().any(|(_, one)| *one == DealStanding::Won) {
+        return Err(UseCaseError::Refused(
+            "O negócio de uma unidade deste empreendimento foi fechado. Marque a unidade como vendida ou libere a reserva antes de remover."
+                .into(),
+        ));
+    }
+    let in_time = |deal: &Uuid| {
+        reserved
+            .iter()
+            .any(|(id, _, in_time)| id == deal && *in_time)
     };
     if standings
         .iter()
-        .any(|(_, standing)| *standing == DealStanding::Open)
+        .any(|(deal, one)| *one == DealStanding::Open && in_time(deal))
     {
         return Err(UseCaseError::Refused(
             "Há uma unidade reservada neste empreendimento. Libere a reserva antes de remover."

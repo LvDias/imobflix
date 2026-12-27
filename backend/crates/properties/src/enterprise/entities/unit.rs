@@ -203,7 +203,8 @@ impl Unit {
         let is_won = next
             .reservation
             .is_some_and(|one| one.deal == DealStanding::Won);
-        if is_won && matches!(action, UnitAction::Reserve { .. }) {
+        // Removing would close the reservation, and a restored unit would say that it is available.
+        if is_won && matches!(action, UnitAction::Reserve { .. } | UnitAction::Remove) {
             return Err(refused(
                 "O negócio desta reserva foi fechado. Marque a unidade como vendida ou libere a reserva antes.",
             ));
@@ -354,6 +355,8 @@ mod tests {
                 assert!(ended.after(2, &UnitAction::Release, now).is_ok());
                 let reserved = ended.after(2, &reserve(later), now);
                 assert_eq!(reserved.is_err(), deal == DealStanding::Won, "{deal:?}");
+                let removed = ended.after(2, &UnitAction::Remove, now);
+                assert_eq!(removed.is_err(), deal == DealStanding::Won, "{deal:?}");
             }
         }
     }
