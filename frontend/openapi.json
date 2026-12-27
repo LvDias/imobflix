@@ -137,7 +137,7 @@
             }
           },
           "409": {
-            "description": "refused: everybody in the deal was anonymized",
+            "description": "refused, with the message to show: everybody in the deal was anonymized, or the proposal of answers already has an answer; conflict: that proposal changed meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -147,7 +147,7 @@
             }
           },
           "422": {
-            "description": "Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents",
+            "description": "Invalid contact_id, deal_id, kind, occurred_at, text, amount_cents, valid_until or proposal",
             "content": {
               "application/json": {
                 "schema": {
@@ -228,7 +228,7 @@
             }
           },
           "409": {
-            "description": "conflict: changed by someone else, or erased, meanwhile",
+            "description": "conflict: changed by someone else, or erased, meanwhile; refused, with the message to show: a proposal that has an answer, or that would stop being one",
             "content": {
               "application/json": {
                 "schema": {
@@ -238,7 +238,7 @@
             }
           },
           "422": {
-            "description": "Invalid kind, occurred_at, text or amount_cents",
+            "description": "Invalid kind, occurred_at, text, amount_cents, valid_until or proposal",
             "content": {
               "application/json": {
                 "schema": {
@@ -298,6 +298,108 @@
           },
           "404": {
             "description": "Not found in this workspace, or an entry written by the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only of a proposal with a state. refused, with the message to show: it has an answer; conflict: it changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/activities/{id}/answer": {
+      "post": {
+        "tags": [
+          "activity"
+        ],
+        "description": "What happened to a proposal with a state, by anyone who may write in the deal, also when it has expired. A counter-offer is another proposal: registerActivity, with proposal.answers. The deal does not change",
+        "operationId": "answerProposal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerProposalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, now or by an earlier request with the same action_id; the history of the deal has the answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a proposal with a state in this workspace, or in a deal the person does not see",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: it changed meanwhile; refused, with the message to show: it already has an answer, the deal already has an accepted one, its counter-offer is still there, or everybody in the deal was anonymized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid action_id, version or status, or proposals are turned off",
             "content": {
               "application/json": {
                 "schema": {
@@ -4868,7 +4970,8 @@
               "type": "string",
               "enum": [
                 "record",
-                "history"
+                "history",
+                "proposal"
               ]
             }
           }
@@ -6822,7 +6925,8 @@
               "type": "string",
               "enum": [
                 "record",
-                "history"
+                "history",
+                "proposal"
               ]
             }
           }
@@ -20251,7 +20355,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -33026,6 +33130,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "proposal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProposalDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "type": [
               "string",
@@ -33630,6 +33744,28 @@
           }
         ]
       },
+      "AnswerProposalBody": {
+        "type": "object",
+        "description": "open undoes the answer that the proposal has. action_id is made by the client once per answer and repeated until a reply arrives: a repetition by the same person answers the proposal as it is now and writes nothing",
+        "required": [
+          "action_id",
+          "version",
+          "status"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalAnswerDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "AnswerSubjectDto": {
         "type": "string",
         "enum": [
@@ -33669,6 +33805,23 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/AnsweredCustomerRequestDto"
+          }
+        }
+      },
+      "AnsweredProposalBody": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -38431,6 +38584,9 @@
           "properties_enabled": {
             "type": "boolean"
           },
+          "proposals_enabled": {
+            "type": "boolean"
+          },
           "rental_months_enabled": {
             "type": "boolean"
           },
@@ -42389,6 +42545,16 @@
               "occurred_at": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "proposal": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ProposalDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "text": {
                 "type": [
@@ -46683,6 +46849,35 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/NetWorthDto"
+          }
+        }
+      },
+      "NewProposalBody": {
+        "type": "object",
+        "description": "Gives a state to a proposal of a deal, which starts open and needs amount_cents; the conditions go in text. valid_until is the last day of the deadline, in São Paulo. answers is the open proposal of the other side, in the same deal, that this counter-offer answers: both are saved or none. 422 on proposal while proposals are turned off",
+        "required": [
+          "made_by"
+        ],
+        "properties": {
+          "answers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnsweredProposalBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "made_by": {
+            "$ref": "#/components/schemas/ProposalSideDto"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },
@@ -52729,6 +52924,76 @@
           "commercial"
         ]
       },
+      "ProposalAnswerDto": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "refused",
+          "withdrawn",
+          "open"
+        ]
+      },
+      "ProposalChangeBody": {
+        "type": "object",
+        "description": "Only of a proposal with a state. A null or omitted valid_until takes the deadline away",
+        "properties": {
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "ProposalDto": {
+        "type": "object",
+        "description": "status is expired when it is open and the last day of the deadline, in São Paulo, has passed: nothing is written then. answers_id is the proposal that this counter-offer answers, which may have been removed",
+        "required": [
+          "made_by",
+          "status"
+        ],
+        "properties": {
+          "answers_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "made_by": {
+            "$ref": "#/components/schemas/ProposalSideDto"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalStatusDto"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "ProposalSideDto": {
+        "type": "string",
+        "enum": [
+          "buyer",
+          "owner"
+        ]
+      },
+      "ProposalStatusDto": {
+        "type": "string",
+        "enum": [
+          "open",
+          "expired",
+          "accepted",
+          "refused",
+          "withdrawn",
+          "countered"
+        ]
+      },
       "PublicCreciDto": {
         "type": "object",
         "properties": {
@@ -53353,6 +53618,16 @@
           "occurred_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "proposal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewProposalBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "text": {
             "type": [
@@ -57911,6 +58186,32 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "open when the answer was undone.",
+            "required": [
+              "status",
+              "kind"
+            ],
+            "properties": {
+              "amount_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "proposal_answered"
+                ]
+              },
+              "status": {
+                "$ref": "#/components/schemas/ProposalAnswerDto"
+              }
+            }
           }
         ]
       },
@@ -57937,6 +58238,16 @@
               },
               "kind": {
                 "$ref": "#/components/schemas/RecordKindDto"
+              },
+              "proposal": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ProposalDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "text": {
                 "type": [
@@ -58253,7 +58564,7 @@
       },
       "UpdateActivityBody": {
         "type": "object",
-        "description": "The whole record: an omitted text or amount_cents is erased",
+        "description": "The whole record: an omitted text or amount_cents is erased, and an omitted proposal keeps the deadline. 409 refused, with the message to show, when the proposal has an answer or would stop being one",
         "required": [
           "version",
           "kind",
@@ -58274,6 +58585,16 @@
           "occurred_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "proposal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProposalChangeBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "text": {
             "type": [

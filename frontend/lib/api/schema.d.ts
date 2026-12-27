@@ -52,6 +52,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activities/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description What happened to a proposal with a state, by anyone who may write in the deal, also when it has expired. A counter-offer is another proposal: registerActivity, with proposal.answers. The deal does not change */
+        post: operations["answerProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agency-rule": {
         parameters: {
             query?: never;
@@ -5116,6 +5133,7 @@ export interface components {
             kind: components["schemas"]["RecordKindDto"];
             /** Format: date-time */
             occurred_at: string;
+            proposal?: components["schemas"]["ProposalDto"] | null;
             text?: string | null;
             /** Format: int64 */
             version: number;
@@ -5296,6 +5314,14 @@ export interface components {
             /** @enum {string} */
             type: "error";
         };
+        /** @description open undoes the answer that the proposal has. action_id is made by the client once per answer and repeated until a reply arrives: a repetition by the same person answers the proposal as it is now and writes nothing */
+        AnswerProposalBody: {
+            /** Format: uuid */
+            action_id: string;
+            status: components["schemas"]["ProposalAnswerDto"];
+            /** Format: int64 */
+            version: number;
+        };
         /** @enum {string} */
         AnswerSubjectDto: "contacts" | "deals" | "follow_ups" | "finance" | "charges" | "budgets";
         AnsweredCustomerRequestDto: {
@@ -5309,6 +5335,12 @@ export interface components {
         };
         AnsweredCustomerRequestResponse: {
             data: components["schemas"]["AnsweredCustomerRequestDto"];
+        };
+        AnsweredProposalBody: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            version: number;
         };
         /** @description The agency changed the block on this day. The customer has the value of the broker */
         ArrivalChangeDto: {
@@ -6583,6 +6615,7 @@ export interface components {
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             properties_enabled: boolean;
+            proposals_enabled?: boolean;
             rental_months_enabled: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
             visits_enabled?: boolean;
@@ -7690,6 +7723,7 @@ export interface components {
             kind: string;
             /** Format: date-time */
             occurred_at: string;
+            proposal?: components["schemas"]["ProposalDto"] | null;
             text?: string | null;
         } & {
             is_removed: boolean;
@@ -8899,6 +8933,13 @@ export interface components {
         };
         NetWorthResponse: {
             data: components["schemas"]["NetWorthDto"];
+        };
+        /** @description Gives a state to a proposal of a deal, which starts open and needs amount_cents; the conditions go in text. valid_until is the last day of the deadline, in São Paulo. answers is the open proposal of the other side, in the same deal, that this counter-offer answers: both are saved or none. 422 on proposal while proposals are turned off */
+        NewProposalBody: {
+            answers?: components["schemas"]["AnsweredProposalBody"] | null;
+            made_by: components["schemas"]["ProposalSideDto"];
+            /** Format: date */
+            valid_until?: string | null;
         };
         NewTransferSideBody: {
             /** Format: uuid */
@@ -10533,6 +10574,26 @@ export interface components {
         PropertyTaxPeriodDto: "monthly" | "yearly";
         /** @enum {string} */
         PropertyUseDto: "residential" | "commercial";
+        /** @enum {string} */
+        ProposalAnswerDto: "accepted" | "refused" | "withdrawn" | "open";
+        /** @description Only of a proposal with a state. A null or omitted valid_until takes the deadline away */
+        ProposalChangeBody: {
+            /** Format: date */
+            valid_until?: string | null;
+        };
+        /** @description status is expired when it is open and the last day of the deadline, in São Paulo, has passed: nothing is written then. answers_id is the proposal that this counter-offer answers, which may have been removed */
+        ProposalDto: {
+            /** Format: uuid */
+            answers_id?: string | null;
+            made_by: components["schemas"]["ProposalSideDto"];
+            status: components["schemas"]["ProposalStatusDto"];
+            /** Format: date */
+            valid_until?: string | null;
+        };
+        /** @enum {string} */
+        ProposalSideDto: "buyer" | "owner";
+        /** @enum {string} */
+        ProposalStatusDto: "open" | "expired" | "accepted" | "refused" | "withdrawn" | "countered";
         PublicCreciDto: {
             number?: string | null;
             state?: string | null;
@@ -10708,6 +10769,7 @@ export interface components {
             kind: components["schemas"]["RecordKindDto"];
             /** Format: date-time */
             occurred_at: string;
+            proposal?: components["schemas"]["NewProposalBody"] | null;
             text?: string | null;
         };
         RegisterAssetBody: components["schemas"]["AssetFields"] & {
@@ -11926,12 +11988,19 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "referral_removed";
+        } | {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            /** @enum {string} */
+            kind: "proposal_answered";
+            status: components["schemas"]["ProposalAnswerDto"];
         };
         TimelineContentDto: {
             /** Format: int64 */
             amount_cents?: number | null;
             can_edit: boolean;
             kind: components["schemas"]["RecordKindDto"];
+            proposal?: components["schemas"]["ProposalDto"] | null;
             text?: string | null;
             /** @enum {string} */
             type: "record";
@@ -12013,13 +12082,14 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
-        /** @description The whole record: an omitted text or amount_cents is erased */
+        /** @description The whole record: an omitted text or amount_cents is erased, and an omitted proposal keeps the deadline. 409 refused, with the message to show, when the proposal has an answer or would stop being one */
         UpdateActivityBody: {
             /** Format: int64 */
             amount_cents?: number | null;
             kind: components["schemas"]["RecordKindDto"];
             /** Format: date-time */
             occurred_at: string;
+            proposal?: components["schemas"]["ProposalChangeBody"] | null;
             text?: string | null;
             /** Format: int64 */
             version: number;
@@ -12550,7 +12620,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: everybody in the deal was anonymized */
+            /** @description refused, with the message to show: everybody in the deal was anonymized, or the proposal of answers already has an answer; conflict: that proposal changed meanwhile */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12559,7 +12629,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents */
+            /** @description Invalid contact_id, deal_id, kind, occurred_at, text, amount_cents, valid_until or proposal */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -12621,7 +12691,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: changed by someone else, or erased, meanwhile */
+            /** @description conflict: changed by someone else, or erased, meanwhile; refused, with the message to show: a proposal that has an answer, or that would stop being one */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12630,7 +12700,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid kind, occurred_at, text or amount_cents */
+            /** @description Invalid kind, occurred_at, text, amount_cents, valid_until or proposal */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -12681,6 +12751,86 @@ export interface operations {
             };
             /** @description Not found in this workspace, or an entry written by the system */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only of a proposal with a state. refused, with the message to show: it has an answer; conflict: it changed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answerProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerProposalBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, now or by an earlier request with the same action_id; the history of the deal has the answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a proposal with a state in this workspace, or in a deal the person does not see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: it changed meanwhile; refused, with the message to show: it already has an answer, the deal already has an accepted one, its counter-offer is still there, or everybody in the deal was anonymized */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid action_id, version or status, or proposals are turned off */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16269,7 +16419,7 @@ export interface operations {
             query?: {
                 page?: number;
                 per_page?: number;
-                type?: "record" | "history";
+                type?: "record" | "history" | "proposal";
             };
             header?: never;
             path: {
@@ -17721,7 +17871,7 @@ export interface operations {
             query?: {
                 page?: number;
                 per_page?: number;
-                type?: "record" | "history";
+                type?: "record" | "history" | "proposal";
             };
             header?: never;
             path: {
@@ -27629,7 +27779,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;

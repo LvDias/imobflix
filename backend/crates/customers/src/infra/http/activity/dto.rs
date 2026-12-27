@@ -25,7 +25,6 @@ const REMOVED_PERSON: &str = "Pessoa removida";
 enum TimelineEntryTypeDto {
     Record,
     History,
-    /// The proposals with a state, while they are turned on.
     Proposal,
 }
 
