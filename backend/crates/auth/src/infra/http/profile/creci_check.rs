@@ -127,8 +127,11 @@ pub(super) async fn request_creci_check(
         identification: body.identification_version,
         creci: body.creci_version,
     };
-    let request = AskCreciCheckRequest { from };
-    state.ask_check.handle(&actor, &signed_in, request).await?;
-    let response = state.get.handle(&actor, GetProfileRequest).await?;
-    state.answer(&actor, response.data).await
+    let view = state.get.handle(&actor, GetProfileRequest).await?.data;
+    let request = AskCreciCheckRequest {
+        profile: &view.profile,
+        from,
+    };
+    let check = state.ask_check.handle(&actor, &signed_in, request).await?;
+    Ok(Json(ProfileResponse::new(view, Some(check))))
 }

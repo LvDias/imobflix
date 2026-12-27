@@ -108,7 +108,6 @@ pub fn router(context: &AuthContext) -> Router {
         get_check: Arc::new(GetCreciCheckUseCase::new(checks.clone())),
         ask_check: Arc::new(AskCreciCheckUseCase {
             creci_check_repository: checks,
-            profile_repository: repository,
             rate_limiter: context.rate_limiter.clone(),
             requests_per_user: context.config.limits.creci_check_requests_per_user,
         }),

@@ -4,9 +4,11 @@ use uuid::Uuid;
 
 use crate::enterprise::entities::creci_check::{CreciCheck, CreciCheckEvent};
 
+pub const LAST_EVENTS: u8 = 20;
+
 pub struct CreciCheckRecord {
     pub check: CreciCheck,
-    /// The last ones, the newest first.
+    /// The last ones, never more than `LAST_EVENTS`, the newest first.
     pub events: Vec<CreciCheckEvent>,
 }
 
