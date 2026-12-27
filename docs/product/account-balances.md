@@ -42,6 +42,7 @@ Reading the balance from the bank or from the statement file; a balance per card
 ### Between accounts of the same book
 
 9. `phase-3.md`, 31, says that this is not an entry, and it still is not: it changes no total, no result and no cash flow. Without recording it, though, two accounts would never match the bank. So it is a record of its own: from one account to another of the same book, day (up to today) and amount. Both must be active and different. Sent twice, it is one. It can be removed, not changed.
+   When the statement of either account is imported afterwards, its line is "Parece repetida" and starts unticked (`phase-3.md`, 73). **Known limit:** with the statements imported first, recording the movement too counts it twice.
 10. A movement with an account removed later stays in the list, with its name.
 
 ### What was changed behind a typed balance

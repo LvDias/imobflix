@@ -62752,7 +62752,7 @@
       },
       "SimilarEntryDto": {
         "type": "object",
-        "description": "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
+        "description": "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count. account_move is no entry either: money between two accounts of the book, with the name of the other account in description",
         "required": [
           "id",
           "date",
@@ -62787,7 +62787,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/EntryStatusDto",
-            "description": "settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice is always settled."
+            "description": "settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice or a movement is always settled."
           }
         }
       },
@@ -62842,6 +62842,7 @@
           "invoice",
           "charge",
           "loan",
+          "account_move",
           "other"
         ]
       },
@@ -64985,7 +64986,7 @@
       },
       "StatementLineDto": {
         "type": "object",
-        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same",
+        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, the payment of an invoice or the movement between two accounts that looks the same",
         "required": [
           "number",
           "description",

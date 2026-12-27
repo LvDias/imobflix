@@ -219,6 +219,9 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
     // No entry: `id` is of the payment, and `description` the name of the card.
     case "invoice":
       return `Parece o pagamento da fatura de ${description}, já registrado em ${date}. Se for, não importe esta linha.`;
+    // No entry either: `description` is the name of the other account.
+    case "account_move":
+      return `Parece a movimentação com a conta ${description}, já registrada em ${date}. Se for, não importe esta linha.`;
     case "charge":
     case "loan":
       return `Parece ${description}, já registrada em ${date}. Se for, não importe esta linha.`;

@@ -157,6 +157,7 @@ option_dto!(
         Invoice,
         Charge,
         Loan,
+        AccountMove,
         Other
     }
 );

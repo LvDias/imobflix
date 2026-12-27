@@ -135,6 +135,7 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
                 .collect(),
             // The entries know the payment of their invoice, not its account.
             invoices: Vec::new(),
+            moves: Vec::new(),
         })
     }
 
