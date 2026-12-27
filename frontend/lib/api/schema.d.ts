@@ -7119,6 +7119,8 @@ export interface components {
         CreciCheckDto: {
             /** @description The last 20, newest first. Never who of our team it was. */
             history: components["schemas"]["CreciCheckEventDto"][];
+            /** @description What depends on the check is off, in any state: also while a new request waits after a suspension. */
+            is_barred: boolean;
             /** @description The text of our team, only with the reason other. */
             message?: string | null;
             /**
@@ -30144,7 +30146,7 @@ export interface operations {
             query: {
                 /** @description The two letters of the state */
                 state: string;
-                /** @description The whole number. Spaces, dots and case do not matter */
+                /** @description The whole number. Spaces, dots, case and the zeros on the left do not matter */
                 number: string;
             };
             header?: never;
@@ -31072,7 +31074,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The review is off, or does not reach this account */
+            /** @description The review is off, or does not reach this person */
             404: {
                 headers: {
                     [name: string]: unknown;

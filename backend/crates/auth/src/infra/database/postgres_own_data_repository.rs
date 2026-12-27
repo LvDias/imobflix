@@ -508,7 +508,7 @@ mod tests {
         Decided {
             table: "creci_check_events",
             goes: "creci_number creci_state event message occurred_at reason source",
-            stays: "id session_id team_user_id user_id",
+            stays: "consent_version id session_id team_user_id user_id",
         },
         Decided {
             table: "creci_checks",

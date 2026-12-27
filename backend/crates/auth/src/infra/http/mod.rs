@@ -21,17 +21,18 @@ pub mod workspace;
 use axum::{Router, middleware};
 use shared_kernel::UseCaseError;
 use tracing::Instrument;
+use tracing::instrument::WithSubscriber;
 use utoipa::OpenApi;
 
 use crate::context::AuthContext;
 
-pub use platform::{for_the_team, platform_router};
+pub use platform::{ApiDoc as TeamApiDoc, for_the_team, platform_router};
 pub use protection::{TermsOutdated, protect};
 
 async fn finish_even_if_disconnected<T: Send + 'static>(
     work: impl Future<Output = Result<T, UseCaseError>> + Send + 'static,
 ) -> Result<T, UseCaseError> {
-    tokio::spawn(work.in_current_span())
+    tokio::spawn(work.in_current_span().with_current_subscriber())
         .await
         .map_err(|_| UseCaseError::Internal("request task stopped".into()))?
 }
@@ -51,7 +52,6 @@ impl OpenApi for ApiDoc {
             .merge_from(contact_change::ApiDoc::openapi())
             .merge_from(two_factor::ApiDoc::openapi())
             .merge_from(person_event::ApiDoc::openapi())
-            .merge_from(platform::ApiDoc::openapi())
             .merge_from(agency_rule::ApiDoc::openapi())
             .merge_from(terms::ApiDoc::openapi())
     }

@@ -9,6 +9,7 @@ pub trait PlatformAccess: Send + Sync {
 
     /// The router asks it before every route but the ones of the entry. In this order: not of the team, `NotFound("route")`;
     /// the two steps off or set up again since we added the person, `TwoFactorRequired`; without a valid entry
-    /// of this same session, `PlatformEntryRequired`.
+    /// of this same session, `PlatformEntryRequired`. One from before `added_at` is not valid: whoever was removed
+    /// and is put back enters again.
     async fn require(&self, user: &SignedInUser) -> Result<(), UseCaseError>;
 }

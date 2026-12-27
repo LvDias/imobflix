@@ -197,7 +197,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         storage.clone(),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount))
-    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata));
+    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata::default()));
     let operator_alert = Arc::new(OperatorAlert {
         to: alert_email,
         email_gateway: email_gateway.clone(),

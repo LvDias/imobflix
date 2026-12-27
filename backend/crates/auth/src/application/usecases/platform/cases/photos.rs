@@ -1,0 +1,84 @@
+use std::sync::Arc;
+
+use shared_kernel::{SignedInUser, Storage, UseCaseError, clock};
+use uuid::Uuid;
+
+use crate::application::ports::PhotoCleaner;
+use crate::application::rate_limiter::RateLimiter;
+use crate::application::repositories::traits::platform_case_repository::{
+    CaseFacts, PlatformCaseRepository,
+};
+use crate::enterprise::entities::StoredFile;
+use crate::enterprise::entities::creci_check::CreciCheckState;
+use crate::enterprise::value_objects::RateLimit;
+
+/// The page draws it with 160 px, and some screens have three dots in each.
+const PHOTO_WIDTH: u32 = 480;
+/// Enough to read the small print of a card with the photo made larger.
+const CARD_WIDTH: u32 = 2048;
+
+/// The bytes of the profile photo and of the card, clean. `PhotoCleaner` opens one at a time.
+pub struct OpenPhotosUseCase {
+    pub repository: Arc<dyn PlatformCaseRepository>,
+    pub storage: Arc<dyn Storage>,
+    pub photo_cleaner: Option<Arc<dyn PhotoCleaner>>,
+    pub rate_limiter: Arc<RateLimiter>,
+    pub cards_per_team_user: RateLimit,
+}
+
+impl OpenPhotosUseCase {
+    pub async fn profile_photo(&self, user_id: Uuid) -> Result<Vec<u8>, UseCaseError> {
+        let cleaner = self.cleaner()?;
+        let photo = self.repository.photo(user_id).await?;
+        self.clean(cleaner, &photo, PHOTO_WIDTH).await
+    }
+
+    /// The look is recorded first. Without the record there is no photo; without the photo the record stays.
+    pub async fn card(&self, team: &SignedInUser, user_id: Uuid) -> Result<Vec<u8>, UseCaseError> {
+        let cleaner = self.cleaner()?;
+        let _ = self
+            .rate_limiter
+            .reserve(
+                &[(self.cards_per_team_user, &team.user_id.to_string())],
+                clock::now(),
+            )
+            .await?;
+        let team_user_id = team.user_id;
+        let choose = move |facts: CaseFacts| card_that_waits(facts, team_user_id);
+        let card = self
+            .repository
+            .record_card_opened(user_id, team, &choose)
+            .await?;
+        self.clean(cleaner, &card, CARD_WIDTH).await
+    }
+
+    fn cleaner(&self) -> Result<&Arc<dyn PhotoCleaner>, UseCaseError> {
+        self.photo_cleaner
+            .as_ref()
+            .ok_or_else(|| UseCaseError::Internal("no cleaner of photos".into()))
+    }
+
+    async fn clean(
+        &self,
+        cleaner: &Arc<dyn PhotoCleaner>,
+        file: &StoredFile,
+        width: u32,
+    ) -> Result<Vec<u8>, UseCaseError> {
+        let photo = self.storage.read(file.workspace_id, &file.key).await?;
+        let photo =
+            photo.ok_or_else(|| UseCaseError::ExternalService("a photo is not there".into()))?;
+        cleaner.clean(photo, width).await
+    }
+}
+
+fn card_that_waits(facts: CaseFacts, team_user_id: Uuid) -> Result<StoredFile, UseCaseError> {
+    if facts.check.user_id == team_user_id {
+        return Err(UseCaseError::Refused(
+            "É o seu CRECI. Outra pessoa da equipe precisa conferir.".into(),
+        ));
+    }
+    match (facts.state, facts.check.waiting) {
+        (CreciCheckState::Waiting, Some(waiting)) => Ok(waiting.card),
+        _ => Err(UseCaseError::Conflict("creci_check".into())),
+    }
+}

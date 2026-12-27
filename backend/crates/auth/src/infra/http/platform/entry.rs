@@ -1,26 +1,61 @@
-#![allow(
-    dead_code,
-    reason = "the contract of part B1 of the CRECI check, still without what answers it"
-)]
+use std::sync::Arc;
 
+use axum::extract::State;
+use axum::extract::rejection::JsonRejection;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use shared_kernel::{ErrorBody, UseCaseError};
+use shared_kernel::{ErrorBody, SignedInUser, UseCaseError};
 use time::OffsetDateTime;
 use utoipa::{OpenApi, ToSchema};
 
 use super::only;
+use crate::application::identity::IdentityCheck;
+use crate::application::repositories::traits::platform_entry_repository::PlatformStanding;
+use crate::application::usecases::platform::entry::enter::{
+    EnterPlatformRequest, EnterPlatformUseCase,
+};
+use crate::application::usecases::platform::entry::get::GetPlatformEntryUseCase;
 use crate::context::AuthContext;
+use crate::infra::database::postgres_platform_entry_repository::PostgresPlatformEntryRepository;
+use crate::infra::database::{PostgresTwoFactorRepository, PostgresUserRepository};
+use crate::infra::http::client_ip::ClientIp;
+use crate::infra::http::finish_even_if_disconnected;
 
 #[derive(OpenApi)]
 #[openapi(paths(get_platform_entry, enter_platform))]
 pub struct ApiDoc;
 
-pub fn router(_: &AuthContext) -> Router {
+#[derive(Clone)]
+struct EntryState {
+    get: Arc<GetPlatformEntryUseCase>,
+    enter: Arc<EnterPlatformUseCase>,
+}
+
+pub fn router(context: &AuthContext) -> Router {
+    let state = EntryState {
+        get: Arc::new(GetPlatformEntryUseCase {
+            entries: Arc::new(PostgresPlatformEntryRepository::new(context.pool.clone())),
+        }),
+        enter: Arc::new(entering(context)),
+    };
     Router::new()
         .route("/entry", only(get(get_platform_entry)))
         .route("/entries", only(post(enter_platform)))
+        .with_state(state)
+}
+
+fn entering(context: &AuthContext) -> EnterPlatformUseCase {
+    let pool = &context.pool;
+    EnterPlatformUseCase {
+        entries: Arc::new(PostgresPlatformEntryRepository::new(pool.clone())),
+        identity: IdentityCheck {
+            user_repository: Arc::new(PostgresUserRepository::new(pool.clone())),
+            two_factor_repository: Arc::new(PostgresTwoFactorRepository::new(pool.clone())),
+            current_password: context.current_password_check(),
+            codes: context.two_factor_codes(),
+        },
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -36,6 +71,17 @@ struct PlatformEntryDto {
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(required)]
     entered_until: Option<OffsetDateTime>,
+}
+
+impl From<PlatformStanding> for PlatformEntryResponse {
+    fn from(standing: PlatformStanding) -> Self {
+        Self {
+            data: PlatformEntryDto {
+                has_two_factor: standing.has_two_factor,
+                entered_until: standing.entered_until,
+            },
+        }
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -58,8 +104,11 @@ struct PlatformEntryBody {
         (status = 404, description = "Not of our team, whatever is wrong with the request: never 401", body = ErrorBody),
     )
 )]
-async fn get_platform_entry() -> Result<Json<PlatformEntryResponse>, UseCaseError> {
-    Err(UseCaseError::NotFound("route"))
+async fn get_platform_entry(
+    State(state): State<EntryState>,
+    user: SignedInUser,
+) -> Result<Json<PlatformEntryResponse>, UseCaseError> {
+    Ok(Json(state.get.handle(&user).await?.data.into()))
 }
 
 #[utoipa::path(
@@ -76,6 +125,21 @@ async fn get_platform_entry() -> Result<Json<PlatformEntryResponse>, UseCaseErro
         (status = 429, description = "Too many attempts, with Retry-After", body = ErrorBody),
     )
 )]
-async fn enter_platform() -> Result<Json<PlatformEntryResponse>, UseCaseError> {
-    Err(UseCaseError::NotFound("route"))
+async fn enter_platform(
+    State(state): State<EntryState>,
+    user: SignedInUser,
+    client_ip: ClientIp,
+    body: Result<Json<PlatformEntryBody>, JsonRejection>,
+) -> Result<Json<PlatformEntryResponse>, UseCaseError> {
+    let Json(body) = body?;
+    let response = finish_even_if_disconnected(async move {
+        let request = EnterPlatformRequest {
+            password: body.password,
+            code: body.code,
+            ip_subject: client_ip.limit_subject(),
+        };
+        state.enter.handle(&user, request).await
+    })
+    .await?;
+    Ok(Json(response.data.into()))
 }

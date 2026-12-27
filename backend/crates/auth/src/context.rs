@@ -63,7 +63,7 @@ pub struct AuthConfig {
     pub creci_review: Option<CreciReviewAccounts>,
 }
 
-/// Where the block of the profile appears.
+/// For whom the block of the profile appears: a person with any account of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CreciReviewAccounts {
     All,
@@ -101,7 +101,6 @@ pub struct AuthContext {
     pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
     pub(crate) site_accounts: Arc<[Uuid]>,
     pub(crate) platform_access: Arc<dyn PlatformAccess>,
-    #[allow(dead_code, reason = "part B2 of the CRECI check reads it")]
     pub(crate) photo_cleaner: Option<Arc<dyn PhotoCleaner>>,
 }
 
@@ -194,17 +193,23 @@ impl AuthContext {
         self.config.creci_review.is_some()
     }
 
-    /// Whether the block of the profile exists in this account.
-    pub fn creci_review_reaches(&self, workspace_id: Uuid) -> bool {
+    /// Whether the block of the profile exists for this person. The profile is of the person, so the account that is
+    /// open now says nothing.
+    pub async fn creci_review_reaches(&self, user_id: Uuid) -> Result<bool, UseCaseError> {
         match &self.config.creci_review {
-            None => false,
-            Some(CreciReviewAccounts::All) => true,
-            Some(CreciReviewAccounts::Only(accounts)) => accounts.contains(&workspace_id),
+            None => Ok(false),
+            Some(CreciReviewAccounts::All) => Ok(true),
+            Some(CreciReviewAccounts::Only(accounts)) => {
+                postgres_creci_check_repository::takes_part(&self.pool, user_id, accounts).await
+            }
         }
     }
 
     /// The only question that the others ask about the check of somebody. Read at each request and never kept;
     /// it answers also with the review off, because who is barred stays so. An error is a refusal.
+    /// It compares exactly, with nothing cleaned: a migration that rewrites the name, the professional name, the document
+    /// or the number, state or type of the CRECI in `auth.broker_profiles` bars every approved broker at once, unless it
+    /// rewrites the copy in `auth.creci_checks` too.
     pub async fn creci_check(&self, user_id: Uuid) -> Result<CreciCheckAnswer, UseCaseError> {
         postgres_creci_check_repository::answer(&self.pool, user_id).await
     }

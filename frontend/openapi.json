@@ -22082,7 +22082,7 @@
           {
             "name": "number",
             "in": "query",
-            "description": "The whole number. Spaces, dots and case do not matter",
+            "description": "The whole number. Spaces, dots, case and the zeros on the left do not matter",
             "required": true,
             "schema": {
               "type": "string"
@@ -23175,7 +23175,7 @@
             }
           },
           "404": {
-            "description": "The review is off, or does not reach this account",
+            "description": "The review is off, or does not reach this person",
             "content": {
               "application/json": {
                 "schema": {
@@ -41029,6 +41029,7 @@
         "type": "object",
         "required": [
           "state",
+          "is_barred",
           "missing",
           "history"
         ],
@@ -41039,6 +41040,10 @@
               "$ref": "#/components/schemas/CreciCheckEventDto"
             },
             "description": "The last 20, newest first. Never who of our team it was."
+          },
+          "is_barred": {
+            "type": "boolean",
+            "description": "What depends on the check is off, in any state: also while a new request waits after a suspension."
           },
           "message": {
             "type": [

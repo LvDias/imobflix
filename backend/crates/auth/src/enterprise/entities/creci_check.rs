@@ -1,19 +1,16 @@
-#![allow(
-    dead_code,
-    reason = "parts A and B2 of the CRECI check use it; this line leaves with the last of them"
-)]
-
 use shared_kernel::{UseCaseError, clock};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{Identification, Profile, StoredFile};
 use crate::enterprise::value_objects::{
-    CreciCheckDecision, CreciCheckReason, CreciCheckSource, CreciStatus, CreciType, Document,
-    ProfileFile, ProfileStep,
+    CreciCheckDecision, CreciCheckEventKind, CreciCheckReason, CreciCheckSource, CreciStatus,
+    CreciType, Document, ProfileFile, ProfileStep,
 };
 
 const CHECK_AGAIN_AFTER: Duration = Duration::days(180);
+/// Of the text of the question before asking, in `creci-check-card.tsx`. Another text is another version.
+const CONSENT_VERSION: i32 = 1;
 const MESSAGE_CHARS: std::ops::RangeInclusive<usize> = 10..=300;
 
 /// What the others ask: whether this person takes part in what depends on the check.
@@ -116,10 +113,11 @@ pub fn missing_to_ask(profile: &Profile) -> Vec<&'static str> {
     .collect()
 }
 
-/// Two numbers of the same state are the same without spaces, dots and case. The letters count.
+/// Two numbers of the same state are the same without spaces, dots, case and the zeros on the left. The letters
+/// count.
 pub fn comparable_number(number: &str) -> String {
     let kept: String = number.chars().filter(|c| c.is_alphanumeric()).collect();
-    kept.to_uppercase()
+    kept.trim_start_matches('0').to_uppercase()
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -188,6 +186,30 @@ pub enum Outcome {
     },
     Refused(Reason),
     Suspended(Reason),
+}
+
+impl Outcome {
+    pub fn decision(&self) -> CreciCheckDecision {
+        match self {
+            Self::Approved { .. } => CreciCheckDecision::Approved,
+            Self::Refused(_) => CreciCheckDecision::Refused,
+            Self::Suspended(_) => CreciCheckDecision::Suspended,
+        }
+    }
+
+    pub fn reason(&self) -> Option<&Reason> {
+        match self {
+            Self::Approved { .. } => None,
+            Self::Refused(reason) | Self::Suspended(reason) => Some(reason),
+        }
+    }
+
+    pub fn source(&self) -> Option<CreciCheckSource> {
+        match self {
+            Self::Approved { source, .. } => Some(*source),
+            Self::Refused(_) | Self::Suspended(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -410,6 +432,81 @@ impl CreciCheck {
             }),
             version: self.version.saturating_add(1),
             ..self.clone()
+        }
+    }
+}
+
+/// One line of the record that only grows.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CreciCheckEvent {
+    pub id: Uuid,
+    /// Whose CRECI it is.
+    pub user_id: Uuid,
+    /// None when it was the person.
+    pub team_user_id: Option<Uuid>,
+    pub kind: CreciCheckEventKind,
+    pub creci_number: String,
+    pub creci_state: String,
+    pub reason: Option<Reason>,
+    pub source: Option<CreciCheckSource>,
+    /// Of the text that the person read. Only of asked.
+    pub consent_version: Option<i32>,
+    pub session_id: Uuid,
+    pub occurred_at: OffsetDateTime,
+}
+
+impl CreciCheckEvent {
+    fn new(
+        check: &CreciCheck,
+        kind: CreciCheckEventKind,
+        team_user_id: Option<Uuid>,
+        session_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Self {
+        Self {
+            id: Uuid::now_v7(),
+            user_id: check.user_id,
+            team_user_id,
+            kind,
+            creci_number: check.data.creci_number.clone(),
+            creci_state: check.data.creci_state.clone(),
+            reason: None,
+            source: None,
+            consent_version: None,
+            session_id,
+            occurred_at: now,
+        }
+    }
+
+    pub fn asked(check: &CreciCheck, session_id: Uuid, now: OffsetDateTime) -> Self {
+        Self {
+            consent_version: Some(CONSENT_VERSION),
+            ..Self::new(check, CreciCheckEventKind::Asked, None, session_id, now)
+        }
+    }
+
+    pub fn card_opened(
+        check: &CreciCheck,
+        team_user_id: Uuid,
+        session_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Self {
+        let kind = CreciCheckEventKind::CardOpened;
+        Self::new(check, kind, Some(team_user_id), session_id, now)
+    }
+
+    /// What `decision` says, so that the record and the row never differ.
+    pub fn decided(check: &CreciCheck, decision: &Decision, session_id: Uuid) -> Self {
+        let kind = match decision.outcome {
+            Outcome::Approved { .. } => CreciCheckEventKind::Approved,
+            Outcome::Refused(_) => CreciCheckEventKind::Refused,
+            Outcome::Suspended(_) => CreciCheckEventKind::Suspended,
+        };
+        let team_user_id = Some(decision.decided_by_user_id);
+        Self {
+            reason: decision.outcome.reason().cloned(),
+            source: decision.outcome.source(),
+            ..Self::new(check, kind, team_user_id, session_id, decision.decided_at)
         }
     }
 }

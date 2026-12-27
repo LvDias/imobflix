@@ -1,20 +1,41 @@
-#![allow(
-    dead_code,
-    reason = "the contract of part B2 of the CRECI check, still without what answers it"
-)]
+use std::sync::Arc;
 
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use shared_kernel::{ErrorBody, PageMeta, UseCaseError};
-use time::OffsetDateTime;
+use shared_kernel::{
+    ErrorBody, FilePreview, FileType, PageMeta, SignedInUser, UseCaseError, clock,
+};
+use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
 use super::only;
+use crate::application::repositories::traits::platform_case_repository::{
+    CaseEvent, CaseFile, PersonCheck,
+};
+use crate::application::usecases::platform::cases::decide::{
+    ApproveCreciCheckRequest, DecideCreciCheckUseCase, RefuseCreciCheckRequest,
+    SuspendCreciCheckRequest,
+};
+use crate::application::usecases::platform::cases::get::GetCreciCheckUseCase;
+use crate::application::usecases::platform::cases::list::{
+    ListCreciChecksRequest, ListCreciChecksUseCase,
+};
+use crate::application::usecases::platform::cases::photos::OpenPhotosUseCase;
+use crate::application::usecases::platform::cases::search::{
+    SearchCreciChecksRequest, SearchCreciChecksUseCase,
+};
 use crate::context::AuthContext;
+use crate::enterprise::entities::creci_check::{
+    CreciCheck, CreciCheckState, Outcome, Reason, check_again_on,
+};
+use crate::enterprise::value_objects::{CreciCheckSource, Document};
+use crate::infra::database::postgres_platform_case_repository::PostgresPlatformCaseRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -29,7 +50,45 @@ use crate::context::AuthContext;
 ))]
 pub struct ApiDoc;
 
-pub fn router(_: &AuthContext) -> Router {
+#[derive(Clone)]
+struct CasesState {
+    list: Arc<ListCreciChecksUseCase>,
+    search: Arc<SearchCreciChecksUseCase>,
+    get: Arc<GetCreciCheckUseCase>,
+    photos: Arc<OpenPhotosUseCase>,
+    decide: Arc<DecideCreciCheckUseCase>,
+}
+
+pub fn router(context: &AuthContext) -> Router {
+    let repository = Arc::new(PostgresPlatformCaseRepository::new(context.pool.clone()));
+    let limits = &context.config.limits;
+    let state = CasesState {
+        list: Arc::new(ListCreciChecksUseCase {
+            repository: repository.clone(),
+        }),
+        search: Arc::new(SearchCreciChecksUseCase {
+            repository: repository.clone(),
+            rate_limiter: context.rate_limiter.clone(),
+            searches_per_team_user: limits.creci_searches_per_team_user,
+        }),
+        get: Arc::new(GetCreciCheckUseCase {
+            repository: repository.clone(),
+            rate_limiter: context.rate_limiter.clone(),
+            cases_per_team_user: limits.creci_cases_per_team_user,
+        }),
+        photos: Arc::new(OpenPhotosUseCase {
+            repository: repository.clone(),
+            storage: context.storage.clone(),
+            photo_cleaner: context.photo_cleaner.clone(),
+            rate_limiter: context.rate_limiter.clone(),
+            cards_per_team_user: limits.cards_opened_per_team_user,
+        }),
+        decide: Arc::new(DecideCreciCheckUseCase {
+            repository,
+            rate_limiter: context.rate_limiter.clone(),
+            decisions_per_team_user: limits.creci_decisions_per_team_user,
+        }),
+    };
     Router::new()
         .route("/creci-checks", only(get(list_creci_checks)))
         .route("/creci-checks/search", only(get(search_creci_checks)))
@@ -54,6 +113,7 @@ pub fn router(_: &AuthContext) -> Router {
             "/creci-checks/{user_id}/suspension",
             only(post(suspend_creci_check)),
         )
+        .with_state(state)
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -69,7 +129,7 @@ struct ListCreciChecksQuery {
 struct SearchCreciChecksQuery {
     /// The two letters of the state
     state: String,
-    /// The whole number. Spaces, dots and case do not matter
+    /// The whole number. Spaces, dots, case and the zeros on the left do not matter
     number: String,
 }
 
@@ -220,6 +280,114 @@ struct CreciSuspensionBody {
     message: Option<String>,
 }
 
+fn iso(day: Date) -> String {
+    day.to_string()
+}
+
+fn day_to_check_again(check: &CreciCheck) -> Option<String> {
+    match check.decision.as_ref().map(|decision| &decision.outcome) {
+        Some(Outcome::Approved { check_again_on, .. }) => Some(iso(*check_again_on)),
+        _ => None,
+    }
+}
+
+impl CreciCheckRowDto {
+    fn new(person: PersonCheck, team: &SignedInUser) -> Self {
+        let check = person.check;
+        Self {
+            user_id: check.user_id,
+            is_own: check.user_id == team.user_id,
+            state: person.state.as_str(),
+            asked_at: check.waiting.as_ref().map(|waiting| waiting.asked_at),
+            decided_at: check.decision.as_ref().map(|decision| decision.decided_at),
+            check_again_on: day_to_check_again(&check),
+            full_name: check.data.full_name,
+            creci_number: check.data.creci_number,
+            creci_state: check.data.creci_state,
+            creci_type: check.data.creci_type.as_str(),
+        }
+    }
+}
+
+impl CreciCaseDto {
+    fn new(case: CaseFile, team: &SignedInUser, now: OffsetDateTime) -> Self {
+        let facts = case.facts;
+        let check = facts.check;
+        let asked_at = check.waiting.as_ref().map(|waiting| waiting.asked_at);
+        let reason = check
+            .decision
+            .as_ref()
+            .and_then(|decision| decision.outcome.reason());
+        let is_suspended = facts.state == CreciCheckState::Suspended;
+        Self {
+            user_id: check.user_id,
+            version: check.version,
+            is_own: check.user_id == team.user_id,
+            state: facts.state.as_str(),
+            document: (&check.data.document).into(),
+            has_photo: case.has_photo,
+            asked_at,
+            decided_at: check.decision.as_ref().map(|decision| decision.decided_at),
+            check_again_on: day_to_check_again(&check),
+            next_check_on: iso(check_again_on(now)),
+            reason: reason.map(|reason| reason.code().as_str()),
+            message: reason.and_then(Reason::message).map(String::from),
+            same_number: facts.same_number,
+            was_refused_or_suspended: facts.was_refused_or_suspended,
+            can_be_suspended: facts.was_ever_approved && !is_suspended,
+            is_card_opened: asked_at.is_some() && facts.card_opened_at >= asked_at,
+            history: case.history.into_iter().map(Into::into).collect(),
+            full_name: check.data.full_name,
+            professional_name: check.data.professional_name,
+            creci_number: check.data.creci_number,
+            creci_state: check.data.creci_state,
+            creci_type: check.data.creci_type.as_str(),
+        }
+    }
+}
+
+impl From<&Document> for CreciCaseDocumentDto {
+    fn from(document: &Document) -> Self {
+        let number = document.number();
+        let ending = number.len().checked_sub(2);
+        Self {
+            r#type: document.document_type().as_str(),
+            ending: ending.and_then(|from| number.get(from..)).map(String::from),
+        }
+    }
+}
+
+impl From<CaseEvent> for CreciCaseEventDto {
+    fn from(line: CaseEvent) -> Self {
+        let event = line.event;
+        let reason = event.reason.as_ref();
+        Self {
+            event: event.kind.as_str(),
+            reason: reason.map(|reason| reason.code().as_str()),
+            message: reason.and_then(Reason::message).map(String::from),
+            source: event.source.map(CreciCheckSource::as_str),
+            team_user_name: line.team_user_name,
+            occurred_at: event.occurred_at,
+            creci_number: event.creci_number,
+            creci_state: event.creci_state,
+        }
+    }
+}
+
+/// An id that is not one is somebody who is not there.
+fn person(user_id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
+    match user_id {
+        Ok(Path(user_id)) => Ok(user_id),
+        Err(_) => Err(UseCaseError::NotFound("creci check")),
+    }
+}
+
+fn webp(photo: Vec<u8>) -> Response {
+    let file_type = FileType::Webp;
+    let file = photo.into();
+    FilePreview { file_type, file }.into_response()
+}
+
 #[utoipa::path(
     get,
     path = "/platform/creci-checks",
@@ -233,8 +401,26 @@ struct CreciSuspensionBody {
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]
-async fn list_creci_checks() -> Result<Json<CreciCheckListResponse>, UseCaseError> {
-    Err(UseCaseError::NotFound("route"))
+async fn list_creci_checks(
+    State(state): State<CasesState>,
+    team: SignedInUser,
+    query: Result<Query<ListCreciChecksQuery>, QueryRejection>,
+) -> Result<Json<CreciCheckListResponse>, UseCaseError> {
+    let Query(query) = query?;
+    let request = ListCreciChecksRequest {
+        list: query.list,
+        page: query.page,
+    };
+    let response = state.list.handle(request).await?;
+    let rows = response.data.into_iter();
+    Ok(Json(CreciCheckListResponse {
+        data: rows.map(|row| CreciCheckRowDto::new(row, &team)).collect(),
+        counts: CreciCheckCountsDto {
+            waiting: response.waiting,
+            due: response.due,
+        },
+        meta: response.meta,
+    }))
 }
 
 #[utoipa::path(
@@ -251,8 +437,20 @@ async fn list_creci_checks() -> Result<Json<CreciCheckListResponse>, UseCaseErro
         (status = 429, description = "More than 30 searches in an hour, with Retry-After", body = ErrorBody),
     )
 )]
-async fn search_creci_checks() -> Result<Json<CreciCheckSearchResponse>, UseCaseError> {
-    Err(UseCaseError::NotFound("route"))
+async fn search_creci_checks(
+    State(state): State<CasesState>,
+    team: SignedInUser,
+    query: Result<Query<SearchCreciChecksQuery>, QueryRejection>,
+) -> Result<Json<CreciCheckSearchResponse>, UseCaseError> {
+    let Query(query) = query?;
+    let request = SearchCreciChecksRequest {
+        state: query.state,
+        number: query.number,
+    };
+    let found = state.search.handle(&team, request).await?.into_iter();
+    Ok(Json(CreciCheckSearchResponse {
+        data: found.map(|row| CreciCheckRowDto::new(row, &team)).collect(),
+    }))
 }
 
 #[utoipa::path(
@@ -268,8 +466,15 @@ async fn search_creci_checks() -> Result<Json<CreciCheckSearchResponse>, UseCase
         (status = 429, description = "More than 60 cases in an hour, with Retry-After", body = ErrorBody),
     )
 )]
-async fn get_creci_check() -> Result<Json<CreciCaseResponse>, UseCaseError> {
-    Err(UseCaseError::NotFound("route"))
+async fn get_creci_check(
+    State(state): State<CasesState>,
+    team: SignedInUser,
+    user_id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<CreciCaseResponse>, UseCaseError> {
+    let case = state.get.handle(&team, person(user_id)?).await?;
+    Ok(Json(CreciCaseResponse {
+        data: CreciCaseDto::new(case, &team, clock::now()),
+    }))
 }
 
 #[utoipa::path(
@@ -286,8 +491,12 @@ async fn get_creci_check() -> Result<Json<CreciCaseResponse>, UseCaseError> {
         (status = 502, description = "Storage unavailable", body = ErrorBody),
     )
 )]
-async fn get_creci_check_photo() -> Result<Response, UseCaseError> {
-    Err(UseCaseError::NotFound("route"))
+async fn get_creci_check_photo(
+    State(state): State<CasesState>,
+    user_id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, UseCaseError> {
+    let user_id = person(user_id)?;
+    Ok(webp(state.photos.profile_photo(user_id).await?))
 }
 
 #[utoipa::path(
@@ -306,8 +515,13 @@ async fn get_creci_check_photo() -> Result<Response, UseCaseError> {
         (status = 502, description = "Storage unavailable", body = ErrorBody),
     )
 )]
-async fn open_creci_card() -> Result<Response, UseCaseError> {
-    Err(UseCaseError::NotFound("route"))
+async fn open_creci_card(
+    State(state): State<CasesState>,
+    team: SignedInUser,
+    user_id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Response, UseCaseError> {
+    let user_id = person(user_id)?;
+    Ok(webp(state.photos.card(&team, user_id).await?))
 }
 
 #[utoipa::path(
@@ -326,8 +540,25 @@ async fn open_creci_card() -> Result<Response, UseCaseError> {
         (status = 429, description = "More than 30 decisions in an hour, with Retry-After", body = ErrorBody),
     )
 )]
-async fn approve_creci_check() -> Result<StatusCode, UseCaseError> {
-    Err(UseCaseError::NotFound("route"))
+async fn approve_creci_check(
+    State(state): State<CasesState>,
+    team: SignedInUser,
+    user_id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<CreciApprovalBody>, JsonRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    let user_id = person(user_id)?;
+    let Json(body) = body?;
+    let request = ApproveCreciCheckRequest {
+        version: body.version,
+        source: body.source,
+        confirms_registration: body.confirms_registration,
+        confirms_name: body.confirms_name,
+        confirms_active: body.confirms_active,
+        confirms_card: body.confirms_card,
+        same_number: body.same_number,
+    };
+    state.decide.approve(&team, user_id, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -346,8 +577,21 @@ async fn approve_creci_check() -> Result<StatusCode, UseCaseError> {
         (status = 429, description = "More than 30 decisions in an hour, with Retry-After", body = ErrorBody),
     )
 )]
-async fn refuse_creci_check() -> Result<StatusCode, UseCaseError> {
-    Err(UseCaseError::NotFound("route"))
+async fn refuse_creci_check(
+    State(state): State<CasesState>,
+    team: SignedInUser,
+    user_id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<CreciRefusalBody>, JsonRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    let user_id = person(user_id)?;
+    let Json(body) = body?;
+    let request = RefuseCreciCheckRequest {
+        version: body.version,
+        reason: body.reason,
+        message: body.message,
+    };
+    state.decide.refuse(&team, user_id, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -366,6 +610,18 @@ async fn refuse_creci_check() -> Result<StatusCode, UseCaseError> {
         (status = 429, description = "More than 30 decisions in an hour, with Retry-After", body = ErrorBody),
     )
 )]
-async fn suspend_creci_check() -> Result<StatusCode, UseCaseError> {
-    Err(UseCaseError::NotFound("route"))
+async fn suspend_creci_check(
+    State(state): State<CasesState>,
+    team: SignedInUser,
+    user_id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<CreciSuspensionBody>, JsonRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    let user_id = person(user_id)?;
+    let Json(body) = body?;
+    let request = SuspendCreciCheckRequest {
+        reason: body.reason,
+        message: body.message,
+    };
+    state.decide.suspend(&team, user_id, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

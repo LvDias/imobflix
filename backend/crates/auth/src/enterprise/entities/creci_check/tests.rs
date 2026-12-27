@@ -80,7 +80,7 @@ fn approve_with(
     evidence: &Evidence,
 ) -> Result<CreciCheck, UseCaseError> {
     let state = state(&check, profile);
-    let source = CreciCheckSource::CouncilSearch;
+    let source = CreciCheckSource::Search;
     check.approve(state, source, evidence, Uuid::from_u128(9), NOW)
 }
 
@@ -253,7 +253,7 @@ fn nobody_decides_on_their_own_creci() {
     let own = Uuid::from_u128(7);
     let check = ask(None, &profile(complete()));
     let waiting = CreciCheckState::Waiting;
-    let source = CreciCheckSource::CouncilContact;
+    let source = CreciCheckSource::Contact;
     let approved = check
         .clone()
         .approve(waiting, source, &opened(&check), own, NOW);
@@ -312,9 +312,11 @@ fn the_day_to_check_again_is_the_one_of_brazil() {
 }
 
 #[test]
-fn letters_of_a_number_count_and_its_punctuation_does_not() {
+fn letters_of_a_number_count_and_its_punctuation_and_first_zeros_do_not() {
     assert_eq!(comparable_number(" 12.345-f "), comparable_number("12345F"));
+    assert_eq!(comparable_number("0.012345-F"), comparable_number("12345F"));
     assert_ne!(comparable_number("12345-S"), comparable_number("12345"));
+    assert_ne!(comparable_number("123450"), comparable_number("12345"));
 }
 
 #[test]
@@ -339,4 +341,19 @@ fn a_reason_serves_for_its_decision_and_only_other_has_a_text() {
         let refused = said.err().and_then(|error| error.body().error.field);
         assert_eq!(refused.as_deref(), field, "{decision:?} {code:?}");
     }
+}
+
+#[test]
+fn the_version_of_the_consent_is_of_the_text_on_the_screen() {
+    let text = "Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar nome, número, estado, tipo e \
+                situação com a consulta do conselho. Ela também vê a foto do seu perfil e parte do seu CPF ou CNPJ. \
+                Cada abertura da foto da carteira fica registrada, e você vê a data aqui.";
+    // With another text on the screen, both change here.
+    assert_eq!(CONSENT_VERSION, 1);
+    let screen = include_str!(
+        "../../../../../../../frontend/features/profile/components/creci-check-card.tsx"
+    );
+    assert!(screen.contains(&format!("description=\"{text}\"")));
+    let guide = include_str!("../../../../../../../docs/product/screens/creci-check.md");
+    assert!(guide.contains(text));
 }

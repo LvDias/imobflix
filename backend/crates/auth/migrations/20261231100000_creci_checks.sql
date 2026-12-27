@@ -18,7 +18,7 @@ CREATE TABLE auth.platform_entries (
     session_id UUID NOT NULL,
     entered_at TIMESTAMPTZ NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
-    CHECK (expires_at > entered_at)
+    CHECK (expires_at > entered_at AND expires_at <= entered_at + interval '4 hours')
 );
 CREATE INDEX platform_entries_session_idx ON auth.platform_entries (session_id, expires_at);
 
@@ -61,7 +61,8 @@ CREATE TABLE auth.creci_checks (
     CHECK ((reason IS NOT DISTINCT FROM 'other') = (message IS NOT NULL)),
     CHECK (NOT (decision = 'suspended' AND reason = 'card_unreadable')),
     CHECK (NOT (decision = 'refused' AND reason = 'reported')),
-    CHECK (decision <> 'approved' OR barred_at IS NULL OR asked_at IS NOT NULL),
+    -- Asking again after an approval is always because the data changed.
+    CHECK (decision <> 'approved' OR (barred_at IS NOT NULL) = (asked_at IS NOT NULL)),
     CHECK (decision <> 'suspended' OR barred_at IS NOT NULL),
     CHECK (decision <> 'refused' OR reason = 'card_unreadable' OR barred_at IS NOT NULL)
 );
@@ -69,7 +70,7 @@ CREATE INDEX creci_checks_waiting_idx ON auth.creci_checks (asked_at, user_id) W
 CREATE INDEX creci_checks_due_idx ON auth.creci_checks (check_again_on, user_id)
     WHERE decision = 'approved' AND asked_at IS NULL;
 CREATE INDEX creci_checks_number_idx ON auth.creci_checks
-    (creci_state, upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')));
+    (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'));
 
 -- What happened to each check, and who of the team opened the card. The API may only add to it.
 CREATE TABLE auth.creci_check_events (
@@ -85,18 +86,23 @@ CREATE TABLE auth.creci_check_events (
     )),
     message TEXT CHECK (char_length(message) BETWEEN 10 AND 300),
     source TEXT CHECK (source IN ('council_search', 'council_certificate', 'council_contact')),
+    -- The text that the person read when they asked for it.
+    consent_version INT,
     session_id UUID NOT NULL,
     occurred_at TIMESTAMPTZ NOT NULL,
     CHECK (team_user_id <> user_id),
     CHECK ((event = 'asked') = (team_user_id IS NULL)),
+    CHECK ((event = 'asked') = (consent_version IS NOT NULL)),
     CHECK ((event IN ('refused', 'suspended')) = (reason IS NOT NULL)),
     CHECK ((reason IS NOT DISTINCT FROM 'other') = (message IS NOT NULL)),
-    CHECK ((event = 'approved') = (source IS NOT NULL))
+    CHECK ((event = 'approved') = (source IS NOT NULL)),
+    CHECK (NOT (event = 'suspended' AND reason = 'card_unreadable')),
+    CHECK (NOT (event = 'refused' AND reason = 'reported'))
 );
 CREATE INDEX creci_check_events_user_idx ON auth.creci_check_events (user_id, occurred_at DESC, id DESC);
 CREATE INDEX creci_check_events_team_idx ON auth.creci_check_events (team_user_id, occurred_at DESC, id DESC);
 CREATE INDEX creci_check_events_number_idx ON auth.creci_check_events
-    (creci_state, upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')));
+    (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'));
 
 ALTER TABLE auth.notices
     DROP CONSTRAINT notices_kind_check,

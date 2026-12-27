@@ -71,6 +71,7 @@ mod person_record;
 mod photo_space;
 mod plain_logs;
 mod platform_team;
+mod platform_team_script;
 mod properties;
 mod property_authorizations;
 mod property_files;
@@ -353,7 +354,7 @@ fn auth_config() -> AuthConfig {
         rental_months_enabled: true,
         agency_properties_enabled: false,
         person_event_retention: None,
-        creci_review: None,
+        creci_review: Some(auth::CreciReviewAccounts::All),
     }
 }
 
@@ -370,7 +371,7 @@ fn auth_context(
         Arc::new(InMemoryStorage::default()),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount))
-    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata))
+    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata::default()))
 }
 
 async fn dispatch_all(pool: &PgPool) {
@@ -511,7 +512,7 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
 }
 
 const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 21] = [
-    // Turned off in this router. Its own test is in `platform_team`.
+    // With a gate of its own. Its test is in `platform_team`.
     "/api/platform",
     "/api/me/requests-to-answer",
     "/api/departures",

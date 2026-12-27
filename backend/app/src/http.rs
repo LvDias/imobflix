@@ -51,7 +51,16 @@ use crate::uploads::{self, UploadLimits};
         (path = "/api", api = sites::ApiDoc)
     )
 )]
+struct DocOfEverybody;
+
+/// The whole contract, for the frontend. What the API answers has the area of our team only while it is on.
 pub struct ApiDoc;
+
+impl OpenApi for ApiDoc {
+    fn openapi() -> utoipa::openapi::OpenApi {
+        DocOfEverybody::openapi().nest("/api", auth::TeamApiDoc::openapi())
+    }
+}
 
 /// What only exists when the operation configured it.
 #[derive(Default)]
@@ -224,9 +233,13 @@ fn routes(
         Some(sites) => site_limits::limit(sites::router(&sites), SiteLimits::default()),
         None => Router::new(),
     };
+    let contract = match auth.creci_review_enabled() {
+        true => &CONTRACT_WITH_THE_TEAM,
+        false => &CONTRACT,
+    };
     Router::new()
         .route("/health", get(health))
-        .route("/openapi.json", get(openapi))
+        .route("/openapi.json", get(move || openapi(contract)))
         .with_state(pool.clone())
         .merge(assistant::router(assistant))
         .merge(audit::router(pool.clone()))
@@ -290,12 +303,17 @@ async fn health(State(pool): State<PgPool>) -> Result<Json<HealthResponse>, UseC
 }
 
 /// Put together once: it is large, never changes while the API runs, and anyone may ask for it.
-static CONTRACT: LazyLock<Result<Bytes, String>> = LazyLock::new(|| {
-    let contract = ApiDoc::openapi().to_json();
-    contract.map(Bytes::from).map_err(|error| error.to_string())
-});
+type Contract = LazyLock<Result<Bytes, String>>;
+static CONTRACT: Contract = LazyLock::new(|| in_bytes(&DocOfEverybody::openapi()));
+static CONTRACT_WITH_THE_TEAM: Contract = LazyLock::new(|| in_bytes(&ApiDoc::openapi()));
 
-async fn openapi() -> Result<impl IntoResponse, UseCaseError> {
-    let contract = CONTRACT.clone().map_err(UseCaseError::Internal)?;
+fn in_bytes(contract: &utoipa::openapi::OpenApi) -> Result<Bytes, String> {
+    let contract = contract.to_json();
+    contract.map(Bytes::from).map_err(|error| error.to_string())
+}
+
+async fn openapi(contract: &'static Contract) -> Result<impl IntoResponse, UseCaseError> {
+    let contract = LazyLock::force(contract);
+    let contract = contract.clone().map_err(UseCaseError::Internal)?;
     Ok(([(header::CONTENT_TYPE, "application/json")], contract))
 }

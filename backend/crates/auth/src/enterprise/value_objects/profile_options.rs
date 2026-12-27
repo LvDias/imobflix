@@ -93,9 +93,9 @@ chosen_enum!(CreciCheckReason {
 });
 
 chosen_enum!(CreciCheckSource {
-    CouncilSearch => "council_search",
-    CouncilCertificate => "council_certificate",
-    CouncilContact => "council_contact",
+    Search => "council_search",
+    Certificate => "council_certificate",
+    Contact => "council_contact",
 });
 
 chosen_enum!(CreciCheckEventKind {
