@@ -46,15 +46,15 @@ pub(super) fn shown_or_own() -> String {
     format!("{} AND (o.workspace_id = $1 OR ({SHOWN}))", joined())
 }
 
-/// Whether the authorization confirmed for the offer `o` of the property `p` was the one in force for sale on every day
-/// from `day` to `today`. The one that counts is the last to start, and with the days it only goes forward: the same
-/// one on both ends was there on all of them.
+/// Whether the authorization confirmed for the offer `o` of the property `p` was the one that counted for sale on every
+/// day from `day` to `today`. That is the last to start, and with the days it only goes forward: the same one on both
+/// ends was there on all of them. One that ended, expired or is without its file still counts: the gate closes it, and
+/// it may come back.
 pub(super) fn had_authorization_since(day: &str, today: &str) -> String {
     format!(
         "(EXISTS (SELECT 1 FROM ({}) before WHERE before.id = o.partners_authorization_id) \
          AND EXISTS (SELECT 1 FROM ({}) latest WHERE latest.id = o.partners_authorization_id \
-           AND latest.storage_key = o.partners_file_key \
-           AND coalesce(latest.ended_on, latest.ends_on, {today}) >= {today}))",
+           AND coalesce(latest.storage_key, o.partners_file_key) = o.partners_file_key))",
         current_authorization("'sale'", day),
         current_authorization("'sale'", today)
     )

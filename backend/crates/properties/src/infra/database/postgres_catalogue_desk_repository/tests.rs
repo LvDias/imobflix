@@ -581,6 +581,11 @@ async fn an_authorization_that_took_the_place_by_its_day_is_seen(pool: PgPool) {
         number.unwrap().unwrap().had_authorization
     };
     assert_eq!((had(-3).await, had(-11).await), (true, false));
+    // Expired, it is still the same one.
+    let expired = "UPDATE properties.authorizations SET ends_on = starts_on + 8 WHERE property_id = \
+         (SELECT property_id FROM properties.catalogue_offers WHERE id = $1)";
+    scene.run(expired, offer_id).await;
+    assert!(had(-3).await);
     // As if the days had passed: no transaction of it was made today.
     let later = "INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, \
          is_exclusive, starts_on, registered_by_member_id, created_at) \

@@ -398,24 +398,35 @@ impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
         viewer: &CatalogueViewer,
         offer_id: Uuid,
     ) -> Result<Option<OfferedCaptor>, UseCaseError> {
+        let mut found = self.captors_of(viewer, &[offer_id]).await?;
+        Ok(found.pop().map(|(_, captor)| captor))
+    }
+
+    async fn captors_of(
+        &self,
+        viewer: &CatalogueViewer,
+        offer_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, OfferedCaptor)>, UseCaseError> {
         let sql = format!(
-            "SELECT o.workspace_id, l.code_number, p.status = 'reserved' {} AND o.id = $4",
+            "SELECT o.id, o.workspace_id, l.code_number, p.status = 'reserved' {} AND o.id = ANY ($4)",
             shown()
         );
-        let row: Option<(Uuid, i32, bool)> = sqlx::query_as(AssertSqlSafe(sql))
+        let rows: Vec<(Uuid, Uuid, i32, bool)> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(viewer.workspace_id())
             .bind(viewer.captors())
             .bind(self.today())
-            .bind(offer_id)
-            .fetch_optional(&self.pool)
+            .bind(offer_ids)
+            .fetch_all(&self.pool)
             .await?;
-        Ok(
-            row.map(|(workspace_id, code_number, is_reserved)| OfferedCaptor {
+        let captor = |(offer_id, workspace_id, code_number, is_reserved)| {
+            let captor = OfferedCaptor {
                 workspace_id,
                 code_number,
                 is_reserved,
-            }),
-        )
+            };
+            (offer_id, captor)
+        };
+        Ok(rows.into_iter().map(captor).collect())
     }
 
     async fn address(

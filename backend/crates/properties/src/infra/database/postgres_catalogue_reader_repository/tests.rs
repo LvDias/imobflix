@@ -1,10 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 use shared_kernel::Storage;
 use time::Duration;
 use time::macros::datetime;
 
+use super::super::postgres_catalogue_desk_repository::access_number;
 use super::super::site_listing_copy::{PRIVATE, PUBLIC};
 use super::*;
 use crate::infra::http::photo::tests::Api;
@@ -366,6 +367,18 @@ async fn only_who_is_in_the_audience_of_a_captor_who_takes_part_sees_it(pool: Pg
     assert_eq!(photo.unwrap(), None);
     let captor = scene.offered.offers.captor_of(&without_ana, id(1)).await;
     assert_eq!(captor.unwrap(), None);
+
+    // Many at once, by the same door.
+    let ids = [id(1), id(2), id(99)];
+    let captors = async |viewer: &CatalogueViewer| {
+        let found = scene.offered.offers.captors_of(viewer, &ids).await.unwrap();
+        let found = found.into_iter().map(|(id, one)| (id, one.workspace_id));
+        found.collect::<BTreeMap<_, _>>()
+    };
+    let both = BTreeMap::from([(id(1), ana), (id(2), ana)]);
+    assert_eq!(captors(&scene.bia).await, both);
+    assert_eq!(captors(&caio).await, BTreeMap::from([(id(2), ana)]));
+    assert_eq!(captors(&without_ana).await, BTreeMap::new());
     let ana_out = CatalogueViewer::admitted(ana, vec![bia]);
     assert_eq!(scene.holds(&ana_out, 1).await, None);
 }
@@ -491,6 +504,39 @@ async fn the_authorization_confirmed_was_in_force_on_every_day_since_the_request
     scene.run(&confirmed).await;
     assert!(scene.address(ago(4), 0).await.is_some());
     assert!(scene.address(ago(5), 0).await.is_none());
+}
+
+/// Only another authorization ends what was released: the same one closes the address by the gate, and gives it back.
+#[sqlx::test(migrations = false)]
+async fn the_same_authorization_opens_the_address_again(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    scene.offers((1, 1), "Goiânia").await;
+    scene.asked(1).await;
+    let yesterday = today() - Duration::DAY;
+    let had = async || {
+        let number = access_number(&pool, id(1), scene.bia.workspace_id(), yesterday).await;
+        number.unwrap().unwrap().had_authorization
+    };
+    let expired = format!("ends_on = '{yesterday}'");
+    let ended = format!("ended_on = '{yesterday}'");
+    let file = "(file_name, storage_key, content_type, size_bytes, sent_at)";
+    let no_file = format!("{file} = (NULL, NULL, NULL, NULL, NULL)");
+    let signed = format!("{file} = ('a.pdf', 'signed/1', 'application/pdf', 10, now())");
+    for (out, back) in [
+        (expired.as_str(), "ends_on = NULL"),
+        (ended.as_str(), "ended_on = NULL"),
+        (no_file.as_str(), signed.as_str()),
+    ] {
+        for (change, opens) in [(out, false), (back, true)] {
+            let change = format!("authorizations SET {change}");
+            scene.run(&of_ana(&scene, &change)).await;
+            let address = scene.address(yesterday, 0).await;
+            assert_eq!((address.is_some(), had().await), (opens, true), "{change}");
+        }
+    }
+    let other_file = "authorizations SET storage_key = 'signed/another'";
+    scene.run(&of_ana(&scene, other_file)).await;
+    assert!(scene.address(yesterday, 0).await.is_none() && !had().await);
 }
 
 #[sqlx::test(migrations = false)]
