@@ -136,7 +136,7 @@ const TRANSFER: Date = date!(2027 - 02 - 15);
 const WHOLE: [i64; 2] = [250_000, 25_000];
 
 /// What each of three landlords gets proposed, after the transfers to them and to somebody who left.
-fn proposed(shares: [&str; 3], transferred: [i64; 4]) -> [i64; 3] {
+fn proposed(shares: [&str; 3], transferred: [i64; 4], deducted_cents: i64) -> [i64; 3] {
     let ids = [1, 2, 3].map(Uuid::from_u128);
     let shares: BTreeMap<_, _> = ids
         .into_iter()
@@ -150,6 +150,7 @@ fn proposed(shares: [&str; 3], transferred: [i64; 4]) -> [i64; 3] {
         .filter(|(_, cents)| *cents > 0)
         .collect();
     account.records.transferred_cents = transferred.iter().sum();
+    account.records.deducted_cents = deducted_cents;
     let proposed = account.proposed(&shares);
     let sum: i64 = proposed.values().sum();
     assert_eq!(sum, account.balance().to_transfer_cents);
@@ -166,15 +167,73 @@ fn the_proposal_of_each_landlord_follows_the_percentages_and_adds_up() {
         (thirds, [38_710, 0, 0, 0], [0, 38_710, 38_709]),
         (thirds, [38_710, 38_710, 0, 0], [0, 0, 38_709]),
         (thirds, [10_000, 0, 0, 0], [28_710, 38_710, 38_709]),
-        // More than the part of the first: what is left is of the other two, by what is missing for each.
+        // More than the part of the first: what is left is of the other two, by their percentages.
         (["50", "25", "25"], [80_000, 0, 0, 0], [0, 18_065, 18_064]),
         // Who left received a part of the month.
-        (["50", "50", "0"], [0, 0, 0, 16_129], [50_001, 49_999, 0]),
+        (["50", "50", "0"], [0, 0, 0, 16_129], [50_000, 50_000, 0]),
         // All of it, and more than there is.
         (thirds, [38_710, 38_710, 38_709, 0], [0; 3]),
         (thirds, [200_000, 0, 0, 0], [0; 3]),
     ] {
-        assert_eq!(proposed(shares, transferred), expected, "{transferred:?}");
+        assert_eq!(
+            proposed(shares, transferred, 0),
+            expected,
+            "{transferred:?}"
+        );
+    }
+    // A discount recorded after the first one received the whole of their part.
+    let transferred = [38_710, 0, 0, 0];
+    assert_eq!(proposed(thirds, transferred, 30_000), [0, 23_710, 23_709]);
+}
+
+/// `proposed` itself checks that they add up.
+#[test]
+fn paying_a_proposal_as_it_is_changes_no_other() {
+    let shares = [
+        ["33.3334", "33.3333", "33.3333"],
+        ["50", "25", "25"],
+        ["25", "25", "50"],
+        ["10", "20.5", "69.5"],
+        ["60", "40", "0"],
+        ["0", "0.0001", "99.9999"],
+        ["100", "0", "0"],
+    ];
+    let transferred = [
+        [0; 4],
+        // One above their part, then two, a part paid, and who left.
+        [38_710, 0, 0, 0],
+        [80_000, 0, 0, 0],
+        [0, 0, 80_001, 0],
+        [50_000, 40_000, 0, 0],
+        [0, 45_001, 45_002, 0],
+        [10_001, 7, 0, 0],
+        [0, 1, 0, 16_129],
+        [30_000, 0, 1, 33_333],
+    ];
+    let orders = [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
+    for shares in shares {
+        for start in transferred {
+            for deducted in [0, 1, 2, 12_345, 26_128, 30_000] {
+                for order in orders {
+                    let mut paid = start;
+                    let mut wanted = proposed(shares, paid, deducted);
+                    for one in order {
+                        assert!(wanted[one] >= 0, "{shares:?} {start:?} {deducted}");
+                        paid[one] += wanted[one];
+                        wanted[one] = 0;
+                        let now = proposed(shares, paid, deducted);
+                        assert_eq!(now, wanted, "{shares:?} {start:?} {deducted} {order:?}");
+                    }
+                }
+            }
+        }
     }
 }
 
