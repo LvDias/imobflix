@@ -58,9 +58,9 @@ The address, which publishing asks for, is in view. "Outros telefones, site e re
 
 | Field | Visibility | Notes |
 |---|---|---|
-| "Cidades" **P** | Pub | `TagField` |
+| "Cidades" **P** | Pub | `TagField` that suggests the cities of Brazil, each name once with its states; any other text is accepted |
 | "Bairros" | Pub | `TagField` |
-| "Especialidades" | Pub | `TagField`; help: "Exemplos: lançamentos, alto padrão, locação." |
+| "Especialidades" | Pub | one button for each common one †: "Venda", "Locação", "Lançamentos", "Alto padrão", "Primeiro imóvel", "Minha Casa Minha Vida", "Imóveis usados", "Casas em condomínio", "Terrenos e lotes", "Imóveis comerciais", "Imóveis rurais", "Investimento"; and `TagField` "Outra especialidade (opcional)" † for any other |
 
 **5. Apresentação (`apresentacao`)**
 

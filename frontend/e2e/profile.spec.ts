@@ -103,11 +103,13 @@ test("Configurações says what is missing and leads to the profile, step by ste
   await page.getByRole("link", { name: "Área de atuação" }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/configuracoes/perfil?etapa=atuacao");
-  const cities = page.getByRole("textbox", { name: "Cidades" });
+  const cities = page.getByRole("combobox", { name: "Cidades" });
   await expect(cities).toBeFocused();
   await page.keyboard.type("Campinas");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("list", { name: "Cidades" }).getByText("Campinas", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Alto padrão" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Alto padrão" })).toHaveAttribute("aria-pressed", "true");
   expect(api.saves).toEqual([]);
 
   await page.getByRole("button", { name: "Salvar e continuar" }).focus();
@@ -117,7 +119,7 @@ test("Configurações says what is missing and leads to the profile, step by ste
   expect(api.saves).toEqual([
     {
       path: "/api/profile/service-area",
-      body: { version: 0, cities: ["Campinas"], neighborhoods: [], specialties: [] },
+      body: { version: 0, cities: ["Campinas"], neighborhoods: [], specialties: ["Alto padrão"] },
     },
   ]);
 
