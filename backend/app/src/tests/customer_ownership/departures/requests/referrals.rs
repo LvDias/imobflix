@@ -237,7 +237,7 @@ async fn what_happened_there_to_the_first_one_counts(pool: PgPool) {
     assert_eq!(text(&asked.pool, ON_THE_WAY).await, "3");
     let nilo = format!("/api/contacts/{}", asked.arrived_as("Nilo").await);
     let (status, answer) = call(&asked.router, &session, "DELETE", &nilo, Value::Null).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     let merged =
         "UPDATE customers.contacts SET merged_into_id = $2, deleted_at = now() WHERE id = $1";
     let merged = sqlx::query(merged).bind(asked.arrived_as("Mara").await);
