@@ -21,13 +21,16 @@ impl EraseOldNoticesUseCase {
         let limit = now - kept_for;
         let (mut values, mut notices) = (0, 0);
         loop {
-            let erased = self.notices.erase_previous_before(limit).await?;
-            let deleted = self.notices.delete_seen_before(limit).await?;
-            if erased + deleted == 0 {
-                break;
+            match self.notices.erase_previous_before(limit).await? {
+                0 => break,
+                erased => values += erased,
             }
-            values += erased;
-            notices += deleted;
+        }
+        loop {
+            match self.notices.delete_seen_before(limit).await? {
+                0 => break,
+                deleted => notices += deleted,
+            }
         }
         if values + notices > 0 {
             tracing::info!(values, notices, "old notices were erased");
