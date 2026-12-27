@@ -41,6 +41,7 @@ use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod account_balances;
 mod account_closure;
 mod agency_deal_links;
 mod agency_property_people;
@@ -53,6 +54,9 @@ mod audit_words;
 mod bodies;
 mod busy_tables;
 mod captor_notices;
+mod catalogue;
+mod catalogue_operation;
+mod catalogue_tables;
 mod cleanup;
 mod closing_owners;
 mod commissions;
@@ -81,7 +85,9 @@ mod platform_team_script;
 mod properties;
 mod property_authorizations;
 mod property_files;
+mod property_match;
 mod property_owners;
+mod property_referrals;
 mod property_rental_months;
 mod property_rentals;
 mod property_side_requests;
@@ -325,6 +331,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         departures: DepartureSwitches::default(),
         referrals_enabled: true,
         visits_enabled: auth.visits_enabled(),
+        property_match_enabled: auth.property_match_enabled(),
         proposals_enabled: auth.proposals_enabled(),
         owner_notice_retention: None,
     }
@@ -366,10 +373,13 @@ fn auth_config() -> AuthConfig {
         developments_enabled: true,
         development_units_enabled: true,
         rental_months_enabled: true,
+        ad_texts_enabled: true,
         rental_fees_enabled: true,
         agency_properties_enabled: false,
         contract_templates_enabled: true,
         visits_enabled: false,
+        account_balances_enabled: true,
+        property_match_enabled: true,
         proposals_enabled: false,
         person_event_retention: None,
         creci_review: Some(auth::CreciReviewAccounts::All),
@@ -835,6 +845,13 @@ fn openapi_documents_every_route() {
         "/api/contacts/{id}/referral/remove",
         "/api/contacts/{id}/referral/validity",
         "/api/contacts/{id}/referrals-made",
+        "/api/properties/{id}/referral",
+        "/api/properties/{id}/referral/remove",
+        "/api/properties/{id}/referral/validity",
+        "/api/properties/referred-by/{contact_id}",
+        "/api/contacts/{id}/property-search",
+        "/api/contacts/{id}/matching-properties",
+        "/api/properties/{id}/matching-contacts",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -1717,6 +1734,23 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM sites.retired_addresses",
         "TRUNCATE sites.templates",
         "UPDATE dashboards.dashboards SET workspace_id = id",
+        "UPDATE properties.catalogue_offers SET held_at = NULL",
+        "UPDATE properties.catalogue_offers SET property_id = id",
+        "UPDATE properties.catalogue_audiences SET reader_workspace_id = offer_id",
+        "UPDATE properties.catalogue_accesses SET reader_workspace_id = offer_id",
+        "DELETE FROM properties.catalogue_accesses",
+        "UPDATE properties.catalogue_offer_photos SET catalogue_key = offer_id",
+        "UPDATE catalogue.participants SET workspace_id = workspace_id",
+        "DELETE FROM catalogue.participants",
+        "UPDATE catalogue.daily_totals SET workspace_id = workspace_id",
+        "DELETE FROM catalogue.address_requests",
+        "UPDATE catalogue.address_openings SET opened_on = opened_on",
+        "DELETE FROM catalogue.address_openings",
+        "UPDATE catalogue.readings SET read_on = read_on",
+        "UPDATE catalogue.showings SET shown_on = shown_on",
+        "INSERT INTO catalogue.blocks VALUES (gen_random_uuid(), now())",
+        "UPDATE catalogue.blocks SET blocked_at = now()",
+        "DELETE FROM catalogue.blocks",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",
@@ -1764,9 +1798,9 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
          AND oid <> 'auth.account_closures'::regclass \
          AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
-         AND (has_table_privilege('imobflix_app', oid, 'INSERT') \
+         AND (has_any_column_privilege('imobflix_app', oid, 'INSERT') \
          OR oid IN ('billing.plans'::regclass, 'auth.platform_members'::regclass, 'customers.erased_accounts'::regclass, \
-         'sites.retired_addresses'::regclass)))",
+         'sites.retired_addresses'::regclass, 'catalogue.blocks'::regclass)))",
     )
     .fetch_all(&app)
     .await
@@ -2047,7 +2081,7 @@ async fn every_finance_route_refuses_who_has_no_finance_access(pool: PgPool) {
             visited += 1;
         }
     }
-    assert!(visited >= 85, "{visited}");
+    assert!(visited >= 99, "{visited}");
 }
 
 #[sqlx::test(migrations = false)]

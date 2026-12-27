@@ -232,7 +232,8 @@ async fn read_content(
     property: &PropertyToCopy,
     going: &[Uuid],
 ) -> Result<(String, Option<Vec<u8>>), UseCaseError> {
-    let [captor, side] = [Section::Captor, Section::Side].map(Section::as_str);
+    let apart = [Section::Captor, Section::Side, Section::Referral];
+    let [captor, side, referral] = apart.map(Section::as_str);
     let updated = HistoryKind::Updated.as_str();
     let status_changed = HistoryKind::StatusChanged.as_str();
     let lost = has_lost_someone();
@@ -243,7 +244,7 @@ async fn read_content(
          THEN {} || jsonb_build_object('sections', own.sections) \
          ELSE {} - '{{from_status,to_status,sections}}'::text[] END ORDER BY h.changed_at, h.id) \
          FROM properties.history h CROSS JOIN LATERAL (SELECT ARRAY(SELECT one FROM unnest(h.sections) AS one \
-         WHERE one NOT IN ('{captor}', '{side}')) AS sections) AS own \
+         WHERE one NOT IN ('{captor}', '{side}', '{referral}')) AS sections) AS own \
          WHERE h.workspace_id = p.workspace_id AND h.property_id = p.id \
          AND (h.kind <> '{updated}' OR cardinality(own.sections) > 0)",
         picked("history", "h"),

@@ -14,7 +14,8 @@ use zip::{CompressionMethod, ZipWriter};
 use self::labels::{account_kind, account_type, channel, creci_status, creci_type, event, role};
 use crate::enterprise::entities::{
     LeftAccount, OwnAccount, OwnContactChange, OwnCreciCheck, OwnCreciCheckEvent, OwnDashboard,
-    OwnData, OwnRegistration, OwnRuleAcceptance, OwnSession, PersonEvent, Profile, TermsAcceptance,
+    OwnData, OwnField, OwnRegistration, OwnRuleAcceptance, OwnSection, OwnSession, OwnValue,
+    PersonEvent, Profile, TermsAcceptance,
 };
 
 pub enum StoredImage {
@@ -334,7 +335,42 @@ fn sections(
             creci_check_event,
         )?);
     }
+    for of_other in &data.of_other_modules {
+        sections.push(section_of_another_module(of_other)?);
+    }
     Ok(sections)
+}
+
+fn section_of_another_module(section: &OwnSection) -> Result<Section, UseCaseError> {
+    let record =
+        |fields: &Vec<OwnField>| -> Record { fields.iter().map(field_of_another_module).collect() };
+    let records = section.records.iter().map(record);
+    Ok(Section {
+        key: section.key,
+        title: section.title,
+        content: Content::Many(records.collect::<Result<_, _>>()?),
+    })
+}
+
+fn field_of_another_module(field: &OwnField) -> Result<Field, UseCaseError> {
+    let (key, label) = (field.key, field.label);
+    Ok(match &field.value {
+        OwnValue::Text(value) => text(key, label, value.as_deref()),
+        OwnValue::Moment(at) => moment(key, label, *at)?,
+        OwnValue::Coded(value) => coded(key, label, *value),
+        OwnValue::Days(days) => Field {
+            key,
+            label,
+            value: json!(days.iter().map(Date::to_string).collect::<Vec<_>>()),
+            shown: (!days.is_empty()).then(|| {
+                let written = days.iter().map(|day| {
+                    let month = u8::from(day.month());
+                    format!("{:02}/{month:02}/{}", day.day(), day.year())
+                });
+                written.collect::<Vec<_>>().join(", ")
+            }),
+        },
+    })
 }
 
 fn registration(user: &OwnRegistration) -> Record {

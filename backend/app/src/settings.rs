@@ -1,4 +1,5 @@
 use auth::{AuthConfig, CreciReviewAccounts};
+use catalogue::CatalogueSwitches;
 use customers::DepartureSwitches;
 use properties::PhotoSpace;
 use sites::{SiteAccounts, SiteSwitches};
@@ -78,6 +79,7 @@ pub fn log(
     photos: &PhotoSpace,
     has_chat: bool,
     sites: &SiteSwitches,
+    catalogue: &CatalogueSwitches,
     server: &Server,
 ) {
     let database = server.database.as_ref();
@@ -105,6 +107,11 @@ pub fn log(
         SiteAccounts::Checked => "checked".to_string(),
     };
     let of_properties = |is_on: bool| on(auth.properties_enabled && is_on);
+    // The line comes before that round, which may leave it off.
+    let catalogue_is = match of_properties(catalogue.is_enabled) {
+        "on" => "after its first round",
+        off => off,
+    };
     tracing::info!(
         sign_up = if auth.sign_up_open { "open" } else { "closed" },
         own_account_inviters = inviters.as_str(),
@@ -113,6 +120,7 @@ pub fn log(
         developments = of_properties(auth.developments_enabled),
         development_units = of_properties(auth.developments_enabled && auth.development_units_enabled),
         rental_months = of_properties(auth.rental_months_enabled),
+        ad_texts = of_properties(auth.ad_texts_enabled),
         rental_fees = of_properties(auth.rental_months_enabled && auth.rental_fees_enabled),
         agency_properties = of_properties(auth.agency_properties_enabled),
         contract_templates = on(auth.contract_templates_enabled),
@@ -123,12 +131,16 @@ pub fn log(
         departure_wait_term = on(departures.waits),
         referrals = on(referrals_enabled),
         visits = on(auth.visits_enabled),
+        account_balances = on(auth.account_balances_enabled),
+        property_match = of_properties(auth.property_match_enabled),
         proposals = on(auth.proposals_enabled),
         chat = on(has_chat),
         broker_sites = on(sites.is_enabled),
         broker_sites_accounts = %site_accounts,
         broker_sites_indexed = on(sites.is_enabled && sites.is_indexed),
         creci_review = creci_review.as_str(),
+        catalogue = catalogue_is,
+        catalogue_accounts = catalogue.accounts.len(),
         person_events_kept_days = %kept_days(auth.person_event_retention),
         owner_notices_kept_days = %kept_days(owner_notice_retention),
         photos_gb_per_account = gigabytes(photos.account_bytes),

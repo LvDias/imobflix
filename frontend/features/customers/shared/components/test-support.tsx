@@ -51,6 +51,7 @@ export function renderSignedIn(
   proposals_enabled?: boolean,
   contract_templates_enabled = false,
   development_units_enabled = false,
+  property_match_enabled?: boolean,
 ) {
   const client = createQueryClient();
   client.setDefaultOptions({ ...client.getDefaultOptions(), queries: { retry: false } });
@@ -69,6 +70,7 @@ export function renderSignedIn(
     visits_enabled,
     proposals_enabled,
     contract_templates_enabled,
+    property_match_enabled,
     workspace: { id: "conta", role: "broker", permissions },
     workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind }],
   });

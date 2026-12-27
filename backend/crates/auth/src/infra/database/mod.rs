@@ -3,6 +3,7 @@ mod creci_check_rows;
 mod creci_check_table_tests;
 pub mod departure;
 mod postgres_agency_rule_repository;
+mod postgres_catalogue_broker_repository;
 mod postgres_cleanup_repository;
 mod postgres_contact_change_repository;
 pub mod postgres_creci_check_repository;
@@ -28,6 +29,7 @@ mod postgres_user_repository;
 mod postgres_workspace_repository;
 
 pub use postgres_agency_rule_repository::PostgresAgencyRuleRepository;
+pub use postgres_catalogue_broker_repository::PostgresCatalogueBrokerRepository;
 pub use postgres_cleanup_repository::PostgresCleanupRepository;
 pub use postgres_contact_change_repository::PostgresContactChangeRepository;
 pub use postgres_invitation_repository::PostgresInvitationRepository;
@@ -88,7 +90,7 @@ async fn lock_person(conn: &mut PgConnection, user_id: Uuid) -> Result<(), UseCa
         .ok_or(UseCaseError::Unauthorized)
 }
 
-/// Whether the account is open, and it stays so until the end of this transaction.
+/// Whether the account is open, and it stays so until the end of this transaction. Always after `lock_person`.
 async fn lock_account(conn: &mut PgConnection, workspace_id: Uuid) -> Result<bool, UseCaseError> {
     let is_open: Option<bool> = sqlx::query_scalar(
         "SELECT suspended_at IS NULL FROM auth.workspaces WHERE id = $1 FOR SHARE",

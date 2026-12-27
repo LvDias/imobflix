@@ -121,6 +121,7 @@ fn lines(events: Vec<HistoryEvent>, changed_by_member_id: Uuid) -> Vec<HistoryLi
         event,
         changed_by_member_id: Some(changed_by_member_id),
         changed_at,
+        reason: None,
     };
     events.into_iter().map(line).collect()
 }

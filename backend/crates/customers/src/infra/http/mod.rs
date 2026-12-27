@@ -20,6 +20,7 @@ mod owner_notice;
 mod ownership;
 mod period;
 mod privacy;
+mod property_match;
 mod referral;
 mod request_to_answer;
 mod stage;
@@ -57,6 +58,7 @@ impl OpenApi for ApiDoc {
             .merge_from(arrival::ApiDoc::openapi())
             .merge_from(contract_template::ApiDoc::openapi())
             .merge_from(referral::ApiDoc::openapi())
+            .merge_from(property_match::ApiDoc::openapi())
     }
 }
 
@@ -86,4 +88,5 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(broker_request::router(context))
         .merge(arrival::router(context))
         .merge(referral::router(context))
+        .merge(property_match::router(context))
 }

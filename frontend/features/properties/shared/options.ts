@@ -17,19 +17,9 @@ export const purposeLabels: Record<Purpose, string> = {
 
 export const priceKindLabels: Record<PriceKind, string> = { sale: "Venda", rent: "Locação" };
 
-export const categoryGroups: { label: string; categories: Category[] }[] = [
-  {
-    label: "Residencial",
-    categories: ["apartment", "studio", "flat", "loft", "penthouse", "house", "townhouse", "condominium_house"],
-  },
-  { label: "Comercial", categories: ["office", "store", "floor_slab", "commercial_point"] },
-  { label: "Terreno", categories: ["lot", "land"] },
-  { label: "Rural", categories: ["smallholding", "country_place", "farm"] },
-];
-
 export const statuses = propertyStatuses;
 
-export { categoryLabels, guaranteeLabels } from "@/components/shared/property-text";
+export { categoryGroups, categoryLabels, guaranteeLabels } from "@/components/shared/property-text";
 
 export const keysOf = <Key extends string>(labels: Record<Key, unknown>) => Object.keys(labels) as Key[];
 

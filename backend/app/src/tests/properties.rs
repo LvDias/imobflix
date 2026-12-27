@@ -356,7 +356,7 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 140);
+        assert_eq!(answered, 149);
     }
 }
 
@@ -385,6 +385,7 @@ const OPEN_IN_AN_AGENCY: &[&str] = &[
     "post /api/properties/{id}/authorizations/{authorization_id}/file",
     "post /api/properties/{id}/documents",
     "post /api/properties/{id}/photos",
+    "post /api/properties/{id}/referral/remove",
     "post /api/properties/{id}/rentals",
     "post /api/properties/{id}/rentals/{rental_id}/adjustments",
     "post /api/properties/{id}/rentals/{rental_id}/ending",
@@ -396,6 +397,8 @@ const OPEN_IN_AN_AGENCY: &[&str] = &[
     "put /api/properties/{id}/captor",
     "put /api/properties/{id}/owners",
     "put /api/properties/{id}/photos/order",
+    "put /api/properties/{id}/referral",
+    "put /api/properties/{id}/referral/validity",
     "put /api/properties/{id}/registry-number",
     "put /api/properties/{id}/rentals/{rental_id}",
     "put /api/properties/{id}/rentals/{rental_id}/end",
@@ -455,7 +458,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 140);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 149);
     }
 }
 
@@ -664,6 +667,7 @@ async fn who_captures_reads_the_customer_of_a_colleague_by_a_reference_of_that_p
     let elsewhere = [
         "/api/contacts/{}",
         "/api/properties/of-owner/{}",
+        "/api/properties/referred-by/{}",
         "/api/properties/rentals-of/{}",
         "/api/properties/{}/overview",
     ];
@@ -775,6 +779,47 @@ async fn the_months_exist_only_with_their_switch_and_the_one_of_the_properties(p
         let (status, _) = get_as(&router, &session, "/api/properties").await;
         assert_eq!(status, if properties { 200 } else { 404 });
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_texts_of_the_ad_exist_only_with_their_switch_and_the_one_of_the_properties(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let on = configured(&app, auth_config());
+    let session = ana.sign_in(&on).await;
+    let (_, created) = call(&on, &session, "POST", "/api/properties", body()).await;
+    let property = created["data"]["id"].as_str().unwrap();
+    let uri = format!("/api/properties/{property}/ad-texts");
+    let (_, read) = get_as(&on, &session, &uri).await;
+    let text =
+        json!({ "version": 0, "source_hash": read["data"]["source_hash"], "text": "Inventado" });
+    for (properties_enabled, ad_texts_enabled) in
+        [(true, false), (false, true), (false, false), (true, true)]
+    {
+        let config = AuthConfig {
+            properties_enabled,
+            ad_texts_enabled,
+            ..auth_config()
+        };
+        let router = configured(&app, config);
+        let session = ana.sign_in(&router).await;
+        let is_on = properties_enabled && ad_texts_enabled;
+        let (_, me) = get_as(&router, &session, "/api/me").await;
+        let shown = me["data"].get("ad_texts_enabled");
+        assert_eq!(shown, is_on.then_some(&json!(true)));
+        let expected = if is_on { 200 } else { 404 };
+        let to = format!("{uri}/portal");
+        let (status, answer) = call(&router, &session, "PUT", &to, text.clone()).await;
+        assert_eq!(status, expected, "{answer}");
+        assert_eq!(get_as(&router, &session, &uri).await.0, expected);
+        // The last one is on, and the role of the application may remove it.
+        let to = format!("{to}?version=1");
+        let (status, answer) = call(&router, &session, "DELETE", &to, json!(null)).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    app.close().await;
 }
 
 #[sqlx::test(migrations = false)]

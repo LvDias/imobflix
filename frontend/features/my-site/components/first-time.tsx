@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import type { Preview } from "@/components/shared/listing-copy/offer-review";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useSiteWrites, type MySite, type SiteForm } from "../api/use-my-site";
@@ -28,11 +29,13 @@ export function FirstTime({
   siteForm,
   broker,
   onDone,
+  Preview,
 }: {
   site: MySite;
   siteForm: SiteForm;
   broker: Broker;
   onDone: () => void;
+  Preview?: Preview;
 }) {
   const id = useId();
   const { reload } = useSiteWrites();
@@ -77,7 +80,7 @@ export function FirstTime({
         {current === 2 && <ContactForm {...place} site={site} siteForm={siteForm} broker={broker} />}
         {current === 3 && (
           <>
-            <ListingsSection site={site} headingRef={headingRef} />
+            <ListingsSection site={site} headingRef={headingRef} Preview={Preview} />
             {isReady ? (
               <div className="space-y-4 rounded-xl border p-4">
                 <p className="font-semibold">Seu site está pronto para conferir.</p>

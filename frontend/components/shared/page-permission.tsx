@@ -73,6 +73,17 @@ export function RentalMonthsOnly({ children }: { children: React.ReactNode }) {
   );
 }
 
+// The account has to have the catalogue. Whether it takes part now is asked inside.
+export function CatalogueOnly({ children }: { children: React.ReactNode }) {
+  const { data: user } = useCurrentUser();
+  const canSee = user?.workspace?.permissions.includes("property:read");
+  return (
+    <Allowed page={children} alone>
+      {!(user?.catalogue_enabled && canSee) && <TurnedOff />}
+    </Allowed>
+  );
+}
+
 // "Meu site": the account has to have one, and only who takes care of the account opens it.
 export function SiteOnly({ title, children }: { title: string; children: React.ReactNode }) {
   const { data: user } = useCurrentUser();

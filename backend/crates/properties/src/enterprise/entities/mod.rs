@@ -7,6 +7,7 @@ mod owners;
 mod photo;
 mod price_list;
 mod property;
+mod referral;
 mod rental;
 mod rental_file;
 mod rental_month;
@@ -35,6 +36,7 @@ pub use property::{
     Listing, Missing, NOT_REMOVED_NOW, PriceChange, Property, PropertyData, PropertyRecord,
     RENTAL_IN_FORCE, automatic_title, property_code,
 };
+pub use referral::{ReferralState, referral_note, referral_reason};
 pub use rental::{
     Adjustment, AdjustmentForm, Ending, EndingForm, Management, NOT_THE_OWNER, NewRent, Rental,
     RentalFee, RentalNotice, RentalNoticeKind, RentalRecord, RentalState, RentalSteps, RentalTerms,

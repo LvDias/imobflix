@@ -1539,6 +1539,1946 @@
         }
       }
     },
+    "/api/catalogue/brokers/search": {
+      "post": {
+        "tags": [
+          "catalogue"
+        ],
+        "operationId": "searchCatalogueBroker",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogueCreciBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The only broker with this CRECI",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueBrokerResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part, or there is not one broker with this CRECI. It does not say why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid CRECI, or the own one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "daily_limit_reached: 20 searches in the day of the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/desk": {
+      "get": {
+        "tags": [
+          "catalogue desk"
+        ],
+        "operationId": "listCatalogueDesk",
+        "parameters": [
+          {
+            "name": "is_offered",
+            "in": "query",
+            "description": "False: the ones that may still be offered. Left out: true.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "only_ready",
+            "in": "query",
+            "description": "Only the ones that nothing but the check of the texts and of the authorization holds.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "In the title and the code.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ones in the catalogue first, then the ones that are out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueDeskPageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/desk/confirm": {
+      "post": {
+        "tags": [
+          "catalogue desk"
+        ],
+        "operationId": "confirmCatalogueOffers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmCatalogueOffersBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "After a restore, the offers to everyone appear again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueDeskRowsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part, or a property is not of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "One of them changed, and none was confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "One of them is to chosen brokers, and none was confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/desk/{property_id}": {
+      "get": {
+        "tags": [
+          "catalogue desk"
+        ],
+        "operationId": "getCatalogueDesk",
+        "parameters": [
+          {
+            "name": "property_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What to check before other brokers see it, also for one that was never offered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueDeskResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part, or the property is not of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "catalogue desk"
+        ],
+        "operationId": "saveCatalogueOffer",
+        "parameters": [
+          {
+            "name": "property_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCatalogueOfferBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Offered, or changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueDeskRowResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part, or the property is not of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else saved it first. refused, with the message to show: 200 offers already, or our team holds the offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field; on readers, a CRECI that is not of one broker of the catalogue, or more than 20 new ones; on is_checked, confirms_partners and accepts_findings, what the person did not confirm",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "daily_limit_reached: 20 new CRECIs in the day of the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "catalogue desk"
+        ],
+        "operationId": "takeOutCatalogueOffer",
+        "parameters": [
+          {
+            "name": "property_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Out of the catalogue. The texts and the site stay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueDeskRowResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part, or the property is not of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else saved it first. refused, with the message to show: our team holds the offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/desk/{property_id}/confirm": {
+      "post": {
+        "tags": [
+          "catalogue desk"
+        ],
+        "operationId": "confirmCatalogueOffer",
+        "parameters": [
+          {
+            "name": "property_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmCatalogueOfferBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "After a restore, one offer to chosen brokers appears again, only to the ones sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueDeskRowResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part, or the property is not of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without readers, a CRECI that is not of one broker of the catalogue, or more than 20 new ones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "daily_limit_reached: 20 new CRECIs in the day of the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/notices": {
+      "get": {
+        "tags": [
+          "catalogue"
+        ],
+        "operationId": "getCatalogueNotices",
+        "responses": {
+          "200": {
+            "description": "What to show on the home page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueNoticesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/offers": {
+      "get": {
+        "tags": [
+          "catalogue"
+        ],
+        "operationId": "listCatalogueOffers",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "apartment",
+                "studio",
+                "flat",
+                "loft",
+                "penthouse",
+                "house",
+                "townhouse",
+                "condominium_house",
+                "office",
+                "store",
+                "floor_slab",
+                "commercial_point",
+                "lot",
+                "land",
+                "smallholding",
+                "country_place",
+                "farm"
+              ]
+            }
+          },
+          {
+            "name": "district",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "min_price_cents",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "max_price_cents",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "min_bedrooms",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 4,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "min_parking_spaces",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 4,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "`area_desc` without a category is the same as `newest`.",
+              "enum": [
+                "newest",
+                "price_asc",
+                "price_desc",
+                "area_desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 10,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "12 for each page, without the own ones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueOfferPageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without state or city, or an invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: too many pages in a minute. daily_limit_reached: the pages or the properties of the day or of the 30 days of the account. Nothing of this page was counted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/offers/{offer_id}": {
+      "get": {
+        "tags": [
+          "catalogue"
+        ],
+        "operationId": "getCatalogueOffer",
+        "parameters": [
+          {
+            "name": "offer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What another broker sees",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueOfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Closed, out, not for this account, or it never existed. It does not say which",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "daily_limit_reached: the properties opened in the day or in the 30 days of the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/offers/{offer_id}/photos/{catalogue_key}/{width}": {
+      "get": {
+        "tags": [
+          "catalogue"
+        ],
+        "operationId": "getCataloguePhoto",
+        "parameters": [
+          {
+            "name": "offer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "catalogue_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "width",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Without metadata, up to 1,024 px. The cover of one shown or opened today, the others of one opened today",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The offer is not for this account now, was not opened today, or does not have this photo in this width",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Too many photos being read now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/offers/{offer_id}/requests": {
+      "post": {
+        "tags": [
+          "address request"
+        ],
+        "operationId": "askForCatalogueAddress",
+        "parameters": [
+          {
+            "name": "offer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskForCatalogueAddressBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Asked, or the one that this key made before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentAddressRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The offer is not for this account now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: this action_id came before with another reason. refused, with the message to show: it is reserved, it is the own one, there is one already, 5 wait for the same captor, or 7 days did not pass since a refusal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "daily_limit_reached: 10 requests in the day of the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/participation": {
+      "get": {
+        "tags": [
+          "catalogue"
+        ],
+        "operationId": "getCatalogueParticipation",
+        "responses": {
+          "200": {
+            "description": "Whether the account takes part, and what is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueParticipationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account is not in the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "catalogue"
+        ],
+        "operationId": "saveCatalogueParticipation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCatalogueParticipationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, with the rules accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogueParticipationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid number, or rules that are not the ones of now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/places": {
+      "get": {
+        "tags": [
+          "catalogue"
+        ],
+        "operationId": "listCataloguePlaces",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "With city, or neither.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The options of the filters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CataloguePlacesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: too many readings in a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/requests/received": {
+      "get": {
+        "tags": [
+          "address request"
+        ],
+        "operationId": "listReceivedAddressRequests",
+        "parameters": [
+          {
+            "name": "situation",
+            "in": "query",
+            "description": "Left out: all of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "released",
+                "closed"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ones made to the account, newest first, 20 for each page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedAddressRequestPageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/requests/sent": {
+      "get": {
+        "tags": [
+          "address request"
+        ],
+        "operationId": "listSentAddressRequests",
+        "parameters": [
+          {
+            "name": "situation",
+            "in": "query",
+            "description": "Left out: all of them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "released",
+                "closed"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ones that the account made, newest first, 20 for each page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentAddressRequestPageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/requests/{id}/address": {
+      "post": {
+        "tags": [
+          "address request"
+        ],
+        "operationId": "openReleasedAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address, with the day recorded for both sides",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasedAddressResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It is not released to this account now. It does not say why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/requests/{id}/end": {
+      "post": {
+        "tags": [
+          "address request"
+        ],
+        "operationId": "endAddressAccess",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressRequestVersionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The address stops opening now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedAddressRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part, or is not the captor of this request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It ended or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/requests/{id}/refuse": {
+      "post": {
+        "tags": [
+          "address request"
+        ],
+        "operationId": "refuseAddressRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressRequestVersionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Not released. The asker does not read why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedAddressRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part, or is not the captor of this request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It ended or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/requests/{id}/release": {
+      "post": {
+        "tags": [
+          "address request"
+        ],
+        "operationId": "releaseCatalogueAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseCatalogueAddressBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Released by the captor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedAddressRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part, or is not the captor of this request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: it ended or changed meanwhile. refused, with the message to show: the asker does not take part now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Another number of days, or without the mark that the owner agreed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/requests/{id}/withdraw": {
+      "post": {
+        "tags": [
+          "address request"
+        ],
+        "operationId": "withdrawAddressRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressRequestVersionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Withdrawn by who asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentAddressRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not take part, or did not make this request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It was answered or changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contact-changes/email": {
       "put": {
         "tags": [
@@ -3999,6 +5939,97 @@
         }
       }
     },
+    "/api/contacts/{id}/matching-properties": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listMatchingProperties",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The available properties that the reader sees and that satisfy every field filled in what the customer looks for, the last changed first. Empty with nothing filled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchingPropertyListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the match with properties is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts/{id}/merge": {
       "post": {
         "tags": [
@@ -4326,6 +6357,149 @@
           },
           "404": {
             "description": "Not found, or a contact of the agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/property-search": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "getPropertySearch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the customer looks for. data is null when nothing was ever recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertySearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the match with properties is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "savePropertySearch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePropertySearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Records, changes or empties what the customer looks for. What is already stored is accepted again, whatever the version"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the match with properties is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: somebody changed it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field purpose: a price without it; state or city: one without the other, or a district without a city; districts: more than 10; bedrooms_from; price_from_cents; price_to_cents: below the lowest",
             "content": {
               "application/json": {
                 "schema": {
@@ -13889,6 +16063,327 @@
         }
       }
     },
+    "/api/finance/books/{book_id}/account-balances": {
+      "get": {
+        "tags": [
+          "finance_account_balance"
+        ],
+        "operationId": "listAccountBalances",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active accounts of the book, by name; never paginated. The routes of the balance of an account exist only with account_balances_enabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountWithBalanceListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/account-moves": {
+      "get": {
+        "tags": [
+          "finance_account_balance"
+        ],
+        "operationId": "listAccountMoves",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountMoveListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "finance_account_balance"
+        ],
+        "operationId": "registerAccountMove",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterAccountMoveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "sender and receiver are accounts of this book. The client makes action_id; repeating it gives the same movement and creates nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountMoveResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a book this person can open, or the movement of this action_id was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An account was removed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, the same account twice (field receiver), or a day after today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/account-moves/{id}": {
+      "delete": {
+        "tags": [
+          "finance_account_balance"
+        ],
+        "operationId": "removeAccountMove",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The movement that was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountMoveResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a movement of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else removed it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/books/{book_id}/accounts": {
       "post": {
         "tags": [
@@ -14147,6 +16642,322 @@
           },
           "409": {
             "description": "It changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/accounts/{id}/balance-check": {
+      "get": {
+        "tags": [
+          "finance_account_balance"
+        ],
+        "operationId": "checkAccountBalance",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The account",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "amount",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the bank says at the end of date against what Imobflix expects. Nothing is written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountBalanceCheckResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an active account of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid amount, a day after today, or no balance typed before that day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/accounts/{id}/balances/{date}": {
+      "put": {
+        "tags": [
+          "finance_account_balance"
+        ],
+        "operationId": "setAccountBalance",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The account",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAccountBalanceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Typed. amount is in cents and may be negative; version is the one on the screen, null when the day has no typed balance. The same amount with the current version counts as typed now; without a version it writes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountBalanceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an active account of a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed the balance of the day, or saved it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid amount, a day after today, or, without a version, a day that has another balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance_account_balance"
+        ],
+        "operationId": "removeAccountBalance",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The account",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The one that was removed. The balance now starts from the one before it, if any",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountBalanceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an active account of a book this person can open, or the day has no typed balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid day or version",
             "content": {
               "application/json": {
                 "schema": {
@@ -23231,7 +26042,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -27808,6 +30619,97 @@
         }
       }
     },
+    "/api/properties/referred-by/{contact_id}": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "listReferredProperties",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The properties that this customer referred and whose whole record the reader opens, the newest referral first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferredPropertyListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The customer is not in this workspace or was removed, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/removed": {
       "get": {
         "tags": [
@@ -28670,6 +31572,262 @@
           },
           "422": {
             "description": "Invalid field; on accepts_loss, the change drops data; on purpose, the status has to change first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/ad-texts": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "listPropertyAdTexts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The texts that the broker copies to each channel, with what to check in each one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyAdTextsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, only seen by its overview, or the texts are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/ad-texts/{channel}": {
+      "put": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "savePropertyAdText",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PropertyAdChannelDto"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePropertyAdTextBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, with every text of the property. The same text for the same source_hash, sent again, writes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyAdTextsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or property:write, or a property of the agency of which the person only sees the overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, a channel that does not exist, or the texts are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the text or the property changed meanwhile. refused, with the message to show: the property takes no texts any more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field text: empty or longer than the channel takes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "removePropertyAdText",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PropertyAdChannelDto"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The texts that are left. Without a text in the channel, also sent again, nothing is written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyAdTextsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or property:write, or a property of the agency of which the person only sees the overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, a channel that does not exist, or the texts are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: somebody else saved it first. refused, with the message to show: the property takes no texts any more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
             "content": {
               "application/json": {
                 "schema": {
@@ -30289,6 +33447,97 @@
         }
       }
     },
+    "/api/properties/{id}/matching-contacts": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listMatchingContacts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The customers that the reader sees in the list of customers and whose search this property satisfies. meta.total counts only them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchingContactListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the match with properties is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/{id}/overview": {
       "get": {
         "tags": [
@@ -31125,6 +34374,317 @@
           },
           "422": {
             "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/referral": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "getPropertyReferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Who referred the property. data is null when nobody was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyReferralResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "savePropertyReferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePropertyReferralBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Records, changes who referred, or changes the note. The date is of the server, and a change keeps it. The version of the property stays the same"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet; in an agency also a property of which the person only sees the overview, or the own one of another broker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: somebody saved it first; refused: the reader does not see who referred, the same whoever they are, or the property is leaving with its broker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field referrer_id: a customer that this person does not see, or an owner of the property, with the message to show; reason: missing to change who referred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/referral/remove": {
+      "post": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "removePropertyReferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovePropertyReferralBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Removed. The history of the property keeps who and when, without a reason when who referred was anonymized"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet; in an agency also a property of which the person only sees the overview, or the own one of another broker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "As in savePropertyReferral",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field reason: missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/referral/validity": {
+      "put": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "setPropertyReferralValidity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPropertyReferralValidityBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Marked as not valid, or valid again, which forgets the reason"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet; in an agency also a property of which the person only sees the overview, or the own one of another broker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "As in savePropertyReferral",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field reason: missing or too long",
             "content": {
               "application/json": {
                 "schema": {
@@ -39186,6 +42746,120 @@
           }
         }
       },
+      "AccountBalanceCheckDto": {
+        "type": "object",
+        "description": "In cents. base is the newest balance typed before date; expected is base plus entries_in and moves_in, minus entries_out, moves_out and invoices, which have no sign; difference is stated minus expected. entries, up to 50 and empty without a difference, may explain it: without_account was settled in the period with no account; pending waits, in this account or in none; same_amount was counted and is exactly what is left over; changed_before is on or before the day of base and was recorded, changed or removed after base was typed",
+        "required": [
+          "base",
+          "date",
+          "stated",
+          "expected",
+          "difference",
+          "entries_in",
+          "entries_out",
+          "invoices",
+          "moves_in",
+          "moves_out",
+          "entries",
+          "entries_total"
+        ],
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/AccountBalanceDto"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "difference": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplainingEntryDto"
+            }
+          },
+          "entries_in": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entries_out": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entries_total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expected": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "invoices": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "moves_in": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "moves_out": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stated": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AccountBalanceCheckResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AccountBalanceCheckDto"
+          }
+        }
+      },
+      "AccountBalanceDto": {
+        "type": "object",
+        "description": "What the person read in the bank at the end of that day, in cents. It may be negative",
+        "required": [
+          "date",
+          "amount",
+          "version"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AccountBalanceResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AccountBalanceDto"
+          }
+        }
+      },
       "AccountDto": {
         "type": "object",
         "required": [
@@ -39216,6 +42890,66 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "AccountMoveDto": {
+        "type": "object",
+        "description": "Money moved between two accounts of the same book. It is not an entry, and changes no total of the book",
+        "required": [
+          "id",
+          "date",
+          "amount",
+          "sender",
+          "receiver"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/EntryReferenceDto"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/EntryReferenceDto"
+          }
+        }
+      },
+      "AccountMoveListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountMoveDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "AccountMoveResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AccountMoveDto"
           }
         }
       },
@@ -39380,6 +43114,51 @@
           }
         }
       },
+      "AccountWithBalanceDto": {
+        "type": "object",
+        "description": "current is today's balance in cents, null while no balance was typed. changed_before counts what is on or before the day of the newest typed balance, was recorded, changed or removed after it was typed, and current does not count: entries whose account, amount, day or status changed, payments of invoices and movements between accounts. balances has the newest 12, the first one being where current starts",
+        "required": [
+          "account",
+          "changed_before",
+          "balances"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/EntryReferenceDto"
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountBalanceDto"
+            }
+          },
+          "changed_before": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "current": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "AccountWithBalanceListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountWithBalanceDto"
+            }
+          }
+        }
+      },
       "ActiveWorkspaceDto": {
         "type": "object",
         "description": "While a version of the terms has to be accepted, only the id.",
@@ -39524,6 +43303,53 @@
           },
           "unit": {
             "$ref": "#/components/schemas/UnitTerms"
+          }
+        }
+      },
+      "AddressRequestEndCauseDto": {
+        "type": "string",
+        "description": "Only the captor reads it.",
+        "enum": [
+          "captor",
+          "offer_closed",
+          "authorization_or_owner",
+          "address",
+          "audience",
+          "participation",
+          "account_erased",
+          "restore",
+          "date"
+        ]
+      },
+      "AddressRequestReasonDto": {
+        "type": "string",
+        "enum": [
+          "customer",
+          "visit",
+          "evaluation"
+        ]
+      },
+      "AddressRequestStatusDto": {
+        "type": "string",
+        "description": "`cancelled`: it ended while it was open. `ended`: it ended after it was released.",
+        "enum": [
+          "open",
+          "released",
+          "refused",
+          "withdrawn",
+          "cancelled",
+          "ended"
+        ]
+      },
+      "AddressRequestVersionBody": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -40429,6 +44255,23 @@
           "question": {
             "type": "string",
             "description": "Up to 4,000 characters"
+          }
+        }
+      },
+      "AskForCatalogueAddressBody": {
+        "type": "object",
+        "description": "action_id is made once per form: a repetition answers the first request. No free text",
+        "required": [
+          "action_id",
+          "reason"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/AddressRequestReasonDto"
           }
         }
       },
@@ -41647,6 +45490,998 @@
           }
         }
       },
+      "CatalogueAreaUnitDto": {
+        "type": "string",
+        "enum": [
+          "square_meter",
+          "hectare"
+        ]
+      },
+      "CatalogueAudienceDto": {
+        "type": "string",
+        "description": "`chosen`: only the brokers of `readers`.",
+        "enum": [
+          "everyone",
+          "chosen"
+        ]
+      },
+      "CatalogueBrokerDto": {
+        "type": "object",
+        "description": "Another broker. Never an id, a phone or a photo",
+        "required": [
+          "professional_name",
+          "creci"
+        ],
+        "properties": {
+          "creci": {
+            "$ref": "#/components/schemas/CatalogueCreciDto"
+          },
+          "professional_name": {
+            "type": "string"
+          }
+        }
+      },
+      "CatalogueBrokerResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogueBrokerDto"
+          }
+        }
+      },
+      "CatalogueCategoryDto": {
+        "type": "string",
+        "enum": [
+          "apartment",
+          "studio",
+          "flat",
+          "loft",
+          "penthouse",
+          "house",
+          "townhouse",
+          "condominium_house",
+          "office",
+          "store",
+          "floor_slab",
+          "commercial_point",
+          "lot",
+          "land",
+          "smallholding",
+          "country_place",
+          "farm"
+        ]
+      },
+      "CatalogueCityDto": {
+        "type": "object",
+        "required": [
+          "state",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Goiânia"
+          },
+          "state": {
+            "type": "string",
+            "example": "GO"
+          }
+        }
+      },
+      "CatalogueCreciBody": {
+        "type": "object",
+        "description": "Both whole. Compared only by letters and digits, without case and the zeros on the left",
+        "required": [
+          "number",
+          "state"
+        ],
+        "properties": {
+          "number": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2
+          }
+        }
+      },
+      "CatalogueCreciDto": {
+        "type": "object",
+        "required": [
+          "number",
+          "state",
+          "is_company"
+        ],
+        "properties": {
+          "is_company": {
+            "type": "boolean",
+            "description": "A company has the letter J after the number."
+          },
+          "number": {
+            "type": "string",
+            "example": "00000"
+          },
+          "state": {
+            "type": "string",
+            "example": "GO"
+          }
+        }
+      },
+      "CatalogueDeskDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CatalogueDeskRowDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "automatic_title",
+              "photos",
+              "readers",
+              "absent_readers",
+              "has_askers",
+              "has_changed_text",
+              "new_photos",
+              "source_hash"
+            ],
+            "properties": {
+              "absent_readers": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Chosen ones who do not take part now. Without a name, and saving leaves them out.",
+                "minimum": 0
+              },
+              "automatic_title": {
+                "type": "string"
+              },
+              "copy_description": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The one of the copy, or of the property while it never had one."
+              },
+              "copy_title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "has_askers": {
+                "type": "boolean",
+                "description": "Somebody asked for the address: who leaves the list loses it."
+              },
+              "has_changed_text": {
+                "type": "boolean",
+                "description": "The text of the property changed after the one of the copy was checked."
+              },
+              "new_photos": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Not seen at the last check, and out of the copy.",
+                "minimum": 0
+              },
+              "photos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CatalogueDeskPhotoDto"
+                },
+                "description": "In the order of the property."
+              },
+              "property_description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "readers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CatalogueBrokerDto"
+                }
+              },
+              "source_hash": {
+                "type": "string",
+                "description": "Of the texts and the place of the property that were read here. Saving sends it back."
+              }
+            }
+          }
+        ],
+        "description": "The one copy of the property, which serves the site and the catalogue. copy_title null: automatic_title is shown"
+      },
+      "CatalogueDeskImageDto": {
+        "type": "object",
+        "required": [
+          "width",
+          "height",
+          "url"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "It lasts 10 minutes."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "CatalogueDeskPageResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueDeskRowDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "CatalogueDeskPhotoDto": {
+        "type": "object",
+        "required": [
+          "photo_id",
+          "images",
+          "is_chosen"
+        ],
+        "properties": {
+          "caption": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueDeskImageDto"
+            },
+            "description": "Empty while it is being prepared, or when it failed."
+          },
+          "is_chosen": {
+            "type": "boolean"
+          },
+          "photo_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CatalogueDeskResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogueDeskDto"
+          }
+        }
+      },
+      "CatalogueDeskRowDto": {
+        "type": "object",
+        "description": "A property of the account. is_shown: other brokers see it now. It needs an offer and no hold. holds of one that was never offered: what it lacks",
+        "required": [
+          "property_id",
+          "code",
+          "title",
+          "cover",
+          "is_shown",
+          "is_reserved",
+          "is_on_site",
+          "reader_count",
+          "holds",
+          "version"
+        ],
+        "properties": {
+          "audience": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueAudienceDto",
+                "description": "Null: it is not in the catalogue."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "authorization_ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day of the authorization in force for sale."
+          },
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "cover": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueDeskImageDto"
+            },
+            "description": "Empty without a photo."
+          },
+          "holds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueHoldDto"
+            },
+            "description": "The first one is the one to show."
+          },
+          "is_on_site": {
+            "type": "boolean"
+          },
+          "is_reserved": {
+            "type": "boolean"
+          },
+          "is_shown": {
+            "type": "boolean"
+          },
+          "offer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null: it is not in the catalogue."
+          },
+          "price_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reader_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many were chosen. 0 with everyone.",
+            "minimum": 0
+          },
+          "restored_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The hour of the backup that it came back from, while it waits for the captor."
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0: it never had a copy."
+          }
+        }
+      },
+      "CatalogueDeskRowResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogueDeskRowDto"
+          }
+        }
+      },
+      "CatalogueDeskRowsResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueDeskRowDto"
+            }
+          }
+        }
+      },
+      "CatalogueHoldDto": {
+        "type": "string",
+        "description": "Why the offer is out. `restored`: it came back from a backup and waits for the captor. `partners_not_confirmed`: another authorization, or another signed file, took the place of the one confirmed. `held`: by our team.",
+        "enum": [
+          "restored",
+          "sold",
+          "rented",
+          "off_market",
+          "no_authorization",
+          "authorization_without_file",
+          "partners_not_confirmed",
+          "no_price",
+          "no_photo",
+          "not_checked",
+          "held"
+        ]
+      },
+      "CatalogueImageDto": {
+        "type": "object",
+        "required": [
+          "width",
+          "height",
+          "url"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "WebP, in the same host, only for who may see the offer."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "CatalogueMissingItemDto": {
+        "type": "string",
+        "description": "`listed_creci`: the one of the profile is not the one that our team looked at. `creci_check`: our team suspended or refused it.",
+        "enum": [
+          "professional_name",
+          "document",
+          "creci",
+          "listed_creci",
+          "creci_check",
+          "photo",
+          "address",
+          "service_area"
+        ]
+      },
+      "CatalogueNoticeDto": {
+        "type": "object",
+        "required": [
+          "kind",
+          "request_id",
+          "code",
+          "professional_name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CatalogueNoticeKindDto"
+          },
+          "professional_name": {
+            "type": "string",
+            "description": "Of the other side."
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CatalogueNoticeKindDto": {
+        "type": "string",
+        "description": "`asked`: somebody asked for the address of an own property. `released`: a request of the account was.",
+        "enum": [
+          "asked",
+          "released"
+        ]
+      },
+      "CatalogueNoticesDto": {
+        "type": "object",
+        "description": "Only what nobody of the account opened yet",
+        "required": [
+          "offers_to_confirm",
+          "waiting_requests",
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueNoticeDto"
+            },
+            "description": "Oldest first.",
+            "maxItems": 5
+          },
+          "offers_to_confirm": {
+            "type": "integer",
+            "format": "int32",
+            "description": "After a restore, the offers that wait for the captor.",
+            "minimum": 0
+          },
+          "waiting_requests": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requests that wait for an answer of the account.",
+            "minimum": 0
+          }
+        }
+      },
+      "CatalogueNoticesResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogueNoticesDto"
+          }
+        }
+      },
+      "CatalogueOfferCardDto": {
+        "type": "object",
+        "description": "Only the sale. A null field was not informed. Never the address nor the owner",
+        "required": [
+          "id",
+          "code",
+          "title",
+          "category",
+          "state",
+          "city",
+          "district",
+          "is_reserved",
+          "price_cents",
+          "area_unit",
+          "captor",
+          "cover"
+        ],
+        "properties": {
+          "area_unit": {
+            "$ref": "#/components/schemas/CatalogueAreaUnitDto"
+          },
+          "bathrooms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "bedrooms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "captor": {
+            "$ref": "#/components/schemas/CatalogueBrokerDto"
+          },
+          "category": {
+            "$ref": "#/components/schemas/CatalogueCategoryDto"
+          },
+          "city": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "cover": {
+            "$ref": "#/components/schemas/CataloguePhotoDto"
+          },
+          "district": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_reserved": {
+            "type": "boolean"
+          },
+          "parking_spaces": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "price_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "private_area": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "82.5"
+          },
+          "state": {
+            "type": "string"
+          },
+          "suites": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total_area": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "82.5"
+          }
+        }
+      },
+      "CatalogueOfferDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CatalogueOfferCardDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "accepts_financing",
+              "accepts_exchange",
+              "photos",
+              "captor_cities",
+              "offered_on",
+              "is_mine",
+              "holds"
+            ],
+            "properties": {
+              "accepts_exchange": {
+                "type": "boolean"
+              },
+              "accepts_financing": {
+                "type": "boolean"
+              },
+              "built_in": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "captor_cities": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Where the captor works."
+              },
+              "condominium_fee_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "floors": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "furnished": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "holds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CatalogueHoldDto"
+                },
+                "description": "Only in an own one, which opens also while it is out."
+              },
+              "is_mine": {
+                "type": "boolean"
+              },
+              "offered_on": {
+                "type": "string",
+                "format": "date",
+                "description": "The day that it came to the catalogue."
+              },
+              "photos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CataloguePhotoDto"
+                },
+                "description": "The cover is the first."
+              },
+              "private_bathroom": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "property_tax": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CataloguePropertyTaxDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "request": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SentAddressRequestDto",
+                    "description": "The last one of the account about this offer. Null: it never asked."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rooms": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
+      "CatalogueOfferPageMeta": {
+        "type": "object",
+        "required": [
+          "page",
+          "per_page",
+          "total",
+          "has_more"
+        ],
+        "properties": {
+          "has_more": {
+            "type": "boolean",
+            "description": "There are more than 120, and only a filter reaches them."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Up to 120.",
+            "minimum": 0
+          }
+        }
+      },
+      "CatalogueOfferPageResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueOfferCardDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/CatalogueOfferPageMeta"
+          }
+        }
+      },
+      "CatalogueOfferResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogueOfferDto"
+          }
+        }
+      },
+      "CatalogueParticipationDto": {
+        "type": "object",
+        "description": "Also for an account of the list that does not take part now: what it lacks, and nothing of anybody. A blocked one reads only is_blocked",
+        "required": [
+          "is_open",
+          "is_blocked",
+          "missing",
+          "rules_version",
+          "has_offers",
+          "version"
+        ],
+        "properties": {
+          "accepted_rules_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Null: it never accepted one."
+          },
+          "has_offers": {
+            "type": "boolean"
+          },
+          "is_blocked": {
+            "type": "boolean"
+          },
+          "is_open": {
+            "type": "boolean",
+            "description": "It takes part and accepted the rules of now: the other routes answer."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueMissingItemDto"
+            }
+          },
+          "partner_whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rules_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The text to accept now."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0: it never came in."
+          }
+        }
+      },
+      "CatalogueParticipationResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CatalogueParticipationDto"
+          }
+        }
+      },
+      "CataloguePhotoDto": {
+        "type": "object",
+        "required": [
+          "images"
+        ],
+        "properties": {
+          "caption": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueImageDto"
+            },
+            "description": "From the smallest to the largest, never empty."
+          }
+        }
+      },
+      "CataloguePlacesDto": {
+        "type": "object",
+        "description": "Only what the reader may see. Without a city asked for, categories and districts are empty",
+        "required": [
+          "cities",
+          "categories",
+          "districts"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueCategoryDto"
+            }
+          },
+          "cities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueCityDto"
+            }
+          },
+          "districts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "first_city": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueCityDto",
+                "description": "The first city of the profile that has something, or the first of the list. Null when the catalogue is empty."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CataloguePlacesResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CataloguePlacesDto"
+          }
+        }
+      },
+      "CataloguePropertyTaxDto": {
+        "type": "object",
+        "required": [
+          "amount_cents",
+          "period"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "period": {
+            "$ref": "#/components/schemas/CatalogueTaxPeriodDto"
+          }
+        }
+      },
+      "CatalogueTaxPeriodDto": {
+        "type": "string",
+        "enum": [
+          "monthly",
+          "yearly"
+        ]
+      },
       "CategoryDto": {
         "type": "object",
         "required": [
@@ -42507,6 +47342,25 @@
           }
         }
       },
+      "ChosenCataloguePhotoBody": {
+        "type": "object",
+        "required": [
+          "photo_id"
+        ],
+        "properties": {
+          "caption": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "photo_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "ChosenLineBody": {
         "type": "object",
         "description": "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the entry shown in similar with can_settle: it is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the entry has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id",
@@ -43090,6 +47944,45 @@
           }
         }
       },
+      "ConfirmCatalogueOfferBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "readers"
+        ],
+        "properties": {
+          "readers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueCreciBody"
+            },
+            "description": "All the ones that the captor saw and left.",
+            "maxItems": 30,
+            "minItems": 1
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ConfirmCatalogueOffersBody": {
+        "type": "object",
+        "description": "All of them or none",
+        "required": [
+          "offers"
+        ],
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfirmedCatalogueOfferBody"
+            },
+            "maxItems": 200,
+            "minItems": 1
+          }
+        }
+      },
       "ConfirmChannelBody": {
         "type": "object",
         "properties": {
@@ -43315,6 +48208,23 @@
             "items": {
               "$ref": "#/components/schemas/ChosenLineBody"
             }
+          }
+        }
+      },
+      "ConfirmedCatalogueOfferBody": {
+        "type": "object",
+        "required": [
+          "property_id",
+          "version"
+        ],
+        "properties": {
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -43938,6 +48848,31 @@
             "items": {
               "$ref": "#/components/schemas/ExportedDto_ExportedAuthorizationDto"
             }
+          },
+          "property_referrals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedPropertyReferralDto"
+            },
+            "description": "Somebody referred a property of the person. The name is not here, as in referral."
+          },
+          "property_referrals_made": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedMadeReferralDto"
+            },
+            "description": "The properties that the person referred, without saying which."
+          },
+          "property_search": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertySearchDto",
+                "description": "What the person looks for, as it was written down."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "referral": {
             "oneOf": [
@@ -45766,10 +50701,19 @@
           "contract_templates_enabled"
         ],
         "properties": {
+          "account_balances_enabled": {
+            "type": "boolean"
+          },
+          "ad_texts_enabled": {
+            "type": "boolean"
+          },
           "agency_creation_enabled": {
             "type": "boolean"
           },
           "can_register_properties": {
+            "type": "boolean"
+          },
+          "catalogue_enabled": {
             "type": "boolean"
           },
           "contract_templates_enabled": {
@@ -45811,6 +50755,9 @@
             "type": "string"
           },
           "properties_enabled": {
+            "type": "boolean"
+          },
+          "property_match_enabled": {
             "type": "boolean"
           },
           "proposals_enabled": {
@@ -49610,6 +54557,38 @@
           }
         }
       },
+      "ExplainingEntryDto": {
+        "type": "object",
+        "required": [
+          "reason",
+          "matches_difference",
+          "is_removed",
+          "entry"
+        ],
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/EntryDto"
+          },
+          "is_removed": {
+            "type": "boolean"
+          },
+          "matches_difference": {
+            "type": "boolean"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ExplainingReasonDto"
+          }
+        }
+      },
+      "ExplainingReasonDto": {
+        "type": "string",
+        "enum": [
+          "without_account",
+          "pending",
+          "same_amount",
+          "changed_before"
+        ]
+      },
       "ExportedContactDto": {
         "type": "object",
         "required": [
@@ -51017,6 +55996,46 @@
           "sent_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ExportedPropertyReferralDto": {
+        "type": "object",
+        "required": [
+          "property_code",
+          "change_reasons"
+        ],
+        "properties": {
+          "change_reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why who referred it changed, or why it was removed."
+          },
+          "invalid_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "property_code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "recorded_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null when the referral was removed, and only the reasons are left."
           }
         }
       },
@@ -53698,6 +58717,135 @@
               "null"
             ],
             "example": "67"
+          }
+        }
+      },
+      "MatchingContactDto": {
+        "type": "object",
+        "required": [
+          "contact_id",
+          "name",
+          "search"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "search": {
+            "$ref": "#/components/schemas/PropertySearchDto",
+            "description": "The property satisfies every field that is filled: each one is a reason."
+          }
+        }
+      },
+      "MatchingContactListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "is_available",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchingContactDto"
+            }
+          },
+          "is_available": {
+            "type": "boolean",
+            "description": "False when the property is not available now. Nobody is listed or counted then."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "MatchingPropertyDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "title",
+          "is_for_sale",
+          "is_for_rent",
+          "category",
+          "state",
+          "city",
+          "district"
+        ],
+        "properties": {
+          "bedrooms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "category": {
+            "$ref": "#/components/schemas/SearchedCategoryDto"
+          },
+          "city": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "district": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_for_rent": {
+            "type": "boolean"
+          },
+          "is_for_sale": {
+            "type": "boolean"
+          },
+          "rent_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Without condomínio and IPTU."
+          },
+          "sale_price_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "MatchingPropertyListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchingPropertyDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
           }
         }
       },
@@ -56825,6 +61973,78 @@
           }
         }
       },
+      "PropertyAdChannelDto": {
+        "type": "string",
+        "enum": [
+          "portal",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "PropertyAdTextDto": {
+        "type": "object",
+        "required": [
+          "channel",
+          "text",
+          "version",
+          "has_changed_property",
+          "warnings"
+        ],
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/PropertyAdChannelDto"
+          },
+          "has_changed_property": {
+            "type": "boolean",
+            "description": "What may be said of the property is not what it was when the text was saved"
+          },
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sentences to show beside the text, worked out now. They refuse nothing"
+          }
+        }
+      },
+      "PropertyAdTextsDto": {
+        "type": "object",
+        "required": [
+          "source_hash",
+          "texts"
+        ],
+        "properties": {
+          "source_hash": {
+            "type": "string",
+            "description": "Of the property now, to send back when saving"
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyAdTextDto"
+            },
+            "description": "Only the channels that have a text"
+          }
+        }
+      },
+      "PropertyAdTextsResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PropertyAdTextsDto"
+          }
+        }
+      },
       "PropertyAreaUnitDto": {
         "type": "string",
         "enum": [
@@ -57692,6 +62912,13 @@
           "has_price_history": {
             "type": "boolean"
           },
+          "has_referrals": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Left out while the referrals are off, and for who does not read the customers."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -57951,6 +63178,13 @@
                 "type": "null"
               }
             ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why who referred the property changed or was removed. Left out for who does not see all of those people."
           },
           "sections": {
             "type": [
@@ -58717,6 +63951,129 @@
           "rent",
           "sale_and_rent"
         ]
+      },
+      "PropertyReferralDetailsDto": {
+        "type": "object",
+        "required": [
+          "version",
+          "state",
+          "referrer",
+          "recorded_at",
+          "is_old"
+        ],
+        "properties": {
+          "invalid_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only while the state is invalid. Null too when who referred was anonymized."
+          },
+          "is_old": {
+            "type": "boolean",
+            "description": "In progress for more than 12 months."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recorded_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when that person is not in the account any more."
+          },
+          "referrer": {
+            "$ref": "#/components/schemas/PropertyReferrerDto"
+          },
+          "registered_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the property was registered, when it was before the one of the referral."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PropertyReferralStateDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PropertyReferralDto": {
+        "type": "object",
+        "description": "details is null when the reader does not see the record of who referred: only that there is a referral, which that reader cannot change",
+        "properties": {
+          "details": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyReferralDetailsDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PropertyReferralResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyReferralDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PropertyReferralStateDto": {
+        "type": "string",
+        "description": "From the status of the property: succeeded when it is sold or rented, not_advanced when it is off the market. invalid is what somebody marked",
+        "enum": [
+          "in_progress",
+          "succeeded",
+          "not_advanced",
+          "invalid"
+        ]
+      },
+      "PropertyReferrerDto": {
+        "type": "object",
+        "required": [
+          "name",
+          "is_anonymized"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null when the record does not open any more: removed, anonymized or gone with a broker. The note does not change then."
+          },
+          "is_anonymized": {
+            "type": "boolean",
+            "description": "Then removing the referral takes no reason."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "PropertyRentReceiverDto": {
         "type": "string",
@@ -60703,6 +66060,95 @@
           }
         }
       },
+      "PropertySearchDto": {
+        "type": "object",
+        "description": "What a customer looks for. Every field is optional, and none is a free text. With nothing filled, or only the purpose, it matches nothing",
+        "required": [
+          "districts",
+          "categories"
+        ],
+        "properties": {
+          "bedrooms_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchedCategoryDto"
+            },
+            "description": "Any of them."
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "districts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Any of them, of that city.",
+            "maxItems": 10
+          },
+          "price_from_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of the sale or of the rent, by the purpose, which it needs."
+          },
+          "price_to_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "purpose": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchPurposeDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Goes with the city.",
+            "example": "GO"
+          }
+        }
+      },
+      "PropertySearchResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoredPropertySearchDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PropertySectionDto": {
         "type": "string",
         "enum": [
@@ -60715,7 +66161,8 @@
           "owners",
           "registry_number",
           "captor",
-          "side"
+          "side",
+          "referral"
         ]
       },
       "PropertySideRequestDto": {
@@ -61202,6 +66649,164 @@
           "personal_book"
         ]
       },
+      "ReceivedAddressRequestDto": {
+        "type": "object",
+        "description": "What the captor reads. The name and the CRECI are the ones of the day it was asked",
+        "required": [
+          "id",
+          "code",
+          "asker_name",
+          "asker_creci",
+          "is_asker_erased",
+          "reason",
+          "status",
+          "asked_at",
+          "expires_at",
+          "opened_on",
+          "version"
+        ],
+        "properties": {
+          "answered_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "answered_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person of the own account. Null when the account has only one."
+          },
+          "asked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "asker_creci": {
+            "type": "string",
+            "example": "GO 11111"
+          },
+          "asker_name": {
+            "type": "string"
+          },
+          "asker_whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "E.164. Only while it is open or released."
+          },
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "end_cause": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AddressRequestEndCauseDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_asker_erased": {
+            "type": "boolean"
+          },
+          "opened_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The days that the address was opened, as 2026-12-27."
+          },
+          "property_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null: the property was removed or erased."
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/AddressRequestReasonDto"
+          },
+          "released_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day that it opens."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AddressRequestStatusDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReceivedAddressRequestPageResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta",
+          "waiting"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedAddressRequestDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ones that wait for an answer, whatever the filter.",
+            "minimum": 0
+          }
+        }
+      },
+      "ReceivedAddressRequestResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReceivedAddressRequestDto"
+          }
+        }
+      },
       "ReceivedDto": {
         "type": "object",
         "required": [
@@ -61645,6 +67250,61 @@
           "invalid"
         ]
       },
+      "ReferredPropertyDto": {
+        "type": "object",
+        "required": [
+          "property_id",
+          "code",
+          "title",
+          "recorded_at",
+          "state"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PropertyReferralStateDto"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ReferredPropertyListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "succeeded",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferredPropertyDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "succeeded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of every page, with the state succeeded.",
+            "minimum": 0
+          }
+        }
+      },
       "ReferrerDto": {
         "type": "object",
         "required": [
@@ -61684,6 +67344,38 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "RegisterAccountMoveBody": {
+        "type": "object",
+        "required": [
+          "action_id",
+          "sender",
+          "receiver",
+          "date",
+          "amount"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "receiver": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sender": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -63029,6 +68721,32 @@
           }
         }
       },
+      "ReleaseCatalogueAddressBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "days",
+          "owner_agreed_version"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "7, 15 or 30.",
+            "maximum": 30,
+            "minimum": 7
+          },
+          "owner_agreed_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The text of the mark that the owner agreed, which the person ticked."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ReleaseDealBody": {
         "type": "object",
         "required": [
@@ -63055,6 +68773,111 @@
               "null"
             ],
             "description": "hold.property_leaves of the page. Without it, when a property does leave, 422 and nothing changes."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReleasedAddressDto": {
+        "type": "object",
+        "description": "As it is in the property now. Only what is filled",
+        "required": [
+          "released_until",
+          "district",
+          "city",
+          "state"
+        ],
+        "properties": {
+          "block": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": "string"
+          },
+          "complement": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "condominium_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "district": {
+            "type": "string"
+          },
+          "floor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "released_until": {
+            "type": "string",
+            "format": "date"
+          },
+          "state": {
+            "type": "string"
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "street_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zip_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReleasedAddressResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReleasedAddressDto"
+          }
+        }
+      },
+      "RemovePropertyReferralBody": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required, but when who referred was anonymized: then it is not kept.",
+            "maxLength": 500
           },
           "version": {
             "type": "integer",
@@ -64372,6 +70195,113 @@
           }
         }
       },
+      "SaveCatalogueOfferBody": {
+        "type": "object",
+        "description": "All of it: the photos and the readers that are not here stay out. A null title shows the automatic one. At least one of is_on_site and is_in_catalogue. is_checked: the person read the texts and the photos, and there is no name, phone or address of the owner. confirms_partners: the authorization in force lets other brokers offer it, asked again when it or its file is another one",
+        "required": [
+          "version",
+          "source_hash",
+          "title",
+          "description",
+          "photos",
+          "is_checked",
+          "is_on_site",
+          "is_in_catalogue",
+          "audience",
+          "readers"
+        ],
+        "properties": {
+          "accepts_findings": {
+            "type": "boolean"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/CatalogueAudienceDto"
+          },
+          "confirms_partners": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 5000
+          },
+          "is_checked": {
+            "type": "boolean"
+          },
+          "is_in_catalogue": {
+            "type": "boolean"
+          },
+          "is_on_site": {
+            "type": "boolean"
+          },
+          "keeps_new_photos": {
+            "type": "boolean",
+            "description": "It only comes back as it was: the photos that came after the last check go on being new."
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChosenCataloguePhotoBody"
+            }
+          },
+          "readers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueCreciBody"
+            },
+            "description": "Only with chosen, and at least one.",
+            "maxItems": 30
+          },
+          "seen_photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The photos that were shown to be chosen, also the ones left out. Any other one is told as new when it is ready."
+          },
+          "source_hash": {
+            "type": "string",
+            "description": "The one that was read with the texts. The property changed after it: conflict."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SaveCatalogueParticipationBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "partner_whatsapp",
+          "accepted_rules_version"
+        ],
+        "properties": {
+          "accepted_rules_version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The text that the person read. An old one is refused."
+          },
+          "partner_whatsapp": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "SaveCommissionPartnerBody": {
         "type": "object",
         "description": "The partner is always a broker, with the number and the state of the CRECI. Send percentage, of the amount confirmed, or amount, in cents, never both. date is the day it is planned to be passed on. version is the one of the commission the person was looking at",
@@ -64522,6 +70452,86 @@
           "starts_on": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "SavePropertyAdTextBody": {
+        "type": "object",
+        "description": "version is the one of the text, 0 when the channel has none; source_hash is the one of the list that the person read",
+        "required": [
+          "version",
+          "source_hash",
+          "text"
+        ],
+        "properties": {
+          "source_hash": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64
+          },
+          "text": {
+            "type": "string",
+            "description": "Up to 3000 characters in portal, 2200 in instagram and 4096 in whatsapp",
+            "maxLength": 4096,
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SavePropertyReferralBody": {
+        "type": "object",
+        "required": [
+          "referrer_id"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required to change who referred. It is erased with the note.",
+            "maxLength": 500
+          },
+          "referrer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of the referral on the screen. Null when there was none."
+          }
+        }
+      },
+      "SavePropertySearchBody": {
+        "type": "object",
+        "required": [
+          "search"
+        ],
+        "properties": {
+          "search": {
+            "$ref": "#/components/schemas/PropertySearchDto"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of the search on the screen. Null when there was none."
           }
         }
       },
@@ -64680,6 +70690,35 @@
             "description": "A whole CPF, CNPJ or WhatsApp."
           }
         }
+      },
+      "SearchPurposeDto": {
+        "type": "string",
+        "enum": [
+          "sale",
+          "rent"
+        ]
+      },
+      "SearchedCategoryDto": {
+        "type": "string",
+        "enum": [
+          "apartment",
+          "studio",
+          "flat",
+          "loft",
+          "penthouse",
+          "house",
+          "townhouse",
+          "condominium_house",
+          "office",
+          "store",
+          "floor_slab",
+          "commercial_point",
+          "lot",
+          "land",
+          "smallholding",
+          "country_place",
+          "farm"
+        ]
       },
       "SecondStepDto": {
         "type": "object",
@@ -64926,6 +70965,158 @@
           }
         }
       },
+      "SentAddressRequestDto": {
+        "type": "object",
+        "description": "What the asker reads. Why it ended only when it is a restore or the date",
+        "required": [
+          "id",
+          "code",
+          "reason",
+          "status",
+          "asked_at",
+          "expires_at",
+          "opened_on",
+          "version"
+        ],
+        "properties": {
+          "answered_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "asked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "can_ask_again_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "After a refusal."
+          },
+          "captor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueBrokerDto",
+                "description": "Null exactly when `offer_id` is null."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "captor_whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "E.164. Only while it is released."
+          },
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "end_cause": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SentRequestEndCauseDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null: the account does not see this offer now. It does not say why."
+          },
+          "opened_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The days that the address was opened, as 2026-12-27."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/AddressRequestReasonDto"
+          },
+          "released_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day that it opens."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AddressRequestStatusDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SentAddressRequestPageResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentAddressRequestDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "SentAddressRequestResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SentAddressRequestDto"
+          }
+        }
+      },
+      "SentRequestEndCauseDto": {
+        "type": "string",
+        "description": "The only two that the asker reads.",
+        "enum": [
+          "restore",
+          "date"
+        ]
+      },
       "ServiceAreaBody": {
         "type": "object",
         "required": [
@@ -65016,6 +71207,25 @@
           }
         }
       },
+      "SetAccountBalanceBody": {
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "SetChargeActiveBody": {
         "type": "object",
         "required": [
@@ -65082,6 +71292,30 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SetPropertyReferralValidityBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "is_valid"
+        ],
+        "properties": {
+          "is_valid": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required to mark as not valid.",
+            "maxLength": 500
           },
           "version": {
             "type": "integer",
@@ -65593,7 +71827,7 @@
       },
       "SimilarEntryDto": {
         "type": "object",
-        "description": "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
+        "description": "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count. account_move is no entry either: money between two accounts of the book, with the name of the other account in description",
         "required": [
           "id",
           "date",
@@ -65628,7 +71862,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/EntryStatusDto",
-            "description": "settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice is always settled."
+            "description": "settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice or a movement is always settled."
           }
         }
       },
@@ -65683,6 +71917,7 @@
           "invoice",
           "charge",
           "loan",
+          "account_move",
           "other"
         ]
       },
@@ -67828,7 +74063,7 @@
       },
       "StatementLineDto": {
         "type": "object",
-        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same",
+        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, the payment of an invoice or the movement between two accounts that looks the same",
         "required": [
           "number",
           "description",
@@ -67947,6 +74182,22 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "StoredPropertySearchDto": {
+        "type": "object",
+        "required": [
+          "version",
+          "search"
+        ],
+        "properties": {
+          "search": {
+            "$ref": "#/components/schemas/PropertySearchDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

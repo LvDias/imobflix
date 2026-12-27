@@ -26,18 +26,19 @@ import {
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { ApiError } from "@/lib/api/client";
 import { useContactWrites } from "../api/use-contacts";
-import { useReferralWrites, type Referral } from "../api/use-referral";
+import { useReferralWrites, type Referral, type Referred } from "../api/use-referral";
 import { referralSchema, type Customer } from "../schemas/referral";
+import { ofWhat } from "./referral-reason-form";
 
 export function ReferralForm({
-  contactId,
+  referred,
   referral,
   registered,
   onRegistered,
   onSaved,
   onReload,
 }: {
-  contactId: string;
+  referred: Referred;
   referral: Referral | undefined;
   registered: Customer | null;
   onRegistered: (customer: Customer) => void;
@@ -45,18 +46,18 @@ export function ReferralForm({
   onReload: () => Promise<unknown>;
 }) {
   const { create } = useContactWrites();
-  const { save, reload } = useReferralWrites(contactId);
+  const { save, reload } = useReferralWrites(referred);
   const formRef = useRef<HTMLFormElement>(null);
   const confirmedNew = useRef(false);
   const afterRedraw = useAfterRedraw();
   const [failure, setFailure] = useState<{ error: Error; unconfirmed?: string }>();
-  const saidLate = useLateFailure(undefined, { recordId: contactId });
+  const saidLate = useLateFailure(undefined, { recordId: referred.id });
   const rereadAfter = useRereadAfterDoubt(reload);
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const noOwnership = useOwnershipStart();
   const before = referral?.referrer;
   const isChange = (contact: Customer | null) => Boolean(before) && (!contact || contact.id !== before?.id);
-  const schema = referralSchema(contactId, isChange);
+  const schema = referralSchema(referred.id, isChange);
   const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -159,7 +160,7 @@ export function ReferralForm({
             <ContactSearch
               ref={ref}
               search={searchContacts}
-              participantIds={[contactId]}
+              participantIds={[referred.id]}
               participantText="É este cliente"
               error={errors.contact?.message}
               onPick={({ id, name }) => {
@@ -215,7 +216,7 @@ export function ReferralForm({
       {changes && (
         <FormField
           label="Motivo da troca"
-          help={`Hoje quem indicou é ${before?.name}. O histórico do cliente guarda quem trocou e quando, sem os nomes.`}
+          help={`Hoje quem indicou é ${before?.name}. O histórico do ${ofWhat[referred.kind]} guarda quem trocou e quando, sem os nomes.`}
           error={errors.reason?.message}
         >
           {(field) => <Textarea {...field} {...register("reason")} />}

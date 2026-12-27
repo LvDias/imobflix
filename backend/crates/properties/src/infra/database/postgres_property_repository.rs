@@ -7,6 +7,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::captor_notice::{Told, tell_captor};
+use super::catalogue_epoch;
 use super::ownership;
 use super::postgres_rental_repository::has_rental_in_force;
 use super::postgres_side_request_repository::cancel_open;
@@ -17,7 +18,7 @@ use super::write_door::{WriteDoor, lock_in_agency, lock_property};
 use crate::application::repositories::traits::{
     AddressMatch, ArrivalToReview, AuthorizationFilter, CapturedProperty, HistoryEvent,
     HistoryLine, PricedLine, PropertyAddress, PropertyChange, PropertyFilter, PropertyGroup,
-    PropertyRepository, PropertySort, RemovedProperty, StatePlaces, StoredProperty,
+    PropertyRepository, PropertySort, ReferralReason, RemovedProperty, StatePlaces, StoredProperty,
 };
 use crate::application::scope::{Scope, SeenBy, Writer};
 use crate::enterprise::entities::{
@@ -33,10 +34,10 @@ const PRICE: &str = "CASE WHEN $3::text = 'rent' THEN p.rent_cents ELSE p.sale_p
 const AREA: &str = "coalesce(p.private_area, p.total_area * \
      CASE WHEN p.category IN ('smallholding', 'country_place', 'farm') THEN 10000 ELSE 1 END)";
 const HISTORY: &str = "SELECT id, kind, from_status, to_status, sections, NULL::text AS price_kind, \
-     NULL::bigint AS from_cents, NULL::bigint AS to_cents, changed_by_member_id, changed_at \
-     FROM properties.history WHERE workspace_id = $1 AND property_id = $2 \
+     NULL::bigint AS from_cents, NULL::bigint AS to_cents, changed_by_member_id, changed_at, \
+     referral_reason, referrer_ids FROM properties.history WHERE workspace_id = $1 AND property_id = $2 \
      UNION ALL SELECT id, 'price_changed', NULL, NULL, '{}'::text[], kind, from_cents, to_cents, \
-     changed_by_member_id, changed_at \
+     changed_by_member_id, changed_at, NULL, NULL \
      FROM properties.price_changes WHERE workspace_id = $1 AND property_id = $2";
 
 pub struct PostgresPropertyRepository {
@@ -85,6 +86,8 @@ struct HistoryRow {
     to_cents: Option<i64>,
     changed_by_member_id: Option<Uuid>,
     changed_at: OffsetDateTime,
+    referral_reason: Option<String>,
+    referrer_ids: Option<Vec<Uuid>>,
 }
 
 impl HistoryRow {
@@ -292,14 +295,21 @@ const OF_ANOTHER: [&str; 5] = [
     "o.unit",
 ];
 
+/// Whether `o`, of the same account, may be the same property as `p`.
+pub(super) fn may_be_the_same() -> String {
+    format!(
+        "(o.registry_number_hash = p.registry_number_hash OR o.zip_code = p.zip_code AND {})",
+        same_address(OF_ANOTHER)
+    )
+}
+
 /// Another property `o` that may be the same as `p`, among the seen ones, whose reach is `${first}`.
 fn repeated(first: usize) -> String {
     format!(
         "FROM properties.properties o WHERE o.workspace_id = p.workspace_id \
-         AND o.deleted_at IS NULL AND o.id <> p.id AND ({}) \
-         AND (o.registry_number_hash = p.registry_number_hash OR o.zip_code = p.zip_code AND {})",
+         AND o.deleted_at IS NULL AND o.id <> p.id AND ({}) AND {}",
         seen_by("o", first),
-        same_address(OF_ANOTHER)
+        may_be_the_same()
     )
 }
 
@@ -563,10 +573,11 @@ impl PropertyRepository for PostgresPropertyRepository {
         if change.kind == HistoryKind::Removed {
             let member_id = Some(change.member_id);
             cancel_open(&mut tx, after.workspace_id, &[after.id], member_id).await?;
-            site_listing_copy::erase(&mut tx, after.workspace_id, &[after.id]).await?;
+            site_listing_copy::remove(&mut tx, after.workspace_id, after.id).await?;
         }
         site_listing_copy::refresh(&mut tx, after.workspace_id, after.id).await?;
         let (before, after) = (&change.before, &change.after);
+        catalogue_epoch::raise_moved(&mut tx, before, after).await?;
         record_event(&mut tx, change.kind, before, after, change.member_id).await?;
         let prices = before.data().price_changes(after.data());
         let sections = before.data().changed_sections(after.data());
@@ -920,11 +931,13 @@ impl PropertyRepository for PostgresPropertyRepository {
         page: PageRequest,
     ) -> Result<(Vec<HistoryLine>, u64), UseCaseError> {
         let (rows, total) = self.history_rows(workspace_id, id, "", page).await?;
-        let lines = rows.iter().map(|row| {
+        let lines = rows.into_iter().map(|row| {
+            let reason = row.referral_reason.clone().zip(row.referrer_ids.clone());
             Ok(HistoryLine {
                 event: row.event()?,
                 changed_by_member_id: row.changed_by_member_id,
                 changed_at: row.changed_at,
+                reason: reason.map(|(text, referrer_ids)| ReferralReason { text, referrer_ids }),
             })
         });
         Ok((lines.collect::<Result<_, UseCaseError>>()?, total))

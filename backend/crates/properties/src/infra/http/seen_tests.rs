@@ -77,7 +77,7 @@ fn writes() -> Vec<String> {
         let reads = method == "GET" || is_read;
         !reads && OPEN_TO_AGENCIES.contains(&(method, path))
     });
-    assert_eq!(routes.len(), 33);
+    assert_eq!(routes.len(), 38);
     routes
 }
 
@@ -120,13 +120,17 @@ pub(super) async fn both_waiting<T>(
 impl Hidden {
     async fn new(pool: &PgPool) -> Self {
         let scene = Scene::new(pool).await;
-        let open = routes(&scene.api.context).merge(rental_month::router(&scene.api.context));
+        let context = &scene.api.context;
+        let open = routes(context)
+            .merge(rental_month::router(context))
+            .merge(ad_text::router(context));
         let month = in_days(0)[..7].to_string();
         let mut hidden = Self {
             open,
             ids: HashMap::from([
                 ("id", scene.flat.replace("/properties/", "")),
                 ("month", month.clone()),
+                ("channel", "portal".into()),
                 ("contact_id", scene.rui.to_string()),
             ]),
             scene,
@@ -179,10 +183,24 @@ impl Hidden {
         }
         hidden.ids.insert("request_id", Uuid::now_v7().to_string());
         let flat = hidden.id("id").parse().unwrap();
+        // Rui also owns it, which no route takes: here one person is enough for every list.
+        hidden.referred(flat, hidden.scene.rui).await;
         hidden
             .asked(flat, "agency", [Uuid::now_v7(), Uuid::now_v7()])
             .await;
         hidden
+    }
+
+    /// The only referral there is, valid and in its first version.
+    async fn referred(&self, property: Uuid, referrer: Uuid) {
+        let pool = &self.scene.api.pool;
+        let gone = sqlx::query("DELETE FROM properties.referrals");
+        gone.execute(pool).await.unwrap();
+        let referred = "INSERT INTO properties.referrals (workspace_id, property_id, referrer_id, \
+                        recorded_at, recorded_by_member_id) VALUES ($1, $2, $3, now(), $3)";
+        let referred = sqlx::query(referred).bind(self.scene.owner.workspace_id());
+        let referred = referred.bind(property).bind(referrer);
+        referred.execute(pool).await.unwrap();
     }
 
     /// The only request there is, open, by the second of the two.
@@ -338,7 +356,8 @@ impl Hidden {
             | ("POST", "/photos/{photo_id}/preparation")
             | ("DELETE", "/photos/{photo_id}" | "/documents/{document_id}")
             | ("DELETE", "/rentals/{rental_id}/files/{file_id}") => only(""),
-            ("DELETE", "" | "/rentals/{rental_id}" | "/rentals/{rental_id}/ending")
+            ("DELETE", "" | "/ad-texts/{channel}")
+            | ("DELETE", "/rentals/{rental_id}" | "/rentals/{rental_id}/ending")
             | ("DELETE", "/rentals/{rental_id}/adjustments/{adjustment_id}")
             | ("POST", "/rentals/{rental_id}/renewal-dismissal") => only("?version=1"),
             ("DELETE", "/rentals/{rental_id}/months/{month}/dismissal")
@@ -351,8 +370,16 @@ impl Hidden {
             ("POST", SIDE) => with(json!({ "belongs_to": "agency" })),
             ("POST", path) if path.starts_with(SIDE) => only(""),
             ("PUT", "/owners") => with(json!({ "version": 1, "contact_ids": [scene.rui] })),
+            ("PUT", "/referral") => with(json!({ "referrer_id": key, "version": 1 })),
+            ("POST", "/referral/remove") => with(json!({ "version": 1, "reason": "Engano" })),
+            ("PUT", "/referral/validity") => {
+                with(json!({ "version": 1, "is_valid": false, "reason": "Engano" }))
+            }
             ("PUT", "/registry-number") => {
                 with(json!({ "version": 1, "registry_number": "54321" }))
+            }
+            ("PUT", "/ad-texts/{channel}") => {
+                with(json!({ "version": 0, "source_hash": "0".repeat(64), "text": "Inventado" }))
             }
             ("POST", "/photos") => sent(
                 &format!("?action_id={key}&batch_id={key}&place=1"),
@@ -428,10 +455,11 @@ impl Hidden {
     fn open_to_agencies(&mut self) {
         let context = PropertiesContext {
             agency_properties_enabled: true,
+            referrals_enabled: true,
             rental_fees_enabled: false,
             ..self.scene.api.context.clone()
         };
-        self.open = crate::router(&context);
+        self.open = crate::router(&context).merge(crate::ad_texts_router(&context));
     }
 
     async fn number(&self, sql: &'static str, id: &str) -> i64 {
@@ -482,6 +510,23 @@ impl Hidden {
                 let number = format!("5432{version}");
                 with(json!({ "version": version, "registry_number": number }))
             }
+            ("PUT", "/ad-texts/{channel}") => {
+                let read = "GET /properties/{id}/ad-texts";
+                let read = self.answer(who, read, only(""), Some(twin)).await.1;
+                let saved = "SELECT coalesce(max(version), 0) FROM properties.ad_texts \
+                             WHERE property_id = $1 AND body IS NOT NULL";
+                let saved = self.number(saved, &twin.to_string()).await;
+                with(json!({ "version": saved, "text": key,
+                    "source_hash": read["data"]["source_hash"] }))
+            }
+            ("DELETE", "/ad-texts/{channel}") => {
+                let saved = "INSERT INTO properties.ad_texts (workspace_id, property_id, channel, body, source_hash, version) \
+                             SELECT workspace_id, id, 'portal', 'Inventado', repeat('0', 64), 1 \
+                             FROM properties.properties WHERE id = $1 \
+                             ON CONFLICT (property_id, channel) DO UPDATE SET body = excluded.body RETURNING version";
+                let saved = self.number(saved, &twin.to_string()).await;
+                only(&format!("?version={saved}"))
+            }
             ("DELETE", "") => only(&format!("?version={version}")),
             ("POST", "/restoration") => {
                 let removed = "UPDATE properties.properties SET deleted_at = now(), \
@@ -501,6 +546,19 @@ impl Hidden {
             ("PUT", "/owners") => {
                 let owners = [self.scene.rui, self.scene.lia];
                 with(json!({ "version": version, "contact_ids": owners }))
+            }
+            (_, path) if path.starts_with(REFERRAL) => {
+                let account = self.scene.owner.workspace_id();
+                let owners = &self.scene.api.owners;
+                let [ivo, eva] =
+                    ["Ivo Inventado", "Eva Inventada"].map(|name| owners.add(account, name));
+                self.referred(twin, ivo).await;
+                match path {
+                    REFERRAL => {
+                        with(json!({ "referrer_id": eva, "version": 1, "reason": "Engano" }))
+                    }
+                    _ => self.sample(route),
+                }
             }
             ("POST", "/authorizations") => self.sample(route),
             ("POST", "/rentals") => {
@@ -625,6 +683,7 @@ impl Hidden {
         let rows = [
             "properties",
             "owners",
+            "referrals",
             "photos",
             "documents",
             "authorizations",
@@ -637,6 +696,7 @@ impl Hidden {
             "rental_month_records",
             "history",
             "side_requests",
+            "ad_texts",
         ]
         .map(|table| {
             format!("(SELECT string_agg(t::text, ' ' ORDER BY t::text) FROM properties.{table} t)")
@@ -698,6 +758,7 @@ const WITHOUT_TOTAL: [&str; 4] = [
     "POST /properties/matches/registry-number",
 ];
 
+const REFERRAL: &str = "/referral";
 const BROKER: [&str; 4] = [READ, WRITE, READ_DOCUMENTS, "customer:read"];
 
 #[sqlx::test(migrations = false)]
@@ -995,7 +1056,9 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
             agency_properties_enabled,
             ..hidden.scene.api.context.clone()
         };
-        hidden.open = crate::router(&context).merge(crate::rental_months_router(&context));
+        hidden.open = crate::router(&context)
+            .merge(crate::rental_months_router(&context))
+            .merge(crate::ad_texts_router(&context));
         let before = hidden.trace().await;
         // The ones that write have the next tests, and the registration has its own.
         let mut writes = if agency_properties_enabled {
@@ -1112,8 +1175,9 @@ async fn a_property_whose_broker_leaves_meanwhile_is_written_by_nobody(pool: PgP
             // captor to another person, and only those leave.
             let is_of_manager = ASKS_TO_MANAGE.contains(&route.as_str());
             let is_captor = who.user_id() == captor.user_id();
-            // Nor does who manages choose the owners of one of the captor.
-            let is_of_captor = route == "PUT /properties/{id}/owners" && !is_captor;
+            // Nor does who manages choose the owners of one of the captor, or say who referred it.
+            let is_of_captor =
+                (route.ends_with("/owners") || route.contains(REFERRAL)) && !is_captor;
             if route == CAPTOR || (is_of_manager && is_captor) || is_of_captor {
                 hidden.belongs("captor", captor_id).await;
                 let (sent, to) = hidden.valid(&route, twin, who).await;
@@ -1266,6 +1330,7 @@ async fn a_file_already_sent_leaves_the_storage_when_the_captor_changed(pool: Pg
     let twin = hidden.twin().await;
     let context = PropertiesContext {
         agency_properties_enabled: true,
+        referrals_enabled: true,
         rental_fees_enabled: false,
         storage: Arc::new(GivesMeanwhile {
             storage: hidden.scene.api.context.storage.clone(),
@@ -1309,6 +1374,11 @@ async fn who_captures_reads_the_people_of_others_by_name_and_never_by_id(pool: P
     for is_seen in [true, false] {
         let reference = (!is_seen).then(|| hidden.scene.api.owners.hide(rui));
         let owners = read("GET /properties/{id}/owners").await;
+        // Whoever does not see who referred learns only that there is a referral.
+        let referral = read("GET /properties/{id}/referral").await;
+        let referrer = &referral["details"]["referrer"]["id"];
+        assert_eq!(*referrer, json!(is_seen.then_some(rui)), "{referral}");
+        assert_eq!(referral["details"].is_null(), !is_seen);
         let authorizations = read("GET /properties/{id}/authorizations").await;
         let rentals = read("GET /properties/{id}/rentals").await;
         let whatsapp = "+5562900000001";
@@ -1332,7 +1402,7 @@ async fn who_captures_reads_the_people_of_others_by_name_and_never_by_id(pool: P
             assert_eq!(has_id, is_seen, "{answer}");
         }
     }
-    for list in ["of-owner", "rentals-of"] {
+    for list in ["of-owner", "referred-by", "rentals-of"] {
         let of = async |id: Uuid| {
             let route = format!("GET /properties/{list}/{id}");
             hidden.answer(&captor, &route, only(""), None).await
@@ -1728,6 +1798,9 @@ fn told(route: &str) -> Option<(&'static str, Vec<&'static str>)> {
     match (method, path) {
         // Only the captor does these in an own property.
         ("DELETE", "") | ("POST", "/restoration") | ("PUT", "/captor" | "/owners") => None,
+        (_, path) if path.starts_with(REFERRAL) => None,
+        // The text is to announce elsewhere and changes no data of the property. The audit says who wrote it.
+        (_, path) if path.starts_with("/ad-texts") => None,
         // Whoever does not ask answers, and both read the request in the property.
         ("POST", path) if path.starts_with(SIDE) => None,
         // It changes no data of the rental.

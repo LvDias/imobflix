@@ -6,10 +6,11 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { staleVersion } from "@/components/shared/messages";
+import { photosLast } from "@/components/shared/listing-copy/use-seen-photos";
 import { flat } from "@/features/properties/shared/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
-import { photosLast, useMySite } from "../api/use-my-site";
+import { useMySite } from "../api/use-my-site";
 import { ListingsSection } from "./listings-section";
 import { draft, listing, page, refuse, renderPanel, serveSite, takenOff } from "./test-support";
 

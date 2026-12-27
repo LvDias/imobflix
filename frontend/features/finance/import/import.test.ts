@@ -73,6 +73,11 @@ describe("lines", () => {
     expect(detailOf(line(1, { situation: "similar", similar: { ...similar, kind: "invoice", description: "Cartão Azul" } }))).toBe(
       "Parece o pagamento da fatura de Cartão Azul, já registrado em 09/12/2026. Se for, não importe esta linha.",
     );
+    const moved = line(1, { situation: "similar", similar: { ...similar, kind: "account_move", description: "Poupança" } });
+    expect(detailOf(moved)).toBe(
+      "Parece a movimentação com a conta Poupança, já registrada em 09/12/2026. Se for, não importe esta linha.",
+    );
+    expect(rowsOf([moved], noChoices, catalog)[0]).toMatchObject({ selectable: true, asks: false, ticked: false });
     for (const kind of ["charge", "loan"] as const) {
       expect(detailOf(line(1, { situation: "similar", similar: { ...similar, kind } }))).toBe(
         "Parece Aluguel, já registrada em 09/12/2026. Se for, não importe esta linha.",

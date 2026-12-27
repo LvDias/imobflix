@@ -7,6 +7,7 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::super::catalogue_epoch;
 use crate::enterprise::entities::property_code;
 
 /// The properties that the person `$2` owns, and whether somebody else does too.
@@ -274,13 +275,15 @@ pub async fn erase_signer(
     contact_id: Uuid,
     emptied: &[Uuid],
 ) -> Result<(Vec<Uuid>, Vec<String>), UseCaseError> {
-    let alone: Vec<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
-        "WITH {GIVEN} SELECT id FROM given WHERE NOT is_shared"
+    let alone: Vec<(Uuid, Uuid)> = sqlx::query_as(AssertSqlSafe(format!(
+        "WITH {GIVEN} SELECT id, property_id FROM given WHERE NOT is_shared"
     )))
     .bind(workspace_id)
     .bind(contact_id)
     .fetch_all(&mut *conn)
     .await?;
+    let (alone, property_ids): (Vec<Uuid>, Vec<Uuid>) = alone.into_iter().unzip();
+    catalogue_epoch::raise_replaced(conn, workspace_id, &property_ids).await?;
     let given: Vec<Uuid> = sqlx::query_scalar(
         "WITH gone AS (DELETE FROM properties.authorization_signers \
          WHERE workspace_id = $1 AND contact_id = $2 RETURNING authorization_id) \
@@ -308,6 +311,7 @@ pub async fn erase_signer(
     .bind(&alone)
     .fetch_all(&mut *conn)
     .await?;
+    catalogue_epoch::raise_replaced(conn, workspace_id, &property_ids).await?;
     // The name may have the one of who left.
     sqlx::query(
         "UPDATE properties.authorizations SET version = version + 1, \

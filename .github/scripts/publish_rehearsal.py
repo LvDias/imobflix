@@ -48,12 +48,14 @@ MUST_HAVE_ROWS = {
     "customers.deal_checklist_items", "customers.activities", "customers.follow_ups", "finance.books", "finance.accounts",
     "finance.categories", "finance.entries", "finance.transfers", "finance.commissions",
 }
-# The answer leaves out the last three while they are off.
+# The answer leaves out the last seven while they are off.
 SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled",
-            "rental_fees_enabled", "contract_templates_enabled", "proposals_enabled", "visits_enabled", "site_enabled")
+            "rental_fees_enabled", "contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled", "site_enabled",
+            "catalogue_enabled", "ad_texts_enabled", "property_match_enabled")
 # These come on by themselves, and the second ones only where Imóveis is on.
-ON_ALONE = ("contract_templates_enabled", "proposals_enabled", "visits_enabled")
-ON_WITH_PROPERTIES = ("properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled", "rental_fees_enabled")
+ON_ALONE = ("contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled")
+ON_WITH_PROPERTIES = ("properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled", "rental_fees_enabled",
+                      "ad_texts_enabled", "property_match_enabled")
 
 
 def use_version(folder, image):
@@ -314,6 +316,10 @@ def turn_properties_on_and_off(ana, people, tables):
     expect(opens, [True], "Ana registers a property of Rui, and every version of its photo opens")
     agency = [people[name].call("GET", "/properties")[0] for name in ("Dora", "Caio")]
     expect(agency, [404, 404], "an agency still has no properties")
+    expect(ana.call("GET", f"{house}/referral")[0], 404, "nobody says who referred a property")
+    # Each one answers with its own switch on: it is off, and not missing.
+    off = (f"{house}/ad-texts", f"{house}/matching-contacts", f"/contacts/{rui}/property-search", f"/contacts/{rui}/matching-properties")
+    expect([ana.call("GET", page)[0] for page in off], [404] * 4, "the texts of the ad and what a customer looks for are off")
 
     print("\n=== Properties off again", flush=True)
     turn_everything_off()
@@ -385,7 +391,7 @@ def main():
         expect_same_pages(name, person, before[name])
     expect(rehearsal.digest(ana.ok("POST", file)["url"]), content, "the file of the customer still opens, the same")
     for page in ("/properties", "/properties/side-requests", "/properties/rental-months", "/developments", "/finance/rental-fees",
-                 "/site/templates", "/platform/entry"):
+                 "/site/templates", "/platform/entry", "/catalogue/participation", "/catalogue/offers"):
         expect([person.call("GET", page)[0] for person in people.values()], [404] * 3, f"{page} is off for everybody")
     status, answer = caio.call("POST", "/member-departures/start", {"version": "0", "current_password": caio.password})
     expect((status, answer["error"]["code"], caio.call("GET", "/contacts")[0]), (409, "refused", 200), "nobody leaves an agency")

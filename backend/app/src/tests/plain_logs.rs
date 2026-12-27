@@ -1,6 +1,7 @@
 use std::io;
 use std::sync::LazyLock;
 
+use ::catalogue::{CatalogueSwitches, Creci};
 use ::sites::{SiteAccounts, SiteSwitches};
 use shared_kernel::{AUDIT_RECORDED, PROPERTY_CAPTOR_TOLD};
 use tracing::Dispatch;
@@ -176,6 +177,11 @@ async fn the_start_says_what_counts_and_nothing_secret() {
             accounts: SiteAccounts::Only([Uuid::now_v7()].into()),
             is_indexed: true,
         };
+        let catalogue = CatalogueSwitches {
+            is_enabled: true,
+            accounts: [(Uuid::now_v7(), Creci::parse("GO-98765").unwrap())].into(),
+            ..CatalogueSwitches::default()
+        };
         let (_, logs) = logs_of(async {
             settings::log(
                 &auth,
@@ -185,6 +191,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 &roomy(),
                 has_chat,
                 &sites,
+                &catalogue,
                 &settings::Server::default(),
             )
         })
@@ -213,6 +220,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         properties_enabled: false,
         contract_templates_enabled: false,
         agency_properties_enabled: true,
+        account_balances_enabled: false,
         creci_review: None,
         ..config()
     };
@@ -266,16 +274,20 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"developments="off""#,
                 r#"development_units="off""#,
                 r#"rental_months="off""#,
+                r#"ad_texts="off""#,
                 r#"rental_fees="off""#,
                 r#"agency_properties="off""#,
                 r#"contract_templates="off""#,
                 r#"departure_packages="off""#,
                 r#"referrals="on""#,
                 r#"visits="off""#,
+                r#"account_balances="off""#,
+                r#"property_match="off""#,
                 r#"proposals="off""#,
                 "owner_notices_kept_days=all",
                 r#"chat="off""#,
                 r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off" creci_review="off""#,
+                r#"catalogue="off" catalogue_accounts=1"#,
             ],
         ),
         (
@@ -287,15 +299,19 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"developments="on""#,
                 r#"development_units="on""#,
                 r#"rental_months="on""#,
+                r#"ad_texts="on""#,
                 r#"rental_fees="on""#,
                 r#"contract_templates="on""#,
                 r#"departure_packages="on""#,
                 r#"referrals="off""#,
                 r#"visits="on""#,
+                r#"account_balances="on""#,
+                r#"property_match="on""#,
                 r#"proposals="on""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",
                 r#"broker_sites="on" broker_sites_accounts=1 broker_sites_indexed="on""#,
+                r#"catalogue="after its first round" catalogue_accounts=1"#,
                 "owner_notices_kept_days=all",
             ],
         ),
@@ -359,6 +375,7 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_came(pool: 
                 &roomy(),
                 false,
                 &SiteSwitches::default(),
+                &CatalogueSwitches::default(),
                 &server,
             )
         })

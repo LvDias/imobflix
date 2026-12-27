@@ -38,7 +38,7 @@ export function EventCard({
   // Takes the focus when this one is gone, or in another day.
   landingRef: React.RefObject<HTMLElement | null>;
 }) {
-  const className = cn(cardClass, !isTall && "md:h-7");
+  const className = cn(cardClass, !isTall && "md:h-6");
   if (event.kind === "birthday") {
     const { id, name, birthday_on } = event.birthday;
     const text = `Aniversário: ${name}`;

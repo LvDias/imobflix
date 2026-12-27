@@ -27,7 +27,9 @@ BEGIN
         RAISE EXCEPTION 'nothing changed: the account is % suspended',
             CASE WHEN was_suspended THEN 'already' ELSE 'not' END;
     END IF;
-    UPDATE auth.workspaces SET updated_at = now(), suspended_at = CASE WHEN request.step = 'suspend' THEN now() END
+    -- The number ends the addresses of the catalogue released to the account and by it, also after the suspension is lifted.
+    UPDATE auth.workspaces SET updated_at = now(), suspended_at = CASE WHEN request.step = 'suspend' THEN now() END,
+           access_epoch = access_epoch + CASE WHEN request.step = 'suspend' THEN 1 ELSE 0 END
      WHERE id = request.account;
 END $$;
 

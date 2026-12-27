@@ -249,6 +249,24 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             json!({ "referrer_id": own }),
         ),
         (
+            "GET",
+            "/api/contacts/{id}/property-search",
+            at("/api/contacts/{id}/property-search", contact),
+            none.clone(),
+        ),
+        (
+            "PUT",
+            "/api/contacts/{id}/property-search",
+            at("/api/contacts/{id}/property-search", contact),
+            json!({ "search": { "districts": [], "categories": [], "bedrooms_from": 1 } }),
+        ),
+        (
+            "GET",
+            "/api/contacts/{id}/matching-properties",
+            at("/api/contacts/{id}/matching-properties", contact),
+            none.clone(),
+        ),
+        (
             "POST",
             "/api/contacts/{id}/referral/remove",
             at("/api/contacts/{id}/referral/remove", contact),
@@ -782,7 +800,9 @@ fn customer_routes() -> BTreeSet<String> {
 #[sqlx::test(migrations = false)]
 async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool) {
     let app = app_role_pool(&pool).await;
+    // Without properties in the agency, what a customer looks for would answer 404 to everybody.
     let config = AuthConfig {
+        agency_properties_enabled: true,
         proposals_enabled: true,
         ..auth_config()
     };
@@ -836,6 +856,11 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
             status != 200 || !is_same || ["/api/stages", "/api/lead-forms"].contains(&route),
             "{route} proves nothing"
         );
+    }
+    for path in ["property-search", "matching-properties"] {
+        let uri = format!("/api/contacts/{}/{path}", hidden.contact);
+        let (status, answer) = get_as(&router, &of_bia, &uri).await;
+        assert_eq!(status, 200, "{path} proves nothing: {answer}");
     }
     let me = member_of(&pool, &caio).await;
     let stage = &stages["data"][0]["id"];
@@ -921,6 +946,8 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
 
     covered.extend(ABOUT_NO_CUSTOMER.map(String::from));
     covered.extend(OF_A_DEPARTURE.map(String::from));
+    // Proved in property_match.rs, where the agency has properties.
+    covered.insert("GET /api/properties/{id}/matching-contacts".into());
     let routes = customer_routes();
     assert!(routes.len() > 50, "{}", routes.len());
     assert_eq!(
@@ -968,7 +995,8 @@ async fn snapshot(pool: &PgPool) -> String {
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.deal_checklist_items t), \
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.contact_documents t), \
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.leads t), \
-         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.ownership_requests t))",
+         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.ownership_requests t), \
+         (SELECT string_agg(t::text, ' ' ORDER BY contact_id) FROM customers.property_searches t))",
     )
     .fetch_one(pool)
     .await
@@ -1044,6 +1072,7 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
                 shown["data"] != json!([])
                     || route.ends_with("/consents")
                     || route.ends_with("/referrals-made")
+                    || route.ends_with("/matching-properties")
                     || uri.contains("?deal_id="),
                 "{role} {route} is empty"
             );

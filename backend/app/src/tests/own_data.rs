@@ -7,17 +7,17 @@ use super::*;
 
 const URI: &str = "/api/me/data-copy";
 
-struct Copy {
+pub(super) struct Copy {
     headers: HeaderMap,
     files: Vec<(String, Vec<u8>)>,
 }
 
 impl Copy {
-    fn json(&self) -> Value {
+    pub(super) fn json(&self) -> Value {
         serde_json::from_slice(&self.files[1].1).unwrap()
     }
 
-    fn everything(&self) -> String {
+    pub(super) fn everything(&self) -> String {
         let texts = self.files.iter().map(|(name, bytes)| {
             let text = String::from_utf8_lossy(bytes);
             format!("{name}\n{text}")
@@ -26,7 +26,7 @@ impl Copy {
     }
 }
 
-async fn download(router: &Router, session: &str) -> Copy {
+pub(super) async fn download(router: &Router, session: &str) -> Copy {
     let request = Request::post(URI)
         .header(header::COOKIE, session)
         .header(header::CONTENT_TYPE, "application/json")
@@ -369,7 +369,7 @@ async fn every_role_and_who_has_no_account_download_only_their_own(pool: PgPool)
 /// Columns outside `auth` that name a person. Only the dashboards go in the file: the others are data of an account,
 /// or, in `assistant`, of the chat: neither the conversations nor the acceptance of its text go.
 /// `customers.departure*`: the person reads them in /departures; to be decided with the lawyer before departures are turned on.
-const NAMES_A_PERSON: [&str; 22] = [
+const NAMES_A_PERSON: [&str; 23] = [
     "assistant.account_choices.member_id",
     "assistant.conversations.member_id",
     "assistant.model_calls.user_id",
@@ -386,6 +386,7 @@ const NAMES_A_PERSON: [&str; 22] = [
     "customers.erasure_requests.requested_by_user_id",
     "customers.follow_ups.action_user_id",
     "customers.owner_notices.removed_user_ids",
+    "customers.property_searches.recorded_by_user_id",
     "customers.referrals.recorded_by_user_id",
     "dashboards.dashboards.member_id",
     "finance.actions.user_id",

@@ -18,7 +18,6 @@ export const accents: Record<Accent, { name: string; color: string }> = {
   pink: { name: "Rosa", color: "var(--label-pink)" },
 };
 
-export const photoLate = "Quem já abriu o site pode ver a foto por até 1 hora.";
 export const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export function purposesText({ listings: { shown_for_rent: rent, shown_for_sale: sale } }: MySite) {

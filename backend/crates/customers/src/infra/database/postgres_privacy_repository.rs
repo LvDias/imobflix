@@ -28,7 +28,7 @@ use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
 use super::{
     closing_owners, contacts, data_facts, deals, leads, ownership_requests,
-    postgres_erasure_request_repository, referrals,
+    postgres_erasure_request_repository, property_searches, referrals,
 };
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, ErasureAudit, Exported,
@@ -322,6 +322,8 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await
         .map_err(contacts::document_taken)?;
         referrals::merge(&mut tx, workspace_id, author_id, kept_id, removed_id).await?;
+        property_searches::merge(&mut tx, workspace_id, author_id, kept_id, removed_id, now)
+            .await?;
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
         let pair = [kept_id, removed_id];
         let moved = self.properties.move_owner(&mut tx, workspace_id, pair, now);
@@ -522,6 +524,8 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .fetch_all(&mut *tx)
         .await?;
 
+        let (property_referrals, property_referrals_made) =
+            referrals::of_properties(&mut tx, &*self.properties, scope, id).await?;
         let export = ContactExport {
             ownership_requests: ownership_requests::list_of(&mut tx, workspace_id, id).await?,
             erasure_requests: postgres_erasure_request_repository::list_of(
@@ -566,6 +570,11 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             deals: exported_deals,
             referral: referrals::received(&mut tx, scope, id).await?,
             referrals_made: referrals::made(&mut tx, scope, id).await?,
+            property_referrals,
+            property_referrals_made,
+            property_search: property_searches::find(&mut tx, workspace_id, id, false)
+                .await?
+                .map(|stored| stored.search),
             activities: activities
                 .into_iter()
                 .map(|row| Exported {

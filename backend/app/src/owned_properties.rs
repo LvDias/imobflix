@@ -3,13 +3,14 @@ use customers::{
     ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside,
     DealReservation, DealUnit, Departed, DepartedProperty, DepartureProperty, ErasedProperties,
     Exported, ExportedAuthorization, ExportedLandlordMonth, ExportedLandlordTerms,
-    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment,
-    ExportedRental, ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer,
-    ExportedTenantMonth, ExportedTenantReceipt, FileOutside, KeptOriginals, KeptPropertyFile,
-    KeptPropertyPhotos, LeftUnits, OwnedProperties, OwnedProperty, PendingRental, PersonRental,
-    PersonRentalFile, PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
-    PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyPackage, PropertyToCopy,
-    RentalLink, RentalsOnTheWay, StoredFile,
+    ExportedMadeReferral, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
+    ExportedPropertyReferral, ExportedRentAdjustment, ExportedRental, ExportedRentalFile,
+    ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt,
+    FileOutside, KeptOriginals, KeptPropertyFile, KeptPropertyPhotos, LeftUnits, OwnedProperties,
+    OwnedProperty, PendingRental, PersonRental, PersonRentalFile, PropertiesLeaving,
+    PropertiesOnTheWay, PropertiesPreview, PropertyArrival, PropertyAuthorizations, PropertyFile,
+    PropertyFileArriving, PropertyPackage, PropertyReferral, PropertyReferrals, PropertyToCopy,
+    ReferralState, RentalLink, RentalsOnTheWay, StoredFile,
 };
 use properties::PhotoSpace;
 use shared_kernel::{Actor, Encryption, UseCaseError};
@@ -732,6 +733,56 @@ impl OwnedProperties for PropertiesOfCustomers {
             },
         });
         Ok(exported.collect())
+    }
+
+    async fn export_referrals(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+        only_captor: Option<Uuid>,
+    ) -> Result<PropertyReferrals, UseCaseError> {
+        let received = properties::export_received(conn, workspace_id, contact_id, only_captor);
+        let received = received.await?.into_iter().map(|referral| {
+            let changes = referral.changes.into_iter();
+            let (changes, changed_referrers) = changes
+                .map(|change| (change.text, change.referrer_ids))
+                .unzip();
+            PropertyReferral {
+                referrer_id: referral.referrer_id,
+                changed_referrers,
+                export: ExportedPropertyReferral {
+                    property_code: referral.property_code,
+                    recorded_at: referral.recorded_at,
+                    note: referral.note,
+                    invalid_reason: referral.invalid_reason,
+                    changes,
+                },
+            }
+        });
+        let made = properties::export_sent(conn, workspace_id, contact_id, only_captor).await?;
+        let made = made.into_iter().map(|referral| ExportedMadeReferral {
+            recorded_at: referral.recorded_at,
+            state: match referral.state {
+                properties::ReferralState::InProgress => ReferralState::InProgress,
+                properties::ReferralState::Succeeded => ReferralState::Succeeded,
+                properties::ReferralState::NotAdvanced => ReferralState::NotAdvanced,
+                properties::ReferralState::Invalid => ReferralState::Invalid,
+            },
+        });
+        Ok(PropertyReferrals {
+            received: received.collect(),
+            made: made.collect(),
+        })
+    }
+
+    async fn erase_referrer(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<(), UseCaseError> {
+        properties::erase_referrer(conn, workspace_id, contact_id).await
     }
 
     async fn owns_any(

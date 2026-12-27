@@ -5,6 +5,7 @@ use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::ReferralReason;
 use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{PriceChange, Property};
 use crate::enterprise::value_objects::{
@@ -181,6 +182,8 @@ pub struct HistoryLine {
     /// None when it came from the erasure of the owner, and in what happened before the property arrived.
     pub changed_by_member_id: Option<Uuid>,
     pub changed_at: OffsetDateTime,
+    /// Only of a referral that changed or was removed.
+    pub reason: Option<ReferralReason>,
 }
 
 /// What to check in a property that came with its broker from an agency, which is never named.

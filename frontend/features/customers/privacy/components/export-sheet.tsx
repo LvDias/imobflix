@@ -95,7 +95,7 @@ function ExportForm({
   // The codes of the properties whose rental has a text that the file leaves out.
   const [unread, setUnread] = useState<string[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
-  const [wasReferred, setWasReferred] = useState(false);
+  const [referred, setReferred] = useState<string[]>([]);
   const [typed, setTyped] = useState<ReferralText[]>([]);
   // Waits for "Baixar mesmo assim", only here: closing the sheet or leaving the page lets go of it.
   const [waiting, setWaiting] = useState<Content>();
@@ -119,7 +119,10 @@ function ExportForm({
     setWaiting(undefined);
     setUnopenable(content.files_of_removed_deals);
     setHasRentals(!hasProperties && Boolean(content.rentals?.length));
-    setWasReferred(Boolean(content.referral));
+    setReferred([
+      ...(content.referral ? ["Esta pessoa"] : []),
+      ...(content.property_referrals?.some(({ recorded_at }) => recorded_at) ? ["Um imóvel desta pessoa"] : []),
+    ]);
     const rentals = content.rentals?.filter((rental) => rental.has_ending_reason || rental.has_adjustment_index) ?? [];
     const codesOf = (some: typeof rentals) => [...new Set(some.map(({ property_code }) => property_code))];
     setUnread(codesOf(rentals));
@@ -135,7 +138,7 @@ function ExportForm({
     setUnopenable(0);
     setUnread([]);
     setHasRentals(false);
-    setWasReferred(false);
+    setReferred([]);
     setTyped([]);
     try {
       const content = await exportContact(contactId, attempt.signal);
@@ -168,7 +171,7 @@ function ExportForm({
           <FormAlert>{failure}</FormAlert>
         </div>
       )}
-      {(unopenable > 0 || unread.length > 0 || hasRentals || wasReferred || typed.length > 0) && (
+      {(unopenable > 0 || unread.length > 0 || hasRentals || referred.length > 0 || typed.length > 0) && (
         <div key={waiting ? "before" : "after"} ref={focusOnMount} tabIndex={-1} className="space-y-3">
           {unopenable > 0 && (
             <Alert role="note">
@@ -187,15 +190,15 @@ function ExportForm({
               <AlertDescription className="text-foreground">{listsRentalFiles}</AlertDescription>
             </Alert>
           )}
-          {wasReferred && (
-            <Alert role="note">
+          {referred.map((who) => (
+            <Alert key={who} role="note">
               <TriangleAlert className="text-warning!" aria-hidden />
               <AlertDescription className="text-foreground">
-                Esta pessoa chegou por indicação. O arquivo diz que a conta sabe quem indicou, mas não traz o nome. Se ela
+                {who} chegou por indicação. O arquivo diz que a conta sabe quem indicou, mas não traz o nome. Se ela
                 perguntar quem foi, responda.
               </AlertDescription>
             </Alert>
-          )}
+          ))}
           {typed.length > 0 && <ReferralTexts texts={typed} />}
           {unread.length > 0 && (
             <Alert role="note">

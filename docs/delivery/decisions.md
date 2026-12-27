@@ -1338,6 +1338,16 @@ Decided by who wrote it, from the rules that already existed; the product owner 
 - **The category starts on "Pessoas"** and can be changed. The system says nothing about taxes: whether the broker owes them on the whole amount or on their own part is a question for an accountant.
 - **Look at it again** when the council answers, when somebody shares a sale among three, or when the share has to be passed on in installments.
 
+## 2026-12-27 — Who looks for a property like this one
+
+**Assumed while writing `docs/product/property-match.md`; Luan may revisit:**
+
+- **A match is every filled field satisfied, with no note and no almost.** Why: the reason is then the field itself, and nobody has to explain a number to a customer. The cost: one field too strict hides a property that would do.
+- **What the property does not say does not fit, and only an available one is shown.** The other way would bring properties whose price nobody knows, or that cannot be offered.
+- **Comprar or alugar alone matches nothing.** It would bring the whole account.
+- **One table with one row for each customer, apart from the interests that came with a lead.** Those are what was said on one day, and stay as they were.
+- **It goes with a broker who leaves only when nobody else wrote in it,** as a referral does.
+
 ## 2026-12-27 — The check of a broker's CRECI, written switched off
 
 Decided by the Maestro, over `creci-review.md`; the product owner may review it. Nothing here turns it on for real brokers: "What holds turning it on" of that file says what does.

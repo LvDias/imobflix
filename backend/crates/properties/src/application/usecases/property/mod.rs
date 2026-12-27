@@ -29,6 +29,7 @@ use uuid::Uuid;
 use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::{AddressMatch, PropertyRepository, StoredProperty};
 use crate::application::scope::{Access, Scope, Writer};
+use crate::application::usecases::owner::READ_CUSTOMERS;
 use crate::enterprise::entities::{Property, PropertyRecord};
 use crate::enterprise::value_objects::BelongsTo;
 
@@ -60,6 +61,8 @@ pub struct PropertyDetails {
     pub site: Option<SiteDetails>,
     /// Only when it is read by who is told, and never in the answer to who saved it.
     pub repeated: Option<Vec<AddressMatch>>,
+    /// The referrals are on, and the person may read who referred.
+    pub has_referrals: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,6 +102,7 @@ pub struct ListedProperty {
 pub struct PropertyDesk {
     pub property_repository: Arc<dyn PropertyRepository>,
     member_directory: Arc<dyn MemberDirectory>,
+    referrals_enabled: bool,
 }
 
 impl PropertyDesk {
@@ -109,6 +113,14 @@ impl PropertyDesk {
         Self {
             property_repository,
             member_directory,
+            referrals_enabled: false,
+        }
+    }
+
+    pub fn with_referrals(self, referrals_enabled: bool) -> Self {
+        Self {
+            referrals_enabled,
+            ..self
         }
     }
 
@@ -247,6 +259,9 @@ impl PropertyDesk {
             listing: self.listing(actor, &stored).await?,
             site: self.site(actor, &stored).await?,
             repeated: None,
+            has_referrals: self.referrals_enabled
+                && actor.require(READ_CUSTOMERS).is_ok()
+                && actor.channel() == Channel::Web,
             stored,
         })
     }

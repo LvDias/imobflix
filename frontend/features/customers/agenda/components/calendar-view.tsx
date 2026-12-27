@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createParser, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isValidDate } from "@/components/shared/business-date";
 import { Delayed } from "@/components/shared/delayed";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { useBirthdays, useFollowUpsOfPeriod } from "../api/use-agenda";
 import { daysOf, eventsByDay, moveBy, titleOf, type CalendarView as View } from "./calendar-days";
 import { CalendarHours } from "./calendar-hours";
 import { CalendarMonth, countText, PhoneMonth } from "./calendar-month";
+import { SoundRemindersButton } from "./sound-reminders";
 
 const views: [View, string, string, string][] = [
   ["mes", "Mês", "Mês anterior", "Próximo mês"],
@@ -28,11 +29,19 @@ const address = {
 
 // The same width as `md:`, which also follows the size of the text.
 const wide = "(min-width: 48rem)";
+// Six weeks with three events in a day, and what is above them, without rolling the page.
+const tall = "(min-height: 56rem)";
 
-function subscribeToWidth(onChange: () => void) {
-  const media = window.matchMedia(wide);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
+function useMedia(query: string) {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const media = window.matchMedia(query);
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    },
+    [query],
+  );
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => true);
 }
 
 function useNow() {
@@ -46,7 +55,8 @@ function useNow() {
 
 export function CalendarView({ assignee }: { assignee: string | undefined }) {
   const [{ visao, data }, setAddress] = useQueryStates(address, { history: "push" });
-  const isWide = useSyncExternalStore(subscribeToWidth, () => window.matchMedia(wide).matches, () => true);
+  const isWide = useMedia(wide);
+  const isTall = useMedia(tall);
   const now = useNow();
   const sectionRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -75,7 +85,7 @@ export function CalendarView({ assignee }: { assignee: string | undefined }) {
       tabIndex={-1}
       aria-label="Calendário"
       aria-busy={queries.some(({ isLoading }) => isLoading)}
-      className="space-y-4"
+      className="space-y-4 md:flex md:grow md:flex-col"
     >
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" className="h-11 md:h-9" onClick={() => void setAddress({ data: null })}>
@@ -110,6 +120,7 @@ export function CalendarView({ assignee }: { assignee: string | undefined }) {
             </Button>
           ))}
         </div>
+        <SoundRemindersButton className="md:order-last" />
         <h2 ref={titleRef} tabIndex={-1} className="text-base font-semibold max-md:w-full">
           {title}
         </h2>
@@ -138,7 +149,15 @@ export function CalendarView({ assignee }: { assignee: string | undefined }) {
       />
       {view !== "mes" && <CalendarHours days={days} events={events} now={now} onOpenDay={openDay} landingRef={titleRef} />}
       {view === "mes" && isWide && (
-        <CalendarMonth days={days} day={day} today={now.date} events={events} onOpenDay={openDay} landingRef={titleRef} />
+        <CalendarMonth
+          days={days}
+          day={day}
+          today={now.date}
+          events={events}
+          shownInDay={isTall ? 3 : 2}
+          onOpenDay={openDay}
+          landingRef={titleRef}
+        />
       )}
       {view === "mes" && !isWide && (
         <PhoneMonth

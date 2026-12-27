@@ -4,8 +4,8 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::enterprise::value_objects::{
-    AreaUnit, BelongsTo, Category, Field, Guarantee, PriceKind, Purpose, Section, Status,
-    TaxPeriod, text,
+    AreaUnit, BelongsTo, Category, Field, Guarantee, OwnAddress, PriceKind, Purpose, Section,
+    Status, TaxPeriod, text,
 };
 
 pub(super) const MAX_CENTS: i64 = 99_999_999_999;
@@ -383,6 +383,29 @@ impl PropertyData {
             _ => tax,
         };
         Some(rent + self.condominium_fee_cents.unwrap_or(0) + tax)
+    }
+
+    /// Every amount that a text about it may say.
+    pub fn amounts_cents(&self) -> Vec<i64> {
+        let amounts = [
+            self.sale_price_cents,
+            self.rent_cents,
+            self.condominium_fee_cents,
+            self.property_tax_cents,
+            self.monthly_total_cents(),
+        ];
+        amounts.into_iter().flatten().collect()
+    }
+
+    pub fn own_address(&self) -> OwnAddress<'_> {
+        OwnAddress {
+            street: self.street.as_deref(),
+            street_number: self.number.as_deref(),
+            zip_code: self.zip_code.as_deref(),
+            condominium: self.condominium_name.as_deref(),
+            block: self.block.as_deref(),
+            unit: self.unit.as_deref(),
+        }
     }
 
     pub fn missing(&self) -> Vec<Missing> {

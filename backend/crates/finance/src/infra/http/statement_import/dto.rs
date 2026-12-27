@@ -13,8 +13,8 @@ use crate::application::usecases::statement_import::register::{
     RegisterStatementImportRequest, RegisteredStatement,
 };
 use crate::enterprise::entities::{
-    AmountColumns, CsvColumns, CsvSuggestion, CsvTable, PaidInvoice, StatementLine, clean,
-    read_cents, read_date,
+    AmountColumns, CsvColumns, CsvSuggestion, CsvTable, PaidInvoice, RecordedMove, StatementLine,
+    clean, read_cents, read_date,
 };
 use crate::enterprise::value_objects::SimilarKind;
 use crate::enterprise::value_objects::text::DESCRIPTION_MAX;
@@ -169,7 +169,7 @@ enum DirectionDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count"
+    description = "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count. account_move is no entry either: money between two accounts of the book, with the name of the other account in description"
 )]
 struct SimilarEntryDto {
     id: Uuid,
@@ -179,7 +179,7 @@ struct SimilarEntryDto {
     description: String,
     amount: i64,
     kind: SimilarKindDto,
-    /// settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice is always settled.
+    /// settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice or a movement is always settled.
     status: EntryStatusDto,
     /// Pending and with no record of its own: false for what is of a transfer, an invoice, a charge or a loan.
     can_settle: bool,
@@ -214,9 +214,23 @@ impl From<&PaidInvoice> for SimilarEntryDto {
     }
 }
 
+impl From<&RecordedMove> for SimilarEntryDto {
+    fn from(moved: &RecordedMove) -> Self {
+        Self {
+            id: moved.id,
+            date: moved.date,
+            description: moved.other_account.clone(),
+            amount: moved.cents.abs(),
+            kind: SimilarKindDto::AccountMove,
+            status: EntryStatusDto::Settled,
+            can_settle: false,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same"
+    description = "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, the payment of an invoice or the movement between two accounts that looks the same"
 )]
 struct StatementLineDto {
     number: usize,
@@ -249,6 +263,7 @@ impl From<StatementPreview> for StatementImportDto {
             checked,
             similar,
             invoices,
+            moves,
         } = preview;
         let line = |line: StatementLine, situation, similar| StatementLineDto {
             number: line.number,
@@ -279,7 +294,10 @@ impl From<StatementPreview> for StatementImportDto {
                     let similar = checked.similar.and_then(|id| {
                         let invoice = || invoices.iter().find(|invoice| invoice.payment_id == id);
                         let entry = similar.get(&id).map(SimilarEntryDto::from);
-                        entry.or_else(|| invoice().map(SimilarEntryDto::from))
+                        let moved = || moves.iter().find(|moved| moved.id == id);
+                        entry
+                            .or_else(|| invoice().map(SimilarEntryDto::from))
+                            .or_else(|| moved().map(SimilarEntryDto::from))
                     });
                     line(read, checked.situation.into(), similar)
                 })

@@ -1,7 +1,7 @@
 """Sends the backup to a storage apart, with one key that writes and one that only reads, on a machine that is thrown away:
 backup_offsite_rehearsal.py <commit> keys|away, as root. Each one starts from nothing, so they run at the same time.
 `--check` only looks for the commands of the guide, without running any. All the data is invented, and nothing leaves
-the machine: the e-mail of the operation is written to a file in the place of curl.
+the machine: the e-mail of the operation is written to a file in the place of curl. It needs the `aws` command there.
 
 `keys`: the copy goes up and comes back the same with the key that only reads. The key of the server hides, and
 neither erases for good nor changes what is there: the key of the account brings back what was hidden. With `KEEP_DAYS`,

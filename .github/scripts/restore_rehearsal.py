@@ -16,6 +16,8 @@ contest a request to erase end because the database is told so, and so does the 
 again. A plain restore never gets to that copy: it stops when somebody left. The files of the photos of who was erased
 are only looked at in the database after a plain restore, because the API erases them up to an hour later.
 The developments, and the months of the rentals, enter when this version has them.
+The check of the CRECI is written straight in the database, because production does not open the review yet, so what the
+profile and the area of our team say of it is NOT PROVED here, nor is the way out of "A CRECI is barred".
 
 `packages`: another broker leaves, before the copy, and the properties are delivered: one whole, one without a file that
 no copy has, and two whose only owner asked to be erased and got no answer, one in each way back. The 24 hours of a
@@ -63,7 +65,8 @@ from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PLAIN, AFTER, DEPLOY = "docs/ops/backup.md", "docs/ops/restore-after-changes.md", "docs/ops/deploy.md"
-ACCOUNT, SUSPENSION = "docs/ops/erase-account.md", "docs/ops/suspend-account.md"
+ACCOUNT, SUSPENSION, CRECI = "docs/ops/erase-account.md", "docs/ops/suspend-account.md", "docs/ops/creci-check.md"
+BLOCKED, HELD = "docs/ops/catalogue-block.md", "docs/ops/catalogue-hold.md"
 SITE = "http://localhost:3400"
 FILES = "http://localhost:9000"
 BACKUPS = "/opt/imobflix-backup"
@@ -88,6 +91,8 @@ WHO, FIND, SEE, APPLY, ERASE = "1. Confirm who is asking", "2. Find the person",
 INTERRUPTED = "If it was interrupted"
 HAS_NO_PLACE = "An account is suspended"
 FIND_IT, SEE_IT, SUSPEND = "1. Find the account", "2. See what would change", "3. Suspend"
+BLOCK, HOLD = "3. Block", "3. Hold"
+OFF_THE_AIR, AFTER_A_RESTORE = "The list of who is off the air", "After a restore"
 TYPED = "read -r E_MAIL"
 ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
@@ -99,7 +104,12 @@ PAYMENTS = "FROM properties.rental_month_records"
 
 # Where a restore passes, each command must be run or be here.
 NOT_NEEDED = {
-    (PLAIN, RESTORE): [],
+    # What a person types goes into the next command by `typed`.
+    (PLAIN, RESTORE): ["read -r COPY"],
+    (BLOCKED, SEE_IT): ["read -r ACCOUNT"],
+    (BLOCKED, BLOCK): [],
+    (HELD, SEE_IT): ["read -r OFFER"],
+    (HELD, HOLD): [],
     (PLAIN, REQUESTS): [],
     # For when the database in use was lost.
     (PLAIN, ADDRESSES): ["workspace_id AS account"],
@@ -118,6 +128,9 @@ NOT_NEEDED = {
     (AFTER, OPEN): [],
     # For when the API does not enter by itself.
     (AFTER, HAS_NO_PLACE): ["docker logs --tail 50"],
+    (CRECI, OFF_THE_AIR): [],
+    # For who has not enough data in the copy.
+    (CRECI, AFTER_A_RESTORE): ["PEOPLE='<id>,<id>'"],
     (SUSPENSION, FIND_IT): [],
     (SUSPENSION, SEE_IT): [],
     (SUSPENSION, SUSPEND): [],
@@ -142,6 +155,7 @@ USED = {
         "> departures.sql",
         "> terms-acceptances-",
         "UPDATE auth.sessions",
+        "< catalogue-after-restore.sql",
         "docker stop <rustfs container>",
         "SELECT id, name, document",
         "FROM properties.rentals r",
@@ -177,9 +191,15 @@ USED = {
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
     (AFTER, HAS_NO_PLACE): ["SELECT id, suspended_at", "SET suspended_at = NULL", "imobflix_app NOLOGIN", "imobflix_app LOGIN",
                             "SELECT rolcanlogin", "{{.State.Health.Status}}"],
+    (CRECI, OFF_THE_AIR): ["c.barred_at AT TIME ZONE"],
+    (CRECI, AFTER_A_RESTORE): ["echo APPLIED"],
     (SUSPENSION, FIND_IT): [TYPED, "FROM auth.users"],
     (SUSPENSION, SEE_IT): ["ROLLBACK;"],
     (SUSPENSION, SUSPEND): ["echo APPLIED"],
+    (BLOCKED, SEE_IT): ["ROLLBACK;"],
+    (BLOCKED, BLOCK): ["< catalogue-block.sql"],
+    (HELD, SEE_IT): ["ROLLBACK;"],
+    (HELD, HOLD): ["< catalogue-hold.sql"],
     (ACCOUNT, WHO): [TYPED, "LEFT JOIN auth.person_events"],
     (ACCOUNT, FIND): [TYPED, "FROM auth.users"],
     (ACCOUNT, SEE): ["ROLLBACK;"],
@@ -213,7 +233,7 @@ def sections(guide):
     return found
 
 
-GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY, ACCOUNT, SUSPENSION)}
+GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY, ACCOUNT, SUSPENSION, CRECI, BLOCKED, HELD)}
 
 
 def one(candidates, part, where):
@@ -734,6 +754,34 @@ class Account:
             months = [self.ana.ok("GET", f"{self.rental}/months/{month}") for month in ("2026-01", "2026-02")]
             expect([(one["missing_cents"], one["to_transfer_cents"]) for one in months], wanted, f"{when}, the months are right")
 
+    def expect_fees(self, wanted, when):
+        """The fees of the rental that wait for a review: the month and the amount. An event brings each one."""
+        if HAS_MONTHS:
+            def waiting():
+                return sorted((one["month"], one["amount"]) for one in self.ana.ok("GET", "/finance/rental-fees?view=to_review"))
+            expect_later(waiting, wanted, f"{when}, the fees to review are the expected ones")
+
+    def expect_template(self, name, when):
+        [template] = self.ana.ok("GET", "/contract-templates")
+        expect(template["name"], name, f"{when}, the template of contract is the expected one")
+
+    def check_the_creci(self):
+        """Straight in the database, because production does not open the review yet."""
+        self.ana_id = self.ana.ok("GET", "/me")["id"]
+        saved = psql(
+            "INSERT INTO auth.broker_profiles (user_id, full_name, professional_name, document_type, document, identification_version, "
+            "creci_number, creci_state, creci_type, creci_status, creci_version, created_at, updated_at) "
+            f"VALUES ('{self.ana_id}', 'Ana Inventada', 'Ana Inventada', 'cpf', '{new_cpf()}', 1, '12345', 'GO', 'individual', 'active', 1, now(), now()); "
+            "INSERT INTO auth.creci_checks (user_id, full_name, professional_name, document_type, document, creci_number, creci_state, "
+            "creci_type, decision, source, decided_at, decided_by_user_id, check_again_on, version, created_at, updated_at) "
+            "SELECT user_id, full_name, professional_name, document_type, document, creci_number, creci_state, creci_type, 'approved', "
+            f"'council_search', now(), '{key()}', current_date + 180, 1, now(), now() FROM auth.broker_profiles WHERE user_id = '{self.ana_id}'")
+        expect(saved.split("\n"), ["INSERT 0 1", "INSERT 0 1"], "the CRECI of Ana is approved")
+
+    def expect_creci(self, decision, when):
+        found = psql(f"SELECT decision, barred_at IS NOT NULL FROM auth.creci_checks WHERE user_id = '{self.ana_id}'")
+        expect(found, f"{decision}|{'f' if decision == 'approved' else 't'}", f"{when}, the CRECI of Ana is {decision}")
+
     def launch(self):
         ana = self.ana
         body = {"action_id": key(), "name": "Residencial Inventado", "developer_name": "Construtora Exemplo",
@@ -746,6 +794,9 @@ class Account:
                         "images of a floor plan": f"{self.development}/floor-plans/{self.plan}/photos"}
         self.send_photo(self.albums["images of a development"], 20)
         self.send_photo(self.albums["images of a floor plan"], 30)
+        self.contents["file of a development"] = pdf("book")
+        book = ana.upload(f"{self.development}/files?kind=book", "book.pdf", self.contents["file of a development"])
+        self.files["file of a development"] = f"{self.development}/files/{book['id']}"
 
     def authorize(self, address, owner, given_to, name, content):
         terms = {"purpose": "sale", "signer_ids": [owner], "given_to": given_to, "is_exclusive": False,
@@ -781,6 +832,10 @@ class Account:
             ana.ok("PUT", f"{self.rental}/month-control", control)
             self.pay("2026-01", "receipt", 250_000)
         self.expect_months([(0, 225_000), (250_000, 0)], "before the copy")
+        self.expect_fees([("2026-01", 25_000)], "before the copy")
+        body = {"action_id": key(), "kind": "contract", "name": "Contrato da cópia", "text": "Contrato inventado."}
+        self.template = f"/contract-templates/{ana.ok('POST', '/contract-templates', body)['id']}"
+        self.check_the_creci()
 
         self.albums = {"photos of a property": f"{self.house}/photos"}
         if HAS_DEVELOPMENTS:
@@ -838,9 +893,19 @@ class Account:
         self.late = self.ana.customer("Nina Inventada")
         if HAS_DEVELOPMENTS:
             self.save_prices(today(), 45_000_000)
+            self.erased_file = self.files.pop("file of a development")
+            self.ana.ok("DELETE", self.erased_file)
+        self.ana.ok("PUT", self.template, {"version": self.ana.ok("GET", self.template)["version"], "kind": "contract",
+                                           "name": "Contrato de agora", "text": "Contrato inventado."})
+        psql("UPDATE auth.creci_checks SET decision = 'suspended', reason = 'reported', source = NULL, check_again_on = NULL, "
+             f"barred_at = now(), version = 2 WHERE user_id = '{self.ana_id}'")
+        self.expect_creci("suspended", "before any restore")
         if HAS_MONTHS:
+            [fee] = self.ana.ok("GET", "/finance/rental-fees?view=to_review")
+            self.ana.ok("PUT", f"/finance/rental-fees/{fee['id']}/review", {"answer": "discarded"})
             self.pay("2026-01", "transfer", 225_000, contact_id=self.olga)
             self.pay("2026-02", "receipt", 100_000)
+        self.expect_fees([("2026-02", 10_000)], "before any restore")
         self.ana.ok("POST", f"{self.rental}/ending", {"version": self.rental_now()["version"], "ended_on": today()})
         self.send_photo(self.albums["photos of a property"], 50)
         self.images_now = {**self.images, "photos of a property": self.photos(self.albums["photos of a property"])}
@@ -906,7 +971,7 @@ class Agency:
 
     def ask_to_erase_zilda(self):
         leaves = self.leaves_with_zilda()
-        expect([len(ids) for ids in leaves.values()], [1, 0, 0], "one property leaves with Zilda")
+        expect([len(ids) for ids in leaves.values()], [1, 0, 0, 0, 0], "one property leaves with Zilda")
         ids = [(name, id) for name, ids in leaves.items() for id in ids]
         sent = form(("reason", "A pessoa pediu"), ("current_password", self.dora.password), *ids)
         self.erasure = self.dora.ok("POST", f"/contacts/{self.zilda}/erasure-requests", **sent)["id"]
@@ -1562,6 +1627,65 @@ def the_site_is_closed():
         return True
 
 
+class Offer:
+    """The house of Ana in the catalogue, with an open request of Dora and an address released to an account that is not here.
+    Straight in the database, because production does not open the catalogue yet."""
+
+    def __init__(self, account, agency):
+        self.id, self.captor = str(uuid.uuid4()), account.ana.workspace
+        house, asker, other = account.house.split("/")[-1], agency.dora.workspace, uuid.uuid4()
+        request = f"gen_random_uuid(), gen_random_uuid(), '{self.id}', 1, '{self.captor}'"
+        who = "gen_random_uuid(), 'Pessoa Inventada', 'GO-00000', '+5562900000003', 'visit'"
+        week = "now(), now() + interval '7 days', 0, 0, 0, 1"
+        psql(f"""
+            INSERT INTO properties.site_listings (property_id, workspace_id, code_number, is_chosen, is_checked, checked_at,
+                checked_by_member_id, seen_photo_ids, source_text_hash, category, guarantees, state, city, district, published_at, changed_at, version)
+            SELECT id, workspace_id, code_number, false, true, now(), gen_random_uuid(), '{{}}', sha256('text'), category, '{{}}', state, city,
+                district, now(), now(), 1 FROM properties.properties WHERE id = '{house}';
+            INSERT INTO properties.catalogue_offers (id, workspace_id, property_id, audience, partners_authorization_id, partners_file_key,
+                partners_confirmed_at, partners_confirmed_by_member_id, offered_at, offered_by_member_id, version)
+            VALUES ('{self.id}', '{self.captor}', '{house}', 'everyone', '{account.authorization}', 'invented', now(), gen_random_uuid(),
+                now(), gen_random_uuid(), 1);
+            INSERT INTO catalogue.address_requests (id, action_id, offer_id, property_code, captor_workspace_id, asker_workspace_id,
+                asked_by_member_id, asker_name, asker_creci, asker_whatsapp, reason, asked_at, expires_at, reader_epoch, captor_epoch,
+                asker_epoch, version, status, answered_at, answered_by_member_id, owner_agreed_version, released_until)
+            VALUES ({request}, '{asker}', {who}, {week}, 'open', NULL, NULL, NULL, NULL),
+                   ({request}, '{other}', {who}, {week}, 'released', now(), gen_random_uuid(), 1, (now() AT TIME ZONE 'America/Sao_Paulo')::date + 7)""")
+
+    def expect(self, wanted, when):
+        """Of the offer: whether it is held and whether it waits for Ana. Then how each request is."""
+        offer = f"SELECT concat_ws(' ', held_at IS NOT NULL, restored_from IS NOT NULL) FROM properties.catalogue_offers WHERE id = '{self.id}'"
+        requests = f"SELECT status FROM catalogue.address_requests WHERE offer_id = '{self.id}' ORDER BY status"
+        expect([psql(offer), *psql(requests).split()], wanted, f"{when}, the offer and its requests are as expected")
+
+    def hold(self, terminal, said):
+        shutil.copy(f"{ROOT}/docs/ops/catalogue-hold.sql", terminal.folder)
+        look_and_do(terminal, HELD, HOLD, "< catalogue-hold.sql", typed("OFFER", self.id), said)
+
+    def block(self, terminal, said):
+        shutil.copy(f"{ROOT}/docs/ops/catalogue-block.sql", terminal.folder)
+        look_and_do(terminal, BLOCKED, BLOCK, "< catalogue-block.sql", typed("ACCOUNT", self.captor), said)
+
+    def shut(self, terminal, copied_at):
+        shutil.copy(f"{ROOT}/docs/ops/catalogue-after-restore.sql", terminal.folder)
+        for ended in (1, 0):
+            answer = terminal.run(PLAIN, RESTORE, "< catalogue-after-restore.sql", instead=typed("COPY", copied_at))
+            said = f"offers that wait for their captor: 1, requests cancelled: {ended}, addresses ended: {ended}"
+            expect(answer.strip().split("\n"), [said, "CHECKED"], "the catalogue comes back shut")
+
+
+def typed(name, value):
+    """In place of the line of the guide that reads it from the keyboard."""
+    return {f'"${name}"': f"'{value}'"}
+
+
+def look_and_do(terminal, guide, title, part, value, said):
+    for where, what, last in ((SEE_IT, "ROLLBACK;", "PREVIEW"), (title, part, "APPLIED")):
+        answer = terminal.run(guide, where, what, instead=value)
+        changed = re.search(r"^what_changed\s*\| (.*?)\s*$", answer, re.M)
+        expect((changed and changed[1], answer.strip().split("\n")[-1]), (said, last), f"{guide}, {where}")
+
+
 def open_again(terminal, account):
     old = dict(account.ana.cookies)
     deploy()
@@ -1665,7 +1789,7 @@ def lost_in(answer):
     return [tuple(part.strip() for part in row.split("|")) for row in rows.strip().split("\n") if row]
 
 
-def go_back_after_changes(terminal, account, agency, copy):
+def go_back_after_changes(terminal, account, agency, copy, offer):
     print("\n=== Go back after people used the new version", flush=True)
     changed = agency.state()
     expect(agency.confirmed(), 1, "what was confirmed before is still there")
@@ -1677,6 +1801,8 @@ def go_back_after_changes(terminal, account, agency, copy):
            {"person signed up after the backup", "membership to invite again", of_nara}, "the first list has only what is of Nara")
     expect([id for what, id in lost if what == of_nara], [agency.for_nara.split("/")[-1]], "and her property")
     expect(agency.confirmed(), 0, "nothing is confirmed any more")
+    offer.expect(["t f", "cancelled", "ended"], "after step 6")
+    offer.hold(terminal, "nothing: it was already held")
     terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
     put_one_file_back(terminal, account)
     terminal.folder = folder
@@ -1696,6 +1822,11 @@ def go_back_after_changes(terminal, account, agency, copy):
     account.expect_reservation("deal_ended", None, when)
     expect(account.rental_now()["state"], "ended", f"{when}, the rental stays ended")
     account.expect_months([(0, 0), (150_000, 90_000)], when)
+    account.expect_fees([("2026-01", 25_000), ("2026-02", 10_000)], f"{when}, with the discarded one waiting again")
+    account.expect_template("Contrato de agora", when)
+    account.expect_creci("suspended", when)
+    if HAS_DEVELOPMENTS:
+        expect(account.ana.call("POST", f"{account.erased_file}/reveals")[0], 404, f"{when}, the erased file of a development stays erased")
     status, answer = account.anonymize(account.olga, "Olga Inventada")
     expect((status, answer and answer["error"]["code"]), (409, "retention_period"), f"{when}, the ended rental still holds the owner")
     expect(account.ana.call("GET", f"/contacts/{account.late}")[0], 404, f"{when}, a customer from after the copy is lost, as the guide says")
@@ -1716,17 +1847,21 @@ def names_of_databases():
     return set(psql("SELECT datname FROM pg_database WHERE datname LIKE 'imobflix%'", "postgres").split())
 
 
-def refuse_a_version_without(terminal, agency, copy):
-    """The version of the backup has no place for what the agency did: step 6 applies nothing, and the guide says how to go back."""
+def refuse_a_version_without(terminal, account, agency, copy):
+    """The version of the backup has no place for what the agency did, nor for who is barred: step 6 applies nothing, and the guide says how to go back."""
     print("\n=== Go back to a version without the tables of an agency", flush=True)
     wanted = agency.state()
+    account.expect_creci("suspended", "before going back")
     restore_beside(terminal, copy, "step-4-refused")
     for table, columns, message in (
-        ("departure_properties", ("leaving_since", "transferred_at"), "a property left an agency with its broker"),
-        ("side_requests", ("belongs_to", "captor_member_id"), "an agency has properties"),
+        ("properties.departure_properties", ("leaving_since", "transferred_at"), "a property left an agency with its broker"),
+        ("properties.side_requests", ("belongs_to", "captor_member_id"), "an agency has properties"),
+        # The last one: the script looks at it before the others.
+        ("auth.creci_checks", (), "a CRECI is barred"),
     ):
-        dropped = ", ".join(f"DROP COLUMN {column} CASCADE" for column in columns)
-        psql(f"DROP TABLE properties.{table}; ALTER TABLE properties.properties {dropped}")
+        psql(f"DROP TABLE {table}")
+        for column in columns:
+            psql(f"ALTER TABLE properties.properties DROP COLUMN {column} CASCADE")
         answer = terminal.run(AFTER, KEEP, "restore-keep.sql", refused=True)
         expect((f"ERROR:  {message}" in answer, "APPLIED" in answer), (True, False), f"step 6 stops: {message}")
         expect(psql("SELECT to_regnamespace('was_properties') IS NULL"), "t", "and nothing of it was applied")
@@ -1764,6 +1899,7 @@ def go_back_after_a_departure(terminal, account, agency, copy):
     agency.confirm_zilda_again(when)
     account.expect_no_trace_of_rui(when)
     account.expect_files(when)
+    account.expect_creci("suspended", when)
 
     terminal.run(AFTER, OPEN, "rm -r /opt/imobflix-backup/restored")
     aside = names_of_databases() - {"imobflix"}
@@ -1801,7 +1937,18 @@ def stop_a_restore_after_a_departure(terminal, agency, copy):
     expect(agency.state(), wanted, "what was there is back, as it was")
 
 
-def restore_the_copy(terminal, account, agency, copy, copied_at):
+def keep_off_the_air(terminal, account):
+    """The copy gives the CRECI back, and what the guide says to do before the site opens takes it out again."""
+    account.expect_creci("approved", "in the copy")
+    postgres = {'"$P"': container("imobflix-postgres")}
+    listed = terminal.run(CRECI, OFF_THE_AIR, "c.barred_at AT TIME ZONE", instead={**postgres, "-d imobflix <<": "-d imobflix_before <<"})
+    expect(re.findall(ID, listed), [account.ana_id], "the database put aside says who is off the air")
+    instead = {**postgres, "OFF='<id>,<id>'": f"OFF='{account.ana_id}'", "TEAM='<id>'": f"TEAM='{key()}'"}
+    answer = terminal.run(CRECI, AFTER_A_RESTORE, "echo APPLIED", instead=instead)
+    expect(("off the air" in answer, answer.strip().split("\n")[-1]), (True, "APPLIED"), "Ana is off the air before the site opens")
+
+
+def restore_the_copy(terminal, account, agency, copy, copied_at, offer):
     print("\n=== Restore, with the files lost too", flush=True)
     changed = agency.state()
     make_a_copy()
@@ -1825,6 +1972,12 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
     expect((agency.confirmed(), psql(waits)), (0, "cancelled|t"), "the request about Zilda is cancelled, does not wait, and nothing is confirmed any more")
     terminal.run(PLAIN, REQUESTS, "SELECT DISTINCT u.email")
     terminal.run(PLAIN, REQUESTS, "SELECT w.name AS agency")
+    offer.expect(["f f", "open", "released"], "in the copy")
+    offer.shut(terminal, copied_at)
+    offer.hold(terminal, "held now")
+    offer.block(terminal, "blocked now")
+    offer.expect(["t t", "cancelled", "ended"], "before the site opens")
+    keep_off_the_air(terminal, account)
     terminal.run(PLAIN, ONE_FILE, "-d imobflix_before -At > files-to-put-back.txt")
     expect(os.path.getsize(f"{terminal.folder}/files-to-put-back.txt"), 0, "no file left the bucket, as nobody left an agency")
     put_every_file_back(terminal)
@@ -1835,10 +1988,15 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
     expect(ana.call("GET", f"/contacts/{account.rui}")[0], 404, f"{when}, Rui does not open")
     expect(ana.call("GET", account.gone)[0], 404, f"{when}, the property of Rui does not open")
     account.images["photos of a property"] = account.images["photos of a property"][:1]
+    if HAS_DEVELOPMENTS:
+        account.files["file of a development"] = account.erased_file
     account.expect_files(when)
     account.expect_price(40_000_000, f"{when}, the price of the copy is in force, as the guide says")
     expect(account.rental_now()["state"], "in_force", f"{when}, the rental is in force again, as the guide says")
     account.expect_months([(0, 225_000), (250_000, 0)], when)
+    account.expect_fees([("2026-01", 25_000)], when)
+    account.expect_template("Contrato da cópia", when)
+    account.expect_creci("suspended", when)
     if HAS_MONTHS:
         lost = terminal.run(PLAIN, RESTORE, PAYMENTS, copy=copied_at)
         found = re.findall(r"\| (2026-\d\d) +\| (receipt|transfer) +\|[^|]*\|[^|]*\| +(\d+) ", lost)
@@ -2155,8 +2313,8 @@ def main():
         print("every command of the guides was found")
         return
     [commit, scenes] = sys.argv[1:]
-    prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "DEVELOPMENT_UNITS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED",
-             "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED", "CONTRACT_TEMPLATES_ENABLED"])
+    prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "DEVELOPMENT_UNITS_ENABLED", "RENTAL_MONTHS_ENABLED", "RENTAL_FEES_ENABLED",
+             "AGENCY_CREATION_ENABLED", "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED", "CONTRACT_TEMPLATES_ENABLED"])
     terminal = Terminal()
     deploy()
     if scenes == "account":
@@ -2170,16 +2328,18 @@ def main():
 def rehearse_the_agency(terminal, commit, account, agency):
     account.fill()
     dashboards = Dashboards(account, agency)
+    offer = Offer(account, agency)
     turn_the_backup_on(terminal, commit)
     copy, copied_at = newest_copy()
     use_this_copy(copy)
     account.change()
     agency.change()
     dashboards.change()
+    offer.hold(terminal, "held now")
 
-    go_back_after_changes(terminal, account, agency, copy)
+    go_back_after_changes(terminal, account, agency, copy, offer)
     dashboards.expect_them(dashboards.of_now, "after going back")
-    restore_the_copy(terminal, account, agency, copy, copied_at)
+    restore_the_copy(terminal, account, agency, copy, copied_at, offer)
     dashboards.expect_them(dashboards.of_the_copy, "after the plain restore")
 
     agency.ask(agency.bia, agency.taken)
@@ -2187,7 +2347,7 @@ def rehearse_the_agency(terminal, commit, account, agency):
     dashboards.of_bia = dashboards.of(agency.bia)
     agency.let_bia_leave()
     stop_a_restore_after_a_departure(terminal, agency, copy)
-    refuse_a_version_without(terminal, agency, copy)
+    refuse_a_version_without(terminal, account, agency, copy)
     go_back_after_a_departure(terminal, account, agency, copy)
     dashboards.expect_the_ones_of_who_left("after going back with Bia out")
     print("\nBoth guides brought back what they say. Rui did not come back, and neither did what left with Bia.")

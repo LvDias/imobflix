@@ -1,4 +1,5 @@
 mod account;
+mod account_balance;
 mod asset;
 mod book;
 mod book_catalog;
@@ -24,6 +25,9 @@ mod subcategory;
 mod transfer;
 
 pub use account::{Account, AccountData};
+pub use account_balance::{
+    AccountBalance, AccountBalanceData, AccountMove, AccountMoveData, AccountMovement,
+};
 pub use asset::{Asset, AssetData};
 pub use book::Book;
 pub use book_catalog::BookCatalog;
@@ -51,9 +55,9 @@ pub use reserve::{
 };
 pub use statement::{
     AWAITED_COMMISSION_DAYS, AmountColumns, CheckedLine, CsvColumns, CsvSuggestion, CsvTable,
-    ImportedLine, MAX_BYTES, Movement, NewStatement, PAYMENT_DAYS, PaidInvoice, SIMILAR_DAYS,
-    StatementFile, StatementHistory, StatementImport, StatementLine, clean, days_searched,
-    read_cents, read_date, too_large,
+    ImportedLine, MAX_BYTES, Movement, NewStatement, PAYMENT_DAYS, PaidInvoice, RecordedMove,
+    SIMILAR_DAYS, StatementFile, StatementHistory, StatementImport, StatementLine, clean,
+    days_searched, read_cents, read_date, too_large,
 };
 pub use subcategory::{Subcategory, SubcategoryData};
 pub use transfer::Transfer;

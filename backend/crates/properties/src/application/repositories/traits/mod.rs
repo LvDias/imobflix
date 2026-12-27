@@ -1,4 +1,7 @@
+mod ad_text_repository;
 mod authorization_repository;
+pub mod catalogue_desk_repository;
+pub mod catalogue_reader_repository;
 mod development_file_repository;
 mod development_repository;
 mod document_repository;
@@ -6,6 +9,7 @@ mod owner_repository;
 mod photo_repository;
 mod price_list_repository;
 mod property_repository;
+mod referral_repository;
 mod registry_number_repository;
 mod rental_file_repository;
 mod rental_month_repository;
@@ -14,6 +18,7 @@ mod side_request_repository;
 mod site_listing_repository;
 mod unit_repository;
 
+pub use ad_text_repository::{AdText, AdTextChange, AdTextRepository, AdTexts};
 pub use authorization_repository::{
     AuthorizationChange, AuthorizationEvent, AuthorizationNotice, AuthorizationRepository,
     AuthorizationUpdate,
@@ -36,6 +41,10 @@ pub use property_repository::{
     AddressMatch, ArrivalToReview, AuthorizationFilter, CapturedProperty, HistoryEvent,
     HistoryLine, PricedLine, PropertyAddress, PropertyChange, PropertyFilter, PropertyGroup,
     PropertyRepository, PropertySort, RemovedProperty, StatePlaces, StoredProperty,
+};
+pub use referral_repository::{
+    ReferralChange, ReferralReason, ReferralRepository, ReferralUpdate, ReferredProperties,
+    ReferredProperty, StoredReferral,
 };
 pub use registry_number_repository::{RegistryNumberRepository, RegistryNumberUpdate};
 pub use rental_file_repository::{MAX_RENTAL_FILES, RentalFileRepository};

@@ -16,6 +16,8 @@ Set up books, who sees each one, bank accounts, cards, categories and the openin
 | "Categorias" | `categorias` | "Como você organiza receitas e gastos." |
 | "Saldo inicial" | `saldo-inicial` | "Quanto havia no começo de cada ano." |
 
+With `ACCOUNT_BALANCES_ENABLED`, after "Contas bancárias": "Saldo das contas" †, `saldo-das-contas`, "Quanto há em cada conta, e se bate com o banco." †
+
 A section has the link "← Ajustes" and, except for Livros, the book picker. At ≥ lg the rows become a list on the left (240 px) and the section opens on the right.
 
 ## Books and access
@@ -48,6 +50,21 @@ Row: name, limit, closing and due days. Sheet: "Nome do cartão", "Limite", "Dia
 
 One row per year: amount and "Informado por você" or "Veio do saldo de dezembro de 2025" (calculated, criterion 15), with "Alterar"; plus "Informar saldo de outro ano". A typed one has "Voltar ao calculado". Sheet: "Ano", "Valor" and the radio group "O saldo era" with "Positivo" / "Negativo" (the amount itself is always positive). Text: "Quanto havia somando todas as contas bancárias deste livro em 1º de janeiro." Text under the list: "Sem um valor informado, vale o saldo de dezembro do ano anterior."
 
+## Balance of each account, with `ACCOUNT_BALANCES_ENABLED`
+
+Criteria in `../account-balances.md`. All the texts of this part are new †. Resumo has the link "Ver o saldo das contas" above "Em detalhe".
+
+- **On top:** "Começa no saldo do banco que você informar e soma o que foi efetivado em cada conta depois. É diferente do Saldo acumulado, que é o resultado do livro inteiro." Button "Movimentar entre contas", only with two accounts or more.
+- **Row per account:** name; "R$ 1.234,56 hoje", under it "Banco em 10/01/2026: R$ 1.000,00"; or "Informe o saldo para começar."; buttons "Informar saldo" and, with a typed balance, "Conferir saldo".
+- **Changed behind the balance:** "2 lançamentos, faturas ou movimentações até 10/01/2026 foram feitos ou mudados depois que você informou o saldo. Eles não entram na conta. Se algum aconteceu depois de você olhar o banco, informe o saldo de novo."
+- **Sheet "Saldo de {conta}":** "Dia" (starts today), "Saldo no banco no fim do dia, em reais", radio group "O saldo está" with "Positivo" / "Negativo". Toast "Saldo salvo." A day already typed: "O saldo deste dia já foi informado. Use Alterar na lista.", or, when it is older than the 12 of the list, "Este dia já tem outro saldo informado. Escolha outro dia."
+- **"Saldos informados"**, folded in the row of the account, with "Último em 10/01/2026": the 12 newest, each with "Alterar", which opens the same fields with the day fixed and "Excluir": "Excluir o saldo de 10/01/2026?", "A conta volta ao saldo informado antes deste, se houver um." Toast "Saldo excluído."
+- **Sheet "Conferir {conta}":** the same fields and "Conferir". The result, focused: "Bate com o banco.", or "O banco tem R$ 50,00 a mais que o Imobflix." / "a menos"; then the lines "Saldo em {dia}", "Entrou", "Saiu", "Faturas pagas", "Recebido de outra conta sua", "Enviado para outra conta sua", "Pelo Imobflix", "Pelo banco"; then "O que pode explicar", with each entry linked to its month in Lançamentos and its reason: "Efetivado sem conta bancária", "Ainda aguardando", "Pode estar repetido, ou não ter saído no banco", "Feito ou mudado depois do saldo informado", "Excluído depois do saldo informado" (without a link), and "Mesmo valor da diferença" when it is so. More than 50: "Mostrando 50 de 73 lançamentos." None: "Nenhum lançamento explica sozinho." Always, with a difference: "Pode faltar um lançamento, ou uma movimentação entre as suas contas. O Imobflix não cria nada por conta própria." Last, "Usar o saldo do banco", which saves it as a typed balance: "O novo saldo passa a valer a partir deste dia. A diferença continua sem explicação.", or, with a newer balance typed, "O saldo de hoje não muda: ele começa no que você informou em 10/01/2026. A diferença continua sem explicação."
+- **Sheet "Movimentar entre contas":** "Sai de", "Entra em", "Dia", "Valor em reais". "Não é receita nem gasto: só muda o dinheiro de lugar." "Se os extratos das duas contas já foram importados com este valor, não registre de novo." † The same account twice: "Escolha duas contas diferentes." Toast "Movimentação salva." With a day that the typed balance of one of the two has already: "Movimentação salva. O saldo de {conta} não muda, porque o que você informou já conta este dia."
+- **"Entre as suas contas":** the movements, newest first, 20 per page, "Conta A para Conta B", day and amount, with "Excluir": "Excluir esta movimentação?", "O saldo de cada conta só muda se o dia dela for depois do último saldo que você informou. Nenhum lançamento é alterado." Toast "Movimentação excluída."
+- **No account:** "Nenhuma conta bancária", with a link to "Contas bancárias".
+- **Error:** "Não foi possível carregar os saldos."
+
 ## Removing
 
 Accounts, cards, categories and subcategories: "Excluir", with `ConfirmDialog` "Excluir {nome}?".
@@ -60,7 +77,7 @@ Accounts, cards, categories and subcategories: "Excluir", with `ConfirmDialog` "
 
 `/configuracoes/auditoria` (`audit-list.md`) keeps its layout. Finance records reach only the Titular (criterion 8); an administrator gets a list and a total without them, and no message about it, since a "hidden records" note would itself reveal activity.
 
-Labels for the "Entidade" column: Livro, Acesso ao livro, Conta bancária, Cartão, Categoria, Subcategoria, Saldo inicial, Lançamento, Transferência, Pagamento de fatura, Cobrança, Meta, Meta de reserva, Dívida de cartão, Empréstimo, Bem, Importação de extrato, Comissão.
+Labels for the "Entidade" column: Livro, Acesso ao livro, Conta bancária, Cartão, Categoria, Subcategoria, Saldo inicial, Lançamento, Transferência, Pagamento de fatura, Cobrança, Meta, Meta de reserva, Dívida de cartão, Empréstimo, Bem, Importação de extrato, Comissão, Saldo de conta †, Movimentação entre contas †.
 
 ## States
 

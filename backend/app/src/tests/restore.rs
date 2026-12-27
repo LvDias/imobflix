@@ -11,7 +11,7 @@ const DEPLOY: &str = include_str!("../../../../docs/ops/deploy.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
      FROM information_schema.columns \
-     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'dashboards', 'properties', 'sites') \
+     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'dashboards', 'properties', 'sites', 'catalogue') \
      AND table_name NOT LIKE '\\_%' \
      GROUP BY table_schema, table_name ORDER BY (table_schema || '.' || table_name) COLLATE \"C\"";
 
@@ -315,6 +315,15 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .await
         .unwrap();
     assert_eq!(last_code, 5);
+    // The texts of the ad are the ones of the backup, without the one of the property erased since nor the removed one.
+    let texts: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', p.code_number, t.body) FROM properties.ad_texts t \
+         JOIN properties.properties p ON p.id = t.property_id ORDER BY 1",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(texts, ["1 old", "2", "3 old"]);
     let photos: Vec<(bool, i16, Option<String>)> = sqlx::query_as(
         "SELECT property_id = id('i', 2), position, caption FROM properties.photos \
          WHERE property_id IS NOT NULL ORDER BY position",
@@ -543,6 +552,11 @@ async fn going_back_puts_nothing_again_on_a_site_and_frees_no_address(pool: PgPo
         ["f broker new endereco-um f", "f broker new endereco-dois t"]
     );
     assert_eq!(lines(looks).await, [r#"{"format": 1}"#, "Novo"]);
+    let untold = "SELECT workspace_id::text FROM customers.site_lead_notices WHERE waiting_since IS NOT NULL";
+    assert!(
+        lines(untold).await.is_empty(),
+        "a request already told is not told again"
+    );
     let retired = "SELECT encode(address_hash, 'hex') FROM sites.retired_addresses ORDER BY 1";
     assert_eq!(lines(retired).await, ["01", "02"]);
 
@@ -1223,6 +1237,8 @@ const BEFORE_DEPARTURE_REQUESTS: i64 = 20261226100700;
 const BEFORE_BROKER_REQUESTS: i64 = 20261226101000;
 const BEFORE_REFERRALS: i64 = 20261229150000;
 const BEFORE_REFERRAL_AUTHORS: i64 = 20261229160100;
+/// The same, of the properties.
+const BEFORE_PROPERTY_REFERRALS: i64 = 20261231220000;
 
 async fn migrate_customers_to(pool: &PgPool, version: i64) {
     shared_kernel::migrate(pool).await.unwrap();
@@ -1235,10 +1251,14 @@ async fn migrate_customers_to(pool: &PgPool, version: i64) {
     customers.run_to(version, pool).await.unwrap();
     finance::migrate(pool).await.unwrap();
     assistant::migrate(pool).await.unwrap();
+    migrate_properties_to(pool, 20261225110000).await;
+}
+
+async fn migrate_properties_to(pool: &PgPool, version: i64) {
     let mut properties = sqlx::migrate!("../crates/properties/migrations");
     properties.create_schema("properties");
     properties.dangerous_set_table_name("properties._sqlx_migrations");
-    properties.run_to(20261225110000, pool).await.unwrap();
+    properties.run_to(version, pool).await.unwrap();
 }
 
 /// Empties the columns that a version from before them refuses to lose.
@@ -2014,6 +2034,52 @@ async fn a_restored_backup_brings_back_no_referral_changed_since(pool: PgPool) {
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+fn looking(rows: &str) -> String {
+    format!(
+        "INSERT INTO customers.property_searches (workspace_id, contact_id, districts, categories, bedrooms_from, \
+         recorded_by_user_id, updated_at) SELECT id('a', 1), id('c', contact), '{{}}', '{{}}', bedrooms, id('u', 1), now() \
+         FROM (VALUES {rows}) rows (contact, bedrooms)"
+    )
+}
+
+/// The same for what each customer looks for: emptied or erased since, it does not come back.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_brings_back_no_search_emptied_or_erased_since(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, &looking("(5, 1), (8, 1)")).await;
+    }
+    let since = "DELETE FROM customers.property_searches WHERE contact_id = id('c', 8); \
+                 UPDATE customers.property_searches SET bedrooms_from = NULL, version = 2";
+    run(&pool, since).await;
+    run(&pool, &looking("(4, 3)")).await;
+    // Registered after the backup: lost, and so is what they look for.
+    let after = "INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, \
+                 first_contact_on, legal_basis, version, created_at, updated_at, ownership) \
+                 VALUES (id('c', 901), id('a', 1), 'person', 'Cliente', '', '{}', current_date, 'consent', 1, now(), now(), 'agency')";
+    run(&pool, after).await;
+    run(&pool, &looking("(901, 2)")).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = "SELECT format('%s %s %s', contact_id = id('c', 4), bedrooms_from, version) AS found \
+                FROM customers.property_searches ORDER BY version";
+    let left: Vec<String> = run(&restored, rows)
+        .await
+        .iter()
+        .map(|row| row.get("found"))
+        .collect();
+    assert_eq!(left, ["t 3 1", "f  2"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_version_without_referrals_goes_on_and_loses_only_them(pool: PgPool) {
     migrate(&pool).await.unwrap();
@@ -2036,6 +2102,104 @@ async fn a_version_without_referrals_goes_on_and_loses_only_them(pool: PgPool) {
     assert_eq!(
         (left.get("is_absent"), left.get("customers")),
         (true, 2_i64)
+    );
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// The same of who referred a property. Property 1 is of customer 5 on both sides, and 4 only exists there.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_brings_back_no_referral_of_a_property_changed_since(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    let referred = |rows: &str| {
+        format!(
+            "INSERT INTO properties.referrals (workspace_id, property_id, referrer_id, note, recorded_at, recorded_by_member_id) \
+             SELECT id('a', 1), id('i', property), id('c', referrer), note, now(), id('m', 3) \
+             FROM (VALUES {rows}) rows (property, referrer, note)"
+        )
+    };
+    let changed = "INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, changed_by_member_id, \
+                   changed_at, referral_reason, referrer_ids) SELECT id('ir', n), id('a', 1), id('i', n), 'updated', \
+                   '{referral}', id('m', 3), now(), 'old', ARRAY[id('c', 6)] FROM generate_series(1, 2) n";
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+        run(database, &referred("(1, 6, 'old'), (2, 6, 'old')")).await;
+        run(database, changed).await;
+    }
+    // As who referred was erased in 1, and the referral of 2 was removed.
+    let since = "UPDATE properties.referrals SET referrer_id = NULL, note = NULL, version = 2 WHERE property_id = id('i', 1); \
+                 DELETE FROM properties.referrals WHERE property_id = id('i', 2); \
+                 UPDATE properties.history SET referral_reason = NULL, referrer_ids = NULL WHERE id = id('ir', 1)";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = "SELECT format('%s %s %s %s', property_id = id('i', 1), referrer_id, note, version) AS found \
+                FROM properties.referrals UNION ALL SELECT format('%s %s', id = id('ir', 2), referral_reason) \
+                FROM properties.history WHERE id IN (id('ir', 1), id('ir', 2)) ORDER BY found";
+    let left: Vec<String> = run(&restored, rows)
+        .await
+        .iter()
+        .map(|row| row.get("found"))
+        .collect();
+    assert_eq!(left, ["f ", "t   2", "t old"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// That version refuses the lines of the history that are only of the referral, and they do not stop the others.
+#[sqlx::test(migrations = false)]
+async fn a_version_without_referrals_of_a_property_keeps_the_rest_of_its_history(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    shared_kernel::migrate(&restored).await.unwrap();
+    audit::migrate(&restored).await.unwrap();
+    auth::migrate(&restored).await.unwrap();
+    billing::migrate(&restored).await.unwrap();
+    customers::migrate(&restored).await.unwrap();
+    finance::migrate(&restored).await.unwrap();
+    assistant::migrate(&restored).await.unwrap();
+    dashboards::migrate(&restored).await.unwrap();
+    migrate_properties_to(&restored, BEFORE_PROPERTY_REFERRALS).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+    }
+    let since = "UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = id('m', 1) WHERE id = id('i', 1); \
+                 INSERT INTO properties.referrals (workspace_id, property_id, referrer_id, recorded_at, recorded_by_member_id) \
+                 VALUES (id('a', 1), id('i', 1), id('c', 6), now(), id('m', 3)); \
+                 INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, changed_by_member_id, \
+                 changed_at, referral_reason, referrer_ids) VALUES \
+                 (id('ir', 1), id('a', 1), id('i', 1), 'updated', '{referral}', id('m', 3), now(), 'new', ARRAY[id('c', 6)]), \
+                 (id('ir', 2), id('a', 1), id('i', 1), 'updated', '{referral}', id('m', 3), now(), NULL, NULL), \
+                 (id('ir', 3), id('a', 1), id('i', 1), 'updated', '{prices}', id('m', 3), now(), NULL, NULL)";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let left = "SELECT to_regclass('properties.referrals') IS NULL AS is_absent, \
+                (SELECT deleted_at IS NOT NULL FROM properties.properties WHERE id = id('i', 1)) AS is_removed, \
+                (SELECT array_agg(id = id('ir', 3)) FROM properties.history \
+                WHERE id IN (id('ir', 1), id('ir', 2), id('ir', 3))) AS lines";
+    let left = &run(&restored, left).await[0];
+    assert_eq!(
+        (
+            left.get("is_absent"),
+            left.get("is_removed"),
+            left.get("lines")
+        ),
+        (true, true, vec![true])
     );
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;

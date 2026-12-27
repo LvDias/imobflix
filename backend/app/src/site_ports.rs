@@ -357,6 +357,7 @@ macro_rules! same_options {
         }
     };
 }
+pub(crate) use same_options;
 
 same_options!(shown_category: properties::Category => Category {
     Apartment, Studio, Flat, Loft, Penthouse, House, Townhouse, CondominiumHouse, Office, Store,

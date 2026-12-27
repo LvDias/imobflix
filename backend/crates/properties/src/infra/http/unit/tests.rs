@@ -41,6 +41,7 @@ impl Api {
             storage: Arc::new(InMemoryStorage::default()),
             photo_space: ample_space(),
             agency_properties_enabled: false,
+            referrals_enabled: false,
             rental_fees_enabled: false,
             is_delivery_paused: false,
             owners: Arc::new(InMemoryOwnerDirectory::default()),

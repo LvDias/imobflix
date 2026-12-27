@@ -44,6 +44,7 @@ dependencies = [
  "aws-lc-rs",
  "axum",
  "billing",
+ "catalogue",
  "customers",
  "dashboards",
  "finance",
@@ -728,6 +729,25 @@ checksum = "7dafe3a8757b027e2be6e4e5601ed563c55989fcf1546e933c66c8eb3a058d35"
 dependencies = [
  "bytes",
  "either",
+]
+
+[[package]]
+name = "catalogue"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "shared_kernel",
+ "sqlx",
+ "time",
+ "tokio",
+ "tower",
+ "tracing",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]

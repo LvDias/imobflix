@@ -6,7 +6,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::copy::{PropertyToCopy, RENTAL_IN_FORCE};
-use super::{empty, erase_documents, erase_photos};
+use super::{empty, erase_documents, erase_photos, referrals};
 use crate::application::audit::property_original_erased;
 use crate::enterprise::entities::Photo;
 
@@ -171,6 +171,7 @@ pub async fn erase_original(
 ) -> Result<Vec<String>, UseCaseError> {
     let (workspace_id, id) = (property.workspace_id, property.property_id);
     empty(conn, workspace_id, &[id], now).await?;
+    referrals::erase(conn, workspace_id, None, &[id]).await?;
     let mut storage_keys = erase_photos(conn, workspace_id, &[id]).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &[id]).await?);
     let of_rentals: Vec<String> = sqlx::query_scalar(

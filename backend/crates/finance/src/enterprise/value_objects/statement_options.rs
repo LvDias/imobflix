@@ -13,6 +13,7 @@ text_enum!(SimilarKind {
     Invoice = "invoice",
     Charge = "charge",
     Loan = "loan",
+    AccountMove = "account_move",
     Other = "other",
 });
 

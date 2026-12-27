@@ -12,7 +12,7 @@ use crate::application::repositories::traits::{
     DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
     ExportedProperty, ExportedRental, ExportedRentalTransfer, KeptOriginals, LeftUnits,
     OwnedProperty, PersonRental, PropertiesOnTheWay, PropertiesPreview, PropertyFile,
-    PropertyFileArriving, PropertyToCopy,
+    PropertyFileArriving, PropertyReferrals, PropertyToCopy,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -596,6 +596,25 @@ impl OwnedProperties for NoProperties {
         _: Uuid,
     ) -> Result<Vec<Exported<ExportedRentalTransfer>>, UseCaseError> {
         Ok(Vec::new())
+    }
+
+    async fn export_referrals(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+        _: Option<Uuid>,
+    ) -> Result<PropertyReferrals, UseCaseError> {
+        Ok(PropertyReferrals::default())
+    }
+
+    async fn erase_referrer(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<(), UseCaseError> {
+        Ok(())
     }
 
     async fn owns_any(&self, _: &mut PgConnection, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {

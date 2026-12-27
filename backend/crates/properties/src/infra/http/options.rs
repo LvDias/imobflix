@@ -10,12 +10,12 @@ use crate::enterprise::entities::{
     Standing, UnitSituation,
 };
 use crate::enterprise::value_objects::{
-    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo, Category,
-    ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentFileKind,
-    DevelopmentSection, DocumentKind, FollowedStage, Guarantee, MonthFeeKind, MonthRecordKind,
-    PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField,
-    RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section, SideRequestStatus, Status,
-    TaxPeriod, UnitEventKind, Works,
+    AdChannel, AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo,
+    Category, ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind,
+    DevelopmentFileKind, DevelopmentSection, DocumentKind, FollowedStage, Guarantee, MonthFeeKind,
+    MonthRecordKind, PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase,
+    RentalField, RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section,
+    SideRequestStatus, Status, TaxPeriod, UnitEventKind, Works,
 };
 
 macro_rules! option_dtos {
@@ -62,11 +62,12 @@ option_dtos! {
     impl both PropertyBelongsToDto = BelongsTo { Agency, Captor }
     impl both PropertyTaxPeriodDto = TaxPeriod { Monthly, Yearly }
     impl both PropertyGuaranteeDto = Guarantee { Deposit, Guarantor, RentInsurance, CapitalizationBond, InvestmentFundShares }
+    impl both PropertyAdChannelDto = AdChannel { Portal, Instagram, Whatsapp }
     impl both PropertyPriceKindDto = PriceKind { Sale, Rent }
     impl shown PropertyAreaUnitDto = AreaUnit { SquareMeter, Hectare }
     impl shown PropertyMissingDto = Missing { Price, Area, Bedrooms, Address, Description }
     impl shown PropertySectionDto = Section { PurposeAndTitle, Prices, Features, Location, Description, PrivateNotes, Owners,
-    RegistryNumber, Captor, Side }
+    RegistryNumber, Captor, Side, Referral }
     impl shown FollowedStageDto = FollowedStage { Received, InContact, Visit, Proposal, Documentation, Closed, NotAdvanced }
     impl both PropertySideRequestStatusDto = SideRequestStatus { Open, Accepted, Refused, Cancelled }
     impl both PropertyDocumentKindDto = DocumentKind { RegistryRecord, PropertyTax, FloorPlan, Other }

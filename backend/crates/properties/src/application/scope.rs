@@ -12,6 +12,33 @@ pub enum Access {
     Everything,
 }
 
+/// An account that takes part in the catalogue now, and the captors who do too. A function that takes it reads something
+/// of another account, and one that takes a `workspace_id` never does. Only the adapter in `app` makes one, of the
+/// `CatalogueReader` that the entrance of the catalogue gave: a test reads the source for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogueViewer {
+    workspace_id: Uuid,
+    captors: Vec<Uuid>,
+}
+
+impl CatalogueViewer {
+    pub fn admitted(workspace_id: Uuid, captors: Vec<Uuid>) -> Self {
+        Self {
+            workspace_id,
+            captors,
+        }
+    }
+
+    pub fn workspace_id(&self) -> Uuid {
+        self.workspace_id
+    }
+
+    /// Whose offers may be read. The own account is one of them.
+    pub fn captors(&self) -> &[Uuid] {
+        &self.captors
+    }
+}
+
 /// Which properties a query reads: the same as `Scope::access` and `Scope::can_remove`, for the database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SeenBy {

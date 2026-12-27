@@ -17,8 +17,10 @@ use super::platform_router;
 use crate::application::ports::PhotoCleaner;
 use crate::application::ports::fakes::{FakePhotoCleaner, FakePlatformAccess};
 use crate::context::AuthContext;
-use crate::enterprise::value_objects::RateLimit;
-use crate::test_support::{context, insert_user, insert_workspace, wait_for_a_blocked_query};
+use crate::enterprise::value_objects::{RateLimit, Role};
+use crate::test_support::{
+    context, insert_member, insert_user, insert_workspace, wait_for_a_blocked_query,
+};
 
 const PROFILE: &str = "INSERT INTO auth.broker_profiles (user_id, full_name, professional_name, document_type, document, \
     photo_workspace_id, photo_key, identification_version, creci_number, creci_state, creci_type, creci_status, \
@@ -957,6 +959,46 @@ async fn a_suspension_always_counts_and_repeated_is_the_same(pool: PgPool) {
     let barred = sqlx::query_scalar(barred).bind(ana).fetch_one(&pool);
     let barred: bool = barred.await.unwrap();
     assert!(!barred);
+}
+
+/// Criterion 29 of `docs/product/catalogue.md`: the number that ends the addresses released to the account and by it.
+#[sqlx::test(migrations = "./migrations")]
+async fn only_a_decision_that_bars_raises_the_number_of_the_account(pool: PgPool) {
+    let world = World::new(&pool).await;
+    let bruno = world.bruno().await;
+    let ana = world.asking(1, "12345").await;
+    insert_member(&pool, world.workspace_id, ana, Role::Owner).await;
+    let other = insert_workspace(&pool, "11144477735").await;
+    insert_member(&pool, other, bruno.user.user_id, Role::Owner).await;
+    let assert_epoch = async |expected: i64, after: &str| {
+        let asked = [world.workspace_id, other];
+        let epochs = world.context.access_epochs(&asked).await.unwrap();
+        let expected = [(world.workspace_id, expected), (other, 0)];
+        assert_eq!(epochs, expected.into(), "{after}");
+    };
+    let refuse = async |reason: &str| {
+        let body = json!({ "version": bruno.case(ana).await["version"], "reason": reason });
+        assert_eq!(bruno.post(ana, "refusal", body).await.status, 204);
+    };
+
+    refuse("card_unreadable").await;
+    assert_epoch(0, "a bad photo").await;
+    world.ask(ana, 4).await;
+    bruno.check(ana).await;
+    assert_epoch(0, "approved").await;
+    for _ in 0..2 {
+        assert_eq!(bruno.suspend(ana).await.status, 204);
+        assert_epoch(1, "suspended").await;
+    }
+    world.ask(ana, 3).await;
+    refuse("card_unreadable").await;
+    assert_epoch(1, "a bad photo of who was barred").await;
+    world.ask(ana, 2).await;
+    refuse("not_found").await;
+    assert_epoch(2, "refused").await;
+    world.ask(ana, 1).await;
+    bruno.check(ana).await;
+    assert_epoch(2, "approved again").await;
 }
 
 /// The two steps of `docs/ops/erase-account.sql`, while a decision waits for them.

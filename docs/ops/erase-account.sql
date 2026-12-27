@@ -26,12 +26,13 @@ DO $$ DECLARE
         'assistant.account_choices', 'assistant.conversation_records', 'assistant.messages',
         'assistant.person_acceptances', 'assistant.personal_book_choices', 'assistant.conversations',
         'dashboards.dashboards',
-        'properties.arrivals', 'properties.authorization_events', 'properties.authorization_signers',
+        'properties.catalogue_offer_photos', 'properties.catalogue_audiences', 'properties.catalogue_accesses',
+        'properties.catalogue_offers', 'properties.ad_texts', 'properties.arrivals', 'properties.authorization_events', 'properties.authorization_signers',
         'properties.departure_losses', 'properties.departure_package_files', 'properties.departure_package_people',
         'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_files', 'properties.development_history',
         'properties.documents', 'properties.history', 'properties.owners', 'properties.site_listing_photos',
         'properties.site_listings', 'properties.photos',
-        'properties.price_changes', 'properties.price_list_changes', 'properties.price_list_prices',
+        'properties.price_changes', 'properties.price_list_changes', 'properties.price_list_prices', 'properties.referrals',
         'properties.rental_controls', 'properties.rental_earlier_amounts', 'properties.rental_events', 'properties.rental_files',
         'properties.rental_month_events', 'properties.rental_month_records', 'properties.rental_parties',
         'properties.side_requests', 'properties.unit_history', 'properties.unit_reservations', 'properties.units',
@@ -39,7 +40,7 @@ DO $$ DECLARE
         'properties.floor_plans', 'properties.price_lists', 'properties.rental_adjustments',
         'properties.rental_months', 'properties.developments', 'properties.rentals', 'properties.developers',
         'properties.properties',
-        'finance.actions', 'finance.assets', 'finance.book_access', 'finance.budget_amounts', 'finance.card_debts',
+        'finance.account_balances', 'finance.account_moves', 'finance.actions', 'finance.assets', 'finance.book_access', 'finance.budget_amounts', 'finance.card_debts',
         'finance.card_previous_days', 'finance.charge_emails', 'finance.charge_payments', 'finance.commissions',
         'finance.imported_lines', 'finance.invoice_moves', 'finance.loan_payments', 'finance.opening_balances',
         'finance.reserve_goals', 'finance.statement_imports', 'finance.budgets', 'finance.entries', 'finance.loans',
@@ -56,12 +57,13 @@ DO $$ DECLARE
         'customers.departure_requests',
         'customers.erasure_closings', 'customers.erasure_request_emails', 'customers.hold_facts',
         'customers.lead_submissions', 'customers.owner_notice_emails', 'customers.owner_notices',
-        'customers.ownership_requests', 'customers.referrals', 'customers.activities', 'customers.contact_documents',
+        'customers.ownership_requests', 'customers.property_searches', 'customers.referrals', 'customers.activities', 'customers.contact_documents',
         'customers.departure_contacts', 'customers.departure_packages', 'customers.departure_settlements',
         'customers.erasure_requests', 'customers.follow_ups', 'customers.labels', 'customers.lead_form_consents',
         'customers.leads', 'customers.contacts', 'customers.deals', 'customers.departures', 'customers.lead_forms',
         'customers.site_lead_notices', 'customers.stages',
         'billing.subscriptions', 'billing.usage_records',
+        'catalogue.blocks', 'catalogue.daily_totals', 'catalogue.participants', 'catalogue.readings', 'catalogue.showings',
         'auth.invitations', 'auth.rule_acceptances'
     ];
     of_person CONSTANT text[] := ARRAY[
@@ -230,6 +232,29 @@ BEGIN
             GET DIAGNOSTICS changed = ROW_COUNT;
             INSERT INTO done SELECT target, changed WHERE changed > 0;
         END LOOP;
+        -- What others offered to it: an offer to chosen accounts goes on with the others, or seen by nobody.
+        FOREACH target IN ARRAY ARRAY['properties.catalogue_audiences', 'properties.catalogue_accesses'] LOOP
+            EXECUTE format('DELETE FROM %s WHERE reader_workspace_id = $1', target::regclass) USING account;
+            GET DIAGNOSTICS changed = ROW_COUNT;
+            INSERT INTO done SELECT target || ' of other accounts', changed WHERE changed > 0;
+        END LOOP;
+        -- The requests for an address: the ones to the account go whole. The ones that it made are of the other account,
+        -- which goes on knowing to whom it gave the address of an owner, and when it was opened.
+        DELETE FROM catalogue.address_openings o USING catalogue.address_requests r
+         WHERE r.id = o.request_id AND r.captor_workspace_id = account;
+        DELETE FROM catalogue.address_requests WHERE captor_workspace_id = account;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        INSERT INTO done SELECT 'catalogue.address_requests', changed WHERE changed > 0;
+        UPDATE catalogue.address_openings o SET opened_by_member_id = NULL FROM catalogue.address_requests r
+         WHERE r.id = o.request_id AND r.asker_workspace_id = account;
+        UPDATE catalogue.address_requests
+           SET asker_workspace_id = NULL, asked_by_member_id = NULL, asker_whatsapp = NULL, version = version + 1,
+               ended_at = CASE WHEN status IN ('open', 'released') THEN now() ELSE ended_at END,
+               end_cause = CASE WHEN status IN ('open', 'released') THEN 'account_erased' ELSE end_cause END,
+               status = CASE status WHEN 'open' THEN 'cancelled' WHEN 'released' THEN 'ended' ELSE status END
+         WHERE asker_workspace_id = account;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        INSERT INTO done SELECT 'requests for an address that stay with the other account, emptied', changed WHERE changed > 0;
         -- The queue first: a delivery would write the record again.
         FOREACH target IN ARRAY ARRAY['kernel.outbox', 'audit.records'] LOOP
             EXECUTE format('DELETE FROM %s WHERE workspace_id = $1', target::regclass) USING account;

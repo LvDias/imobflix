@@ -3,10 +3,13 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::owned_properties::OwnedProperties;
 use super::postgres_deal_query::IS_OPEN;
 use super::scope::{sees_contact, sees_deal};
 use super::stored;
-use crate::application::repositories::traits::{ExportedMadeReferral, ExportedReferral};
+use crate::application::repositories::traits::{
+    ExportedMadeReferral, ExportedPropertyReferral, ExportedReferral, PropertyReferral,
+};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::ReferralState;
 
@@ -230,4 +233,51 @@ pub async fn made(
             })
         })
         .collect()
+}
+
+/// Of the properties: the ones of the person, whose texts come only when the reader sees everybody they are about, and
+/// the ones that the person referred.
+pub async fn of_properties(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    scope: Scope,
+    contact_id: Uuid,
+) -> Result<(Vec<ExportedPropertyReferral>, Vec<ExportedMadeReferral>), UseCaseError> {
+    let (workspace_id, only_member) = (scope.workspace_id(), scope.only_member());
+    let found = properties
+        .export_referrals(&mut *conn, workspace_id, contact_id, only_member)
+        .await?;
+    let people = found.received.iter().flat_map(|referral| {
+        let changed = referral.changed_referrers.iter().flatten();
+        referral.referrer_id.iter().chain(changed)
+    });
+    let people: Vec<Uuid> = people.copied().collect();
+    let sees = sees_contact("c", 3);
+    let seen: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT c.id FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id = ANY ($2) AND {sees}"
+    )))
+    .bind(workspace_id)
+    .bind(people)
+    .bind(only_member)
+    .fetch_all(conn)
+    .await?;
+    let received = found.received.into_iter().map(|referral| {
+        let PropertyReferral {
+            export,
+            referrer_id,
+            changed_referrers,
+        } = referral;
+        let is_seen = referrer_id.is_none_or(|id| seen.contains(&id));
+        let changes = export.changes.into_iter().zip(changed_referrers);
+        ExportedPropertyReferral {
+            note: export.note.filter(|_| is_seen),
+            invalid_reason: export.invalid_reason.filter(|_| is_seen),
+            changes: changes
+                .filter(|(_, people)| people.iter().all(|id| seen.contains(id)))
+                .map(|(text, _)| text)
+                .collect(),
+            ..export
+        }
+    });
+    Ok((received.collect(), found.made))
 }

@@ -1,4 +1,5 @@
 import { notifyManager, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { photosLast, renewsPhotos } from "@/components/shared/listing-copy/use-seen-photos";
 import { readAgain } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
@@ -21,8 +22,6 @@ const highlightsKey = [...listingsKey, "highlights"];
 
 export const maxHighlights = 6;
 export const maxListings = 200;
-// The addresses of the photos last 10 minutes.
-export const photosLast = 8 * 60_000;
 
 export function useSiteAccess() {
   const { data: user } = useCurrentUser();
@@ -38,16 +37,6 @@ export const useMySite = (enabled = true) =>
 
 export const useSiteForm = () =>
   useQuery({ queryKey: formKey, queryFn: ({ signal }) => answer(api.GET("/api/site/form", { signal })) });
-
-// Only what the site shows of it, and how the check of the CRECI is: the rest is private, and stays out of this cache.
-export const useBroker = () =>
-  useQuery({
-    queryKey: [...siteKey, "profile"],
-    queryFn: async ({ signal }) => {
-      const profile = await answer(api.GET("/api/profile", { signal }));
-      return { ...profile.public, check_state: profile.creci_check?.state };
-    },
-  });
 
 type ListingFilters = { is_chosen?: boolean; only_ready?: boolean; has_hold?: boolean; search?: string };
 
@@ -114,17 +103,7 @@ export const useListingDraft = (id: string) =>
     queryFn: ({ signal }) => readDraft(id, signal),
     staleTime: Infinity,
     gcTime: 0,
-    refetchInterval: photosLast,
-    // The interval stops in a tab left behind, and the addresses do not wait for it.
-    refetchOnWindowFocus: ({ state }) => (Date.now() - state.dataUpdatedAt > photosLast ? "always" : false),
-  });
-
-// As the draft, never one of before: the check would say that an older price or district was read.
-export const useListedProperty = (id: string) =>
-  useQuery({
-    queryKey: [...siteKey, "property", id],
-    queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}", { params: { path: { id } }, signal })),
-    gcTime: 0,
+    ...renewsPhotos,
   });
 
 export const checkAddress = async (address: string) =>

@@ -243,7 +243,7 @@ pub(super) fn encryption() -> Encryption {
     Encryption::from_hex(&"01".repeat(32)).unwrap()
 }
 
-/// With the chat and the sites on, so that every route of the contract exists.
+/// With the chat, the sites and the catalogue on, so that every route of the contract exists.
 pub(super) fn configured(
     pool: &PgPool,
     accounts: impl IntoIterator<Item = Uuid>,
@@ -251,6 +251,7 @@ pub(super) fn configured(
     http::Configured {
         chat: assistant_on(),
         sites: Some(context(pool, &Arc::default(), accounts)),
+        catalogue: Some(super::catalogue::context(pool)),
     }
 }
 
@@ -260,7 +261,10 @@ fn router_of(pool: &PgPool, sites: Option<SitesContext>) -> Router {
         pool.clone(),
         auth,
         customers,
-        http::Configured { chat: None, sites },
+        http::Configured {
+            sites,
+            ..http::Configured::default()
+        },
         roomy(),
         UploadLimits::default(),
         BodyLimits::default(),

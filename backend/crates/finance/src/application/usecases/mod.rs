@@ -1,3 +1,4 @@
+pub mod account_balance;
 pub mod asset;
 pub mod book;
 pub mod budget;
