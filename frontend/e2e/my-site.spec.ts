@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
 
@@ -313,6 +314,16 @@ for (const width of [360, 1280]) {
     });
   }
 }
+
+test("leaving the address with a mistake moves nothing under the mouse", async ({ page }) => {
+  await serve(page);
+  await open(page, "/meu-site#endereco", 360);
+  await button(page, "Alterar Endereço").click();
+  const sheet = page.getByRole("dialog", { name: "Alterar endereço" });
+  await sheet.getByRole("textbox").fill("ana-");
+  await clickLeavingTheField(page, sheet.getByRole("button", { name: "Salvar" }));
+  await expect(sheet.getByText(/sem começar nem terminar com hífen/)).toBeVisible();
+});
 
 test("a property taken off gives the focus to the next one", async ({ page }) => {
   await serve(page);

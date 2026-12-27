@@ -78,6 +78,9 @@ describe("the first time", () => {
     await userEvent.tab();
     expect(await screen.findByText("Este endereço não está disponível. Tente outro.")).toBeInTheDocument();
     await userEvent.type(address, "-2");
+    // It was said about the address before.
+    expect(screen.queryByText("Este endereço não está disponível. Tente outro.")).not.toBeInTheDocument();
+    expect(address).toHaveAccessibleDescription(/De 3 a 40 caracteres/);
     await userEvent.tab();
     expect(await screen.findByText("Este endereço está livre.")).toBeInTheDocument();
     expect(asked).toHaveLength(2);
@@ -303,6 +306,23 @@ describe("the page after it", () => {
     await click(/^Endereço/);
     await click("Alterar Endereço");
     expect(await screen.findByText(/5 vezes nos últimos 12 meses\. Vai poder mudar de novo em 05\/03\/2027\./)).toBeInTheDocument();
+  });
+
+  it("says the limit of changes when another device took the last one", async () => {
+    serveSite();
+    const limit = "Você já mudou o endereço 5 vezes nos últimos 12 meses. Vai poder mudar de novo em 05/03/2027.";
+    server.use(http.put("*/api/site/address", () => refuse(409, limit, null, "refused")));
+    open();
+    await click(/^Endereço/);
+    await click("Alterar Endereço");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar endereço" }));
+    const address = sheet.getByRole("textbox", { name: /Endereço do site/ });
+    await userEvent.type(address, "-2");
+    await userEvent.tab();
+    await sheet.findByText("Este endereço está livre.");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await sheet.findByText(limit)).toBeInTheDocument();
+    expect(sheet.queryByText(/acabou de ser escolhido/)).not.toBeInTheDocument();
   });
 
   it("offers the new photo of the profile", async () => {
