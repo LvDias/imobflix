@@ -49,6 +49,22 @@ pub(super) const DECIDED: &[Decided] = &[
         goes_on_a_condition: "anonymized_signers content_type file_name sent_at size_bytes storage_key",
         stays: "action_id created_at id property_id registered_by_member_id version workspace_id",
     },
+    stays(
+        "catalogue_accesses",
+        "epoch epoch_cause offer_id reader_workspace_id workspace_id",
+    ),
+    stays(
+        "catalogue_audiences",
+        "offer_id reader_workspace_id workspace_id",
+    ),
+    stays(
+        "catalogue_offer_photos",
+        "catalogue_key offer_id photo_id workspace_id",
+    ),
+    stays(
+        "catalogue_offers",
+        "audience held_at id offered_at offered_by_member_id partners_authorization_id partners_confirmed_at partners_confirmed_by_member_id partners_file_key property_id restored_from version workspace_id",
+    ),
     stays("code_counters", "last_number workspace_id"),
     stays(
         "departure_losses",

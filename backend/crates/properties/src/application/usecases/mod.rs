@@ -1,4 +1,6 @@
 pub mod authorization;
+pub mod catalogue_desk;
+pub mod catalogue_reader;
 pub mod development;
 pub mod document;
 pub mod floor_plan;

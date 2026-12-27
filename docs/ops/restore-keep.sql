@@ -970,6 +970,10 @@ BEGIN
         -- What is on the site is what is on it now: nothing taken off comes back. What it shows of a property follows the
         -- property, and one whose district or city is not the one checked is to be checked again.
         IF to_regclass('properties.site_listings') IS NOT NULL THEN
+            -- Before the copies, whose key does not close an offer.
+            IF to_regclass('properties.catalogue_offers') IS NOT NULL THEN
+                DELETE FROM properties.catalogue_offers;
+            END IF;
             CALL pg_temp.replace_rows('properties.site_listings', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id
                 AND p.deleted_at IS NULL AND p.anonymized_at IS NULL)');
             CALL pg_temp.replace_rows('properties.site_listing_photos', 'EXISTS (SELECT 1 FROM properties.site_listings l WHERE l.property_id = w.property_id)
@@ -984,6 +988,14 @@ BEGIN
                     p.bedrooms, p.suites, p.bathrooms, p.parking_spaces, p.rooms, p.floors, p.built_in, p.furnished, p.private_bathroom,
                     p.state, p.city, p.district, l.is_checked AND (l.city, l.district) = (p.city, p.district), l.version + 1, now())
               FROM properties.properties p WHERE p.id = l.property_id;
+            -- The offers of the catalogue as they are now: one taken out does not show again, nor to who left its audience.
+            CALL pg_temp.replace_rows('properties.catalogue_offers', 'EXISTS (SELECT 1 FROM properties.site_listings l WHERE l.property_id = w.property_id)');
+            CALL pg_temp.replace_rows('properties.catalogue_audiences', 'w.offer_id IN (SELECT id FROM properties.catalogue_offers)
+                AND w.reader_workspace_id IN (SELECT id FROM auth.workspaces)');
+            CALL pg_temp.replace_rows('properties.catalogue_accesses', 'w.offer_id IN (SELECT id FROM properties.catalogue_offers)
+                AND w.reader_workspace_id IN (SELECT id FROM auth.workspaces)');
+            CALL pg_temp.replace_rows('properties.catalogue_offer_photos', 'w.offer_id IN (SELECT id FROM properties.catalogue_offers)
+                AND w.photo_id IN (SELECT photo_id FROM properties.site_listing_photos)');
         END IF;
         INSERT INTO properties.code_counters AS t (workspace_id, last_number)
         SELECT w.workspace_id, w.last_number FROM was_properties.code_counters w JOIN auth.workspaces a ON a.id = w.workspace_id
@@ -1006,14 +1018,19 @@ DO $$ BEGIN
         INSERT INTO lost_sites SELECT id FROM was_sites.sites w WHERE w.id NOT IN (SELECT id FROM sites.sites);
     END IF;
 END $$;
--- The catalogue as it is now: an address whose release ended does not open again, and no count starts over. A request
--- stays with who gave the address, also when the account that asked is lost.
+-- The catalogue as it is now, with no count starting over. A request stays with who gave the address, also when the account
+-- that asked is lost. Every live one ends: the address of a property may be again the one of the backup, and the owner
+-- agreed to show the other.
 DO $$ BEGIN
     IF to_regclass('catalogue.address_requests') IS NULL THEN
         RETURN;
     END IF;
     DELETE FROM catalogue.address_openings;
     CALL pg_temp.replace_rows('catalogue.address_requests', 'w.captor_workspace_id IN (SELECT id FROM auth.workspaces)');
+    UPDATE catalogue.address_requests
+       SET status = CASE status WHEN 'open' THEN 'cancelled' ELSE 'ended' END, end_cause = 'restore', ended_at = now(),
+           asker_whatsapp = NULL, version = version + 1
+     WHERE status IN ('open', 'released');
     CALL pg_temp.replace_rows('catalogue.address_openings', 'w.request_id IN (SELECT id FROM catalogue.address_requests)');
     CALL pg_temp.replace_rows('catalogue.participants', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
     CALL pg_temp.replace_rows('catalogue.readings', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');

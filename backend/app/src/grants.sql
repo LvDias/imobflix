@@ -189,6 +189,15 @@ GRANT SELECT, INSERT, DELETE, UPDATE (removed_at, removed_by_member_id, contact_
 GRANT SELECT, INSERT, DELETE ON properties.rental_month_events TO imobflix_app;
 -- Also with the site off: each change of a property refreshes its copy.
 GRANT SELECT, INSERT, UPDATE, DELETE ON properties.site_listings, properties.site_listing_photos TO imobflix_app;
+-- `held_at` is written only by a script of docs/ops, and `restored_from` too: the API only empties it.
+GRANT SELECT, DELETE,
+    INSERT (id, workspace_id, property_id, audience, partners_authorization_id, partners_file_key, partners_confirmed_at,
+        partners_confirmed_by_member_id, offered_at, offered_by_member_id, version),
+    UPDATE (audience, partners_authorization_id, partners_file_key, partners_confirmed_at,
+        partners_confirmed_by_member_id, restored_from, version)
+    ON properties.catalogue_offers TO imobflix_app;
+GRANT SELECT, INSERT, DELETE ON properties.catalogue_audiences, properties.catalogue_offer_photos TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (epoch, epoch_cause) ON properties.catalogue_accesses TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON sites.sites TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (is_current) ON sites.addresses TO imobflix_app;
 -- Written only by who erases an account.

@@ -60,6 +60,11 @@ pub use infra::database::{
     hold_property_owners, linked_floor_plans, named_properties, property_owners,
     refuse_own_properties,
 };
+// Of the catalogue between brokers, whole: each side is written in its own files.
+pub use application::usecases::{catalogue_desk, catalogue_reader};
+pub use infra::database::{
+    postgres_catalogue_desk_repository, postgres_catalogue_reader_repository,
+};
 pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
 

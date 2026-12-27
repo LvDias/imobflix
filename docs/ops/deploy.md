@@ -301,6 +301,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | The form of the site of a broker | `20261230100000` | `customers/migrations/20261230100000_customers_broker_site_form.sql` |
 | The catalogue between brokers | `20261231170000` | `catalogue/migrations/20261231170000_catalogue.sql` |
 | What ends the addresses released to an account | `20261231170100` | `auth/migrations/20261231170100_access_epoch.sql` |
+| The properties offered in the catalogue | `20261231170200` | `properties/migrations/20261231170200_properties_catalogue_offers.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 

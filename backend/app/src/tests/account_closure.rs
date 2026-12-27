@@ -706,6 +706,8 @@ const STAYS: &[&str] = &[
     "finance.statement_imports.user_id",
     "properties.authorization_events.member_id",
     "properties.authorizations.registered_by_member_id",
+    "properties.catalogue_offers.offered_by_member_id",
+    "properties.catalogue_offers.partners_confirmed_by_member_id",
     "properties.development_history.changed_by_member_id",
     "properties.developments.registered_by_member_id",
     "properties.developments.removed_by_member_id",

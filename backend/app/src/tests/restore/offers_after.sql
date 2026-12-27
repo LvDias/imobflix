@@ -1,0 +1,14 @@
+-- After the backup, with the offer of 1 already closed: our team held the offer of 2, account 2 left who sees it and account 4,
+-- which is lost, entered. The address of 3 was released. Runs only in the current database, after sites_after.sql.
+UPDATE properties.catalogue_offers SET held_at = now(), version = 2 WHERE id = id('o', 2);
+DELETE FROM properties.catalogue_audiences WHERE reader_workspace_id = id('a', 2);
+UPDATE properties.catalogue_accesses SET epoch = 1, epoch_cause = 'audience' WHERE offer_id = id('o', 2);
+UPDATE catalogue.address_requests SET status = 'released', answered_at = now(), answered_by_member_id = id('m', 1),
+       owner_agreed_version = 1, released_until = (now() AT TIME ZONE 'America/Sao_Paulo')::date + 30, version = 2 WHERE id = id('r', 3);
+INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at)
+VALUES (id('a', 4), 'Conta perdida', 'cpf', '39053344705', now(), now());
+INSERT INTO properties.catalogue_audiences VALUES (id('o', 2), id('a', 1), id('a', 4));
+-- Of the property that is lost.
+INSERT INTO properties.catalogue_offers (id, workspace_id, property_id, audience, partners_authorization_id,
+    partners_file_key, partners_confirmed_at, partners_confirmed_by_member_id, offered_at, offered_by_member_id, version)
+VALUES (id('o', 5), id('a', 1), id('i', 5), 'everyone', id('iz', 4), 'signed/4', now(), id('m', 1), now(), id('m', 1), 1);

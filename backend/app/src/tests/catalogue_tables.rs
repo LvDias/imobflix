@@ -342,3 +342,279 @@ async fn going_back_opens_no_address_that_ended_and_lets_no_blocked_account_in(p
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
+
+fn uuid(number: u32) -> Uuid {
+    Uuid::from_u128(number.into())
+}
+
+/// A property of this code with one photo, both in its copy. Every id is the code.
+fn copied(code: u32, account: Uuid) -> String {
+    let id = uuid(code);
+    format!(
+        "INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, \
+         category, status, title, title_is_manual, guarantees, state, city, district, reference_points, version, \
+         created_at, updated_at) VALUES ('{id}', '{account}', '{id}', {code}, '{id}', 'sale', 'house', 'available', \
+         'Casa Inventada', true, '{{}}', 'GO', 'Cidade', 'Bairro', '{{}}', 1, now(), now()); \
+         INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id, sent_by_member_id, batch_id, \
+         batch_place, position, status, content_type, sha256, size_bytes, versions_bytes, version_widths, \
+         version_heights, attempts, next_attempt_at, created_at, updated_at) VALUES ('{id}', '{account}', '{id}', '{id}', \
+         '{id}', '{id}', '{id}', 1, 1, 'preparing', 'image/jpeg', sha256('{id}'), 10, 0, '{{}}', '{{}}', 0, now(), \
+         now(), now()); \
+         INSERT INTO properties.site_listings (property_id, workspace_id, code_number, is_chosen, is_checked, checked_at, \
+         checked_by_member_id, source_text_hash, category, guarantees, state, city, district, published_at, changed_at, \
+         version) VALUES ('{id}', '{account}', {code}, false, true, now(), '{id}', sha256('x'), 'house', '{{}}', 'GO', \
+         'Cidade', 'Bairro', now(), now(), 1); \
+         INSERT INTO properties.site_listing_photos (public_key, workspace_id, property_id, photo_id) \
+         VALUES ('{id}', '{account}', '{id}', '{id}')"
+    )
+}
+
+/// The offer `code` of the property `of`.
+fn offered(code: u32, of: u32, account: Uuid) -> String {
+    let (id, of) = (uuid(code), uuid(of));
+    format!(
+        "INSERT INTO properties.catalogue_offers (id, workspace_id, property_id, audience, partners_authorization_id, \
+         partners_file_key, partners_confirmed_at, partners_confirmed_by_member_id, offered_at, offered_by_member_id, \
+         version) VALUES ('{id}', '{account}', '{of}', 'chosen', '{of}', 'signed', now(), '{of}', now(), '{of}', 1)"
+    )
+}
+
+/// Who sees the offer `code`, and asked for its address.
+fn chosen(code: u32, account: Uuid, reader: Uuid) -> String {
+    let id = uuid(code);
+    format!(
+        "INSERT INTO properties.catalogue_audiences VALUES ('{id}', '{account}', '{reader}'); \
+         INSERT INTO properties.catalogue_accesses VALUES ('{id}', '{account}', '{reader}', 0, NULL)"
+    )
+}
+
+/// Under the name `key`, the photo of the property `of`.
+fn photographed(key: u32, code: u32, account: Uuid, of: u32) -> String {
+    let [key, code, of] = [key, code, of].map(uuid);
+    format!(
+        "INSERT INTO properties.catalogue_offer_photos VALUES ('{key}', '{account}', '{code}', '{of}')"
+    )
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_database_refuses_an_offer_that_does_not_make_sense(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let [ana, bia, caio] = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
+    for sql in [
+        copied(1, ana),
+        copied(2, ana),
+        offered(1, 1, ana),
+        chosen(1, ana, bia),
+        photographed(1, 1, ana, 1),
+    ] {
+        run(&pool, &sql).await;
+    }
+    let id = uuid(1);
+    let offer = |set: &str| format!("UPDATE properties.catalogue_offers SET {set}");
+    let access = |set: &str| format!("UPDATE properties.catalogue_accesses SET {set}");
+    let audience = |account: Uuid, reader: Uuid| {
+        format!(
+            "INSERT INTO properties.catalogue_audiences VALUES ('{id}', '{account}', '{reader}')"
+        )
+    };
+    for (sql, constraint) in [
+        (
+            offered(3, 3, ana),
+            "catalogue_offers_workspace_id_property_id_fkey",
+        ),
+        (
+            offered(3, 2, bia),
+            "catalogue_offers_workspace_id_property_id_fkey",
+        ),
+        (offered(3, 1, ana), "catalogue_offers_property_id_key"),
+        (
+            offer("audience = 'nobody'"),
+            "catalogue_offers_audience_check",
+        ),
+        (offer("version = 0"), "catalogue_offers_version_check"),
+        // Who erases a copy closes its offer first.
+        (
+            "DELETE FROM properties.site_listings".into(),
+            "catalogue_offers_workspace_id_property_id_fkey",
+        ),
+        (audience(ana, ana), "catalogue_audiences_two_accounts"),
+        (audience(ana, bia), "catalogue_audiences_pkey"),
+        (
+            audience(bia, caio),
+            "catalogue_audiences_workspace_id_offer_id_fkey",
+        ),
+        (
+            access("reader_workspace_id = workspace_id"),
+            "catalogue_accesses_two_accounts",
+        ),
+        (access("epoch = -1"), "catalogue_accesses_epoch_check"),
+        (access("epoch = 1"), "catalogue_accesses_raised_has_cause"),
+        (
+            access("epoch = 1, epoch_cause = 'other'"),
+            "catalogue_accesses_epoch_cause_check",
+        ),
+        (
+            access(&format!("workspace_id = '{caio}'")),
+            "catalogue_accesses_workspace_id_offer_id_fkey",
+        ),
+        // A photo that is not in the copy of anybody.
+        (
+            photographed(2, 1, ana, 3),
+            "catalogue_offer_photos_photo_id_fkey",
+        ),
+        (
+            photographed(2, 1, ana, 1),
+            "catalogue_offer_photos_offer_id_photo_id_key",
+        ),
+        (
+            photographed(2, 1, bia, 2),
+            "catalogue_offer_photos_workspace_id_offer_id_fkey",
+        ),
+    ] {
+        let refused = refused_by(&pool, &sql).await;
+        assert_eq!(refused.as_deref(), Some(constraint), "{sql}");
+    }
+
+    let left = "SELECT 'audience' FROM properties.catalogue_audiences UNION ALL SELECT 'access' \
+                FROM properties.catalogue_accesses UNION ALL SELECT 'photo' FROM properties.catalogue_offer_photos \
+                ORDER BY 1";
+    assert_eq!(lines(&pool, left).await, ["access", "audience", "photo"]);
+    run(&pool, "DELETE FROM properties.site_listing_photos").await;
+    assert_eq!(lines(&pool, left).await, ["access", "audience"]);
+    run(&pool, "DELETE FROM properties.catalogue_offers").await;
+    assert_eq!(lines(&pool, left).await, Vec::<String>::new());
+}
+
+/// The rest that it cannot do is in `the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit`.
+#[sqlx::test(migrations = false)]
+async fn the_api_neither_holds_an_offer_nor_lets_it_go(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let [ana, bia] = [Uuid::now_v7(), Uuid::now_v7()];
+    run(&app, &copied(1, ana)).await;
+    for column in ["held_at", "restored_from"] {
+        let sql = offered(1, 1, ana)
+            .replacen("version)", &format!("version, {column})"), 1)
+            .replace(", 1)", ", 1, NULL)");
+        let error = sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&app)
+            .await
+            .unwrap_err();
+        let code = error.as_database_error().and_then(|error| error.code());
+        assert_eq!(code.as_deref(), Some("42501"), "{column}: {error}");
+    }
+    for sql in [
+        offered(1, 1, ana),
+        chosen(1, ana, bia),
+        photographed(1, 1, ana, 1),
+        "UPDATE properties.catalogue_offers SET audience = 'everyone', partners_authorization_id = id, \
+         partners_file_key = 'another', partners_confirmed_at = now(), partners_confirmed_by_member_id = id, \
+         restored_from = NULL, version = version + 1"
+            .into(),
+        "UPDATE properties.catalogue_accesses SET epoch = epoch + 1, epoch_cause = 'address'".into(),
+        "DELETE FROM properties.catalogue_audiences".into(),
+        "DELETE FROM properties.catalogue_offer_photos".into(),
+        "DELETE FROM properties.catalogue_offers".into(),
+    ] {
+        run(&app, &sql).await;
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_erased_account_takes_its_offers_and_leaves_who_sees_the_ones_of_others(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    let [of_ana, of_bia, of_caio] = [ana.workspace_id, bia.workspace_id, Uuid::now_v7()];
+    for sql in [
+        copied(1, of_ana),
+        offered(1, 1, of_ana),
+        chosen(1, of_ana, of_bia),
+        photographed(1, 1, of_ana, 1),
+        copied(2, of_bia),
+        offered(2, 2, of_bia),
+        chosen(2, of_bia, of_ana),
+        chosen(2, of_bia, of_caio),
+        photographed(2, 2, of_bia, 2),
+    ] {
+        run(&pool, &sql).await;
+    }
+
+    for step in ["close", "erase"] {
+        let sql = account_closure::script(step, &ana, ASKED);
+        account_closure::run(&pool, sql).await.unwrap();
+    }
+
+    let left = "SELECT 'access ' || reader_workspace_id FROM properties.catalogue_accesses \
+                UNION ALL SELECT 'audience ' || reader_workspace_id FROM properties.catalogue_audiences \
+                UNION ALL SELECT 'offer ' || workspace_id FROM properties.catalogue_offers \
+                UNION ALL SELECT 'photo ' || workspace_id FROM properties.catalogue_offer_photos ORDER BY 1";
+    let expected = [
+        format!("access {of_caio}"),
+        format!("audience {of_caio}"),
+        format!("offer {of_bia}"),
+        format!("photo {of_bia}"),
+    ];
+    assert_eq!(lines(&pool, left).await, expected);
+}
+
+#[sqlx::test(migrations = false)]
+async fn going_back_shows_no_offer_again_and_ends_every_address(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+        run(database, include_str!("restore/sites_backup.sql")).await;
+        run(database, include_str!("restore/offers_backup.sql")).await;
+    }
+    run(&pool, include_str!("restore/modules_after.sql")).await;
+    run(
+        &pool,
+        "DELETE FROM properties.catalogue_offers WHERE id = id('o', 1)",
+    )
+    .await;
+    run(&pool, include_str!("restore/sites_after.sql")).await;
+    run(&pool, include_str!("restore/offers_after.sql")).await;
+    let offers = "SELECT concat_ws(' ', l.code_number, o.audience, o.version, o.held_at IS NOT NULL, \
+         (SELECT count(*) FROM properties.catalogue_offer_photos f WHERE f.offer_id = o.id), \
+         (SELECT string_agg((r.reader_workspace_id = id('a', 3))::text, ',') FROM properties.catalogue_audiences r \
+          WHERE r.offer_id = o.id), \
+         (SELECT string_agg(concat_ws(':', e.epoch, e.epoch_cause), ',') FROM properties.catalogue_accesses e \
+          WHERE e.offer_id = o.id)) \
+         FROM properties.catalogue_offers o JOIN properties.site_listings l USING (property_id) ORDER BY 1";
+    let requests = "SELECT concat_ws(' ', property_code, status, end_cause, asker_whatsapp) \
+         FROM catalogue.address_requests ORDER BY 1";
+    let keep = format!(
+        "{}; DISCARD TEMP",
+        KEEP.replace("imobflix_before", &current)
+    );
+
+    // Twice, as the guide allows.
+    for _ in 0..2 {
+        run(&restored, &keep).await;
+        let now = lines(&restored, offers).await;
+        assert_eq!(
+            now,
+            ["2 chosen 2 t 1 true 1:audience", "3 everyone 1 f 0 0"]
+        );
+        let now = lines(&restored, requests).await;
+        assert_eq!(now, ["2 cancelled restore", "3 ended restore"]);
+    }
+
+    // A copy from before the offers.
+    run(
+        &restored,
+        "DROP TABLE properties.catalogue_offer_photos, properties.catalogue_accesses, properties.catalogue_audiences, \
+         properties.catalogue_offers",
+    )
+    .await;
+    run(&restored, &keep).await;
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}

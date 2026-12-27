@@ -1673,6 +1673,12 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM sites.retired_addresses",
         "SELECT count(*) FROM sites.templates",
         "UPDATE dashboards.dashboards SET workspace_id = id",
+        "UPDATE properties.catalogue_offers SET held_at = NULL",
+        "UPDATE properties.catalogue_offers SET property_id = id",
+        "UPDATE properties.catalogue_audiences SET reader_workspace_id = offer_id",
+        "UPDATE properties.catalogue_accesses SET reader_workspace_id = offer_id",
+        "DELETE FROM properties.catalogue_accesses",
+        "UPDATE properties.catalogue_offer_photos SET catalogue_key = offer_id",
         "DELETE FROM catalogue.participants",
         "DELETE FROM catalogue.address_requests",
         "UPDATE catalogue.address_openings SET opened_on = opened_on",
@@ -1729,7 +1735,7 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
          AND oid NOT IN ('auth.account_closures'::regclass, 'sites.templates'::regclass) \
          AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
-         AND (has_table_privilege('imobflix_app', oid, 'INSERT') \
+         AND (has_any_column_privilege('imobflix_app', oid, 'INSERT') \
          OR oid IN ('billing.plans'::regclass, 'customers.erased_accounts'::regclass, \
          'sites.retired_addresses'::regclass, 'catalogue.blocks'::regclass)))",
     )

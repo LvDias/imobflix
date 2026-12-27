@@ -181,6 +181,15 @@ async fn the_packages_of_the_properties_give_up_on_a_busy_table(pool: PgPool) {
     gives_up_on(&pool, "properties", migrator, version, tables, created).await;
 }
 
+#[sqlx::test(migrations = false)]
+async fn the_offers_of_the_catalogue_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = properties_migrator();
+    let version = 20261231170200;
+    let created = "catalogue_offers";
+    let tables = "properties.site_listings, properties.site_listing_photos";
+    gives_up_on(&pool, "properties", migrator, version, tables, created).await;
+}
+
 /// It adds keys to `customers.departures`.
 const SETTLEMENTS: i64 = 20261226100700;
 

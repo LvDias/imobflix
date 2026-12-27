@@ -1,4 +1,5 @@
-use shared_kernel::UseCaseError;
+use serde_json::json;
+use shared_kernel::{OutboxEvent, PROPERTY_OFFER_CLOSED, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgConnection};
 use uuid::Uuid;
 
@@ -104,22 +105,53 @@ pub async fn refresh(
     Ok(())
 }
 
-/// With its photos: nothing of a property that left stays for the site.
+/// With its photos, and its offer in the catalogue: nothing of a property that left stays for who is outside.
 pub async fn erase(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     property_ids: &[Uuid],
 ) -> Result<(), UseCaseError> {
     sqlx::query(
-        "DELETE FROM properties.site_listings WHERE property_id IN (SELECT property_id \
-         FROM properties.site_listings WHERE workspace_id = $1 AND property_id = ANY ($2) \
-         ORDER BY property_id FOR UPDATE)",
+        "SELECT 1 FROM properties.site_listings WHERE workspace_id = $1 AND property_id = ANY ($2) \
+         ORDER BY property_id FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(property_ids)
+    .execute(&mut *conn)
+    .await?;
+    close_offers(conn, workspace_id, property_ids).await?;
+    sqlx::query(
+        "DELETE FROM properties.site_listings WHERE workspace_id = $1 AND property_id = ANY ($2)",
     )
     .bind(workspace_id)
     .bind(property_ids)
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// The properties and their copies are already locked. The event ends what was asked and released by these offers.
+pub async fn close_offers(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    let closed: Vec<Uuid> = sqlx::query_scalar(
+        "DELETE FROM properties.catalogue_offers WHERE workspace_id = $1 AND property_id = ANY ($2) \
+         RETURNING id",
+    )
+    .bind(workspace_id)
+    .bind(property_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    let events: Vec<OutboxEvent> = closed
+        .into_iter()
+        .map(|offer_id| {
+            let payload = json!({ "offer_id": offer_id });
+            OutboxEvent::new(workspace_id, PROPERTY_OFFER_CLOSED, payload)
+        })
+        .collect();
+    outbox::publish_all(conn, &events).await
 }
 
 /// The photos of the site, in the order that it shows them.

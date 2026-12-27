@@ -387,6 +387,7 @@ const DECIDED: [(&str, &[Decision]); 27] = [
         &[
             ("refresh", 2, HELD),
             ("erase", 2, HELD),
+            ("close_offers", 1, HELD),
             ("photo_order", 2, HELD),
             ("touch", 1, HELD),
         ],
@@ -408,7 +409,7 @@ const DECIDED: [(&str, &[Decision]); 27] = [
     ),
 ];
 
-const TABLES: [&str; 13] = [
+const TABLES: [&str; 17] = [
     "properties",
     "owners",
     "photos",
@@ -422,6 +423,10 @@ const TABLES: [&str; 13] = [
     "departure_properties",
     "site_listings",
     "site_listing_photos",
+    "catalogue_offers",
+    "catalogue_audiences",
+    "catalogue_accesses",
+    "catalogue_offer_photos",
 ];
 
 fn first_word(text: &str) -> &str {

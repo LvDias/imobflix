@@ -232,6 +232,29 @@ impl Scene {
             .await;
     }
 
+    /// Offered to everybody of the catalogue, with the photos that the copy has.
+    async fn offer(&self, property_id: Uuid) -> Uuid {
+        let sql = "INSERT INTO properties.catalogue_offers (id, workspace_id, property_id, audience, \
+             partners_authorization_id, partners_file_key, partners_confirmed_at, partners_confirmed_by_member_id, \
+             offered_at, offered_by_member_id, version) \
+             VALUES (gen_random_uuid(), $1, $2, 'everyone', $2, 'signed', now(), $2, now(), $2, 1) RETURNING id";
+        let offer_id = sqlx::query_scalar(sql)
+            .bind(self.account())
+            .bind(property_id);
+        let offer_id = offer_id.fetch_one(&self.api.pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO properties.catalogue_offer_photos (catalogue_key, workspace_id, offer_id, photo_id) \
+             SELECT gen_random_uuid(), workspace_id, $1, photo_id FROM properties.site_listing_photos \
+             WHERE property_id = $2",
+        )
+        .bind(offer_id)
+        .bind(property_id)
+        .execute(&self.api.pool)
+        .await
+        .unwrap();
+        offer_id
+    }
+
     async fn code(&self, id: Uuid) -> i32 {
         let code =
             sqlx::query_scalar("SELECT code_number FROM properties.properties WHERE id = $1");
@@ -1229,4 +1252,52 @@ async fn a_photo_that_does_not_exist_costs_the_same_statements(pool: PgPool) {
     assert_eq!(statements(held_key).await, (account, 1, 2));
     assert_eq!(statements(Uuid::nil()).await, (None, 1, 2));
     assert_eq!(statements(Uuid::now_v7()).await, (None, 1, 2));
+}
+
+/// By the property that is removed, and by the only owner who is anonymized. The offer of another one stays.
+#[sqlx::test(migrations = false)]
+async fn an_erased_copy_closes_its_offer_and_says_so(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let mut offers = Vec::new();
+    for _ in 0..3 {
+        let id = scene.listed(&["sale"]).await;
+        offers.push((id, scene.offer(id).await));
+    }
+    let [removed, anonymized, kept] = offers.try_into().unwrap();
+    let uri = format!(
+        "/properties/{}?version={}",
+        removed.0,
+        scene.version(removed.0).await
+    );
+    let answer = scene.api.call(&scene.ana, "DELETE", &uri, vec![]).await;
+    assert!(answer.0 < 300, "{}", answer.1);
+    let owner = Uuid::now_v7();
+    sqlx::query("INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at) \
+         VALUES ($1, $2, $3, $3, now())")
+        .bind(scene.account())
+        .bind(anonymized.0)
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    erase_owner(&mut tx, scene.account(), owner, clock::now())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let left: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM properties.catalogue_offers")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [kept.1]);
+    let told: Vec<(Uuid, Value)> = sqlx::query_as(
+        "SELECT workspace_id, payload FROM kernel.outbox WHERE event_type = 'property.offer_closed' \
+         ORDER BY occurred_at, id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let closed = |offer_id: Uuid| (scene.account(), json!({ "offer_id": offer_id }));
+    assert_eq!(told, [closed(removed.1), closed(anonymized.1)]);
 }
