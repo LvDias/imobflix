@@ -252,6 +252,7 @@ const units = { square_meter: "m²", hectare: "hectares" };
 const area = (value: string | null | undefined, unit: keyof typeof units) =>
   value && `${Number(value).toLocaleString("pt-BR")} ${units[unit]}`;
 const yes = (value: boolean | null | undefined) => typeof value === "boolean" && (value ? "Sim" : "Não");
+const isTold = (value: unknown) => value !== null && value !== undefined;
 const money = (cents: number | null | undefined, after = "") =>
   typeof cents === "number" && (
     <>
@@ -295,6 +296,12 @@ function Copied({ id }: { id: string }) {
                 { label: "Suítes", value: property.suites },
                 { label: "Banheiros", value: property.bathrooms },
                 { label: "Vagas", value: property.parking_spaces },
+                // Few properties have these: they are told only when there is something to show.
+                isTold(property.rooms) && { label: "Salas", value: String(property.rooms) },
+                isTold(property.floors) && { label: "Andares do imóvel", value: String(property.floors) },
+                isTold(property.built_in) && { label: "Ano de construção", value: property.built_in },
+                isTold(property.private_bathroom) && { label: "Banheiro privativo", value: yes(property.private_bathroom) },
+                isTold(property.furnished) && { label: "Mobiliado", value: yes(property.furnished) },
                 { label: "Bairro", value: property.district },
                 { label: "Cidade", value: `${property.city}, ${property.state}` },
               ]}

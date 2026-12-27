@@ -171,6 +171,22 @@ describe("checking the texts", () => {
   });
 });
 
+it("shows, before the check, everything of the property that the site shows", async () => {
+  open({ chosen: [listing()], checking: listing().property_id });
+  server.use(
+    http.get("*/api/properties/:id", () =>
+      HttpResponse.json({ data: { ...flat, category: "office", rooms: 2, floors: 1, built_in: 2015, furnished: false, private_bathroom: true } }),
+    ),
+  );
+  const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+  const valueOf = async (label: string) => (await sheet.findByText(label)).nextElementSibling?.textContent;
+  expect(await valueOf("Salas")).toBe("2");
+  expect(await valueOf("Andares do imóvel")).toBe("1");
+  expect(await valueOf("Ano de construção")).toBe("2015");
+  expect(await valueOf("Mobiliado")).toBe("Não");
+  expect(await valueOf("Banheiro privativo")).toBe("Sim");
+});
+
 describe("a property on the site", () => {
   it("is taken off, with the way back while its text is the checked one", async () => {
     open({ chosen: [listing(), house] });
