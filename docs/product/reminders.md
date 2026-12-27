@@ -1,0 +1,42 @@
+# Reminders of the agenda
+
+**Status, 2026-12-27: written with its code, waiting for review.** Asked by Luan on 2026-12-27: the agenda should send notifications with sound. Two parts, which can be published apart. Screens: `screens/phase-2-agenda.md`, "Reminders".
+
+Marks: **[R]** our choice, for Luan to confirm.
+
+## Part 1: with Imobflix open
+
+No variable: it is off on every device until the person turns it on there.
+
+1. The person turns it on with "Ativar avisos com som", which plays the sound at once. The choice is of the device: on, or off. The volume is the one of the device.
+2. For each open follow-up or visit of today with an hour, and with the signed-in person in charge in the active account, a notice appears 10 minutes before and another, in its place, at the hour, with a short sound.
+3. A follow-up without an hour has no notice [R]: "Para hoje", of Início, already shows it when the person opens the app.
+4. With several tabs open, each one shows the notice and only one makes the sound.
+5. A page that is loaded again does not repeat a notice.
+6. Before showing, the list is read again. What was completed, moved, erased or handed over has no notice, and one on the screen leaves within 5 minutes, or at once when it was done in the same tab.
+7. A computer that slept shows on return what is up to 30 minutes late [R], and nothing older. A notice that nobody closed leaves then too.
+8. Another account, another person, the end of the session or the loss of the permission takes the notices away.
+9. The list is one request every 5 minutes, only while it is on, and one more right before a notice.
+10. The browser may refuse the sound: the screen says so when the person turns it on or tests it, and the notice shows all the same.
+11. The notice is announced by screen readers, never takes the focus, stays until it is closed or is too late, and leads to the agenda.
+
+**Limits.** The tab has to stay open: a phone that locks, or a browser that puts the tab to sleep, holds the notice until the person comes back. A hidden tab may be up to a minute late. After a reload, most browsers only let the page sound once the person touches it. A follow-up registered for less than 10 minutes ahead is told right away. The list has up to 100 follow-ups with an hour in a day.
+
+## Part 2: with Imobflix closed
+
+Behind `PUSH_VAPID_PRIVATE_KEY` and `PUSH_VAPID_SUBJECT`, empty by default. Without both, the API answers 404 in its routes, nothing is sent and the screen does not offer it.
+
+12. The person turns it on in each device, and the browser asks for its permission. The screen says what each device needs: on an iPhone or iPad, Imobflix has to be on the home screen, and opened from there.
+13. 10 minutes before each open follow-up or visit with an hour, the devices of who is in charge at that moment get "Você tem um compromisso às 14:30". Never the name, the action nor the place: it shows on a locked screen.
+14. Only the account that is active in that session, and only what that person sees in it at that moment. A suspended account sends nothing.
+15. Each device gets one notice for each follow-up and hour, also with two copies of the API. After the hour, nothing is sent: a notice that failed or was held is dropped.
+16. The device is linked to the session. It is erased with the session: sign-out, "Encerrar" and "Encerrar todas", a password that was reset, an account that was erased. It is erased too when the push service says that it is gone (404 or 410), and when the person turns it off.
+17. The address of the device comes from the browser, so the server only accepts the known push services, over HTTPS and port 443, follows no redirect and waits 10 seconds at most.
+18. The address and the keys of the device are encrypted. The copy of the own data says how many devices there are, never the addresses.
+19. The sound is of the system of the device: a page cannot choose it.
+
+**Limits.** The push service of the browser (Google, Mozilla, Apple or Microsoft) carries the message, encrypted, and knows the device and the time. A session that was not used for 30 days ends, and the notices of that device with it.
+
+## Out of scope
+
+Choosing how long before; other sounds; e-mail or WhatsApp; reminders to the customer; a quiet period; external calendars.
