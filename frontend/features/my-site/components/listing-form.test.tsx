@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   checkLabel,
   draft as deskDraft,
@@ -25,12 +26,15 @@ const Preview = () => <p>Prévia</p>;
 function Form() {
   const titleRef = useRef<HTMLHeadingElement>(null);
   return (
-    <>
-      <h2 ref={titleRef} tabIndex={-1}>
-        Conferir
-      </h2>
-      <ListingForm id={flat.id} titleRef={titleRef} onSaved={() => {}} Preview={Preview} />
-    </>
+    // Not modal: the buttons of these tests are outside it.
+    <Sheet open modal={false}>
+      <SheetContent aria-describedby={undefined}>
+        <SheetTitle ref={titleRef} tabIndex={-1}>
+          Conferir
+        </SheetTitle>
+        <ListingForm id={flat.id} titleRef={titleRef} onSaved={() => {}} Preview={Preview} />
+      </SheetContent>
+    </Sheet>
   );
 }
 
