@@ -357,10 +357,10 @@ catalogue.blocks                            only read by the API
 - `address_requests` has no address, no title and no district. The code is what the anonymizing of an owner also keeps (P 20).
 - An expired request, open past `expires_at`, is not in the way of a new one: asking changes it to `cancelled`, with the cause `date`, in the same transaction. One released with its date gone changes to `ended`, with the same cause. One with any of its three numbers old changes to the one of the two that fits, with the cause of that number.
 - `asker_whatsapp` becomes null when the request ends: the database refuses a number in a request that is not open or released.
-- `end_cause` keeps the first cause that is written: who arrives later does not change it. An old number of the reader gives `epoch_cause`; an old number of an account gives `participation`.
+- `end_cause` keeps the first cause that is written: who arrives later does not change it. An old number of the reader gives `epoch_cause`; an old number of an account gives `participation`. **Every statement that ends a request has `WHERE status IN ('open', 'released')`,** also the ones of a script: without it a second end would write over the first.
 - `restored_from` is filled only by the script of criterion 42. The API only empties it, by the confirmation of the captor.
 - **Asking** makes the line of `catalogue_accesses`, or reads the one that is there, before the request is written. A line without a request does nothing.
-- `auth.workspaces` gains `access_epoch BIGINT NOT NULL DEFAULT 0`. The API may update that column. `suspend-account.sql` and the script of the block raise it too.
+- `auth.workspaces` gains `access_epoch BIGINT NOT NULL DEFAULT 0`. The API may update that column. `suspend-account.sql` and the script of the block raise it too. **It only goes up:** the only write is `access_epoch = access_epoch + 1`, never a value that somebody read or sent. The same with `epoch`.
 - Erasing a copy closes its offer first, in the same function (`site_listing_copy::erase`), so `property.offer_closed` is always written. There is no `ON DELETE CASCADE` from the copy: an erasure that forgot the offer fails in a test instead of closing it in silence.
 - **Saving the copy takes where it appears.** It only changes `is_chosen` when "No meu site" changed, and photo rows that stay chosen keep their keys while the copy is on the site **or** offered. While it is offered, a photo that enters the copy by either screen gets its key of the catalogue in the same transaction. No column is added. The key of a photo in the catalogue is in a table of its own. A row with `is_chosen` false is a copy that is not on the site, which that table already accepts.
 - Locks: property, copy, offer, in this order, after the ones of ADR 0004. A request locks only its own row.
@@ -537,6 +537,17 @@ Beside the rules above, which are criteria too:
 | **H** | Whole journey | `frontend/e2e-stack/catalogue.spec.ts` | all |
 
 - **At the same time after 0 and T1:** A1, A2, C, D, E2 and S. After T2: B1, B2 and E1.
+- **Two lists of the source are of everybody:** each part adds the lines of its own files, and nothing else, to `only_these_files_reach_another_account` (`backend/app/src/tests/catalogue.rs`) and, in `properties`, to `departed_reads.rs`.
+- **What belongs to nobody by its files alone:**
+
+| What | Part |
+|---|---|
+| Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction, and whether a barred CRECI takes part (it does not) | C, with the check of the CRECI of release 5 |
+| Ending every live request after the restore that keeps the data of now | T2, done in `restore-keep.sql` |
+| Going back to a version from before the catalogue and then forward again: the tables are new and empty, so the lists of blocked accounts and of offers held, kept outside the database, are applied again before the site opens | G |
+| `WAITING` in `backend/app/src/tests.rs`: it leaves with the consumers of the two events. **B1 is not turned on before that:** an event that nobody consumes stays in the queue, and holds the erasure of the account | F |
+| The two tests that say that every route is 404 prove little. Each part takes its routes out of them and puts in their place the accounts A to E of section 9 | A1, A2 |
+
 - "Conferir textos e fotos" is in `features/my-site`, and a feature never imports another. E1 moves that form to `components/shared/listing-copy/`, and both screens use it.
 - Everything goes in turned off, and the API refuses `CATALOGUE_ENABLED=true` outside `APP_ENV=development` until F and G are in.
 
