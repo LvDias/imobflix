@@ -310,7 +310,7 @@ async fn the_e_mail_of_the_departure_says_the_first_last_day_only_while_the_term
     // The first one still waits, without documents.
     asked
         .run(
-            "UPDATE customers.departure_packages SET documents_erased_on = now()::date WHERE departure_id = \
+            "UPDATE customers.departure_packages SET documents_erased_on = now()::date, erased_blocks = '{}' WHERE departure_id = \
              (SELECT departure_id FROM customers.departure_contacts ORDER BY left_at LIMIT 1)",
         )
         .await;
@@ -318,7 +318,7 @@ async fn the_e_mail_of_the_departure_says_the_first_last_day_only_while_the_term
 
     // Warned 8 days ago, the term of the first one ended yesterday. The routine did not erase the documents yet.
     asked
-        .run("UPDATE customers.departure_packages SET documents_erased_on = NULL")
+        .run("UPDATE customers.departure_packages SET documents_erased_on = NULL, erased_blocks = NULL")
         .await;
     for (over, expected) in [(1_i64, until(ago(0))), (2, off)] {
         let first =
