@@ -498,6 +498,9 @@ struct PropertyDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     may_be_repeated_of: Option<Vec<RepeatedPropertyDto>>,
     has_price_history: bool,
+    /// Left out while the referrals are off, and for who does not read the customers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    has_referrals: Option<bool>,
     #[serde(with = "time::serde::rfc3339::option")]
     anonymized_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339")]
@@ -531,6 +534,7 @@ impl From<PropertyDetails> for PropertyDto {
                 .repeated
                 .map(|others| others.into_iter().map(Into::into).collect()),
             has_price_history: stored.has_price_history,
+            has_referrals: details.has_referrals.then_some(true),
             created_at: stored.created_at,
             updated_at: stored.updated_at,
             title: data.title(),
@@ -992,6 +996,9 @@ pub struct PropertyHistoryDto {
     to_status: Option<PropertyStatusDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sections: Option<Vec<PropertySectionDto>>,
+    /// Why who referred the property changed or was removed. Left out for who does not see all of those people.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
     changed_by: Option<PropertyAuthorDto>,
     #[serde(with = "time::serde::rfc3339")]
     changed_at: OffsetDateTime,
@@ -1005,6 +1012,7 @@ impl From<NamedHistory> for PropertyHistoryDto {
             from_status: None,
             to_status: None,
             sections: None,
+            reason: line.reason.map(|reason| reason.text),
             changed_by: name.map(|name| PropertyAuthorDto { name }),
             changed_at: line.changed_at,
         };

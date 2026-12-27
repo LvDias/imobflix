@@ -100,7 +100,7 @@ pub(super) const DECIDED: &[Decided] = &[
         table: "history",
         goes: "changed_at kind",
         goes_on_a_condition: "from_status sections to_status",
-        stays: "changed_by_member_id has_arrived id property_id workspace_id",
+        stays: "changed_by_member_id has_arrived id property_id referral_reason referrer_ids workspace_id",
     },
     Decided {
         table: "owners",
@@ -138,6 +138,11 @@ pub(super) const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "action_id anonymized_at belongs_to captor_member_id code_number created_at deleted_at id leaving_since photos_version private_notes registered_by_member_id registry_number_hash removed_by_member_id search_text transferred_at updated_at version workspace_id",
     },
+    // Nothing of it goes: docs/product/referral-and-reviews.md, criterion 9k.
+    stays(
+        "referrals",
+        "invalid_reason invalidated_at note property_id recorded_at recorded_by_member_id referrer_id version workspace_id",
+    ),
     Decided {
         table: "rental_adjustments",
         goes: "created_at new_rent_cents old_rent_cents percentage previous_adjustment_on starts_on undone_at",

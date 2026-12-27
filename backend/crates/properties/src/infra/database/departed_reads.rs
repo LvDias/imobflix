@@ -24,7 +24,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 27] = [
+const DECIDED: [(&str, &[Decision]); 29] = [
     (
         "deal_copies.rs",
         &[
@@ -157,6 +157,15 @@ const DECIDED: [(&str, &[Decision]); 27] = [
         ],
     ),
     (
+        "ownership/referrals.rs",
+        &[
+            ("export_received", 5, HIDES),
+            ("export_sent", 2, HIDES),
+            ("merge", 5, REACHES),
+            ("erase", 5, REACHES),
+        ],
+    ),
+    (
         "ownership/rentals.rs",
         &[
             ("MINE", 1, REACHES),
@@ -220,6 +229,7 @@ const DECIDED: [(&str, &[Decision]); 27] = [
     (
         "postgres_owner_repository.rs",
         &[
+            ("is_referrer", 1, HELD),
             ("owned", 2, HIDES),
             ("list_ids", 1, DESK),
             ("save", 2, HELD),
@@ -277,6 +287,10 @@ const DECIDED: [(&str, &[Decision]); 27] = [
             ("list_places", 1, HIDES),
             ("list_matches", 1, HIDES),
         ],
+    ),
+    (
+        "postgres_referral_repository.rs",
+        &[("referred", 2, HIDES), ("find", 2, DESK), ("save", 6, HELD)],
     ),
     (
         "postgres_registry_number_repository.rs",
@@ -410,9 +424,10 @@ const DECIDED: [(&str, &[Decision]); 27] = [
     ),
 ];
 
-const TABLES: [&str; 13] = [
+const TABLES: [&str; 14] = [
     "properties",
     "owners",
+    "referrals",
     "photos",
     "documents",
     "authorizations",

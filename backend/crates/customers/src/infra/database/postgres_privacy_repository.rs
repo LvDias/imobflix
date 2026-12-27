@@ -494,6 +494,8 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .fetch_all(&mut *tx)
         .await?;
 
+        let (property_referrals, property_referrals_made) =
+            referrals::of_properties(&mut tx, &*self.properties, scope, id).await?;
         let export = ContactExport {
             ownership_requests: ownership_requests::list_of(&mut tx, workspace_id, id).await?,
             erasure_requests: postgres_erasure_request_repository::list_of(
@@ -538,6 +540,8 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             deals: exported_deals,
             referral: referrals::received(&mut tx, scope, id).await?,
             referrals_made: referrals::made(&mut tx, scope, id).await?,
+            property_referrals,
+            property_referrals_made,
             activities: activities
                 .into_iter()
                 .map(|row| Exported {

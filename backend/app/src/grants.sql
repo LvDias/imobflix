@@ -156,7 +156,9 @@ GRANT SELECT, INSERT ON
     properties.price_changes,
     properties.history
     TO imobflix_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON properties.photos, properties.authorizations TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON properties.photos, properties.authorizations, properties.referrals TO imobflix_app;
+-- Why a referral changed goes with who it was about, and a merge changes the id.
+GRANT UPDATE (referral_reason, referrer_ids) ON properties.history TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON
     properties.owners,
     properties.documents,

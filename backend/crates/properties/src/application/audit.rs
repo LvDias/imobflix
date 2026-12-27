@@ -18,6 +18,23 @@ pub fn property_event(
     AuditEntry::new(actor, action, "property", id, changes).into_event(actor.workspace_id())
 }
 
+/// Only ids and names of fields: never the note, a reason or a name.
+pub struct ReferralAudit {
+    pub step: &'static str,
+    pub fields: &'static [&'static str],
+    pub previous_referrer_id: Option<Uuid>,
+    pub referrer_id: Option<Uuid>,
+}
+
+pub fn referral_changes(referral: ReferralAudit) -> AuditChanges {
+    let id = |id: Option<Uuid>| id.map(|id| id.to_string());
+    AuditChanges::new()
+        .value("referral", referral.step)
+        .value("referral_fields", json!(referral.fields))
+        .value("previous_referrer_id", id(referral.previous_referrer_id))
+        .value("referrer_id", id(referral.referrer_id))
+}
+
 /// Of a broker who left an agency: "left", or "held" while someone in it is held by a deal.
 pub fn property_departed(
     actor: &Actor,

@@ -74,6 +74,7 @@ mod properties;
 mod property_authorizations;
 mod property_files;
 mod property_owners;
+mod property_referrals;
 mod property_rental_months;
 mod property_rentals;
 mod property_side_requests;
@@ -808,6 +809,10 @@ fn openapi_documents_every_route() {
         "/api/contacts/{id}/referral/remove",
         "/api/contacts/{id}/referral/validity",
         "/api/contacts/{id}/referrals-made",
+        "/api/properties/{id}/referral",
+        "/api/properties/{id}/referral/remove",
+        "/api/properties/{id}/referral/validity",
+        "/api/properties/referred-by/{contact_id}",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }

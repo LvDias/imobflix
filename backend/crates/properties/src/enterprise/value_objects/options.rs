@@ -125,6 +125,7 @@ options!(Section {
     RegistryNumber = "registry_number",
     Captor = "captor",
     Side = "side",
+    Referral = "referral",
 });
 
 options!(DocumentKind {

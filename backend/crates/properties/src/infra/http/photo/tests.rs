@@ -77,6 +77,7 @@ impl Api {
             storage: storage.clone(),
             photo_space: space.clone(),
             agency_properties_enabled: false,
+            referrals_enabled: true,
             is_delivery_paused: false,
         };
         let mut api = Self {

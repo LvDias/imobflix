@@ -65,7 +65,7 @@ option_dtos! {
     impl shown PropertyAreaUnitDto = AreaUnit { SquareMeter, Hectare }
     impl shown PropertyMissingDto = Missing { Price, Area, Bedrooms, Address, Description }
     impl shown PropertySectionDto = Section { PurposeAndTitle, Prices, Features, Location, Description, PrivateNotes, Owners,
-    RegistryNumber, Captor, Side }
+    RegistryNumber, Captor, Side, Referral }
     impl shown FollowedStageDto = FollowedStage { Received, InContact, Visit, Proposal, Documentation, Closed, NotAdvanced }
     impl both PropertySideRequestStatusDto = SideRequestStatus { Open, Accepted, Refused, Cancelled }
     impl both PropertyDocumentKindDto = DocumentKind { RegistryRecord, PropertyTax, FloorPlan, Other }

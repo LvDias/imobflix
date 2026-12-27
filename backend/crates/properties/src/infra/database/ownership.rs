@@ -8,6 +8,7 @@ mod departure;
 mod lost;
 mod original_term;
 mod package_erasure;
+mod referrals;
 mod rentals;
 
 pub use arrival::{
@@ -38,6 +39,10 @@ pub use original_term::{
 };
 pub use package_erasure::{
     PersonOnTheWay, RentalsOnTheWay, erase_from_packages, has_files_on_the_way, rentals_on_the_way,
+};
+pub use referrals::{
+    ReceivedReferral, ReferralChangeReason, SentReferral, erase_referrer, export_received,
+    export_sent,
 };
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,
@@ -385,6 +390,7 @@ pub async fn move_owner(
     .await?;
     moved.extend(rentals::move_party(conn, workspace_id, [kept, removed]).await?);
     advance(conn, workspace_id, &moved, now).await?;
+    referrals::merge(conn, workspace_id, [kept, removed]).await?;
     authorizations::move_signer(conn, workspace_id, [kept, removed]).await
 }
 
@@ -430,6 +436,7 @@ pub async fn erase_owner(
 
     let alone: Vec<Uuid> = left.into_iter().filter(|id| !shared.contains(id)).collect();
     let erased = empty(conn, workspace_id, &alone, now).await?;
+    referrals::erase(conn, workspace_id, Some(contact_id), &erased).await?;
     let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
     package_erasure::forget_waiting_photos(conn, &erased).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);

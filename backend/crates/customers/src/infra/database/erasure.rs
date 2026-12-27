@@ -319,6 +319,7 @@ pub async fn erase(
             if !properties.is_named(conn, workspace_id, id).await? {
                 end_erasure_passed_on(conn, workspace_id, id, "expired", now).await?;
             }
+            properties.erase_referrer(conn, workspace_id, id).await?;
             ErasedProperties::default()
         }
     };

@@ -109,6 +109,7 @@ pub fn desk(context: &PropertiesContext) -> PropertyDesk {
         Arc::new(PostgresPropertyRepository::new(context.write_door())),
         context.members.clone(),
     )
+    .with_referrals(context.referrals_enabled)
 }
 
 pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) -> Router {
@@ -129,7 +130,10 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
         set_status: Arc::new(SetPropertyStatusUseCase::new(desk.clone())),
         change_captor: Arc::new(ChangeCaptorUseCase::new(desk.clone())),
         list_price_changes: Arc::new(ListPriceChangesUseCase::new(desk.clone())),
-        list_history: Arc::new(ListPropertyHistoryUseCase::new(desk.clone())),
+        list_history: Arc::new(ListPropertyHistoryUseCase::new(
+            desk.clone(),
+            context.owners.clone(),
+        )),
         restore: Arc::new(RestorePropertyUseCase::new(desk)),
     };
     Router::new()

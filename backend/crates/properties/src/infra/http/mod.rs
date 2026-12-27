@@ -12,6 +12,7 @@ mod owner;
 pub(crate) mod photo;
 mod price_list;
 mod property;
+mod referral;
 mod registry_number;
 mod rental;
 mod rental_file;
@@ -45,6 +46,7 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/properties/of-owner/{contact_id}"),
     ("GET", "/properties/places"),
     ("GET", "/properties/removed"),
+    ("GET", "/properties/referred-by/{contact_id}"),
     ("GET", "/properties/rental-notices"),
     ("GET", "/properties/rentals-of/{contact_id}"),
     ("GET", "/properties/side-requests"),
@@ -62,6 +64,7 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/properties/{id}/owners"),
     ("GET", "/properties/{id}/photos"),
     ("GET", "/properties/{id}/price-changes"),
+    ("GET", "/properties/{id}/referral"),
     ("GET", "/properties/{id}/registry-number"),
     ("GET", "/properties/{id}/rentals"),
     ("GET", "/properties/{id}/rentals/situation"),
@@ -121,6 +124,9 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("DELETE", "/properties/{id}"),
     ("POST", "/properties/{id}/restoration"),
     ("PUT", "/properties/{id}/owners"),
+    ("PUT", "/properties/{id}/referral"),
+    ("POST", "/properties/{id}/referral/remove"),
+    ("PUT", "/properties/{id}/referral/validity"),
     ("POST", "/properties/{id}/authorizations"),
     ("PUT", "/properties/{id}/authorizations/{authorization_id}"),
     ("POST", "/properties/{id}/rentals"),
@@ -151,6 +157,7 @@ impl OpenApi for ApiDoc {
         doc.merge(document::ApiDoc::openapi());
         doc.merge(authorization::ApiDoc::openapi());
         doc.merge(owner::ApiDoc::openapi());
+        doc.merge(referral::ApiDoc::openapi());
         doc.merge(registry_number::ApiDoc::openapi());
         doc.merge(rental::ApiDoc::openapi());
         doc.merge(rental_file::ApiDoc::openapi());
@@ -199,6 +206,7 @@ fn routes(context: &PropertiesContext) -> Router {
         .merge(document::router(context))
         .merge(authorization::router(context))
         .merge(owner::router(context, covers))
+        .merge(referral::router(context))
         .merge(registry_number::router(context))
         .merge(rental::router(context))
         .merge(rental_file::router(context))

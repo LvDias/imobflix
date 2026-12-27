@@ -10,7 +10,7 @@ use crate::application::repositories::traits::{
     DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
     ExportedProperty, ExportedRental, ExportedRentalTransfer, KeptOriginals, OwnedProperty,
     PersonRental, PropertiesOnTheWay, PropertiesPreview, PropertyFile, PropertyFileArriving,
-    PropertyFileCopy, PropertyToCopy,
+    PropertyFileCopy, PropertyReferrals, PropertyToCopy,
 };
 use crate::enterprise::entities::AgencyMember;
 
@@ -361,6 +361,23 @@ pub trait OwnedProperties: Send + Sync {
         workspace_id: Uuid,
         contact_id: Uuid,
     ) -> Result<Vec<Exported<ExportedRentalTransfer>>, UseCaseError>;
+
+    /// Only of the properties that `only_captor` captures, when there is one, and none of what left.
+    async fn export_referrals(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+        only_captor: Option<Uuid>,
+    ) -> Result<PropertyReferrals, UseCaseError>;
+
+    /// Takes the person out of the referrals they made, with what was typed. `erase_owner` already does it.
+    async fn erase_referrer(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<(), UseCaseError>;
 
     /// Without the removed ones.
     async fn owns_any(

@@ -1776,6 +1776,53 @@ async fn a_version_without_referrals_goes_on_and_loses_only_them(pool: PgPool) {
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+/// The same of who referred a property. Property 1 is of customer 5 on both sides, and 4 only exists there.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_brings_back_no_referral_of_a_property_changed_since(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    let referred = |rows: &str| {
+        format!(
+            "INSERT INTO properties.referrals (workspace_id, property_id, referrer_id, note, recorded_at, recorded_by_member_id) \
+             SELECT id('a', 1), id('i', property), id('c', referrer), note, now(), id('m', 3) \
+             FROM (VALUES {rows}) rows (property, referrer, note)"
+        )
+    };
+    let changed = "INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, changed_by_member_id, \
+                   changed_at, referral_reason, referrer_ids) SELECT id('ir', n), id('a', 1), id('i', n), 'updated', \
+                   '{referral}', id('m', 3), now(), 'old', ARRAY[id('c', 6)] FROM generate_series(1, 2) n";
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+        run(database, &referred("(1, 6, 'old'), (2, 6, 'old')")).await;
+        run(database, changed).await;
+    }
+    // As who referred was erased in 1, and the referral of 2 was removed.
+    let since = "UPDATE properties.referrals SET referrer_id = NULL, note = NULL, version = 2 WHERE property_id = id('i', 1); \
+                 DELETE FROM properties.referrals WHERE property_id = id('i', 2); \
+                 UPDATE properties.history SET referral_reason = NULL, referrer_ids = NULL WHERE id = id('ir', 1)";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = "SELECT format('%s %s %s %s', property_id = id('i', 1), referrer_id, note, version) AS found \
+                FROM properties.referrals UNION ALL SELECT format('%s %s', id = id('ir', 2), referral_reason) \
+                FROM properties.history WHERE id IN (id('ir', 1), id('ir', 2)) ORDER BY found";
+    let left: Vec<String> = run(&restored, rows)
+        .await
+        .iter()
+        .map(|row| row.get("found"))
+        .collect();
+    assert_eq!(left, ["f ", "t   2", "t old"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 /// The place and the note of a visit are texts of a customer, and what was emptied since the backup stays empty.
 #[sqlx::test(migrations = false)]
 async fn a_restored_backup_brings_back_no_text_of_a_visit_erased_since(pool: PgPool) {

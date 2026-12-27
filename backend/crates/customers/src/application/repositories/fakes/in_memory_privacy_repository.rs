@@ -91,6 +91,8 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         Ok(ContactExport {
             referral: None,
             referrals_made: Vec::new(),
+            property_referrals: Vec::new(),
+            property_referrals_made: Vec::new(),
             kept_values: Vec::new(),
             ownership_requests: Vec::new(),
             erasure_requests: Vec::new(),

@@ -271,7 +271,7 @@ impl Scene {
             id,
             page: PageRequest::default(),
         };
-        let use_case = ListPropertyHistoryUseCase::new(self.desk());
+        let use_case = ListPropertyHistoryUseCase::new(self.desk(), self.owners.clone());
         let response = use_case.handle(&self.owner, request);
         let lines = response.await.unwrap().data;
         lines.into_iter().map(|(line, _)| line.event).collect()

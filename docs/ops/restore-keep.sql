@@ -856,6 +856,17 @@ BEGIN
              WHERE p.anonymized_at IS NULL AND EXISTS (SELECT 1 FROM was_properties.owners w WHERE w.property_id = p.id)
                AND NOT EXISTS (SELECT 1 FROM properties.owners o WHERE o.property_id = p.id);
         END IF;
+        -- Who referred each property, as it is now: one removed or erased after the backup does not come back.
+        CALL pg_temp.replace_rows('properties.referrals', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)
+            AND (w.referrer_id IS NULL OR EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.referrer_id))
+            AND NOT EXISTS (SELECT 1 FROM properties.owners o WHERE o.property_id = w.property_id AND o.contact_id = w.referrer_id)');
+        IF (SELECT count(*) FROM pg_attribute WHERE attname = 'referrer_ids' AND NOT attisdropped
+              AND attrelid IN (to_regclass('properties.history'), to_regclass('was_properties.history'))) = 2 THEN
+            -- Nor the reason of one, once it was erased.
+            UPDATE properties.history t SET referral_reason = NULL, referrer_ids = NULL
+              FROM was_properties.history w WHERE w.id = t.id AND t.referrer_ids IS NOT NULL
+               AND (w.referrer_ids IS NULL OR t.property_id IN (SELECT property_id FROM properties_again WHERE comes_from = 'backup'));
+        END IF;
         IF to_regclass('properties.authorizations') IS NOT NULL AND to_regclass('was_properties.authorizations') IS NOT NULL THEN
             CREATE TEMP TABLE backup_signers ON COMMIT DROP AS SELECT * FROM properties.authorization_signers;
             DELETE FROM properties.authorization_signers;

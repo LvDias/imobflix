@@ -31,7 +31,7 @@ DO $$ DECLARE
         'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_history',
         'properties.documents', 'properties.history', 'properties.owners', 'properties.site_listing_photos',
         'properties.site_listings', 'properties.photos',
-        'properties.price_changes', 'properties.price_list_changes', 'properties.price_list_prices',
+        'properties.price_changes', 'properties.price_list_changes', 'properties.price_list_prices', 'properties.referrals',
         'properties.rental_controls', 'properties.rental_earlier_amounts', 'properties.rental_events', 'properties.rental_files',
         'properties.rental_month_events', 'properties.rental_month_records', 'properties.rental_parties',
         'properties.side_requests', 'properties.authorizations', 'properties.departure_packages',

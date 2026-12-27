@@ -7,11 +7,12 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
-    ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
-    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRental,
-    ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantReceipt,
-    KeptByRental, KeptPropertyFile, KeptPropertyPhotos, KeptValue, OwnedProperty, PendingRental,
-    PersonRental, PersonRentalFile, PropertyAuthorizations,
+    ExportedErasureRequest, ExportedFollowUp, ExportedMadeReferral, ExportedOwnershipRequest,
+    ExportedPreviousContact, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
+    ExportedPropertyReferral, ExportedRental, ExportedRentalFile, ExportedRentalMonth,
+    ExportedRentalTransfer, ExportedTenantReceipt, KeptByRental, KeptPropertyFile,
+    KeptPropertyPhotos, KeptValue, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
+    PropertyAuthorizations,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
@@ -806,6 +807,39 @@ pub struct ContactExportDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     referrals_made: Vec<ExportedMadeReferralDto>,
+    /// Somebody referred a property of the person. The name is not here, as in referral.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    property_referrals: Vec<ExportedPropertyReferralDto>,
+    /// The properties that the person referred, without saying which.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    property_referrals_made: Vec<ExportedMadeReferralDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedPropertyReferralDto {
+    #[schema(example = "IM-0042")]
+    property_code: String,
+    /// Null when the referral was removed, and only the reasons are left.
+    #[serde(with = "time::serde::rfc3339::option")]
+    recorded_at: Option<OffsetDateTime>,
+    note: Option<String>,
+    invalid_reason: Option<String>,
+    /// Why who referred it changed, or why it was removed.
+    change_reasons: Vec<String>,
+}
+
+impl From<ExportedPropertyReferral> for ExportedPropertyReferralDto {
+    fn from(referral: ExportedPropertyReferral) -> Self {
+        Self {
+            property_code: referral.property_code,
+            recorded_at: referral.recorded_at,
+            note: referral.note,
+            invalid_reason: referral.invalid_reason,
+            change_reasons: referral.changes,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -821,6 +855,15 @@ struct ExportedMadeReferralDto {
     #[serde(with = "time::serde::rfc3339")]
     recorded_at: OffsetDateTime,
     state: ReferralStateDto,
+}
+
+impl From<ExportedMadeReferral> for ExportedMadeReferralDto {
+    fn from(referral: ExportedMadeReferral) -> Self {
+        Self {
+            recorded_at: referral.recorded_at,
+            state: referral.state.into(),
+        }
+    }
 }
 
 /// month is the one of the rent, and transferred_on the day of the transfer.
@@ -1346,13 +1389,16 @@ impl From<ContactExport> for ContactExportResponse {
                     note: referral.note,
                     invalid_reason: referral.invalid_reason,
                 }),
-                referrals_made: export
-                    .referrals_made
+                referrals_made: export.referrals_made.into_iter().map(Into::into).collect(),
+                property_referrals: export
+                    .property_referrals
                     .into_iter()
-                    .map(|referral| ExportedMadeReferralDto {
-                        recorded_at: referral.recorded_at,
-                        state: referral.state.into(),
-                    })
+                    .map(Into::into)
+                    .collect(),
+                property_referrals_made: export
+                    .property_referrals_made
+                    .into_iter()
+                    .map(Into::into)
                     .collect(),
                 files: exported(export.documents, |document| (&document).into()),
             },

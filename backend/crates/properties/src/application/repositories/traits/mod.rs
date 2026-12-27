@@ -5,6 +5,7 @@ mod owner_repository;
 mod photo_repository;
 mod price_list_repository;
 mod property_repository;
+mod referral_repository;
 mod registry_number_repository;
 mod rental_file_repository;
 mod rental_month_repository;
@@ -33,6 +34,10 @@ pub use property_repository::{
     AddressMatch, ArrivalToReview, AuthorizationFilter, CapturedProperty, HistoryEvent,
     HistoryLine, PricedLine, PropertyAddress, PropertyChange, PropertyFilter, PropertyGroup,
     PropertyRepository, PropertySort, RemovedProperty, StatePlaces, StoredProperty,
+};
+pub use referral_repository::{
+    ReferralChange, ReferralReason, ReferralRepository, ReferralUpdate, ReferredProperties,
+    ReferredProperty, StoredReferral,
 };
 pub use registry_number_repository::{RegistryNumberRepository, RegistryNumberUpdate};
 pub use rental_file_repository::{MAX_RENTAL_FILES, RentalFileRepository};

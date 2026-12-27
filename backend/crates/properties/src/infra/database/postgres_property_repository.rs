@@ -17,7 +17,7 @@ use super::write_door::{WriteDoor, lock_in_agency, lock_property};
 use crate::application::repositories::traits::{
     AddressMatch, ArrivalToReview, AuthorizationFilter, CapturedProperty, HistoryEvent,
     HistoryLine, PricedLine, PropertyAddress, PropertyChange, PropertyFilter, PropertyGroup,
-    PropertyRepository, PropertySort, RemovedProperty, StatePlaces, StoredProperty,
+    PropertyRepository, PropertySort, ReferralReason, RemovedProperty, StatePlaces, StoredProperty,
 };
 use crate::application::scope::{Scope, SeenBy, Writer};
 use crate::enterprise::entities::{
@@ -33,10 +33,10 @@ const PRICE: &str = "CASE WHEN $3::text = 'rent' THEN p.rent_cents ELSE p.sale_p
 const AREA: &str = "coalesce(p.private_area, p.total_area * \
      CASE WHEN p.category IN ('smallholding', 'country_place', 'farm') THEN 10000 ELSE 1 END)";
 const HISTORY: &str = "SELECT id, kind, from_status, to_status, sections, NULL::text AS price_kind, \
-     NULL::bigint AS from_cents, NULL::bigint AS to_cents, changed_by_member_id, changed_at \
-     FROM properties.history WHERE workspace_id = $1 AND property_id = $2 \
+     NULL::bigint AS from_cents, NULL::bigint AS to_cents, changed_by_member_id, changed_at, \
+     referral_reason, referrer_ids FROM properties.history WHERE workspace_id = $1 AND property_id = $2 \
      UNION ALL SELECT id, 'price_changed', NULL, NULL, '{}'::text[], kind, from_cents, to_cents, \
-     changed_by_member_id, changed_at \
+     changed_by_member_id, changed_at, NULL, NULL \
      FROM properties.price_changes WHERE workspace_id = $1 AND property_id = $2";
 
 pub struct PostgresPropertyRepository {
@@ -85,6 +85,8 @@ struct HistoryRow {
     to_cents: Option<i64>,
     changed_by_member_id: Option<Uuid>,
     changed_at: OffsetDateTime,
+    referral_reason: Option<String>,
+    referrer_ids: Option<Vec<Uuid>>,
 }
 
 impl HistoryRow {
@@ -920,11 +922,13 @@ impl PropertyRepository for PostgresPropertyRepository {
         page: PageRequest,
     ) -> Result<(Vec<HistoryLine>, u64), UseCaseError> {
         let (rows, total) = self.history_rows(workspace_id, id, "", page).await?;
-        let lines = rows.iter().map(|row| {
+        let lines = rows.into_iter().map(|row| {
+            let reason = row.referral_reason.clone().zip(row.referrer_ids.clone());
             Ok(HistoryLine {
                 event: row.event()?,
                 changed_by_member_id: row.changed_by_member_id,
                 changed_at: row.changed_at,
+                reason: reason.map(|(text, referrer_ids)| ReferralReason { text, referrer_ids }),
             })
         });
         Ok((lines.collect::<Result<_, UseCaseError>>()?, total))

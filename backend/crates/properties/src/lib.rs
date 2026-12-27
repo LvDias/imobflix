@@ -28,7 +28,7 @@ pub use application::usecases::site_listing::{
     ListingRowView, SiteListingUseCases, TemporaryImages,
 };
 pub use context::PropertiesContext;
-pub use enterprise::entities::{MonthSums, Photo, PhotoRecord, RentalMonth};
+pub use enterprise::entities::{MonthSums, Photo, PhotoRecord, ReferralState, RentalMonth};
 pub use enterprise::value_objects::{
     AreaUnit, BuildingUse, Category, FollowedStage, Guarantee, PhotoVersion, PriceKind,
     PropertyHold, PurposeHold, TaxPeriod,
@@ -40,11 +40,12 @@ pub use infra::database::ownership::{
     LandlordMonth, LandlordTerms, OwnedDocument, OwnedPhoto, OwnedProperty, OwnedPropertyData,
     PartyAdjustment, PartyMonth, PartyRental, PartyRentalData, PartyRentalFile, PendingRental,
     PersonOnTheWay, PropertyArrival, PropertyFile, PropertyFileOutside, PropertyLoss,
-    PropertyOutside, PropertyPackage, PropertyToCopy, RentalLink, RentalTransfer, RentalsOnTheWay,
-    SentRentalFile, StoredPropertyFile, TenantMonth, TenantReceipt, accept_losses, arrive_photo,
-    arrive_property, captor_leaves, captors_naming, count_given, count_kept_originals,
-    count_kept_photos, erase_from_packages, erase_original, erase_owner, erase_package,
-    export_given, export_owned, export_party_rentals, export_rental_transfers, files_of_property,
+    PropertyOutside, PropertyPackage, PropertyToCopy, ReceivedReferral, ReferralChangeReason,
+    RentalLink, RentalTransfer, RentalsOnTheWay, SentReferral, SentRentalFile, StoredPropertyFile,
+    TenantMonth, TenantReceipt, accept_losses, arrive_photo, arrive_property, captor_leaves,
+    captors_naming, count_given, count_kept_originals, count_kept_photos, erase_from_packages,
+    erase_original, erase_owner, erase_package, erase_referrer, export_given, export_owned,
+    export_party_rentals, export_received, export_rental_transfers, export_sent, files_of_property,
     files_to_copy, give_up_file, has_files_on_the_way, has_pending_money, hold_original,
     hold_package, is_named, last_copies, list_arriving, list_captured, list_departed,
     list_kept_files, list_only_copies, list_originals_due, list_owned, list_party_rental_files,

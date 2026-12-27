@@ -356,7 +356,7 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 121);
+        assert_eq!(answered, 126);
     }
 }
 
@@ -385,6 +385,7 @@ const OPEN_IN_AN_AGENCY: &[&str] = &[
     "post /api/properties/{id}/authorizations/{authorization_id}/file",
     "post /api/properties/{id}/documents",
     "post /api/properties/{id}/photos",
+    "post /api/properties/{id}/referral/remove",
     "post /api/properties/{id}/rentals",
     "post /api/properties/{id}/rentals/{rental_id}/adjustments",
     "post /api/properties/{id}/rentals/{rental_id}/ending",
@@ -396,6 +397,8 @@ const OPEN_IN_AN_AGENCY: &[&str] = &[
     "put /api/properties/{id}/captor",
     "put /api/properties/{id}/owners",
     "put /api/properties/{id}/photos/order",
+    "put /api/properties/{id}/referral",
+    "put /api/properties/{id}/referral/validity",
     "put /api/properties/{id}/registry-number",
     "put /api/properties/{id}/rentals/{rental_id}",
     "put /api/properties/{id}/rentals/{rental_id}/end",
@@ -453,7 +456,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 121);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 126);
     }
 }
 
@@ -662,6 +665,7 @@ async fn who_captures_reads_the_customer_of_a_colleague_by_a_reference_of_that_p
     let elsewhere = [
         "/api/contacts/{}",
         "/api/properties/of-owner/{}",
+        "/api/properties/referred-by/{}",
         "/api/properties/rentals-of/{}",
         "/api/properties/{}/overview",
     ];
