@@ -39,7 +39,7 @@ pub async fn reserve(
 ) -> Result<String, String> {
     let addresses: Vec<String> = addresses.split_whitespace().map(str::to_string).collect();
     if addresses.is_empty() {
-        return Err("nothing changed: no address came".into());
+        return Err(format!("nothing changed: {RESERVE} got no address"));
     }
     let reserved = async {
         let mut tx = owner.begin().await?;
