@@ -63,7 +63,7 @@ export function PlacesFields({ draft }: { draft: DeskDraft }) {
               <CheckboxRow
                 {...field}
                 label="No catálogo"
-                hint="Corretores que participam do Imobflix. Eles veem o bairro e pedem o endereço a você."
+                hint="Corretores que participam do catálogo. Eles veem o bairro e pedem o endereço a você."
                 checked={value}
                 onCheckedChange={(checked) => onChange(checked === true)}
               />

@@ -470,7 +470,8 @@ function Shares({ landlords }: { landlords: Rental["landlords"] }) {
         >
           <legend className="text-sm font-medium">Porcentagem de cada locador (opcional)</legend>
           <p id={helpId} className="text-sm text-muted-foreground">
-            O sistema usa para sugerir o valor de cada repasse. Precisam somar 100%. Para três partes iguais, use 33,3334, 33,3333 e 33,3333.
+            Usamos estas porcentagens para sugerir o valor de cada repasse. Elas precisam somar 100%. Para três partes iguais, use
+            33,3334, 33,3333 e 33,3333.
           </p>
           {fieldState.error && <FieldProblem>{fieldState.error.message}</FieldProblem>}
           {landlords

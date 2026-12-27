@@ -29,7 +29,7 @@ The captor decides who gets an address and for how long, and both sides read lat
 | Ended by a change of the address | "Acesso encerrado em 10/01/2027: o endereço do imóvel mudou" | |
 | Ended because the captor took the broker out of "Quem vê" | "Acesso encerrado em 10/01/2027: você tirou este corretor de Quem vê" | |
 | Ended because an account stopped taking part | "Acesso encerrado em 10/01/2027: uma das contas deixou de participar do catálogo" | |
-| The account of who asked was erased | the name, the CRECI, the reason and the days stay. "A conta deste corretor foi apagada." Without WhatsApp **[confirmar com advogado]** | |
+| The account of who asked was erased | the name, the CRECI, the reason and the days stay. "A conta deste corretor foi apagada. O nome e o CRECI continuam neste pedido, como registro." Without WhatsApp **[confirmar com advogado]** | |
 | Ended by a restore | "Acesso encerrado: o Imobflix voltou a uma cópia de segurança" | |
 | Ended because the property left | "Acesso encerrado em 10/01/2027: o imóvel saiu do catálogo" | |
 | Cancelled, the property left | "Cancelado em 10/01/2027: o imóvel saiu do catálogo" | |

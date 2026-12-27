@@ -32,7 +32,7 @@ export function OfferReview({ draft, Preview }: { draft: DeskDraft; Preview: Pre
         </p>
         <p className="font-semibold">
           {audience === "everyone"
-            ? "Quando estiver no catálogo, todos os corretores veem."
+            ? "Quando estiver no catálogo, todos os corretores que participam veem."
             : `Quando estiver no catálogo, só ${brokersText(readers.length)} ${readers.length === 1 ? "vê" : "veem"}.`}
         </p>
       </div>

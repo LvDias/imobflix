@@ -47,7 +47,7 @@ export function AuthorizationFee({ deal: { fee, linked_property: linked } }: { d
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
       <p>
-        Na autorização{agreed.purpose === "sale_and_rent" && ", para venda e locação"}: {shown}
+        Honorários na autorização{agreed.purpose === "sale_and_rent" && ", para venda e locação"}: {shown}
       </p>
       <Button type="button" variant="outline" className="h-11 md:h-9" onClick={use}>
         Usar {shown}

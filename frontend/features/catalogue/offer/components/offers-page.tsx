@@ -64,7 +64,9 @@ export function OffersPage() {
           <h3 ref={headingRef} tabIndex={-1} className="scroll-mt-24 text-base font-semibold">
             Meus no catálogo
           </h3>
-          <p className="text-sm text-muted-foreground">Outros corretores veem o bairro, nunca o endereço nem o proprietário.</p>
+          <p className="text-sm text-muted-foreground">
+            Outros corretores veem só o bairro. O endereço aparece para quem você liberar. O proprietário nunca aparece.
+          </p>
         </div>
         <RestoredBlock canWrite={canWrite} headingRef={headingRef} onOpen={open} />
         {total > 0 && canWrite && (total >= maxOffers ? <p className="text-sm">O catálogo aceita até 200 imóveis seus.</p> : add)}

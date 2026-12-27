@@ -378,7 +378,7 @@ Rows: main customer (link to the deal), stage, people in charge, value. Open one
 - "Marcar visita", with the property already chosen (`phase-2-agenda.md`).
 - **"Marcadas":** the item of the Agenda, with "Editar" and "Concluir". 20 at a time, "Carregar mais". None: "Nenhuma visita marcada." †
 - **"Que aconteceram":** "3 visitas, de 2 clientes." † ("1 visita, de 1 cliente."), and each line: the customer (link, when the reader may open the record), "26/12/2026 às 10:00", and the deal. The last first, "Carregar mais". None: "Nenhuma visita aconteceu ainda." †
-- Always, at the end: "Conta só as visitas dos clientes que você pode ver, marcadas em Marcar visita e concluídas com Aconteceu." †
+- Always, at the end: "Conta só as visitas dos clientes que você pode ver, marcadas em Marcar visita e concluídas com Aconteceu. Visitas concluídas antes de esta lista existir podem não entrar." †
 
 ### In an agency (P3, reading)
 

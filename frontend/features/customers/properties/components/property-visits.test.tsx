@@ -20,7 +20,7 @@ const visit = (id: string, contact: Visit["contact"]): Visit => ({
   visit: { property_id: "imovel", property_code: "IM-0042", note: null },
 });
 const bia = { id: "bia", name: "Bia Inventada" };
-const note = "Conta só as visitas dos clientes que você pode ver, marcadas em Marcar visita e concluídas com Aconteceu.";
+const note = "Conta só as visitas dos clientes que você pode ver, marcadas em Marcar visita e concluídas com Aconteceu. Visitas concluídas antes de esta lista existir podem não entrar.";
 
 let answers: Record<string, { data: Visit[]; customers: number }>;
 const asked = vi.fn();
