@@ -116,10 +116,12 @@ export const useListingDraft = (id: string) =>
     refetchOnWindowFocus: ({ state }) => (Date.now() - state.dataUpdatedAt > photosLast ? "always" : false),
   });
 
+// As the draft, never one of before: the check would say that an older price or district was read.
 export const useListedProperty = (id: string) =>
   useQuery({
     queryKey: [...siteKey, "property", id],
     queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}", { params: { path: { id } }, signal })),
+    gcTime: 0,
   });
 
 export const checkAddress = async (address: string) =>

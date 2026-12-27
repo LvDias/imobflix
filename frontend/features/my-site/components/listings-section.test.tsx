@@ -169,6 +169,28 @@ describe("checking the texts", () => {
     await waitFor(() => expect(sheet.getByRole("textbox", { name: "Descrição no site" })).toHaveValue("Texto de outro aparelho."));
   });
 
+  it("never opens with the data of the property that were read before", async () => {
+    open({ chosen: [listing({ has_changed_text: true })] });
+    await click(/Ver a diferença/);
+    expect(await within(await screen.findByRole("dialog")).findByText(flat.district)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    let answer = () => {};
+    const isAsked = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get("*/api/properties/:id", async () => {
+        await isAsked;
+        return HttpResponse.json({ data: { ...flat, district: "Setor Novo" } });
+      }),
+    );
+    await click(/Ver a diferença/);
+    const sheet = within(await screen.findByRole("dialog"));
+    await sheet.findByRole("textbox", { name: "Descrição no site" });
+    expect(sheet.queryByText(flat.district)).not.toBeInTheDocument();
+    answer();
+    expect(await sheet.findByText("Setor Novo")).toBeInTheDocument();
+  });
+
   it("reads the addresses of the photos again on coming back to the tab only after they ended", async () => {
     let reads = 0;
     open({ chosen: [listing()], checking: listing().property_id });
