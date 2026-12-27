@@ -70,6 +70,9 @@ export function MoveForm({
       onClose={onClose}
     >
       <p className="text-sm text-muted-foreground">Não é receita nem gasto: só muda o dinheiro de lugar.</p>
+      <p className="text-sm">
+        Se os extratos das duas contas já foram importados com este valor, não registre de novo.
+      </p>
       <SelectField form={form} name="sender" label="Sai de" options={options} />
       <SelectField form={form} name="receiver" label="Entra em" options={options} />
       <Controller

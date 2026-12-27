@@ -103,7 +103,7 @@ async fn the_partner_of_a_commission_gives_up_on_a_busy_table(pool: PgPool) {
     .await;
 }
 
-/// The index of the entries comes last: the two tables were already created when it stops.
+/// The entries come after the two tables, which were already created when it stops.
 #[sqlx::test(migrations = false)]
 async fn the_balances_of_the_accounts_give_up_on_a_busy_table(pool: PgPool) {
     let migrator = finance_migrator();

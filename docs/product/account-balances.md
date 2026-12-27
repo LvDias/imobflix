@@ -42,12 +42,12 @@ Reading the balance from the bank or from the statement file; a balance per card
 ### Between accounts of the same book
 
 9. `phase-3.md`, 31, says that this is not an entry, and it still is not: it changes no total, no result and no cash flow. Without recording it, though, two accounts would never match the bank. So it is a record of its own: from one account to another of the same book, day (up to today) and amount. Both must be active and different. Sent twice, it is one. It can be removed, not changed.
-   When the statement of either account is imported afterwards, its line is "Parece repetida" and starts unticked (`phase-3.md`, 73). **Known limit:** with the statements imported first, recording the movement too counts it twice.
+   When the statement of either account is imported afterwards, its line is "Parece repetida" and starts unticked (`phase-3.md`, 73). **Known limit:** with the statements imported first, recording the movement too counts it twice, and the form says not to.
 10. A movement with an account removed later stays in the list, with its name.
 
 ### What was changed behind a typed balance
 
-11. An entry, a paid invoice or a movement between accounts on or before the day of the typed balance does not change the number, because the balance came from the bank and has it already. If one was recorded, changed or removed **after** the person typed the balance, the account says how many, and saving such a movement says that the number stays. If it is of that same day, and happened after the person looked at the bank, typing the balance again solves it. Only a change of account, amount, day or status of an entry counts, and only of one that is or was Efetivado in an account: a note or a category does not. An entry taken out of that account, or moved to a later day, is not among them: the trace is in Auditoria.
+11. An entry, a paid invoice or a movement between accounts on or before the day of the typed balance does not change the number, because the balance came from the bank and has it already. If one was recorded, changed or removed **after** the person typed the balance, the account says how many, and saving such a movement says that the number stays. If it is of that same day, and happened after the person looked at the bank, typing the balance again solves it. Only a change of account, amount, day or status of an entry counts, and only of one that is or was Efetivado in an account: a note or a category does not. An entry taken out of that account, or moved to a later day, is not among them: the trace is in Auditoria. **Known limit, accepted:** one that was already Aguardando when the balance was typed, and was settled and then undone after it, still counts as one, although nothing is left to add: typing the balance again puts the notice out.
 
 ### Conferir saldo
 

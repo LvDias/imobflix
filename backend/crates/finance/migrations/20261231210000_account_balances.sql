@@ -43,8 +43,9 @@ CREATE TABLE finance.account_moves (
 
 CREATE INDEX account_moves_book_idx ON finance.account_moves (book_id, moved_on DESC, id DESC);
 
+-- When the entry last changed what it takes from or brings to an account. NULL: never since it was created.
+-- Before the index: a long reader stops this one at once, and not after the whole index was built.
+ALTER TABLE finance.entries ADD COLUMN account_changed_at TIMESTAMPTZ;
+
 CREATE INDEX entries_account_idx ON finance.entries (account_id, entry_date)
     WHERE account_id IS NOT NULL;
-
--- When the entry last changed what it takes from or brings to an account. NULL: never since it was created.
-ALTER TABLE finance.entries ADD COLUMN account_changed_at TIMESTAMPTZ;

@@ -303,6 +303,8 @@ describe("AccountBalancesSection", () => {
     );
     await press("Movimentar entre contas");
     await sheet("Movimentar entre contas");
+    const twice = "Se os extratos das duas contas já foram importados com este valor, não registre de novo.";
+    expect(screen.getByText(twice)).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Sai de"), "conta");
     await userEvent.selectOptions(screen.getByLabelText("Entra em"), "conta");
     await type("Valor em reais", "300,00");
