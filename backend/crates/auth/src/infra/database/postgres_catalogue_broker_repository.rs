@@ -192,7 +192,10 @@ pub async fn raise_access_epoch(
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Range;
+
     use shared_kernel::clock;
+    use time::Duration;
 
     use super::*;
     use crate::application::usecases::catalogue_broker::{
@@ -450,17 +453,51 @@ mod tests {
         let context = context(pool);
         let [a, b] = [Uuid::now_v7(), Uuid::now_v7()];
         let now = clock::now();
-        for (account, count, is_admitted) in [
-            (a, 19, true),
-            (a, 2, false),
-            (a, 1, true),
-            (a, 1, false),
-            (a, 0, true),
-            (b, 21, false),
-            (b, 20, true),
+        let count = async |account: Uuid, numbers: Range<u32>, now: OffsetDateTime| {
+            let numbers: Vec<String> = numbers.map(|one| format!("1{one:04}")).collect();
+            let crecis: Vec<_> = numbers.iter().map(|one| ("GO", one.as_str())).collect();
+            let counted = context.count_creci_searches(account, &crecis, now).await;
+            counted.is_ok()
+        };
+        for (account, numbers, is_admitted) in [
+            (a, 0..19, true),
+            // One of them fits, and neither enters.
+            (a, 19..21, false),
+            (a, 20..21, true),
+            (a, 19..20, false),
+            // Searched already, but for one of the last two.
+            (a, 0..19, true),
+            (a, 18..20, false),
+            (a, 0..0, true),
+            (b, 0..21, false),
+            (b, 0..20, true),
         ] {
-            let counted = context.count_creci_searches(account, count, now).await;
-            assert_eq!(counted.is_ok(), is_admitted, "{count}");
+            assert_eq!(
+                count(account, numbers.clone(), now).await,
+                is_admitted,
+                "{numbers:?}"
+            );
         }
+        let written_apart = [("go ", "1.0000")];
+        let again = context.count_creci_searches(a, &written_apart, now).await;
+        assert!(again.is_ok());
+        assert!(count(a, 30..50, now + Duration::DAY).await);
+        assert!(!count(a, 0..1, now + Duration::DAY).await);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn searches_at_the_same_instant_never_pass_the_20_together(pool: PgPool) {
+        let context = context(pool);
+        let (a, now) = (Uuid::now_v7(), clock::now());
+        let numbers: Vec<String> = (0..21).map(|one| format!("1{one:04}")).collect();
+        let crecis: Vec<_> = numbers.iter().map(|one| ("GO", one.as_str())).collect();
+        let search =
+            |from: usize, to: usize| context.count_creci_searches(a, &crecis[from..to], now);
+        search(0, 19).await.unwrap();
+        // The same new one in the first two counts once; the last ones do not both fit.
+        let (one, same) = tokio::join!(search(19, 20), search(19, 20));
+        assert!(one.is_ok() && same.is_ok());
+        let (one, same) = tokio::join!(search(20, 21), search(20, 21));
+        assert!(one.is_err() && same.is_err());
     }
 }

@@ -1,4 +1,4 @@
-use time::{Duration, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 
 use super::{MarketingConsent, PersonEvent, Session, TermsAcceptance};
 use crate::enterprise::value_objects::{ContactChannel, Document, Role, WorkspaceKind};
@@ -63,6 +63,27 @@ pub struct OwnDashboard {
     pub updated_at: OffsetDateTime,
 }
 
+pub enum OwnValue {
+    Text(Option<String>),
+    Moment(Option<OffsetDateTime>),
+    /// The code, for the JSON, and the words, for the page.
+    Coded(Option<(&'static str, &'static str)>),
+    Days(Vec<Date>),
+}
+
+pub struct OwnField {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub value: OwnValue,
+}
+
+/// Of another module, with a list of records.
+pub struct OwnSection {
+    pub key: &'static str,
+    pub title: &'static str,
+    pub records: Vec<Vec<OwnField>>,
+}
+
 pub struct OwnData {
     pub registration: OwnRegistration,
     pub accounts: Vec<OwnAccount>,
@@ -73,4 +94,5 @@ pub struct OwnData {
     pub sessions: Vec<OwnSession>,
     pub events: Vec<PersonEvent>,
     pub dashboards: Vec<OwnDashboard>,
+    pub of_other_modules: Vec<OwnSection>,
 }

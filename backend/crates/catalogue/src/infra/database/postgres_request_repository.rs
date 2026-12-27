@@ -22,7 +22,7 @@ const LOCKED_AT_A_TIME: usize = 2;
 const PER_DAY: i64 = 10;
 const WAITING_FOR_ONE_CAPTOR: i64 = 5;
 
-const COLUMNS: &str = "r.id, r.offer_id, r.property_code, r.captor_workspace_id, r.asker_workspace_id, r.asker_name, \
+pub(super) const COLUMNS: &str = "r.id, r.offer_id, r.property_code, r.captor_workspace_id, r.asker_workspace_id, r.asker_name, \
      r.asker_creci, r.asker_whatsapp, r.reason, r.status, r.asked_at, r.expires_at, r.answered_at, \
      r.answered_by_member_id, r.released_until, r.reader_epoch, r.captor_epoch, r.asker_epoch, r.ended_at, r.end_cause, \
      r.version, ARRAY(SELECT o.opened_on FROM catalogue.address_openings o WHERE o.request_id = r.id ORDER BY 1) AS opened_on";

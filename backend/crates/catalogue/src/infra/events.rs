@@ -69,9 +69,8 @@ impl OfferEndedConsumer {
 
 /// One round of the routine that ends requests: when the API starts, before it answers anything, and every 5 minutes.
 pub async fn end_requests(context: &CatalogueContext) -> Result<u64, UseCaseError> {
-    let mut context = context.clone();
     // Otherwise who left and came back while it was off would have had all that time, and not 5 minutes.
-    context.switches.is_enabled = true;
+    let context = context.as_if_on();
     let routine = EndRequests {
         door: door(&context),
         brokers: context.ports.brokers.clone(),

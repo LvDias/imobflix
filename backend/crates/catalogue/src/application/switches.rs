@@ -27,6 +27,21 @@ impl Creci {
         })
     }
 
+    /// Of a profile. The screens write the J after the number of a company: it is found with it, however the profile has
+    /// it, and `number` never has it twice.
+    pub fn of_broker(state: &str, number: &str, is_company: bool) -> Option<Self> {
+        if !is_company {
+            return Self::new(state, number);
+        }
+        let number = number.trim().trim_end_matches(['J', 'j']);
+        let number = number.trim_end_matches(|one: char| !one.is_alphanumeric());
+        let compared = Self::new(state, &format!("{number}J"))?;
+        Some(Self {
+            number: number.into(),
+            ..compared
+        })
+    }
+
     /// As in `CATALOGUE_WORKSPACES`: `GO-12345`. Any other sign in it is a typing mistake.
     pub fn parse(value: &str) -> Option<Self> {
         let (state, number) = value.split_once('-')?;
@@ -118,6 +133,19 @@ impl CatalogueSwitches {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_company_is_found_with_its_letter_however_the_profile_has_it() {
+        for number in ["12345", "12345-J", "12345J", " 12.345-j "] {
+            let company = Creci::of_broker("GO", number, true).unwrap();
+            assert_eq!(Some(&company), Creci::parse("GO-12345-J").as_ref());
+            assert_ne!(Some(&company), Creci::parse("GO-12345").as_ref());
+            assert_eq!(company.number().replace('.', ""), "12345");
+        }
+        let person = Creci::of_broker("GO", "12345", false);
+        assert_eq!(person, Creci::parse("GO-12345"));
+        assert_eq!(Creci::of_broker("GO", "J", true), None);
+    }
 
     #[test]
     fn a_creci_is_the_same_however_it_is_typed() {

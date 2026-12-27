@@ -13,7 +13,7 @@ use crate::application::gateways::{EmailGateway, WhatsAppGateway};
 use crate::application::identity::{ConfirmedIdentity, IdentityCheck};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
-use crate::application::ports::{OwnDashboards, PasswordHasher, Secrets};
+use crate::application::ports::{OwnDashboards, OwnRecords, PasswordHasher, Secrets};
 use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{
     MemberRepository, SessionRepository, UserRepository,
@@ -21,7 +21,7 @@ use crate::application::repositories::traits::{
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::catalogue_broker::{
-    self, CRECI_SEARCHES, CatalogueBroker, ListedBroker, MissingCatalogueItem,
+    self, CRECI_SEARCHED, CRECI_SEARCHES, CatalogueBroker, ListedBroker, MissingCatalogueItem,
 };
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
 use crate::application::usecases::terms::TermsCheck;
@@ -88,6 +88,7 @@ pub struct AuthContext {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
     pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
+    pub(crate) own_records: Option<Arc<dyn OwnRecords>>,
     pub(crate) site_accounts: Arc<[Uuid]>,
     pub(crate) catalogue_accounts: Arc<[Uuid]>,
 }
@@ -116,6 +117,7 @@ impl AuthContext {
             storage,
             manager_guard: None,
             own_dashboards: None,
+            own_records: None,
             site_accounts: Arc::default(),
             catalogue_accounts: Arc::default(),
         }
@@ -123,6 +125,11 @@ impl AuthContext {
 
     pub fn with_manager_guard(mut self, guard: Arc<dyn ManagerGuard>) -> Self {
         self.manager_guard = Some(guard);
+        self
+    }
+
+    pub fn with_own_records(mut self, records: Arc<dyn OwnRecords>) -> Self {
+        self.own_records = Some(records);
         self
     }
 
@@ -248,7 +255,7 @@ impl AuthContext {
             .await
     }
 
-    /// The member of this person in the account. `None` for who left it.
+    /// The member of this person in the account. `None` for who left it. Only for the own account of who reads.
     pub async fn member_of(
         &self,
         workspace_id: Uuid,
@@ -260,6 +267,7 @@ impl AuthContext {
     }
 
     /// By member, everybody who was ever in the account, also who left. Empty when it only ever had one person.
+    /// Only for the own account of who reads: another one never learns who is in it.
     pub async fn member_names(
         &self,
         workspace_id: Uuid,
@@ -267,19 +275,25 @@ impl AuthContext {
         self.catalogue_repository().member_names(workspace_id).await
     }
 
-    /// All of them or none.
+    /// All of them or none, each with its state and number. One that this account searched today does not count again.
     pub async fn count_creci_searches(
         &self,
         workspace_id: Uuid,
-        count: u32,
+        crecis: &[(&str, &str)],
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError> {
+        let marked = crecis.iter().map(|(state, number)| {
+            let (state, number) = (
+                state.trim().to_uppercase(),
+                catalogue_broker::comparable_number(number),
+            );
+            format!("{workspace_id}/{state}/{number}")
+        });
+        let marked: Vec<String> = marked.collect();
         let subject = workspace_id.to_string();
-        let searches: Vec<_> = (0..count)
-            .map(|_| (CRECI_SEARCHES, subject.as_str()))
-            .collect();
-        let _ = self.rate_limiter.reserve(&searches, now).await?;
-        Ok(())
+        self.rate_limiter
+            .count_new((CRECI_SEARCHES, &subject), (CRECI_SEARCHED, &marked), now)
+            .await
     }
 
     pub async fn members_with(

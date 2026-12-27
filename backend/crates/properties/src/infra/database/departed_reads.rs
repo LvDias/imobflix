@@ -224,7 +224,7 @@ const DECIDED: [(&str, &[Decision]); 31] = [
             ("confirm_partners", 1, HELD),
             ("has_askers", 2, LISTED),
             ("of_codes", 1, HIDES),
-            ("count_waiting", 1, SITE),
+            ("count_waiting", 2, SITE),
             ("confirm", 1, HELD),
             ("open_access", 3, SITE),
             ("access_number", 3, SITE),
@@ -428,6 +428,7 @@ const DECIDED: [(&str, &[Decision]); 31] = [
         &[
             ("refresh", 2, HELD),
             ("erase", 2, HELD),
+            ("remove", 3, HELD),
             ("close_offers", 1, HELD),
             ("is_offered", 1, HELD),
             ("name_offer_photos", 3, HELD),

@@ -32,14 +32,14 @@ pub trait CountingRepository: Send + Sync {
         &self,
         workspace_id: Uuid,
         offer_id: Uuid,
-        day: Date,
+        since: Date,
     ) -> Result<bool, UseCaseError>;
 
     async fn was_opened(
         &self,
         workspace_id: Uuid,
         offer_id: Uuid,
-        day: Date,
+        since: Date,
     ) -> Result<bool, UseCaseError>;
 
     /// What passed the days of criterion 32, of every account: only the cleanup calls it.

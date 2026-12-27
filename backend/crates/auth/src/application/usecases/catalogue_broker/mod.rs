@@ -7,6 +7,8 @@ use crate::enterprise::value_objects::RateLimit;
 
 /// Criterion 13, for each account.
 pub const CRECI_SEARCHES: RateLimit = RateLimit::daily("catalogue_creci_searches", 20);
+/// Of one account for one CRECI: the same one again, in the same day, is not another search.
+pub const CRECI_SEARCHED: RateLimit = RateLimit::daily("catalogue_creci_searched", 1);
 
 /// An account of the list, with the CRECI that our team looked at.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,16 +35,19 @@ pub enum MissingCatalogueItem {
 }
 
 /// The rule of the check of the CRECI, whose function of the same name takes the place of this one.
-fn comparable_number(number: &str) -> String {
+pub fn comparable_number(number: &str) -> String {
     let kept: String = number.chars().filter(|one| one.is_alphanumeric()).collect();
     kept.trim_start_matches('0').to_uppercase()
 }
 
 fn is_the_same(creci: &PublicCreci, state: &str, number: &str) -> bool {
     let number = comparable_number(number);
-    !number.is_empty()
-        && creci.state.trim().eq_ignore_ascii_case(state.trim())
-        && comparable_number(&creci.number) == number
+    let mut shown = comparable_number(&creci.number);
+    // The screens write it after the number of a company, whose profile may not have it.
+    if creci.is_company && !shown.is_empty() && !shown.ends_with('J') {
+        shown.push('J');
+    }
+    !number.is_empty() && creci.state.trim().eq_ignore_ascii_case(state.trim()) && shown == number
 }
 
 pub fn missing(listed: &ListedBroker, broker: &PublicBroker) -> Vec<MissingCatalogueItem> {
@@ -129,5 +134,45 @@ mod tests {
         ] {
             assert_eq!(by_creci(all.to_vec(), state, number), None, "{number}");
         }
+    }
+
+    #[test]
+    fn a_company_is_found_as_the_screens_show_it_and_never_taken_for_a_person() {
+        let company = |number: &str| {
+            let mut company = broker(number);
+            company.creci.is_company = true;
+            company
+        };
+        let person = broker("12345");
+        for typed in ["12345", "12345-J", "12.345 j"] {
+            let company = company(typed);
+            let all = [person.clone(), company.clone()];
+            for number in ["12345-J", "12345j"] {
+                assert_eq!(by_creci(all.to_vec(), "GO", number), Some(company.clone()));
+            }
+            assert_eq!(by_creci(all.to_vec(), "GO", "12345"), Some(person.clone()));
+
+            let public = PublicBroker {
+                user_id: Uuid::now_v7(),
+                professional_name: Some(company.professional_name.clone()),
+                creci: Some(company.creci.clone()),
+                presentation: None,
+                cities: Vec::new(),
+                neighborhoods: Vec::new(),
+                specialties: Vec::new(),
+                languages: Vec::new(),
+                photo_key: None,
+                missing: Vec::new(),
+            };
+            let listed = |number: &str| ListedBroker {
+                workspace_id: company.workspace_id,
+                creci_state: "GO".into(),
+                creci_number: number.into(),
+            };
+            assert!(missing(&listed("12345-J"), &public).is_empty());
+            let another = [MissingCatalogueItem::ListedCreci];
+            assert_eq!(missing(&listed("12345"), &public), another);
+        }
+        assert_eq!(by_creci(vec![company("")], "GO", "J"), None);
     }
 }

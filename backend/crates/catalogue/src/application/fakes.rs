@@ -38,7 +38,7 @@ pub struct InMemoryCatalogue {
     /// By account.
     pub desk: Mutex<Vec<(Uuid, DeskDraft)>>,
     /// Who searched, and for how many.
-    pub searches: Mutex<Vec<(Uuid, u32)>>,
+    pub searches: Mutex<Vec<(Uuid, Creci)>>,
 }
 
 fn locked<T>(value: &Mutex<T>) -> Result<MutexGuard<'_, T>, UseCaseError> {
@@ -94,16 +94,6 @@ impl BrokerDirectory for InMemoryCatalogue {
             })
         };
         Ok(brokers.iter().filter(is_listed).cloned().collect())
-    }
-
-    async fn by_creci(
-        &self,
-        listed: &[ListedAccount],
-        creci: &Creci,
-    ) -> Result<Option<Broker>, UseCaseError> {
-        let mut found = self.taking_part(listed).await?;
-        found.retain(|broker| broker.creci == *creci);
-        Ok(found.pop().filter(|_| found.is_empty()))
     }
 
     async fn member_of(
@@ -410,8 +400,14 @@ impl CatalogueLimits for InMemoryCatalogue {
         Ok(())
     }
 
-    async fn creci_search(&self, workspace_id: Uuid, count: u32) -> Result<(), UseCaseError> {
-        locked(&self.searches)?.push((workspace_id, count));
+    async fn creci_search(&self, workspace_id: Uuid, crecis: &[Creci]) -> Result<(), UseCaseError> {
+        let mut searches = locked(&self.searches)?;
+        for creci in crecis {
+            let search = (workspace_id, creci.clone());
+            if !searches.contains(&search) {
+                searches.push(search);
+            }
+        }
         Ok(())
     }
 }

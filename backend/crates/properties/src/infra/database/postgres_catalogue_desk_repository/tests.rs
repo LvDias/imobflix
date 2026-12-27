@@ -416,7 +416,7 @@ async fn another_owner_address_or_authorization_raises_the_number_of_every_reade
     };
 
     scene
-        .change(id, json!({ "sale_price_cents": 60_000_000, "floor": 7 }))
+        .change(id, json!({ "sale_price_cents": 60_000_000, "bedrooms": 2 }))
         .await;
     scene.status(id, "reserved").await;
     assert_eq!(numbers().await, (0, None));
@@ -424,16 +424,17 @@ async fn another_owner_address_or_authorization_raises_the_number_of_every_reade
     let mut expected = 0;
     let mut data = json!({});
     for (part, value) in [
-        ("street", "Rua Outra Inventada"),
-        ("number", "9"),
-        ("complement", "Fundos"),
-        ("block", "B"),
-        ("unit", "302"),
-        ("zip_code", "74000000"),
-        ("condominium_name", "Residencial Inventado"),
-        ("district", "Setor Oeste"),
+        ("street", json!("Rua Outra Inventada")),
+        ("number", json!("9")),
+        ("complement", json!("Fundos")),
+        ("block", json!("B")),
+        ("unit", json!("302")),
+        ("floor", json!(3)),
+        ("zip_code", json!("74000000")),
+        ("condominium_name", json!("Residencial Inventado")),
+        ("district", json!("Setor Oeste")),
     ] {
-        data[part] = json!(value);
+        data[part] = value;
         scene.change(id, data.clone()).await;
         expected += 1;
         assert_eq!(numbers().await, (expected, Some(Cause::Address)), "{part}");
@@ -580,6 +581,11 @@ async fn an_authorization_that_took_the_place_by_its_day_is_seen(pool: PgPool) {
         number.unwrap().unwrap().had_authorization
     };
     assert_eq!((had(-3).await, had(-11).await), (true, false));
+    // Expired, it is still the same one.
+    let expired = "UPDATE properties.authorizations SET ends_on = starts_on + 8 WHERE property_id = \
+         (SELECT property_id FROM properties.catalogue_offers WHERE id = $1)";
+    scene.run(expired, offer_id).await;
+    assert!(had(-3).await);
     // As if the days had passed: no transaction of it was made today.
     let later = "INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, \
          is_exclusive, starts_on, registered_by_member_id, created_at) \
@@ -851,4 +857,97 @@ async fn the_audit_never_says_who_was_chosen_nor_the_texts(pool: PgPool) {
             "{entry}"
         );
     }
+}
+
+/// Before the write, for one that took the place by its first day; and after it, for one that goes with its signer.
+#[sqlx::test(migrations = false)]
+async fn erasing_a_signer_who_is_not_an_owner_raises_the_number(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let reader = Uuid::now_v7();
+    let by_lia = json!({ "signer_ids": [scene.lia] });
+
+    // The confirmed one is of Lia, and one of Rui took its place without any transaction.
+    let (back, given, offer_back) = scene.offered().await;
+    let terms = scene.terms(-10, by_lia.clone());
+    scene.correct(back, &given, terms).await;
+    scene
+        .authorize(
+            back,
+            scene.terms(5, json!({ "given_to": "Outra Inventada" })),
+        )
+        .await;
+    // The confirmed one is of Rui, and an older one of Lia is under it.
+    let (under, _, offer_under) = scene.offered().await;
+    scene.authorize(under, scene.terms(-20, by_lia)).await;
+    let mut before = Vec::new();
+    for (id, offer_id) in [(back, offer_back), (under, offer_under)] {
+        scene.ask(offer_id, reader).await.unwrap();
+        scene.owners(id, &[scene.lia]).await;
+        before.push(scene.number(offer_id, reader).await.0);
+    }
+    assert_eq!(before, [1, 1]);
+    scene
+        .run(
+            "UPDATE properties.authorizations SET starts_on = starts_on - 6 \
+             WHERE property_id = $1 AND given_to = 'Outra Inventada'",
+            back,
+        )
+        .await;
+
+    let mut tx = pool.begin().await.unwrap();
+    let erased = erase_owner(&mut tx, scene.account(), scene.rui, clock::now()).await;
+    let erased = erased.unwrap();
+    assert_eq!((erased.ids.len(), erased.authorization_ids.len()), (0, 2));
+    tx.commit().await.unwrap();
+
+    let raised = (2, Some(Cause::AuthorizationOrOwner));
+    assert_eq!(scene.number(offer_back, reader).await, raised);
+    assert_eq!(scene.number(offer_under, reader).await, raised);
+    assert_eq!(scene.row(back).await.holds, []);
+    assert_eq!(
+        scene.row(under).await.holds,
+        [OfferHold::PartnersNotConfirmed]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn no_way_out_of_the_catalogue_ends_the_hold_of_our_team(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (id, _) = scene.property().await;
+    let offer = scene.save(id, true, everyone()).await.offer.unwrap();
+    let hold = "UPDATE properties.catalogue_offers SET held_at = now() WHERE property_id = $1";
+    scene.run(hold, id).await;
+    let version = scene.row(id).await.version;
+
+    let is_held = |error: Option<UseCaseError>| matches!(error, Some(UseCaseError::Refused(message)) if message == HELD);
+    let out = scene.desk.take_out.handle(&scene.ana, id, version).await;
+    assert!(is_held(out.err()));
+    let request = scene.request(id, true, None).await;
+    let saved = scene.desk.save.handle(&scene.ana, request).await;
+    assert!(is_held(saved.err()));
+    let row = scene.save(id, true, everyone()).await;
+    assert_eq!(
+        (row.offer.as_ref(), row.holds),
+        (Some(&offer), vec![OfferHold::Held])
+    );
+
+    let uri = format!("/properties/{id}?version={}", scene.version(id).await);
+    scene.send("DELETE", &uri, Value::Null).await;
+    let closed = json!({ "offer_id": offer.offer_id });
+    assert_eq!(scene.told("property.offer_closed").await, [closed]);
+    let body = json!({ "version": scene.version(id).await });
+    scene
+        .send("POST", &format!("/properties/{id}/restoration"), body)
+        .await;
+    assert_eq!(scene.places(id).await, (false, true));
+    let row = scene.row(id).await;
+    assert_eq!(row.holds, [OfferHold::NotChecked, OfferHold::Held]);
+    let row = scene.save(id, false, everyone()).await;
+    assert_eq!((row.offer, row.holds), (Some(offer), vec![OfferHold::Held]));
+
+    // Once let go, the captor takes it out as any other one.
+    let let_go = "UPDATE properties.catalogue_offers SET held_at = NULL WHERE property_id = $1";
+    scene.run(let_go, id).await;
+    let out = scene.desk.take_out.handle(&scene.ana, id, row.version);
+    assert_eq!(out.await.unwrap().row.offer, None);
 }

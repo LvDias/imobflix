@@ -30,6 +30,7 @@ use crate::enterprise::value_objects::{Category, PurposeHold, Status};
 const FULL: &str = "O catálogo aceita até 200 imóveis seus.";
 const CLOSED: &str =
     "Este imóvel foi removido ou ficou sem os dados do proprietário e não vai ao catálogo.";
+const HELD: &str = "Este imóvel está em análise pelo Imobflix e não pode sair do catálogo agora.";
 const NOT_FOR_SALE: &str = "Só um imóvel à venda vai ao catálogo.";
 const NO_AUTHORIZATION: &str =
     "Este imóvel precisa de uma autorização de venda em vigor, com o arquivo assinado.";
@@ -243,6 +244,17 @@ struct HeldOffer {
     partners_authorization_id: Uuid,
     partners_file_key: String,
     is_waiting: bool,
+    is_held: bool,
+}
+
+impl HeldOffer {
+    /// Offered again, it would be another offer, without the hold of our team (criterion 34).
+    fn check_leaving(&self) -> Result<(), UseCaseError> {
+        match self.is_held {
+            true => Err(UseCaseError::Refused(HELD.into())),
+            false => Ok(()),
+        }
+    }
 }
 
 /// The property and its copy are already locked, and nothing is locked after it.
@@ -252,7 +264,8 @@ async fn lock_offer(
     property_id: Uuid,
 ) -> Result<Option<HeldOffer>, UseCaseError> {
     let offer = sqlx::query_as(
-        "SELECT id, audience, partners_authorization_id, partners_file_key, restored_from IS NOT NULL AS is_waiting \
+        "SELECT id, audience, partners_authorization_id, partners_file_key, restored_from IS NOT NULL AS is_waiting, \
+         held_at IS NOT NULL AS is_held \
          FROM properties.catalogue_offers WHERE workspace_id = $1 AND property_id = $2 FOR UPDATE",
     );
     let offer = offer.bind(workspace_id).bind(property_id);
@@ -564,8 +577,9 @@ impl CatalogueDeskRepository for PostgresCatalogueDeskRepository {
 
     async fn count_waiting(&self, workspace_id: Uuid) -> Result<u32, UseCaseError> {
         let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM properties.catalogue_offers \
-             WHERE workspace_id = $1 AND restored_from IS NOT NULL",
+            "SELECT count(*) FROM properties.catalogue_offers o \
+             JOIN properties.properties p ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
+             WHERE o.workspace_id = $1 AND o.restored_from IS NOT NULL AND p.deleted_at IS NULL",
         )
         .bind(workspace_id)
         .fetch_one(&self.pool)
@@ -601,7 +615,10 @@ impl CatalogueDeskRepository for PostgresCatalogueDeskRepository {
                 write_copy(&mut tx, workspace_id, copy, is_on_site, false).await?;
                 insert_offer(&mut tx, workspace_id, &change, audience).await?;
             }
-            (_, None) => {
+            (offer, None) => {
+                if let Some(offer) = offer {
+                    offer.check_leaving()?;
+                }
                 close_offers(&mut tx, workspace_id, &[property_id]).await?;
                 write_copy(&mut tx, workspace_id, copy, is_on_site, false).await?;
             }
@@ -623,7 +640,8 @@ impl CatalogueDeskRepository for PostgresCatalogueDeskRepository {
         lock_property(&mut tx, writer, property_id).await?;
         held(&mut tx, workspace_id, property_id, version).await?;
         let offer = lock_offer(&mut tx, workspace_id, property_id).await?;
-        if offer.is_some() {
+        if let Some(offer) = offer {
+            offer.check_leaving()?;
             close_offers(&mut tx, workspace_id, &[property_id]).await?;
             raise_version(&mut tx, workspace_id, property_id).await?;
             outbox::publish(&mut tx, &audit).await?;
@@ -687,8 +705,31 @@ pub struct AccessNumber {
     pub epoch: i64,
     /// Of the last time that it went up.
     pub cause: Option<Cause>,
-    /// The authorization confirmed was the one in force on every day since the one asked about.
+    /// The authorization confirmed was the one that counted on every day since the one asked about, in force or not.
     pub had_authorization: bool,
+}
+
+/// An offer in the catalogue now, for the copy of the data of who offered it.
+#[derive(sqlx::FromRow)]
+pub struct OfferMade {
+    pub member_id: Uuid,
+    pub code_number: i32,
+    pub audience: String,
+    pub offered_at: OffsetDateTime,
+}
+
+/// `member_ids`: the memberships of one person.
+pub async fn offers_made_by(
+    pool: &PgPool,
+    member_ids: &[Uuid],
+) -> Result<Vec<OfferMade>, UseCaseError> {
+    let made = sqlx::query_as(
+        "SELECT o.offered_by_member_id AS member_id, p.code_number, o.audience, o.offered_at \
+         FROM properties.catalogue_offers o \
+         JOIN properties.properties p ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
+         WHERE o.offered_by_member_id = ANY ($1) ORDER BY o.offered_at",
+    );
+    Ok(made.bind(member_ids).fetch_all(pool).await?)
 }
 
 /// Makes the line of who asks, or reads the one that is there, of an offer that this account sees now.
