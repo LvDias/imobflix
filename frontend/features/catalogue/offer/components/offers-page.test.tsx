@@ -209,6 +209,19 @@ describe("what was not seen", () => {
       seen_photo_ids: [opened.photo_id],
     });
   });
+
+  it("says in the last step that the chosen photos did not open", async () => {
+    const { sheet } = await openNew();
+    fireEvent.error(sheet.getByRole("img", { name: "Foto 1 de 2" }));
+    fireEvent.error(sheet.getByRole("img", { name: "Foto 2 de 2" }));
+    await userEvent.click(sheet.getByRole("checkbox", { name: checkLabel }));
+    await nextStep(sheet, "Onde aparece");
+    await nextStep(sheet, "Quem vê no catálogo");
+    await nextStep(sheet, "Autorização do proprietário");
+    await userEvent.click(sheet.getByRole("checkbox", { name: partnersLabel }));
+    await nextStep(sheet, "Como os outros vão ver");
+    expect(await sheet.findByText(/as fotos escolhidas não abriram, e ficam de fora se você salvar assim\./)).toBeInTheDocument();
+  });
 });
 
 describe("who sees it", () => {

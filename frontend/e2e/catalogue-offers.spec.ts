@@ -8,7 +8,7 @@ type Schemas = components["schemas"];
 type Row = Schemas["CatalogueDeskRowDto"];
 type Draft = Schemas["CatalogueDeskDto"];
 
-const picture = "/icon.svg";
+const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#7aa"/></svg>')}`;
 const path = "/imoveis/catalogo/meus";
 const id = (index: number) => `0193e0a0-0000-7000-8000-c${String(index).padStart(11, "0")}`;
 const checked = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel.";

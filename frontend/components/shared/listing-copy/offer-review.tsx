@@ -42,8 +42,14 @@ export function OfferReview({ draft, Preview }: { draft: DeskDraft; Preview: Pre
             {(profile) => {
               const offer = offerOf({ title, description, photos }, draft, record, profile, offeredOn);
               if (!offer) {
+                // Only a photo that was ready can be chosen, so with a price they are the ones that did not open.
+                const areClosed = typeof record.sale_price_cents === "number" && photos.some(({ is_chosen }) => is_chosen);
                 return (
-                  <p className="text-sm">Ainda não há página para mostrar: falta o preço de venda ou uma foto escolhida.</p>
+                  <p className="text-sm">
+                    {areClosed
+                      ? "Ainda não há página para mostrar: as fotos escolhidas não abriram, e ficam de fora se você salvar assim. Para tentar de novo, feche e abra esta conferência."
+                      : "Ainda não há página para mostrar: falta o preço de venda ou uma foto escolhida."}
+                  </p>
                 );
               }
               return (

@@ -10,7 +10,8 @@ type SentRequest = Schemas["SentAddressRequestDto"];
 
 const id = (index: number) => `0193e0a0-0000-7000-8000-c${String(index).padStart(11, "0")}`;
 const captor = { professional_name: "Ana Exemplo", creci: { number: "00000", state: "GO", is_company: false } };
-const photo = (caption: string | null = null) => ({ caption, images: [{ url: "/icon.svg", width: 640, height: 480 }] });
+const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#7aa"/></svg>')}`;
+const photo = (caption: string | null = null) => ({ caption, images: [{ url: picture, width: 640, height: 480 }] });
 const street = "Rua Inventada dos Exemplos, 123";
 
 const offer = (index: number, more: Partial<Offer> = {}): Offer => ({
