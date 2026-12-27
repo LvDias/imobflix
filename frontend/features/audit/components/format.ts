@@ -25,6 +25,8 @@ const entityLabels: Record<string, string> = {
   "finance.book": "Livro",
   "finance.book_access": "Acesso ao livro",
   "finance.account": "Conta bancária",
+  "finance.account_balance": "Saldo de conta",
+  "finance.account_move": "Movimentação entre contas",
   "finance.card": "Cartão",
   "finance.category": "Categoria",
   "finance.subcategory": "Subcategoria",

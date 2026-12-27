@@ -6,7 +6,7 @@ For Luan, in the order to run. Part 1 updates the environment that is on the air
 
 **Make a copy before pressing Deploy** (step 2 of part 1), from whatever version you leave:
 
-- **Going back without the copy takes the site down.** This version has 10 migrations that the one of PR 210 does not know, and 7 of them not even the ones of PR 213 to 216, nor the one of PR 229: the previous version refuses the database, and the site stays out. Nothing is lost by that: choose this version again as the Git ref and press **Deploy**, and the site comes back as it was.
+- **Going back without the copy takes the site down.** This version has 10 migrations that the one of PR 210 does not know, and 8 of them not even the ones of PR 213 to 216, nor the one of PR 229: the previous version refuses the database, and the site stays out. Nothing is lost by that: choose this version again as the Git ref and press **Deploy**, and the site comes back as it was.
 - **Going back with the copy loses what was created after it:** the accounts, the invitations and the customers, among the rest. Whoever created an account creates it again: with the sign-ups closed, by the same link when the invitation is from before the copy, and by a new invitation when it is from after. Whoever entered a team needs a new invitation. With `backup.md`, every pending invitation is cancelled: send them again.
 - **The links to recover a password sent before the Deploy stop working,** except when the version on the air is the one of PR 213 to 216, or of PR 229. The person asks for another one. Whoever asked for three within the last hour waits until one hour after the first.
 

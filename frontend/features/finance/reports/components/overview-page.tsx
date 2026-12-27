@@ -23,6 +23,7 @@ import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
 import { totalsHelp } from "@/features/finance/shared/messages";
 import { capitalize, currentPeriod, monthName, periodLabel, wholeYear, type Period } from "@/features/finance/shared/periods";
+import { useCurrentUser } from "@/lib/session";
 import { useCashFlow, useSummary, type CashFlow, type Statement, type Summary, type Totals } from "../api/use-reports";
 import { detailLines, totalAndSettled } from "../statement-lines";
 import { AmountLink } from "./amount-link";
@@ -89,6 +90,8 @@ function CommissionsToReview() {
 }
 
 function Overview({ book, period }: { book: Book; period: Period }) {
+  const { data: user } = useCurrentUser();
+  const { href } = useFinanceAddress();
   const summary = useSummary(book.id, period.year, period.month);
   const read = showsOnlyError(summary) ? undefined : summary.data;
 
@@ -109,6 +112,11 @@ function Overview({ book, period }: { book: Book; period: Period }) {
           )
         }
       </FinanceBlock>
+      {user?.account_balances_enabled && (
+        <Link href={href("/financeiro/ajustes", { secao: "saldo-das-contas" })} className={textLink}>
+          Ver o saldo das contas
+        </Link>
+      )}
       {summary.isPending ? (
         <RowsSkeleton />
       ) : (
