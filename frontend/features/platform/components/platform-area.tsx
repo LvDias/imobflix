@@ -15,8 +15,9 @@ import { useTabTitle } from "@/components/shared/use-tab-title";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, ApiError } from "@/lib/api/client";
+import { watchSession } from "@/lib/api/send";
 import { brandName } from "@/lib/brand";
-import { signOut } from "@/lib/session";
+import { replaceDocument, signOut } from "@/lib/session";
 import { renewSession } from "../api/renew-session";
 import { checksKey } from "../api/use-checks";
 import { AreaContext, entryRefusals, type Answer, type Draft, type Entry } from "./area-context";
@@ -120,17 +121,24 @@ export function PlatformArea({ children }: { children: React.ReactNode }) {
   );
 }
 
-// The browser may keep the page it leaves as it is, to go back to it: it keeps it empty.
+// The browser may keep the page it leaves as it is, to go back to it: it keeps it empty. And the session is of every tab: when
+// another one signs out, or somebody else in, nothing read by the person before stays here.
 function useEmptyWhenLeft() {
   const [hasLeft, setHasLeft] = useState(false);
   useEffect(() => {
     const leave = () => flushSync(() => setHasLeft(true));
+    const reload = () => replaceDocument(window.location.pathname + window.location.search);
     const comeBack = ({ persisted }: PageTransitionEvent) => {
-      if (persisted) window.location.reload();
+      if (persisted) reload();
     };
+    const stopWatching = watchSession(() => {
+      leave();
+      reload();
+    });
     window.addEventListener("pagehide", leave);
     window.addEventListener("pageshow", comeBack);
     return () => {
+      stopWatching();
       window.removeEventListener("pagehide", leave);
       window.removeEventListener("pageshow", comeBack);
     };

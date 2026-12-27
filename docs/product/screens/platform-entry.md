@@ -53,6 +53,8 @@ A person of the team may have no account: this layout does not send to "Escolha 
 
 At the hour of `entered_until` the page asks again, without waiting for a touch, and also when the person comes back to the tab. No answer then counts as the end. That, or a 403 `platform_entry_required`, takes the data off the screen, card included, and shows the form in the same address: "Sua entrada terminou. Confirme que é você para continuar." After it, the page is read again. A reason or a message being written in a decision stays in memory and comes back, in its sheet; the four confirmations and the photo do not.
 
+**Another tab signs out, or somebody else signs in there:** the page becomes empty at once and is loaded again, for whoever is signed in now. Going back to a page that the browser kept does the same.
+
 **A 404 is asked twice.** The area never answers 401, and the session is only renewed by one: with the access token over, after 15 minutes, a person of the team gets the 404 too. So on a 404 the page asks `GET /api/me`, which renews the session, and repeats the request **once**. What was being written stays in memory meanwhile. Repeating a write is safe: the refusal comes before anything is read or written. Only the second 404 means that the person left the team, or that the case does not exist: the page of an address that does not exist, or the one of `platform-creci-case.md`. When `GET /api/me` fails, the error state, and not the 404.
 
 ## States

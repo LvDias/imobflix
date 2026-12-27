@@ -33,6 +33,15 @@ export function watchPage(next: PageWatch) {
   return () => channel?.removeEventListener("message", listener);
 }
 
+/** For a page that never says who its person is: in another tab somebody signed out, or in. */
+export function watchSession(onChange: () => void) {
+  const listener = ({ data }: MessageEvent) => {
+    if (data !== accountNotice) onChange();
+  };
+  channel?.addEventListener("message", listener);
+  return () => channel?.removeEventListener("message", listener);
+}
+
 export const leavePage = (path?: string, notice?: Leaving["notice"]) => watch.leave({ path, notice });
 
 // The person left an account by a route that is not of the session: the other tabs check theirs, and drop it.

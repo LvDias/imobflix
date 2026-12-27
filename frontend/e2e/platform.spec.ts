@@ -276,6 +276,23 @@ test("nothing that was read stays in the browser, and leaving the area forgets i
   expect(team.reads).toBeGreaterThan(readsBefore);
 });
 
+test("signing out in another tab takes the data off this one", async ({ page, context }) => {
+  await openTeam(context, { isInside: true });
+  await context.route("**/api/sign-out", async (route) => {
+    await context.clearCookies({ name: "__Host-access" });
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(casePath);
+  await page.getByRole("button", { name: "Abrir a foto da carteira" }).click();
+  await expect(card(page)).toBeVisible();
+  const other = await context.newPage();
+  await other.goto("/equipe/creci");
+  await other.getByRole("button", { name: "Sair" }).click();
+  await expect(title(page, "Página não encontrada")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Ana Exemplo");
+  await expect(page.getByRole("img", { name: /Ana Exemplo/ })).toHaveCount(0);
+});
+
 test("an access that is over is renewed inside the area, without losing the place", async ({ page, context }) => {
   await openTeam(context, { isInside: true });
   await page.goto("/equipe/creci");

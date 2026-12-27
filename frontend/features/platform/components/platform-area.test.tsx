@@ -164,3 +164,42 @@ it("leaves nothing in the document that the browser may keep to go back to", asy
   fireEvent(window, new Event("pagehide"));
   expect(document.body).not.toHaveTextContent("Ana Exemplo");
 });
+
+it("is read again when the browser brings back a page that it kept", async () => {
+  server.use(readsEntry(() => ok(entered())));
+  renderArea(page);
+  await waitFor(() => expect(shown()).toBeVisible());
+  fireEvent(window, new Event("pagehide"));
+  fireEvent(window, Object.assign(new Event("pageshow"), { persisted: true }));
+  expect(document.body).not.toHaveTextContent("Ana Exemplo");
+  expect(replaceDocument).toHaveBeenCalledWith("/equipe/creci");
+});
+
+it("takes everything off the screen when another tab signs out, or signs somebody else in", async () => {
+  window.history.replaceState(null, "", "/equipe/creci?lista=buscar");
+  server.use(readsEntry(() => ok(entered())));
+  renderArea(page);
+  await waitFor(() => expect(shown()).toBeVisible());
+  const otherTab = new BroadcastChannel("session");
+  // Only another account of the same person, which the area does not use. The messages arrive in order.
+  otherTab.postMessage("account");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(shown()).toBeVisible();
+  otherTab.postMessage("person");
+  await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/equipe/creci?lista=buscar"));
+  expect(document.body).not.toHaveTextContent("Ana Exemplo");
+  otherTab.close();
+});
+
+it("goes to the sign-in, and not back here, when the person signs out in this tab", async () => {
+  server.use(
+    readsEntry(() => ok(entered())),
+    http.post("*/api/sign-out", () => new HttpResponse(null, { status: 204 })),
+  );
+  renderArea(page);
+  await waitFor(() => expect(shown()).toBeVisible());
+  await press("Sair");
+  await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(vi.mocked(replaceDocument).mock.calls).toEqual([["/entrar"]]);
+});
