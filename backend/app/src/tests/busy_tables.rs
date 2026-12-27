@@ -103,6 +103,16 @@ async fn the_partner_of_a_commission_gives_up_on_a_busy_table(pool: PgPool) {
     .await;
 }
 
+/// The entries come after the two tables, which were already created when it stops.
+#[sqlx::test(migrations = false)]
+async fn the_balances_of_the_accounts_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = finance_migrator();
+    let version = 20261231210000;
+    let created = "account_balances";
+    let tables = "finance.entries";
+    gives_up_on(&pool, "finance", migrator, version, tables, created).await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn the_review_of_the_fees_of_the_rentals_gives_up_on_a_busy_table(pool: PgPool) {
     let version = 20261231150000;

@@ -41,6 +41,7 @@ use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod account_balances;
 mod account_closure;
 mod agency_deal_links;
 mod agency_property_people;
@@ -370,6 +371,7 @@ fn auth_config() -> AuthConfig {
         agency_properties_enabled: false,
         contract_templates_enabled: true,
         visits_enabled: false,
+        account_balances_enabled: true,
         proposals_enabled: false,
         person_event_retention: None,
         creci_review: Some(auth::CreciReviewAccounts::All),
@@ -2051,7 +2053,7 @@ async fn every_finance_route_refuses_who_has_no_finance_access(pool: PgPool) {
             visited += 1;
         }
     }
-    assert!(visited >= 85, "{visited}");
+    assert!(visited >= 99, "{visited}");
 }
 
 #[sqlx::test(migrations = false)]

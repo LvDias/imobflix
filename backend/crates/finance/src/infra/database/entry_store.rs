@@ -361,7 +361,8 @@ async fn update(
          entry_group = $8, subcategory_id = $9, payment_method = $10, account_id = $11, \
          card_id = $12, amount_cents = $13, status = $14, frequency = $15, note = $16, \
          external_reference = $17, origin = $18, origin_id = $19, transfer_id = $20, \
-         invoice_payment_id = $21, version = version + 1, updated_at = now() \
+         invoice_payment_id = $21, version = version + 1, updated_at = now(), \
+         account_changed_at = CASE WHEN $22 THEN now() ELSE account_changed_at END \
          WHERE workspace_id = $1 AND book_id = $2 AND id = $3 AND version = $4 \
          AND deleted_at IS NULL",
     )
@@ -386,6 +387,7 @@ async fn update(
     .bind(data.origin.id())
     .bind(data.transfer_id)
     .bind(data.invoice_payment_id)
+    .bind(before.account_effect() != after.account_effect())
     .execute(&mut *conn)
     .await
     .map_err(group_changed_meanwhile)?;
@@ -409,7 +411,8 @@ async fn remove(
     entry: &Entry,
 ) -> Result<(), UseCaseError> {
     let removed = sqlx::query(
-        "UPDATE finance.entries SET deleted_at = now(), updated_at = now(), version = version + 1 \
+        "UPDATE finance.entries SET deleted_at = now(), updated_at = now(), version = version + 1, \
+         account_changed_at = CASE WHEN $5 THEN now() ELSE account_changed_at END \
          WHERE workspace_id = $1 AND book_id = $2 AND id = $3 AND version = $4 \
          AND deleted_at IS NULL",
     )
@@ -417,6 +420,7 @@ async fn remove(
     .bind(entry.book_id())
     .bind(entry.id())
     .bind(entry.version())
+    .bind(entry.account_effect().is_some())
     .execute(conn)
     .await?;
     ensure_written(removed.rows_affected())

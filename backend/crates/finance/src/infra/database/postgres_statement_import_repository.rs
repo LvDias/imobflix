@@ -11,8 +11,8 @@ use crate::application::repositories::traits::{
     OPEN_PREVIEWS_MAX, StatementConfirmation, StatementImportRepository,
 };
 use crate::enterprise::entities::{
-    AWAITED_COMMISSION_DAYS, Entry, ImportedLine, PAYMENT_DAYS, PaidInvoice, SIMILAR_DAYS,
-    StatementHistory, StatementImport, StatementLine,
+    AWAITED_COMMISSION_DAYS, Entry, ImportedLine, PAYMENT_DAYS, PaidInvoice, RecordedMove,
+    SIMILAR_DAYS, StatementHistory, StatementImport, StatementLine,
 };
 use crate::enterprise::value_objects::StatementFormat;
 
@@ -185,6 +185,27 @@ async fn read_history(
     .bind(near.0)
     .bind(near.1)
     .bind(&amounts)
+    .fetch_all(&mut *conn)
+    .await?;
+    let moves: Vec<(Uuid, String, Date, i64)> = sqlx::query_as(
+        "SELECT moved.id, other.name, moved.moved_on, moved.signed_cents \
+         FROM (SELECT id, workspace_id, moved_on, from_account_id AS other_id, \
+         amount_cents AS signed_cents FROM finance.account_moves \
+         WHERE workspace_id = $1 AND book_id = $2 AND to_account_id = $3 AND deleted_at IS NULL \
+         UNION ALL SELECT id, workspace_id, moved_on, to_account_id, -amount_cents \
+         FROM finance.account_moves \
+         WHERE workspace_id = $1 AND book_id = $2 AND from_account_id = $3 \
+         AND deleted_at IS NULL) AS moved JOIN finance.accounts AS other \
+         ON other.workspace_id = moved.workspace_id AND other.id = moved.other_id \
+         WHERE moved.moved_on BETWEEN $4 AND $5 AND abs(moved.signed_cents) = ANY ($6) \
+         ORDER BY moved.id",
+    )
+    .bind(statement.workspace_id)
+    .bind(statement.book_id)
+    .bind(statement.account_id)
+    .bind(near.0)
+    .bind(near.1)
+    .bind(&amounts)
     .fetch_all(conn)
     .await?;
     Ok(StatementHistory {
@@ -205,6 +226,15 @@ async fn read_history(
                 card,
                 paid_on,
                 total,
+            })
+            .collect(),
+        moves: moves
+            .into_iter()
+            .map(|(id, other_account, date, cents)| RecordedMove {
+                id,
+                other_account,
+                date,
+                cents,
             })
             .collect(),
     })

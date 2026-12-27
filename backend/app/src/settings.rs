@@ -123,6 +123,7 @@ pub fn log(
         departure_wait_term = on(departures.waits),
         referrals = on(referrals_enabled),
         visits = on(auth.visits_enabled),
+        account_balances = on(auth.account_balances_enabled),
         proposals = on(auth.proposals_enabled),
         chat = on(has_chat),
         broker_sites = on(sites.is_enabled),

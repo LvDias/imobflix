@@ -39,7 +39,7 @@ DO $$ DECLARE
         'properties.floor_plans', 'properties.price_lists', 'properties.rental_adjustments',
         'properties.rental_months', 'properties.developments', 'properties.rentals', 'properties.developers',
         'properties.properties',
-        'finance.actions', 'finance.assets', 'finance.book_access', 'finance.budget_amounts', 'finance.card_debts',
+        'finance.account_balances', 'finance.account_moves', 'finance.actions', 'finance.assets', 'finance.book_access', 'finance.budget_amounts', 'finance.card_debts',
         'finance.card_previous_days', 'finance.charge_emails', 'finance.charge_payments', 'finance.commissions',
         'finance.imported_lines', 'finance.invoice_moves', 'finance.loan_payments', 'finance.opening_balances',
         'finance.reserve_goals', 'finance.statement_imports', 'finance.budgets', 'finance.entries', 'finance.loans',

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CreditCard,
   PiggyBank,
+  Scale,
   Tags,
   WalletCards,
   type LucideIcon,
@@ -27,6 +28,7 @@ import { BookContent, Showing, useOpenBook } from "../../shared/components/open-
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { useLostText } from "../../shared/components/use-lost-text";
+import { AccountBalancesSection } from "./account-balances-section";
 import { AccountsSection } from "./accounts-section";
 import { BooksSection } from "./books-section";
 import { CardsSection } from "./cards-section";
@@ -37,12 +39,17 @@ import { RowsSkeleton } from "../../shared/components/rows";
 const path = "/financeiro/ajustes";
 // The sheets of the list of books are of no book.
 const booksPage = "livros";
-const sectionIds = ["livros", "contas", "cartoes", "categorias", "saldo-inicial"] as const;
+const sectionIds = ["livros", "contas", "saldo-das-contas", "cartoes", "categorias", "saldo-inicial"] as const;
 type SectionId = (typeof sectionIds)[number];
 
 const sections: Record<SectionId, { label: string; description: string; icon: LucideIcon }> = {
   livros: { label: "Livros e acesso", description: "Seus livros e quem pode ver cada um.", icon: BookOpen },
   contas: { label: "Contas bancárias", description: "De onde sai e onde entra o dinheiro.", icon: WalletCards },
+  "saldo-das-contas": {
+    label: "Saldo das contas",
+    description: "Quanto há em cada conta, e se bate com o banco.",
+    icon: Scale,
+  },
   cartoes: { label: "Cartões", description: "Limite, fechamento e vencimento.", icon: CreditCard },
   categorias: { label: "Categorias", description: "Como você organiza receitas e gastos.", icon: Tags },
   "saldo-inicial": { label: "Saldo inicial", description: "Quanto havia no começo de cada ano.", icon: PiggyBank },
@@ -52,7 +59,9 @@ export function SettingsPage() {
   const query = useBooks();
   const { data: user } = useCurrentUser();
   const { href } = useFinanceAddress();
-  const section = useOwnAddress(useQueryState("secao", parseAsStringLiteral(sectionIds))[0]);
+  const asked = useOwnAddress(useQueryState("secao", parseAsStringLiteral(sectionIds))[0]);
+  const hasBalances = user?.account_balances_enabled ?? false;
+  const section = asked === "saldo-das-contas" && !hasBalances ? null : asked;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const shown = useRef(section);
   const managesBooks = user?.workspace?.permissions.includes("finance:manage") ?? false;
@@ -77,7 +86,7 @@ export function SettingsPage() {
     <div className="space-y-6">
       <FinanceHeader title="Ajustes do financeiro" nav={!withoutBooks} />
       <div className={cn(section && "lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8")}>
-        <SectionList open={section} />
+        <SectionList open={section} hasBalances={hasBalances} />
         {section && (
           <section aria-labelledby="ajustes-secao" className="space-y-4">
             <div>
@@ -114,13 +123,13 @@ export function SettingsPage() {
   );
 }
 
-function SectionList({ open }: { open: SectionId | null }) {
+function SectionList({ open, hasBalances }: { open: SectionId | null; hasBalances: boolean }) {
   const { href } = useFinanceAddress();
   return (
     <nav aria-label="Ajustes do financeiro" className={cn(open && "max-lg:hidden")}>
       <Card className="gap-0 py-0">
         <ul className="divide-y">
-          {sectionIds.map((id) => {
+          {sectionIds.filter((id) => id !== "saldo-das-contas" || hasBalances).map((id) => {
             const { label, description, icon: Icon } = sections[id];
             return (
               <li key={id}>
@@ -150,6 +159,7 @@ function SectionList({ open }: { open: SectionId | null }) {
 
 const sectionContent = {
   contas: AccountsSection,
+  "saldo-das-contas": AccountBalancesSection,
   cartoes: CardsSection,
   categorias: CategoriesSection,
   "saldo-inicial": OpeningBalancesSection,

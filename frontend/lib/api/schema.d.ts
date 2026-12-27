@@ -2007,6 +2007,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/account-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccountBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/account-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccountMoves"];
+        put?: never;
+        post: operations["registerAccountMove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/account-moves/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeAccountMove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/accounts": {
         parameters: {
             query?: never;
@@ -2034,6 +2082,38 @@ export interface paths {
         put: operations["updateFinanceAccount"];
         post?: never;
         delete: operations["removeFinanceAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/accounts/{id}/balance-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["checkAccountBalance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/accounts/{id}/balances/{date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setAccountBalance"];
+        post?: never;
+        delete: operations["removeAccountBalance"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5985,6 +6065,102 @@ export interface components {
         AcceptAssistantTextBody: {
             /** Format: int32 */
             text_version: number;
+        /** @description In cents. base is the newest balance typed before date; expected is base plus entries_in and moves_in, minus entries_out, moves_out and invoices, which have no sign; difference is stated minus expected. entries, up to 50 and empty without a difference, may explain it: without_account was settled in the period with no account; pending waits, in this account or in none; same_amount was counted and is exactly what is left over; changed_before is on or before the day of base and was recorded, changed or removed after base was typed */
+        AccountBalanceCheckDto: {
+            base: components["schemas"]["AccountBalanceDto"];
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            difference: number;
+            entries: components["schemas"]["ExplainingEntryDto"][];
+            /** Format: int64 */
+            entries_in: number;
+            /** Format: int64 */
+            entries_out: number;
+            /** Format: int64 */
+            entries_total: number;
+            /** Format: int64 */
+            expected: number;
+            /** Format: int64 */
+            invoices: number;
+            /** Format: int64 */
+            moves_in: number;
+            /** Format: int64 */
+            moves_out: number;
+            /** Format: int64 */
+            stated: number;
+        AccountBalanceCheckResponse: {
+            data: components["schemas"]["AccountBalanceCheckDto"];
+        /** @description What the person read in the bank at the end of that day, in cents. It may be negative */
+        AccountBalanceDto: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+            /** Format: int32 */
+            version: number;
+        AccountBalanceResponse: {
+            data: components["schemas"]["AccountBalanceDto"];
+        /** @description Money moved between two accounts of the same book. It is not an entry, and changes no total of the book */
+        AccountMoveDto: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            id: string;
+            receiver: components["schemas"]["EntryReferenceDto"];
+            sender: components["schemas"]["EntryReferenceDto"];
+        AccountMoveListResponse: {
+            data: components["schemas"]["AccountMoveDto"][];
+            meta: components["schemas"]["PageMeta"];
+        AccountMoveResponse: {
+            data: components["schemas"]["AccountMoveDto"];
+        /** @description current is today's balance in cents, null while no balance was typed. changed_before counts what is on or before the day of the newest typed balance, was recorded, changed or removed after it was typed, and current does not count: entries whose account, amount, day or status changed, payments of invoices and movements between accounts. balances has the newest 12, the first one being where current starts */
+        AccountWithBalanceDto: {
+            account: components["schemas"]["EntryReferenceDto"];
+            balances: components["schemas"]["AccountBalanceDto"][];
+            /** Format: int64 */
+            changed_before: number;
+            /** Format: int64 */
+            current?: number | null;
+        AccountWithBalanceListResponse: {
+            data: components["schemas"]["AccountWithBalanceDto"][];
+        ExplainingEntryDto: {
+            entry: components["schemas"]["EntryDto"];
+            is_removed: boolean;
+            matches_difference: boolean;
+            reason: components["schemas"]["ExplainingReasonDto"];
+        /** @enum {string} */
+        ExplainingReasonDto: "without_account" | "pending" | "same_amount" | "changed_before";
+        RegisterAccountMoveBody: {
+            /** Format: uuid */
+            action_id: string;
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            receiver: string;
+            /** Format: uuid */
+            sender: string;
+        SetAccountBalanceBody: {
+            /** Format: int64 */
+            amount: number;
+            /** Format: int32 */
+            version?: number | null;
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
         };
         AcceptInvitationBody: {
             /** Format: uuid */
@@ -7888,6 +8064,7 @@ export interface components {
             has_header: boolean;
         };
         CurrentUserDto: {
+            account_balances_enabled?: boolean;
             agency_creation_enabled: boolean;
             can_register_properties: boolean;
             contract_templates_enabled: boolean;
@@ -13480,7 +13657,7 @@ export interface components {
         SignUpResponse: {
             data: components["schemas"]["SignUpDto"];
         };
-        /** @description when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
+        /** @description when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count. account_move is no entry either: money between two accounts of the book, with the name of the other account in description */
         SimilarEntryDto: {
             /** Format: int64 */
             amount: number;
@@ -13492,7 +13669,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["SimilarKindDto"];
-            /** @description settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice is always settled. */
+            /** @description settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice or a movement is always settled. */
             status: components["schemas"]["EntryStatusDto"];
         };
         SimilarIncomeDto: {
@@ -13514,7 +13691,7 @@ export interface components {
             status: components["schemas"]["EntryStatusDto"];
         };
         /** @enum {string} */
-        SimilarKindDto: "awaited_commission" | "awaited_share" | "invoice" | "charge" | "loan" | "other";
+        SimilarKindDto: "awaited_commission" | "awaited_share" | "invoice" | "charge" | "loan" | "account_move" | "other";
         /** @enum {string} */
         SimpleStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
         /**
@@ -14097,7 +14274,7 @@ export interface components {
         StatementImportResponse: {
             data: components["schemas"]["StatementImportDto"];
         };
-        /** @description amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same */
+        /** @description amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, the payment of an invoice or the movement between two accounts that looks the same */
         StatementLineDto: {
             /** Format: int64 */
             amount?: number | null;
@@ -25300,6 +25477,246 @@ export interface operations {
             };
         };
     };
+    listAccountBalances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active accounts of the book, by name; never paginated. The routes of the balance of an account exist only with account_balances_enabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountWithBalanceListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listAccountMoves: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountMoveListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerAccountMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterAccountMoveBody"];
+            };
+        };
+        responses: {
+            /** @description sender and receiver are accounts of this book. The client makes action_id; repeating it gives the same movement and creates nothing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountMoveResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open, or the movement of this action_id was removed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description An account was removed meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, the same account twice (field receiver), or a day after today */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeAccountMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The movement that was removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountMoveResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a movement of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else removed it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     registerFinanceAccount: {
         parameters: {
             query?: never;
@@ -25493,6 +25910,215 @@ export interface operations {
             };
             /** @description It changed meanwhile */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    checkAccountBalance: {
+        parameters: {
+            query: {
+                date: string;
+                amount: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+                /** @description The account */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the bank says at the end of date against what Imobflix expects. Nothing is written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountBalanceCheckResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an active account of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid amount, a day after today, or no balance typed before that day */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setAccountBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                /** @description The account */
+                id: string;
+                date: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAccountBalanceBody"];
+            };
+        };
+        responses: {
+            /** @description Typed. amount is in cents and may be negative; version is the one on the screen, null when the day has no typed balance. The same amount with the current version counts as typed now; without a version it writes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountBalanceResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an active account of a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else changed the balance of the day, or saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid amount, a day after today, or, without a version, a day that has another balance */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeAccountBalance: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+                /** @description The account */
+                id: string;
+                date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The one that was removed. The balance now starts from the one before it, if any */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountBalanceResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an active account of a book this person can open, or the day has no typed balance */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid day or version */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32216,7 +32842,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;

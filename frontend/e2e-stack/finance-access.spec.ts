@@ -82,7 +82,7 @@ async function unexpected(context: BrowserContext, tried: ReturnType<typeof rout
 async function snapshot(context: BrowserContext, books: Book[], shared = ["/finance/books", "/finance/commissions?view=to_review", "/finance/charge-notices"]) {
   const paths = books.flatMap(({ id }) =>
     [
-      "catalog", "assets", "card-debts", "cards", "charges", "loans", "net-worth", "opening-balances", "reserve",
+      "account-balances", "account-moves", "catalog", "assets", "card-debts", "cards", "charges", "loans", "net-worth", "opening-balances", "reserve",
       "budgets?year=2026&month=10", "cash-flow?year=2026", "entries?year=2026&per_page=100", "summary?year=2026&month=10",
     ].map((path) => `/finance/books/${id}/${path}`),
   );

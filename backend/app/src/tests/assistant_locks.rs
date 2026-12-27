@@ -84,7 +84,7 @@ pub(super) fn with_ids(path: &str) -> String {
         "{channel}" => "email".into(),
         "{year}" => "2026".into(),
         "{month}" => "2027-01".into(),
-        "{closing_on}" => "2026-01-10".into(),
+        "{closing_on}" | "{date}" => "2026-01-10".into(),
         part if part.starts_with('{') => id.clone(),
         part => part.to_string(),
     };
@@ -651,6 +651,9 @@ async fn without_the_route_lock_the_chat_is_refused_before_a_write_of_finance_re
                 with(&body, json!({ "answer": "discarded", "amount": null }))
             }
             path if path.contains("/transfers/") => with(&body, json!({ "version": "1" })),
+            path if path.ends_with("/account-moves") => {
+                with(&body, json!({ "sender": id, "receiver": Uuid::now_v7() }))
+            }
             _ => body.clone(),
         };
         let uri = format!(
@@ -664,7 +667,7 @@ async fn without_the_route_lock_the_chat_is_refused_before_a_write_of_finance_re
         refused += 1;
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert!(refused >= 60, "{refused}");
+    assert!(refused >= 68, "{refused}");
     assert_eq!(before, stored(&pool).await);
 }
 
@@ -946,6 +949,42 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
     scene
         .only_the_owner(&format!("DELETE {route}"), &uri, json!({}))
         .await;
+
+    let route = "/books/{book_id}/accounts/{id}/balances/{date}";
+    let of_account = format!("{of_company}/accounts/{}", account.as_str().unwrap());
+    let uri = format!("{of_account}/balances/{yesterday}");
+    let body = json!({ "amount": 1_000, "version": null });
+    let made = scene
+        .only_the_owner(&format!("PUT {route}"), &uri, body)
+        .await;
+    let uri = format!("{uri}?version={}", made["version"]);
+    scene
+        .only_the_owner(&format!("DELETE {route}"), &uri, json!({}))
+        .await;
+    let savings = scene
+        .only_the_owner(
+            "POST /books/{book_id}/accounts",
+            &format!("{of_company}/accounts"),
+            json!({ "name": "Poupança" }),
+        )
+        .await;
+    let moved = json!({
+        "action_id": new_id(), "sender": account, "receiver": savings["id"],
+        "date": yesterday, "amount": 1_000,
+    });
+    let uri = format!("{of_company}/account-moves");
+    let made = scene
+        .only_the_owner("POST /books/{book_id}/account-moves", &uri, moved)
+        .await;
+    let uri = format!("{uri}/{}", id(&made));
+    scene
+        .only_the_owner(
+            "DELETE /books/{book_id}/account-moves/{id}",
+            &uri,
+            json!({}),
+        )
+        .await;
+
     for book in [&of_company, &of_personal] {
         let uri = format!("{book}/reserve");
         scene

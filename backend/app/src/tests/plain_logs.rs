@@ -213,6 +213,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         properties_enabled: false,
         contract_templates_enabled: false,
         agency_properties_enabled: true,
+        account_balances_enabled: false,
         creci_review: None,
         ..config()
     };
@@ -272,6 +273,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"departure_packages="off""#,
                 r#"referrals="on""#,
                 r#"visits="off""#,
+                r#"account_balances="off""#,
                 r#"proposals="off""#,
                 "owner_notices_kept_days=all",
                 r#"chat="off""#,
@@ -292,6 +294,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"departure_packages="on""#,
                 r#"referrals="off""#,
                 r#"visits="on""#,
+                r#"account_balances="on""#,
                 r#"proposals="on""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",

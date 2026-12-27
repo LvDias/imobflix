@@ -62,6 +62,7 @@ pub struct AuthConfig {
     pub agency_properties_enabled: bool,
     pub contract_templates_enabled: bool,
     pub visits_enabled: bool,
+    pub account_balances_enabled: bool,
     pub proposals_enabled: bool,
     pub person_event_retention: Option<Duration>,
     /// None: turned off, without the block of the profile nor the area of the team.
@@ -183,6 +184,10 @@ impl AuthContext {
 
     pub fn visits_enabled(&self) -> bool {
         self.config.visits_enabled
+    }
+
+    pub fn account_balances_enabled(&self) -> bool {
+        self.config.account_balances_enabled
     }
 
     pub fn proposals_enabled(&self) -> bool {

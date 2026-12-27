@@ -116,6 +116,8 @@ GRANT SELECT, INSERT, UPDATE ON
     finance.categories,
     finance.subcategories,
     finance.accounts,
+    finance.account_balances,
+    finance.account_moves,
     finance.cards,
     finance.commissions,
     finance.entries,

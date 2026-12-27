@@ -136,7 +136,10 @@ export async function fill(context: BrowserContext) {
   const create = async (path: string, body: object) =>
     (await send<{ id: string }>(context, "POST", `${at}/${path}`, { action_id: randomUUID(), ...body })).id;
   const account = await create("accounts", { name: "Conta da Ana" });
+  const savings = await create("accounts", { name: "Poupança da Ana" });
+  await send(context, "PUT", `${at}/accounts/${account}/balances/2026-09-30`, { amount: 100, version: null });
   const ids = {
+    "account-moves": await create("account-moves", { sender: account, receiver: savings, date: "2026-10-01", amount: 1 }),
     accounts: account,
     cards: await create("cards", { name: "Cartão da Ana", limit: 100_000, closing_day: 5, due_day: 12 }),
     assets: await create("assets", { name: "Sala da Ana", kind: "property", value: 100, valued_on: "2026-10-01", note: null }),

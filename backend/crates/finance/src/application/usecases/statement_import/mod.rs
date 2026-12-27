@@ -17,7 +17,7 @@ use crate::application::entry_details::EntryDetails;
 use crate::application::repositories::traits::{
     EntryListRepository, EntryRepository, StatementImportRepository,
 };
-use crate::enterprise::entities::{CheckedLine, PaidInvoice, StatementImport};
+use crate::enterprise::entities::{CheckedLine, PaidInvoice, RecordedMove, StatementImport};
 
 pub struct StatementPreview {
     pub statement: StatementImport,
@@ -25,6 +25,7 @@ pub struct StatementPreview {
     pub checked: Vec<CheckedLine>,
     pub similar: HashMap<Uuid, EntryDetails>,
     pub invoices: Vec<PaidInvoice>,
+    pub moves: Vec<RecordedMove>,
 }
 
 #[derive(Clone)]
@@ -109,6 +110,7 @@ impl StatementImportDesk {
             checked,
             similar,
             invoices: history.invoices,
+            moves: history.moves,
         })
     }
 }
