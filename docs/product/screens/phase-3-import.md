@@ -40,7 +40,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
   - "Duas parcelas caíram juntas? Deixe a linha de fora e, em Lançamentos, marque cada uma. Se a soma não bate, corrija os valores antes." †
   - "É o pagamento da fatura? Se as compras do cartão já estão no livro, deixe de fora e registre em Cartões. Se não estão, importe a linha como Gasto." †
   - "É um movimento entre contas do mesmo livro? Deixe de fora." †
-  - Only with `rental_months_enabled`: "Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão." †
+  - Only with `rental_months_enabled`: "Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão." † With `rental_fees_enabled` the second sentence is "Confirme a taxa em Taxas de aluguel." †
   Its height with everything it can say in sight, measured in December 2026: with the list folded, 706 px at 360 px, and 1,586 px at 320 px with large text; with it open, 1,370 px and 4,470 px. A new sentence here has to take the place of another.
 
   After the list, for another reason: "Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez." †
@@ -53,7 +53,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 
   In sight, with lines that look repeated, after how many they are: "A marca pode errar. Se o lançamento do livro ainda está Aguardando, veja abaixo." † What to do is the first of the folded rules. The line stays out, and nothing else settles that entry. The line itself says it when the entry waits (below).
 
-  The system recognizes only some of these lines, so the person unticks the others. An entry in Aguardando already counts in the totals. The line of the bank becomes "Parece repetida" only with the same amount and up to 3 days apart, 10 for the payment of a charge or of a loan and 60 for a commission. The payment of an invoice is recognized only when it is already recorded in Cartões. A commission that arrives with another amount still comes as Nova, already ticked. A redemption left out comes back as Nova, because no entry has its amount.
+  The system recognizes only some of these lines, so the person unticks the others. An entry in Aguardando already counts in the totals. The line of the bank becomes "Parece repetida" only with the same amount and up to 3 days apart, 10 for the payment of a charge or of a loan and for the fee of a rental, and 60 for a commission, also the one of a rental. The payment of an invoice is recognized only when it is already recorded in Cartões. A commission that arrives with another amount still comes as Nova, already ticked. A redemption left out comes back as Nova, because no entry has its amount.
 
 - **Counts**, which are also the filter (radio group "Mostrar", `?situacao=`): "Todas 120", "Novas 98", "Já importadas 15", "Parecem repetidas 5", "Com erro 2". Only "Todas" and the situations that the file has: none with zero. Between "Todas" and "Novas": "Confira 5" †, the lines that may be an entry still Aguardando that they can settle, a commission or any other (`similar.can_settle`). They are not in "Parecem repetidas", nor in the "parecem repetidas" of the footer.
 

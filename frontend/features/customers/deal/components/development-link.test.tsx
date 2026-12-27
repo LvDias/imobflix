@@ -32,6 +32,11 @@ let deal: Schemas["DealDto"];
 let changes: unknown[];
 
 const slots: DevelopmentSlots = {
+  Unit: ({ deal, onChoose }) => (
+    <button type="button" onClick={() => void onChoose(deal.version, "u1")}>
+      {deal.unit_id ?? "Sem unidade"}, {deal.is_open ? "aberto" : "encerrado"}
+    </button>
+  ),
   Search: ({ error, onPick, ref }) => (
     <label>
       Buscar empreendimento
@@ -56,7 +61,7 @@ const slots: DevelopmentSlots = {
   ),
 };
 
-const open = (developments = true) =>
+const open = (developments = true, units = false) =>
   (openRowsWhenShown("Ver tudo"), renderSignedIn(
     <NuqsTestingAdapter hasMemory>
       <DealPage id={openDeal.id} property={properties} development={slots} />
@@ -66,6 +71,11 @@ const open = (developments = true) =>
     "individual",
     true,
     developments,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    units,
   ));
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const section = () => screen.findByRole("region", { name: "Imóvel e valores" });
@@ -255,6 +265,24 @@ describe("a deal with a development", () => {
     const area = await section();
     expect(await within(area).findByText("O empreendimento ligado foi removido.")).toBeInTheDocument();
     expect(within(area).queryByRole("button", { name: /Trocar|Desligar|Escolher planta/ })).not.toBeInTheDocument();
+  });
+
+  it("gives the unit the deal and its version, only with a floor plan and the units turned on", async () => {
+    deal = { ...deal, linked_development: { ...linked, unit_id: null } };
+    const { unmount } = open(true, true);
+    await userEvent.click(await within(await section()).findByRole("button", { name: "Sem unidade, aberto" }));
+    await waitFor(() => expect(changes).toEqual([{ version: 4, unit_id: "u1" }]));
+    unmount();
+    for (const [linked_development, units] of [
+      [{ ...linked, unit_id: null }, false],
+      [{ ...linked, floor_plan: null }, true],
+    ] as const) {
+      deal = { ...openDeal, linked_development };
+      const { unmount } = open(true, units);
+      expect(await within(await section()).findByRole("link", { name: palms.name })).toBeInTheDocument();
+      expect(screen.queryByText(/Sem unidade/)).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("offers nothing while developments are turned off", async () => {

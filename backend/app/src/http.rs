@@ -4,7 +4,7 @@ use assistant::{AssistantConfig, AssistantContext};
 use auth::AuthContext;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Request, State};
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -14,6 +14,7 @@ use finance::FinanceContext;
 use properties::PhotoSpace;
 use serde::Serialize;
 use shared_kernel::{ErrorBody, UseCaseError};
+use sites::{SiteAccounts, SitesContext};
 use sqlx::PgPool;
 use tracing::Instrument;
 use utoipa::{OpenApi, ToSchema};
@@ -30,6 +31,8 @@ use crate::departure_route;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
 use crate::property_members::properties_context;
+use crate::rental_fees::PropertiesRentalFees;
+use crate::site_limits::{self, SiteLimits};
 use crate::terms_routes;
 use crate::uploads::{self, UploadLimits};
 
@@ -45,23 +48,65 @@ use crate::uploads::{self, UploadLimits};
         (path = "/api", api = billing::ApiDoc),
         (path = "/api", api = customers::ApiDoc),
         (path = "/api", api = finance::ApiDoc),
-        (path = "/api", api = properties::ApiDoc)
+        (path = "/api", api = properties::ApiDoc),
+        (path = "/api", api = sites::ApiDoc)
     )
 )]
+struct DocOfEverybody;
+
+/// The whole contract, for the frontend. What the API answers has the area of our team only while it is on.
 pub struct ApiDoc;
+
+impl OpenApi for ApiDoc {
+    fn openapi() -> utoipa::openapi::OpenApi {
+        DocOfEverybody::openapi().nest("/api", auth::TeamApiDoc::openapi())
+    }
+}
+
+/// What only exists when the operation configured it.
+#[derive(Default)]
+pub struct Configured {
+    pub chat: Option<Chat>,
+    pub sites: Option<SitesContext>,
+}
+
+impl From<Option<Chat>> for Configured {
+    fn from(chat: Option<Chat>) -> Self {
+        Self { chat, sites: None }
+    }
+}
 
 pub fn router(
     pool: PgPool,
     auth: AuthContext,
     customers: CustomersContext,
-    chat: Option<Chat>,
+    configured: impl Into<Configured>,
     photo_space: PhotoSpace,
     upload_limits: UploadLimits,
     body_limits: BodyLimits,
 ) -> Router {
-    let api = closed_api(pool, &auth, customers, chat, photo_space, upload_limits);
+    let api = closed_api(
+        pool,
+        &auth,
+        customers,
+        configured,
+        photo_space,
+        upload_limits,
+    );
+    let departures_enabled = auth.departures_enabled();
+    let close = |routes| terms_routes::close(routes, departures_enabled);
+    // Beside `/api` and never part of `closed_api`, so that the tools of the chat do not have it. Off, nothing of
+    // it exists.
+    let team = match auth.creci_review_enabled() {
+        true => {
+            let area = close(auth::platform_router(&auth));
+            Router::new().nest("/api/platform", auth::for_the_team(area, &auth))
+        }
+        false => Router::new(),
+    };
     let router = Router::new()
-        .nest("/api", auth::protect(terms_routes::close(api), &auth))
+        .nest("/api", auth::protect(close(api), &auth))
+        .merge(team)
         .fallback(async || UseCaseError::NotFound("route"))
         .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed);
     bodies::limit(router, body_limits)
@@ -69,7 +114,7 @@ pub fn router(
             auth,
             auth::resolve_client_ip,
         ))
-        .layer(middleware::map_response(no_store))
+        .layer(middleware::from_fn(no_store))
         .layer(middleware::from_fn(name_the_route))
 }
 
@@ -77,14 +122,15 @@ pub fn closed_api(
     pool: PgPool,
     auth: &AuthContext,
     customers: CustomersContext,
-    chat: Option<Chat>,
+    configured: impl Into<Configured>,
     photo_space: PhotoSpace,
     upload_limits: UploadLimits,
 ) -> Router {
     let close = |api| channel_routes::close(api, channel_routes::OPEN);
+    let Configured { chat, sites } = configured.into();
     let config = chat.as_ref().map(|chat| chat.config.clone());
     let disk = photo_space.disk.clone();
-    let api = routes(pool.clone(), auth, customers, config, photo_space);
+    let api = routes(pool.clone(), auth, customers, config, sites, photo_space);
     let api = close(uploads::limit(
         api,
         upload_limits,
@@ -123,11 +169,12 @@ pub fn routes_without_the_lock(
     pool: PgPool,
     auth: &AuthContext,
     customers: CustomersContext,
-    chat: Option<Chat>,
+    configured: impl Into<Configured>,
     photo_space: PhotoSpace,
 ) -> Router {
+    let Configured { chat, sites } = configured.into();
     let config = chat.as_ref().map(|chat| chat.config.clone());
-    let api = routes(pool.clone(), auth, customers, config, photo_space);
+    let api = routes(pool.clone(), auth, customers, config, sites, photo_space);
     api.clone().merge(asking(pool, auth, chat, api))
 }
 
@@ -159,10 +206,15 @@ fn routes(
     auth: &AuthContext,
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
+    sites: Option<SitesContext>,
     photo_space: PhotoSpace,
 ) -> Router {
     let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
     let departure = departure_route::router(pool.clone(), auth, customers.encryption.clone());
+    let contract_templates = match auth.contract_templates_enabled() {
+        true => customers::contract_templates_router(&customers),
+        false => Router::new(),
+    };
     let customers = customers::router(&customers);
     let finance = finance_context(&pool, auth);
     let assistant = assistant_context(pool.clone(), auth, finance.clone(), assistant);
@@ -174,17 +226,41 @@ fn routes(
         true => properties::developments_router(&properties_context),
         false => Router::new(),
     };
+    let units = match auth.development_units_enabled() {
+        true => properties::units_router(&properties_context),
+        false => Router::new(),
+    };
     let rental_months = match auth.rental_months_enabled() {
         true => properties::rental_months_router(&properties_context),
         false => Router::new(),
     };
+    // Off, no route of it exists, and its answers are the ones of any unknown address. A site is made of the properties.
+    let sites = sites.filter(|sites| sites.switches.is_enabled && auth.properties_enabled());
+    let site_accounts = match sites.as_ref().map(|sites| &sites.switches.accounts) {
+        None => Some(Vec::new()),
+        Some(SiteAccounts::Only(accounts)) => Some(accounts.iter().copied().collect()),
+        Some(SiteAccounts::Checked) => None,
+    };
+    let auth_with_sites = auth.clone().with_site_accounts(site_accounts);
+    let sites = match sites {
+        Some(sites) => site_limits::limit(sites::router(&sites), SiteLimits::default()),
+        None => Router::new(),
+    };
+    let rental_fees = match auth.rental_fees_enabled() {
+        true => finance::rental_fees_router(&finance, Arc::new(PropertiesRentalFees(pool.clone()))),
+        false => Router::new(),
+    };
+    let contract = match auth.creci_review_enabled() {
+        true => &CONTRACT_WITH_THE_TEAM,
+        false => &CONTRACT,
+    };
     Router::new()
         .route("/health", get(health))
-        .route("/openapi.json", get(openapi))
+        .route("/openapi.json", get(move || openapi(contract)))
         .with_state(pool.clone())
         .merge(assistant::router(assistant))
         .merge(audit::router(pool.clone()))
-        .merge(auth::router(auth.clone().with_own_dashboards(Arc::new(
+        .merge(auth::router(auth_with_sites.with_own_dashboards(Arc::new(
             AuthDashboardMembers(pool.clone()),
         ))))
         .merge(dashboards::router(dashboard_members::context(&pool)))
@@ -194,11 +270,15 @@ fn routes(
         ))
         .merge(billing::router(pool))
         .merge(customers)
+        .merge(contract_templates)
         .merge(departure)
         .merge(finance::router(finance))
+        .merge(rental_fees)
         .merge(properties)
         .merge(developments)
+        .merge(units)
         .merge(rental_months)
+        .merge(sites)
 }
 
 /// Each line that a request writes in the log says its route. Only the model of it: the address may have an
@@ -211,10 +291,17 @@ pub async fn name_the_route(request: Request, next: Next) -> Response {
     next.run(request).instrument(span).await
 }
 
-async fn no_store(mut response: Response) -> Response {
+/// Every answer but a photo of a public site that was found.
+async fn no_store(request: Request, next: Next) -> Response {
+    let is_site_photo = site_limits::is_photo(&request);
+    let mut response = next.run(request).await;
+    let kept = match is_site_photo && response.status() == StatusCode::OK {
+        true => "public, max-age=3600",
+        false => "no-store",
+    };
     response
         .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static(kept));
     response
 }
 
@@ -236,12 +323,17 @@ async fn health(State(pool): State<PgPool>) -> Result<Json<HealthResponse>, UseC
 }
 
 /// Put together once: it is large, never changes while the API runs, and anyone may ask for it.
-static CONTRACT: LazyLock<Result<Bytes, String>> = LazyLock::new(|| {
-    let contract = ApiDoc::openapi().to_json();
-    contract.map(Bytes::from).map_err(|error| error.to_string())
-});
+type Contract = LazyLock<Result<Bytes, String>>;
+static CONTRACT: Contract = LazyLock::new(|| in_bytes(&DocOfEverybody::openapi()));
+static CONTRACT_WITH_THE_TEAM: Contract = LazyLock::new(|| in_bytes(&ApiDoc::openapi()));
 
-async fn openapi() -> Result<impl IntoResponse, UseCaseError> {
-    let contract = CONTRACT.clone().map_err(UseCaseError::Internal)?;
+fn in_bytes(contract: &utoipa::openapi::OpenApi) -> Result<Bytes, String> {
+    let contract = contract.to_json();
+    contract.map(Bytes::from).map_err(|error| error.to_string())
+}
+
+async fn openapi(contract: &'static Contract) -> Result<impl IntoResponse, UseCaseError> {
+    let contract = LazyLock::force(contract);
+    let contract = contract.clone().map_err(UseCaseError::Internal)?;
     Ok(([(header::CONTENT_TYPE, "application/json")], contract))
 }

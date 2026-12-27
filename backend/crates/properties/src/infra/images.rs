@@ -74,15 +74,33 @@ impl PhotoPreparer for WebpPreparer {
         original: Vec<u8>,
         kind: PhotoKind,
     ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
-        let qualities = qualities(kind);
-        let file = PhotoFile::parse(original, kind).map_err(|_| UnreadablePhoto)?;
-        let photo_type = file.photo_type();
-        let source = Cursor::new(file.into_bytes());
-        match photo_type {
-            PhotoType::Jpg => prepare(JpegDecoder::new(source), qualities),
-            PhotoType::Png => prepare(open_png(source, MAX_HEADER_BYTES), qualities),
-            PhotoType::Webp => prepare(WebPDecoder::new(source), qualities),
-        }
+        prepare_file(original, kind, PhotoVersion::of)
+    }
+}
+
+/// One for each width, never larger than the photo, with the same care of the photos of a property.
+pub fn prepare_portrait(
+    original: Vec<u8>,
+    widths: &[u32],
+) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+    prepare_file(original, PhotoKind::Property, |width, height| {
+        PhotoVersion::at_widths(widths, (width, height))
+    })
+}
+
+fn prepare_file(
+    original: Vec<u8>,
+    kind: PhotoKind,
+    sizes: impl Fn(u32, u32) -> Vec<PhotoVersion>,
+) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+    let qualities = qualities(kind);
+    let file = PhotoFile::parse(original, kind).map_err(|_| UnreadablePhoto)?;
+    let photo_type = file.photo_type();
+    let source = Cursor::new(file.into_bytes());
+    match photo_type {
+        PhotoType::Jpg => prepare(JpegDecoder::new(source), qualities, sizes),
+        PhotoType::Png => prepare(open_png(source, MAX_HEADER_BYTES), qualities, sizes),
+        PhotoType::Webp => prepare(WebPDecoder::new(source), qualities, sizes),
     }
 }
 
@@ -101,6 +119,7 @@ fn limits(max_bytes: u64) -> Limits {
 fn prepare(
     decoder: ImageResult<impl ImageDecoder>,
     qualities: &[f32],
+    sizes: impl Fn(u32, u32) -> Vec<PhotoVersion>,
 ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
     let mut decoder = decoder.map_err(unreadable)?;
     let (width, height) = decoder.dimensions();
@@ -122,10 +141,11 @@ fn prepare(
             | Orientation::Rotate270FlipH
     );
     let versions = match is_sideways {
-        true => PhotoVersion::of(height, width),
-        false => PhotoVersion::of(width, height),
+        true => sizes(height, width),
+        false => sizes(width, height),
     };
-    let largest = versions.last().copied().ok_or(UnreadablePhoto)?;
+    let largest = versions.iter().max_by_key(|version| version.width);
+    let largest = largest.copied().ok_or(UnreadablePhoto)?;
     let (across, down) = match is_sideways {
         true => (largest.height, largest.width),
         false => (largest.width, largest.height),
@@ -642,5 +662,72 @@ pub mod tests {
                 (crc >> 1) ^ (0xEDB8_8320 * (crc & 1))
             })
         })
+    }
+
+    fn png_chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let named = [&name[..], data].concat();
+        let size = u32::try_from(data.len()).unwrap().to_be_bytes();
+        [&size[..], &named, &crc32(&named).to_be_bytes()].concat()
+    }
+
+    fn webp_chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let size = u32::try_from(data.len()).unwrap().to_le_bytes();
+        let mut chunk = [&name[..], &size, data].concat();
+        chunk.resize(chunk.len().next_multiple_of(2), 0);
+        chunk
+    }
+
+    #[test]
+    fn a_portrait_of_a_png_or_a_webp_has_none_of_its_metadata_either() {
+        let photo = DynamicImage::from(halves(40, 30));
+        let place = [&b"MM\0\x2A\0\0\0\x08\0\0\0\0\0\0"[..], CAMERA, &LATITUDE].concat();
+        let comment = [&b"Comment\0"[..], CAMERA].concat();
+
+        let whole = png(&photo);
+        // After the signature and the header.
+        let (start, rest) = whole.split_at(33);
+        let texts = [png_chunk(b"tEXt", &comment), png_chunk(b"eXIf", &place)].concat();
+        let as_png = [start, &texts, rest].concat();
+
+        let mut whole = Cursor::new(Vec::new());
+        photo.write_to(&mut whole, ImageFormat::WebP).unwrap();
+        let whole = whole.into_inner();
+        // It says that there is EXIF and XMP, and the size less one.
+        let header = webp_chunk(b"VP8X", &[0b1100, 0, 0, 0, 39, 0, 0, 29, 0, 0]);
+        let chunks = [
+            b"WEBP".to_vec(),
+            header,
+            whole[12..].to_vec(),
+            webp_chunk(b"EXIF", &place),
+            webp_chunk(b"XMP ", CAMERA),
+        ];
+        let as_webp = webp_chunk(b"RIFF", &chunks.concat());
+
+        for sent in [as_png, as_webp] {
+            assert!(holds(&sent, CAMERA) && holds(&sent, &LATITUDE));
+            let versions = prepare_portrait(sent, &[160]).unwrap();
+            assert_eq!(sizes(&versions), [(40, 30)]);
+            for part in [CAMERA, &LATITUDE, b"Exif", b"EXIF", b"XMP"] {
+                assert!(!holds(&versions[0].webp, part), "{part:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_portrait_has_one_version_for_each_width_and_none_of_its_metadata() {
+        let versions = prepare_portrait(with_place(&jpg(400, 600), 1), &[160, 480]).unwrap();
+        let sizes = versions
+            .iter()
+            .map(|one| (one.version.width, one.version.height));
+        assert_eq!(sizes.collect::<Vec<_>>(), [(160, 240), (400, 600)]);
+        for one in &versions {
+            let opened = image::load_from_memory(&one.webp).unwrap();
+            assert_eq!(
+                (opened.width(), opened.height()),
+                (one.version.width, one.version.height)
+            );
+            assert!(!holds(&one.webp, b"EXIF") && !holds(&one.webp, b"Exif"));
+        }
+        assert!(prepare_portrait(b"not a photo".to_vec(), &[160]).is_err());
     }
 }

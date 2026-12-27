@@ -60,6 +60,15 @@ const list = [
   developmentSummary({ id: "0193e0a0-0000-7000-8000-0000000000e2", name: "Loteamento Fictício", works: null, delivery_month: null, area_range: null, bedrooms_range: null, lowest_price_cents: null }),
 ];
 
+const developerFile: Schemas["DevelopmentFileDto"] = {
+  id: "0193e0a0-0000-7000-8000-0000000000f1",
+  kind: "book",
+  file_name: `${"book-do-residencial-inventado-".repeat(4)}.pdf`,
+  content_type: "application/pdf",
+  size_bytes: 20 * 1024 * 1024,
+  created_at: "2026-12-20T15:00:00Z",
+};
+
 async function serve(page: Page, enabled = true) {
   await page.route("**/api/me", (route) =>
     route.fulfill({
@@ -97,6 +106,7 @@ async function serve(page: Page, enabled = true) {
     [`/api/developments/${record.id}/floor-plans/${twoBedrooms.id}/photos`]: album(
       [1, 2, 3, 4, 5].map((n) => photo(n + 10, "ready", n === 2 ? "a".repeat(120) : null)),
     ),
+    [`/api/developments/${record.id}/files`]: { data: [developerFile, { ...developerFile, id: "0193e0a0-0000-7000-8000-0000000000f2", kind: "price_list", file_name: "tabela.pdf" }] },
     [`/api/developments/${record.id}/history`]: rows([
       { kind: "registered", changed_at: record.created_at, changed_by: { name: "Ana Exemplo" } },
     ]),
@@ -332,6 +342,34 @@ for (const way of ["dragged", "held on a phone"] as const) {
     await context.close();
   });
 }
+
+test("a file of the developer is sent and removed with the keyboard alone", async ({ page }) => {
+  await serve(page);
+  let files: Schemas["DevelopmentFileDto"][] = [];
+  const at = `**/api/developments/${record.id}/files`;
+  await page.route(`${at}?kind=book`, (route) => {
+    files = [{ ...developerFile, file_name: "book.pdf" }];
+    return route.fulfill({ status: 201, json: { data: files[0] } });
+  });
+  await page.route(at, (route) => route.fulfill({ json: { data: files } }));
+  await page.route(`${at}/${developerFile.id}`, (route) => {
+    files = [];
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  const area = page.getByRole("region", { name: "Arquivos", exact: true });
+  await expect(area.getByText("Nenhum arquivo.")).toBeVisible();
+  await area.getByLabel("Tipo do documento").selectOption("Book");
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    area.getByRole("button", { name: "Escolher arquivo" }).press("Enter"),
+  ]);
+  await chooser.setFiles({ name: "book.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
+  await area.getByRole("button", { name: "Remover book.pdf" }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).press("Enter");
+  await expect(area.getByText("Nenhum arquivo.")).toBeVisible();
+  await expect(area.getByRole("heading", { name: "Arquivos", exact: true })).toBeFocused();
+});
 
 test("the new price list fits beside the page at 768 px", async ({ page }) => {
   await serve(page);

@@ -6,6 +6,7 @@ import type { components } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
 import { useCanManagePrivacy, useCanSeeDocuments } from "./use-privacy-access";
 import { answer } from "./answer";
+import { contactKey } from "./contact-record";
 import { useAllMembers, useCurrentMember } from "./use-members";
 
 type Schemas = components["schemas"];
@@ -18,7 +19,6 @@ export type Member = Schemas["MemberDto"];
 
 export const reviewsPerPage = 20;
 const reviewsKey = ["customers", "ownership-reviews"];
-const contactKey = (id: string) => ["customers", "contact", id];
 
 export function useIsInAgency() {
   const { data: user } = useCurrentUser();

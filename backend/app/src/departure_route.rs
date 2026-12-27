@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use auth::AuthContext;
+use auth::{AuthContext, TermsOutdated};
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
 use axum::http::StatusCode;
 use axum::routing::post;
-use axum::{Json, Router, middleware};
+use axum::{Extension, Json, Router, middleware};
 use serde::{Deserialize, Serialize};
 use shared_kernel::{Actor, ClientIp, Encryption, ErrorBody, SignedInUser, UseCaseError};
 use sqlx::PgPool;
@@ -60,7 +60,7 @@ pub struct StartedDepartureDto {
     responses(
         (status = 201, description = "The membership ended and the customers who leave are hidden from the agency. It cannot be undone. The id opens /departures/{id} for who left and /member-departures/{id} for the agency", body = StartDepartureResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Not an agency, the owner leaving, or somebody this person may not remove", body = ErrorBody),
+        (status = 403, description = "Not an agency, the owner leaving, or somebody this person may not remove. terms_outdated: a version of the terms has to be accepted before removing somebody, and any member_id counts as removing. Leaving, without it, does not wait for the acceptance", body = ErrorBody),
         (status = 404, description = "Not an active member of this agency: also when they already left", body = ErrorBody),
         (status = 409, description = "conflict: the preview changed, read it again. refused, with the message to show: departures are off, somebody else is changing these customers now, or nobody would be left to answer a request. Nothing changed and the code was not used", body = ErrorBody),
         (status = 422, description = "Field current_password or code. code also when it is missing and who confirms has two-factor on", body = ErrorBody),
@@ -72,9 +72,13 @@ pub async fn start_departure(
     actor: Actor,
     signed_in: SignedInUser,
     client_ip: ClientIp,
+    outdated: Option<Extension<TermsOutdated>>,
     body: Result<Json<StartDepartureBody>, JsonRejection>,
 ) -> Result<(StatusCode, Json<StartDepartureResponse>), UseCaseError> {
     let Json(body) = body?;
+    if outdated.is_some() && body.member_id.is_some() {
+        return Err(UseCaseError::TermsOutdated);
+    }
     let request = StartDepartureRequest {
         member_id: body.member_id,
         version: body.version,

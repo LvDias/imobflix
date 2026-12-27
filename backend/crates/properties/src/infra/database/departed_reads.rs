@@ -18,12 +18,13 @@ const COPIES: &str = "is what copies it for who left";
 const TERM: &str = "is what the term erases, once there is a checked copy";
 const PREPARES: &str = "still finishes its photos";
 const NEW: &str = "of a property that is born now";
+const SITE: &str = "of the site of an individual account, which no broker leaves";
 const OTHER: &str = "of a development, which does not leave";
 
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 24] = [
+const DECIDED: [(&str, &[Decision]); 28] = [
     (
         "deal_copies.rs",
         &[
@@ -258,7 +259,11 @@ const DECIDED: [(&str, &[Decision]); 24] = [
             ("record_prices", 1, HELD),
             ("touch", 1, REFUSES),
             ("insert_event", 1, HELD),
-            ("AUTHORIZED", 1, "of a property that seen already chose"),
+            (
+                "current_authorization",
+                1,
+                "of a property that seen already chose",
+            ),
             ("repeated", 1, HIDES),
             ("all_repeated", 1, HIDES),
             ("filtered", 1, HIDES),
@@ -353,8 +358,56 @@ const DECIDED: [(&str, &[Decision]); 24] = [
         ],
     ),
     (
+        "postgres_site_listing_repository.rs",
+        &[
+            ("photos_of", 1, LISTED),
+            ("PANEL", 2, HIDES),
+            ("covers", 3, LISTED),
+            ("lock_listings", 1, SITE),
+            ("held", 1, HELD),
+            ("same_source", 1, HELD),
+            ("write_photos", 3, HELD),
+            (
+                "account_of_photo",
+                1,
+                "says only the account, and shown_photo hides it",
+            ),
+            ("keyed_photos", 2, HIDES),
+            ("shown_photo", 2, HIDES),
+            ("draft", 2, LISTED),
+            ("save", 4, HELD),
+            ("take_off", 1, HELD),
+            ("highlight", 2, SITE),
+        ],
+    ),
+    (
         "property_row.rs",
-        &[("columns", 1, "of a property that the query already chose")],
+        &[("columns", 2, "of a property that the query already chose")],
+    ),
+    (
+        "rental_fees.rs",
+        &[
+            (
+                "rental_fees",
+                5,
+                "for the finance of an individual account, which no broker leaves",
+            ),
+            ("publish", 2, HELD),
+            ("publish_new", 2, HELD),
+        ],
+    ),
+    (
+        "site_listing_copy.rs",
+        &[
+            ("refresh", 2, HELD),
+            ("erase", 2, HELD),
+            ("photo_order", 2, HELD),
+            ("touch", 1, HELD),
+        ],
+    ),
+    (
+        "site_listing_gate.rs",
+        &[("joined", 3, HIDES), ("purpose", 1, HIDES)],
     ),
     (
         "write_door.rs",
@@ -369,7 +422,7 @@ const DECIDED: [(&str, &[Decision]); 24] = [
     ),
 ];
 
-const TABLES: [&str; 11] = [
+const TABLES: [&str; 13] = [
     "properties",
     "owners",
     "photos",
@@ -381,6 +434,8 @@ const TABLES: [&str; 11] = [
     "history",
     "price_changes",
     "departure_properties",
+    "site_listings",
+    "site_listing_photos",
 ];
 
 fn first_word(text: &str) -> &str {

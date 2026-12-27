@@ -269,7 +269,7 @@ function RentalItem({
       className="h-11 md:h-9"
       onClick={(event) => onOpen("adjusting", event.currentTarget)}
     >
-      Reajustar<span className="sr-only"> {about}</span>
+      Reajustar{" "}<span className="sr-only">{about}</span>
     </Button>
   );
   const today = businessDate();
@@ -325,7 +325,7 @@ function RentalItem({
       <div className="flex flex-wrap gap-2 empty:hidden">
         {canRenew && (
           <Button className="h-11 md:h-9" onClick={(event) => onOpen("renewing", event.currentTarget)}>
-            Renovar<span className="sr-only"> {about}</span>
+            Renovar{" "}<span className="sr-only">{about}</span>
           </Button>
         )}
         {adjustsNext && adjust}
@@ -337,7 +337,7 @@ function RentalItem({
             aria-controls={moreId}
             onClick={() => setShowsMore(!showsMore)}
           >
-            Mais ações<span className="sr-only"> {about}</span>
+            Mais ações{" "}<span className="sr-only">{about}</span>
           </Button>
         )}
       </div>
@@ -346,7 +346,7 @@ function RentalItem({
         {canAdjust && !adjustsNext && adjust}
         {canEnd && (
           <Button variant="outline" className="h-11 md:h-9" onClick={(event) => onOpen("ending", event.currentTarget)}>
-            Encerrar<span className="sr-only"> {about}</span>
+            Encerrar{" "}<span className="sr-only">{about}</span>
           </Button>
         )}
         {canCorrectNow && (
@@ -355,7 +355,7 @@ function RentalItem({
             className="h-11 md:h-9"
             onClick={(event) => onOpen("correcting", event.currentTarget)}
           >
-            Corrigir<span className="sr-only"> dados {about}</span>
+            Corrigir{" "}<span className="sr-only">dados {about}</span>
           </Button>
         )}
         <Button
@@ -364,7 +364,7 @@ function RentalItem({
           aria-expanded={showsChanges}
           onClick={() => setShowsChanges(!showsChanges)}
         >
-          Histórico<span className="sr-only"> {about}</span>
+          Histórico{" "}<span className="sr-only">{about}</span>
           <ChevronDown className={showsChanges ? "rotate-180" : undefined} aria-hidden />
         </Button>
         {canRemove && <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />}

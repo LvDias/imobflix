@@ -262,6 +262,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    **Still with the site closed, cancel the open requests to erase and empty the chat:** run the command of "Requests to erase and the chat", below. After step 7 it is too late: the API could already erase a customer whose broker had contested, and whoever opens the site would see conversations that were erased.
    **Also before step 7, close or erase again the accounts of the list of closed accounts,** which is kept outside the database: "After a restore", in `erase-account.md`. The copy may not know that they were closed, and their owners would have them open again.
    **In the same way, suspend or lift again the accounts of the list of suspended accounts:** "After a restore", in `suspend-account.md`.
+   **Also before step 7, keep the addresses of the sites of the brokers:** "The addresses of the sites", below. After step 7 it is too late: somebody else could choose one, and a card of a broker would open the site of that person.
 6. Files, **only if they were lost too**: otherwise this would bring back the ones of erased customers.
 
    ```
@@ -271,9 +272,9 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    **When the files were not lost, some may still be missing:** the ones of customers who left with a broker and that the system erased after the copy. Put them back now: "Files that left the bucket", below. After step 7 it is too late: the API erases what is left of them.
 
-   **Decide now, before the Deploy, whether the restored database stays.** Less than an hour after it, the API erases for good the photos, files, signed authorizations and files of rentals of properties, and the images of developments and floor plans, sent after the copy, because nothing in the restored database points to them. Going back to `imobflix_before` later would show them without their content.
+   **Decide now, before the Deploy, whether the restored database stays.** Less than an hour after it, the API erases for good the photos, files, signed authorizations and files of rentals of properties, the images of developments and floor plans, and the files of developments, sent after the copy, because nothing in the restored database points to them. Going back to `imobflix_before` later would show them without their content.
 
-   **Only if it stays, erase what nothing cleans.** An account that has neither a property nor a development in the restored database is not cleaned: if this step did not replace the files, delete its folder `property-photos` by hand. With a development and no property, **leave that folder alone:** it has the images of the development, and the API cleans it. In an account without a property, delete `property-documents`, `property-authorizations` and `property-rentals` by hand, also when it has a development. In an account without any customer there, not even a removed one, delete `contact-documents` and `erasure-requests` by hand, which has the written requests to erase.
+   **Only if it stays, erase what nothing cleans.** An account that has neither a property nor a development in the restored database is not cleaned: if this step did not replace the files, delete its folders `property-photos`, `property-documents`, `property-authorizations`, `property-rentals` and `development-files` by hand. With a development and no property, **leave them alone:** they have the images and the files of the development, and the API cleans the five. A version from before the files of a development does not: then delete `property-documents`, `property-authorizations`, `property-rentals` and `development-files` there too. In an account without any customer there, not even a removed one, delete `contact-documents` and `erasure-requests` by hand, which has the written requests to erase.
 
 7. **Going back because of an update? Before pressing Deploy, choose as the Git ref the commit that was on the air when the copy was made.** With the new one still chosen, the Deploy works, but the new version comes back with the old data and updates the database again: the previous version then refuses it, and this restore has to be done again. It is the commit that `next-deploy.md` has you write down before the update. **Never choose one from before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7).
 
@@ -311,7 +312,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
      If the tables do not exist, no payment was recorded;
    - tell each account that has properties that the codes given after the copy will be given again, to other properties: an old message or ad with one of them may now point to the wrong one;
-   - tell each account that has developments that what was done to them after the copy is lost: **check every price list with the developer before offering anything,** because an old price may be in force again. A development or a floor plan removed after the copy is back: remove it again. An image sent after the copy is lost, and one erased after it may come back: remove it;
+   - tell each account that has developments that what was done to them after the copy is lost: **check every price list with the developer before offering anything,** because an old price may be in force again. A development or a floor plan removed after the copy is back: remove it again. An image or a file sent after the copy is lost, and one erased after it may come back: remove it. **Check every reservation of a unit with the developer too:** one made, renewed or released after the copy is as it was before, and a unit sold after it may show as available;
    - tell each account that has properties that the photos, files and authorizations sent after the copy are lost, and that one erased after it may come back, with its content if step 6 was done: remove it. An authorization ended or corrected after the copy is as it was before: end or correct it again;
    - tell each agency that who brought each customer is as in the copy: a broker may see again a customer who went to the agency or to another broker after it. The owner or an administrator opens the request to change who brought them again, the same day, and until it is accepted that broker sees the customer;
    - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again, also a broker who left;
@@ -453,7 +454,7 @@ Tried on 2026-12-24 with invented files, in the version of the storage used in p
 
 ### Requests to erase and the chat
 
-**Before step 7, never after.** The copy brings back requests to erase a person as they were, without the answers given since, and the API would erase a customer whose broker had contested. It also brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This cancels every open request to erase, also on the page of a broker who left, gives 10 new days to the ones the agency recorded after a departure, ends the decisions to go on without a file (one undone since the copy would come back, so they are decided again), empties the conversations and turns the chat off in every account. It does nothing in a version without them:
+**Before step 7, never after.** The copy brings back requests to erase a person as they were, without the answers given since, and the API would erase a customer whose broker had contested. It also brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This cancels every open request to erase, also on the page of a broker who left, gives 10 new days to the ones the agency recorded after a departure, ends the decisions to go on without a file (one undone since the copy would come back, so they are decided again), turns the site of every broker off, because one turned off since the copy would come back, empties the conversations and turns the chat off in every account. It does nothing in a version without them:
 
 ```
 docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -480,6 +481,9 @@ DO $$ BEGIN
     END IF;
     IF to_regclass('properties.departure_losses') IS NOT NULL THEN
         UPDATE properties.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
+    END IF;
+    IF to_regclass('sites.sites') IS NOT NULL THEN
+        UPDATE sites.sites SET is_on = false, turned_on_at = NULL, off_reason = 'restore', version = version + 1 WHERE is_on;
     END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;
@@ -519,7 +523,59 @@ SELECT w.name AS agency, u.email AS who_left, b.contact_id, b.answered_at FROM c
 SQL
 ```
 
-Then follow "The chat with Claude after a restore", also before step 7. Each owner turns the chat on again in Configurações.
+Then follow "The chat with Claude after a restore", also before step 7. Each owner turns the chat on again in Configurações, and each broker turns their site on again after seeing which properties are on it: one taken off since the copy is there again.
+
+### The addresses of the sites
+
+**Before step 7, never after.** An address that a broker chose after the copy is not in it, and the restored system would give it to whoever asks. This takes every address from the database put aside: the ones in use, the ones already changed for another and the ones that nobody may choose. The account that had an address has it again: beside the one of the copy, or in a site that starts off and empty, if the site was made after the copy. In the folder of step 1, in `bash`:
+
+```
+docker exec -i <postgres container> psql -U imobflix -d imobflix_before -v ON_ERROR_STOP=1 -qAt > site-addresses.sql <<'SQL' &&
+SELECT format('INSERT INTO sites.sites (id, workspace_id, user_id, is_on, accent, off_reason, version, created_at, updated_at)
+    SELECT %L, id, %L, false, %L, ''restore'', 1, %L, now() FROM auth.workspaces WHERE id = %L ON CONFLICT (workspace_id) DO NOTHING;',
+       id, user_id, accent, created_at, workspace_id)
+  FROM sites.sites;
+SELECT format('INSERT INTO sites.addresses (address, site_id, workspace_id, is_current, created_at)
+    SELECT %L, id, workspace_id, %L AND NOT EXISTS (SELECT FROM sites.addresses a WHERE a.site_id = s.id AND a.is_current), %L
+      FROM sites.sites s WHERE workspace_id = %L ON CONFLICT DO NOTHING;', address, is_current, created_at, workspace_id)
+  FROM sites.addresses;
+SELECT format('INSERT INTO sites.retired_addresses VALUES (%L, %L) ON CONFLICT DO NOTHING;', address_hash, retired_at)
+  FROM sites.retired_addresses;
+SELECT format('SELECT ''address of a lost account'' WHERE NOT EXISTS (SELECT FROM sites.addresses WHERE address = %L);', address)
+  FROM sites.addresses;
+SELECT 'SELECT ''CHECKED'';';
+SQL
+  docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 --single-transaction < site-addresses.sql
+```
+
+**It must end with `CHECKED`. Without it, nothing was applied: do not go on.** It may be run again.
+
+- **The first command says that `sites.sites` does not exist:** the version in use had no sites, and there is nothing to keep. Go on.
+- **The second command says so:** the copy is from before the sites. Run `docker start -a <migrate container>`, which creates the tables and must end without an error, and then all of this again.
+- **There is a line `address of a lost account`:** that account was created after the copy, and is lost. Reserve its addresses, so that nobody chooses them. With the containers of `imobflix-api` and `imobflix-migrate`, which are stopped (`docker ps -a`):
+
+  **First see that the version on the air knows the command.** This must answer `YES`. Without it, do not run the next one, which would start one more API: ask for help.
+
+  ```
+  docker cp <api container>:/usr/local/bin/app - | grep -qa reserve-site-addresses && echo YES
+  ```
+
+  ```
+  docker exec <postgres container> psql -U imobflix -d imobflix_before -Atc 'SELECT address FROM sites.addresses' | docker run --rm -i --network <project>_default --env-file <(docker inspect <api container> <migrate container> --format '{{range .Config.Env}}{{println .}}{{end}}') $(docker inspect <api container> --format '{{.Image}}') reserve-site-addresses
+  ```
+
+  It shows no password, and must end with `RESERVED` and a number of 1 or more, or 0 when it is run again. **If it does not end by itself in a few minutes, press Ctrl-C** and see that `docker ps` shows no container beside the ones of before; stop the one that it shows. Then do not go on: ask for help. With `nothing changed` or any other error, do not open the site: ask for help. **From here on nobody can choose these addresses, not even the broker who had them,** who signs up again and chooses another one.
+
+**If the database in use was lost or cannot be read, nobody has this list, and the addresses chosen after the copy are free.** Before step 7, take `BROKER_SITES_ENABLED` out of EasyPanel: with it out, no site opens and nobody chooses an address. **It only goes back after somebody checked the addresses:** write to every broker who had a site and ask for the address on their cards, and compare each one with the list below. Give it to the last command above, in place of the one that reads `imobflix_before`: `printf '%s\n' '<address>' '<address>'`, with every address that is not on the list. The brokers who had them choose others.
+
+**Asking does not reach every address.** A broker may not answer, and an account created after the copy was lost with everything that said it existed: nobody knows whom to ask, nor that it had a site. An address that nobody told stays free, and whoever chooses it receives who opens the card of the other broker.
+
+- Write down, outside the database, who answered and who did not, and write again to the ones who did not.
+- While an answer is missing, `BROKER_SITES_ENABLED` stays out. **Turning it on with somebody who did not answer is a decision of Luan,** and of nobody else: tell him who they are, and that the accounts lost after the copy cannot be asked.
+
+```
+docker exec <postgres container> psql -U imobflix -d imobflix -c 'SELECT address, workspace_id AS account, is_current FROM sites.addresses ORDER BY 1'
+```
 
 ## How long to keep the copies
 

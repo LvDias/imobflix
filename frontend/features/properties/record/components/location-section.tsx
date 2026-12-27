@@ -11,6 +11,7 @@ import { FormField } from "@/components/shared/form-field";
 import { formatZipCode } from "@/components/shared/zip-code";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useCurrentUser } from "@/lib/session";
 import { findMatches, usePlaces, usePropertyWrites, type PropertyMatch } from "../../shared/api/use-properties";
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
 import { hasField } from "../../shared/fields";
@@ -91,6 +92,11 @@ function LocationForm(props: PropertyFormProps) {
     return found.length === 0;
   }
 
+  const [district, typedCity] = useWatch({ control, name: ["district", "city"] });
+  // The property goes on saying it after the account may not have a site any more.
+  const hasSite = useCurrentUser().data?.site_enabled;
+  const isMoved = district.trim() !== property.district || typedCity.trim() !== property.city || state.trim().toUpperCase() !== property.state;
+
   const field = (name: keyof LocationValues, label: string, help?: string) => (
     <FormField key={name} label={label} help={help} error={formState.errors[name]?.message}>
       {(aria) => <Input {...aria} {...register(name)} autoComplete="off" />}
@@ -105,7 +111,16 @@ function LocationForm(props: PropertyFormProps) {
       isReady={isReady}
       save={(values) => update(property, toLocationChange(values, property.category))}
       saveLabel={matches.length > 0 ? "Salvar mesmo assim" : undefined}
-      notice={matches.length > 0 && <SameAddress matches={matches} />}
+      notice={
+        <>
+          {hasSite && property.site?.is_checked && isMoved && (
+            <p role="status" className="text-sm">
+              Ao salvar o bairro, a cidade ou o estado, este imóvel sai do site até alguém conferir os textos e as fotos de novo.
+            </p>
+          )}
+          {matches.length > 0 && <SameAddress matches={matches} />}
+        </>
+      }
     >
       <AddressFields fields={["zip_code", "street", "number", "complement"]} />
       {field("block", "Bloco")}

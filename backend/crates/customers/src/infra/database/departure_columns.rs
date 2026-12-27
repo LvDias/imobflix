@@ -70,6 +70,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "birth_date city complement district document document_type marital_status profession rg rg_issuer state street street_number zip_code",
         stays: "anonymized_at assignee_member_id created_at deleted_at external_reference id legal_basis merged_into_id name_key notes owner_member_id ownership ownership_reviewed_as_repeated ownership_reviewed_at transferred_at updated_at version workspace_id",
     },
+    // The texts of the agency, about no customer. Who leaves copies one while they are in.
+    Decided {
+        table: "contract_templates",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "action_id created_at deleted_at id kind name text updated_at version workspace_id",
+    },
     Decided {
         table: "deal_assignees",
         goes: "",
@@ -98,7 +105,7 @@ const DECIDED: &[Decided] = &[
         table: "deals",
         goes: "development due_on floor_plan property_title property_type property_use simple_stage_since stage_id value_cents",
         goes_on_a_condition: "loss_reason lost_on",
-        stays: "action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development_id external_reference fee_cents fee_percentage floor_plan_id id position possible_duplicate property_id transferred_at updated_at version workspace_id",
+        stays: "action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development_id external_reference fee_cents fee_percentage floor_plan_id id position possible_duplicate property_id transferred_at unit_id updated_at version workspace_id",
     },
     Decided {
         table: "departure_commissions",
@@ -260,7 +267,7 @@ const DECIDED: &[Decided] = &[
         table: "lead_forms",
         goes: "",
         goes_on_a_condition: "",
-        stays: "consent_version created_at id intent is_active name public_key sites updated_at version workspace_id",
+        stays: "consent_version created_at id intent is_active is_broker_site name public_key sites updated_at version workspace_id",
     },
     Decided {
         table: "lead_submissions",
@@ -298,6 +305,12 @@ const DECIDED: &[Decided] = &[
         goes: "",
         goes_on_a_condition: "invalid_reason invalidated_at note recorded_at",
         stays: "contact_id has_other_author recorded_by_user_id referrer_id version workspace_id",
+    },
+    Decided {
+        table: "site_lead_notices",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "last_sent_at waiting_since workspace_id",
     },
     Decided {
         table: "stages",

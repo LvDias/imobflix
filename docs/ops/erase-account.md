@@ -4,10 +4,20 @@ For somebody who asks to leave Imobflix, with an individual account or only taki
 
 ## 1. Confirm who is asking
 
-The request comes from the e-mail of the login, and that alone is not enough: call the person as in step 1 of `two-factor-reset.md`. Then see the phone of the login, and whether the password, the e-mail or the phone changed in the last 7 days:
+The request comes from the e-mail of the login, and that alone is not enough: call the person as in step 1 of `two-factor-reset.md`. Then see the phone of the login, and whether the password, the e-mail or the phone changed in the last 7 days.
+
+**Somebody else chose this e-mail, and an address may carry commands for the server. Never put it inside a command.** Copy this line alone and press Enter. Nothing shows. Then type the e-mail, by hand, and press Enter:
 
 ```
-docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT u.phone, e.event, e.occurred_at FROM auth.users u LEFT JOIN auth.person_events e ON e.user_id = u.id AND e.occurred_at > now() - interval '7 days' AND e.event IN ('password_changed', 'password_recovered', 'email_changed', 'phone_changed') WHERE lower(u.email) = lower('pessoa@example.com') AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL ORDER BY e.occurred_at"
+read -r E_MAIL
+```
+
+Now this one, changing only `<postgres>`:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -v email="$E_MAIL" -U imobflix -d imobflix <<'SQL'
+SELECT u.phone, e.event, e.occurred_at FROM auth.users u LEFT JOIN auth.person_events e ON e.user_id = u.id AND e.occurred_at > now() - interval '7 days' AND e.event IN ('password_changed', 'password_recovered', 'email_changed', 'phone_changed') WHERE lower(u.email) = lower(:'email') AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL ORDER BY e.occurred_at;
+SQL
 ```
 
 - **One line, with `event` empty, and `phone` is the number that was called:** go on.
@@ -18,8 +28,18 @@ Ask for the "yes" in writing, from the same e-mail, after saying what is about t
 
 ## 2. Find the person
 
+The e-mail again, typed by hand and never inside a command. Copy this line alone and press Enter. Nothing shows. Then type the e-mail, by hand, and press Enter:
+
 ```
-docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT id, created_at FROM auth.users WHERE lower(email) = lower('pessoa@example.com') AND email_verified_at IS NOT NULL AND deleted_at IS NULL"
+read -r E_MAIL
+```
+
+Now this one, changing only `<postgres>`:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -v email="$E_MAIL" -U imobflix -d imobflix <<'SQL'
+SELECT id, created_at FROM auth.users WHERE lower(email) = lower(:'email') AND email_verified_at IS NOT NULL AND deleted_at IS NULL;
+SQL
 ```
 
 From here on use only the `id`.
@@ -88,6 +108,22 @@ Before the data is erased, confirm who is asking again, with the e-mail and a ca
    ```
 
 2. With more than 2,000 customers, first create the four indexes of "A large account", below. See the preview of step 3, with `-v step=erase` in place of `-v step=close` and `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`. It shows how many rows leave each table, and how many `profile files of other people in the folder, which stay`: the photo or the CRECI card that somebody else sent while they had this account open is theirs, and still in use. The later of the two days, the one of the list and the one of the database, is the one that counts, so with `now` it always refuses. If the preview refuses, remove the four indexes now.
+
+   **`the account has a site: run erase-site first`** is the only refusal that this command settles, and it erases the site for good: run it only when every other point is settled and item 3 comes right after it. In `bash`, with the containers of `imobflix-api`, which may be stopped, and of `imobflix-migrate`, which has ended (`docker ps -a`).
+
+   **First see that the version on the air knows the command.** This must answer `YES`. Without it, do not run the next one, which would start one more API: ask for help.
+
+   ```
+   docker cp <api container>:/usr/local/bin/app - | grep -qa erase-site && echo YES
+   ```
+
+   Then run it. It shows no password:
+
+   ```
+   docker run --rm --network <project>_default --env-file <(docker inspect <api container> <migrate container> --format '{{range .Config.Env}}{{println .}}{{end}}') $(docker inspect <api container> --format '{{.Image}}') erase-site <account>
+   ```
+
+   It ends with `the site is erased`. **If it does not end by itself in a few minutes, press Ctrl-C** and see that `docker ps` shows no container beside the ones of before; stop the one that it shows. Then do not go on: ask for help. With `nothing changed`, nothing was. With `run it again`, do so. Then see this preview again. **From here on nobody can use the addresses of the site, even if the person changes their mind:** what stays of each one is a code that does not show it.
 3. Run step 4 with the same two values. **It worked if it ends with `APPLIED`** and with a day in `erased_at`. Without `APPLIED`, do not conclude anything: look, as in "If it was interrupted", above. Do not interrupt it: the database goes on by itself, and may still apply it. Item 2 and this one take the same time each, and during this one "Who waits", above, holds: choose an hour with little use. If the four indexes were created, remove them now, **also when this failed or was interrupted.**
 4. Write `erase` in the list as the last step. The line stays there for as long as a copy from before this day exists.
 5. Two days later, run the command of item 1 and the preview of item 2 again. The cleanup of the files goes by the day each one was sent, and runs by itself. **Only when the count is exactly the number of `profile files of other people` tell the person that it is finished:** almost always both are `0`. `No such file or directory` with `0` is right only if item 1 found the folder. With any other number, ask for help. **Delete nothing by hand:** what is left may be the photo of somebody else.
@@ -135,6 +171,7 @@ An `ERROR` with `nothing changed` says everything that holds the data:
 | `the wait ends on …` | wait until that day |
 | `an event of the account was not delivered yet` | wait a few minutes and run it again; if it stays, follow the alert of the stuck queue |
 | `the account is suspended` | nothing is erased, and a `close` is refused too, until the suspension is lifted: `suspend-account.md`. Tell the person that the request was received and is waiting; ask for help on what to say of the reason |
+| `the person is in our team` | nothing is closed nor erased while they may open the area of the team: they are removed from it first, by `platform-team.sql`, and then the step runs again |
 | `a customer has an open request to be erased` | it is answered first: ask for help |
 | `a deal closed less than 5 years ago`, `a rental is in force or ended less than 5 years ago` | nothing is erased. The account stays closed, and somebody tells the person until when |
 
@@ -146,7 +183,7 @@ Before the site opens, for each person of the list, repeat the last step written
 
 - `close`: step 4, with `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`, so that the wait does not start again;
 - `reopen`: step 4 with `step=reopen`;
-- `erase`: first as in `close`, and then again with `step=erase` and the same `asked_at`. **After any restore, also the complete one:** the database says that it was erased, and the copy brought the data back. If the copy also brought back something that holds the data, in the table of "What may hold the data", the account is closed already: the site may open, and `erase` runs again as soon as that is settled. Then the files, as in item 5 of "Erase". With the site closed nobody waits for it, so the four indexes of "A large account" are optional here: without them it only takes longer. If they were created, remove them before the site opens.
+- `erase`: first as in `close`, and then again with `step=erase` and the same `asked_at`. **After any restore, also the complete one:** the database says that it was erased, and the copy brought the data back. If the copy also brought back something that holds the data, in the table of "What may hold the data", the account is closed already: the site may open, and `erase` runs again as soon as that is settled. Then the files, as in item 5 of "Erase". The site of the broker came back with the copy too: run `erase-site` again before the `erase`, as in item 2 of "Erase". With the site closed nobody waits for it, so the four indexes of "A large account" are optional here: without them it only takes longer. If they were created, remove them before the site opens.
 
 After the plain restore of `backup.md`, step 4 already took everybody out of the account. A `reopen` made after that restore gives it back only to its owner, and the others are invited again.
 

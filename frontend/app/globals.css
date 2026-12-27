@@ -1,11 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *):not(.site, .site *));
 /* A phone whose browser has text about twice as large. In rem the screen gets narrow: 320 px are 20rem with the usual text, 10rem at 200%. */
 @custom-variant large-text (@media (width < 20rem));
 
-:root {
+/* The site of a broker is always light, inside a dark page too (`features/broker-site/site.css`). */
+:root,
+.site {
   --radius: 0.75rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.17 0 0);
@@ -194,11 +196,48 @@
   }
 }
 
+/* Hides during the delay of the animation, which reduced motion keeps: below, it only shortens the duration. */
+@keyframes hidden-at-first {
+  from {
+    visibility: hidden;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* While a text to print is there, only it goes to paper: black on white, and over as many pages as it needs. The open
+   sheet holds and cuts the page behind with !important, and the theme is in the style of <html>. */
+@media print {
+  html:has(> body > [data-print]) {
+    color-scheme: light !important;
+    background: white;
+  }
+  html body:has(> [data-print]) {
+    position: static !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: white;
+  }
+  body:has(> [data-print]) > :not([data-print]) {
+    display: none !important;
+  }
+  body > [data-print] {
+    display: block;
+    color: black;
+    font-size: 12pt;
+    line-height: 1.5;
+  }
+  [data-print] mark {
+    background: none;
+    color: black;
   }
 }

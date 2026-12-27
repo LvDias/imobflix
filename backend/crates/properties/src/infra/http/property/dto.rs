@@ -17,7 +17,9 @@ use crate::application::usecases::property::list::SideFilter;
 use crate::application::usecases::property::list_captors::Captor;
 use crate::application::usecases::property::list_matches::ListPropertyMatchesRequest;
 use crate::application::usecases::property::register::RegisterPropertyRequest;
-use crate::application::usecases::property::{ListedProperty, ListingDetails, PropertyDetails};
+use crate::application::usecases::property::{
+    ListedProperty, ListingDetails, PropertyDetails, SiteDetails,
+};
 use crate::enterprise::entities::PriceChange;
 use crate::enterprise::value_objects::{ArrivedAuthorization, Guarantee, Status};
 use crate::infra::http::options::{
@@ -489,6 +491,9 @@ struct PropertyDto {
     /// Left out in an individual account.
     #[serde(skip_serializing_if = "Option::is_none")]
     listing: Option<PropertyListingDto>,
+    /// Left out when the property is not on the site of the broker.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    site: Option<PropertySiteDto>,
     /// Up to 5 others with the same whole address or registry number. Only for the owner and the admins of an agency, and only when the property is read: the answer to who saves it says nothing of them.
     #[serde(skip_serializing_if = "Option::is_none")]
     may_be_repeated_of: Option<Vec<RepeatedPropertyDto>>,
@@ -521,6 +526,7 @@ impl From<PropertyDetails> for PropertyDto {
             anonymized_at: record.anonymized_at,
             can_manage: details.can_manage,
             listing: details.listing.map(Into::into),
+            site: details.site.map(Into::into),
             may_be_repeated_of: details
                 .repeated
                 .map(|others| others.into_iter().map(Into::into).collect()),
@@ -565,6 +571,26 @@ impl From<PropertyDetails> for PropertyDto {
             reference_points: data.reference_points,
             description: data.description,
             private_notes: details.shows_private_notes.then_some(data.private_notes),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "The property is on the site of the broker. A change of city or district takes it out until its texts are checked again: is_checked is then false. checkers: the names of who may check it, for a person with can_check false"
+)]
+struct PropertySiteDto {
+    is_checked: bool,
+    can_check: bool,
+    checkers: Vec<String>,
+}
+
+impl From<SiteDetails> for PropertySiteDto {
+    fn from(site: SiteDetails) -> Self {
+        Self {
+            is_checked: site.is_checked,
+            can_check: site.can_check,
+            checkers: site.checkers,
         }
     }
 }

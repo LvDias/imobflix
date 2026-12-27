@@ -3,13 +3,14 @@ mod seen_tests;
 
 mod authorization;
 mod development;
+mod development_file;
 mod development_photo;
 mod document;
 mod floor_plan;
 mod followed_deal;
 mod options;
 mod owner;
-mod photo;
+pub(crate) mod photo;
 mod price_list;
 mod property;
 mod registry_number;
@@ -17,6 +18,7 @@ mod rental;
 mod rental_file;
 mod rental_month;
 mod side_request;
+mod unit;
 
 use std::sync::Arc;
 
@@ -29,8 +31,10 @@ use utoipa::OpenApi;
 
 use crate::application::usecases::photo::PhotoDesk;
 use crate::application::usecases::photo::list_covers::ListCoversUseCase;
+use crate::application::usecases::site_listing::SiteListingDesk;
 use crate::context::PropertiesContext;
 use crate::infra::database::PostgresPhotoRepository;
+use crate::infra::database::PostgresSiteListingRepository;
 use crate::infra::images::WebpPreparer;
 
 /// What an agency reaches with `AGENCY_PROPERTIES_ENABLED` on. A new route stays closed until somebody writes it
@@ -156,8 +160,18 @@ impl OpenApi for ApiDoc {
         doc.merge(floor_plan::ApiDoc::openapi());
         doc.merge(price_list::ApiDoc::openapi());
         doc.merge(development_photo::ApiDoc::openapi());
+        doc.merge(development_file::ApiDoc::openapi());
+        doc.merge(unit::ApiDoc::openapi());
         doc.merge(rental_month::ApiDoc::openapi());
         doc
+    }
+}
+
+pub fn site_listing_desk(context: &PropertiesContext) -> SiteListingDesk {
+    SiteListingDesk {
+        property_desk: property::desk(context),
+        site_listing_repository: Arc::new(PostgresSiteListingRepository::new(context.write_door())),
+        storage: context.storage.clone(),
     }
 }
 
@@ -203,7 +217,13 @@ pub fn developments_router(context: &PropertiesContext) -> Router {
         .merge(floor_plan::router(desk.clone(), covers))
         .merge(price_list::router(desk))
         .merge(development_photo::router(photos))
+        .merge(development_file::router(context))
         .layer(middleware::from_fn(hide_from_agencies))
+}
+
+/// Apart from the developments, because `DEVELOPMENT_UNITS_ENABLED` also has to be on.
+pub fn units_router(context: &PropertiesContext) -> Router {
+    unit::router(context).layer(middleware::from_fn(hide_from_agencies))
 }
 
 /// Apart from the other routes, because `RENTAL_MONTHS_ENABLED` turns it on alone.

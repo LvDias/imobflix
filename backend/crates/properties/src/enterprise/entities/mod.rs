@@ -1,5 +1,6 @@
 mod authorization;
 mod development;
+mod development_file;
 mod document;
 mod floor_plan;
 mod owners;
@@ -10,6 +11,7 @@ mod rental;
 mod rental_file;
 mod rental_month;
 mod side_request;
+mod unit;
 
 pub use authorization::{
     Authorization, AuthorizationRecord, Fee, SignedFile, Situation, Standing, Terms, is_replaced,
@@ -18,6 +20,7 @@ pub use authorization::{
 pub use development::{
     Developer, Development, DevelopmentData, DevelopmentMissing, DevelopmentRecord,
 };
+pub use development_file::{DevelopmentFile, DevelopmentFileRecord};
 pub use document::{Document, DocumentRecord, sent_at};
 pub use floor_plan::{
     AreaRange, FloorPlan, FloorPlanData, FloorPlanRecord, MAX_FLOOR_PLANS, Overview, PricedPlan,
@@ -30,7 +33,7 @@ pub use price_list::{
 };
 pub use property::{
     Listing, Missing, NOT_REMOVED_NOW, PriceChange, Property, PropertyData, PropertyRecord,
-    RENTAL_IN_FORCE, property_code,
+    RENTAL_IN_FORCE, automatic_title, property_code,
 };
 pub use rental::{
     Adjustment, AdjustmentForm, Ending, EndingForm, Management, NOT_THE_OWNER, NewRent, Rental,
@@ -44,3 +47,7 @@ pub use rental_month::{
     first_month_bounds,
 };
 pub use side_request::{SideChange, SideRequest, TeamMember};
+pub use unit::{
+    DealStanding, Reservation, Unit, UnitAction, UnitData, UnitRecord, UnitSituation, deal_ended,
+    not_reserved,
+};

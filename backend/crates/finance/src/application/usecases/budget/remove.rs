@@ -39,6 +39,7 @@ impl RemoveBudgetUseCase {
         actor: &Actor,
         request: RemoveBudgetRequest,
     ) -> Result<RemoveBudgetResponse, UseCaseError> {
+        actor.require_change()?;
         let book = self.book_access.open(actor, request.book_id).await?;
         let budgets = self
             .budget_repository

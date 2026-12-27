@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::captor_notice::{Told, tell_captor};
 use super::photo_row::{COLUMNS, PhotoRow};
 use super::seen_by::{bind_seen, seen as seen_by};
+use super::site_listing_copy;
 use super::write_door::{WriteDoor, lock_property};
 use crate::application::ports::{PhotoSpace, PreparedVersion};
 use crate::application::repositories::traits::{
@@ -115,7 +116,8 @@ pub(super) async fn lock_owner_for_job(
     }
 }
 
-async fn lock_development(
+/// The version of its images, and whether it was removed.
+pub async fn lock_development(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     id: Uuid,
@@ -166,6 +168,7 @@ async fn write_order(
     ids: &[Uuid],
 ) -> Result<(), UseCaseError> {
     let (table, column) = names(owner.kind());
+    let shown = site_listing_copy::photo_order(conn, workspace_id, owner).await?;
     sqlx::query(AssertSqlSafe(format!(
         "UPDATE properties.photos ph SET position = o.position::smallint \
          FROM unnest($3::uuid[]) WITH ORDINALITY AS o (id, position) \
@@ -182,8 +185,11 @@ async fn write_order(
     )))
     .bind(workspace_id)
     .bind(owner.id())
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    if site_listing_copy::photo_order(conn, workspace_id, owner).await? != shown {
+        site_listing_copy::touch(conn, workspace_id, owner.id()).await?;
+    }
     Ok(())
 }
 
@@ -604,6 +610,11 @@ impl PhotoRepository for PostgresPhotoRepository {
         let record = photo.record();
         let mut tx = self.door.open(writer.actor).await?;
         lock_owner(&mut tx, writer, record.owner).await?;
+        let shown =
+            site_listing_copy::photo_order(&mut tx, record.workspace_id, record.owner).await?;
+        if shown.contains(&record.id) {
+            site_listing_copy::touch(&mut tx, record.workspace_id, record.owner.id()).await?;
+        }
         let removed =
             sqlx::query("DELETE FROM properties.photos WHERE workspace_id = $1 AND id = $2")
                 .bind(record.workspace_id)

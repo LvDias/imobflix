@@ -1,5 +1,6 @@
 mod active_account;
 mod contact_change;
+pub mod creci_check;
 mod invitation;
 mod marketing_consent;
 mod member;
@@ -9,6 +10,7 @@ mod password_recovery;
 mod person_event;
 mod profile;
 mod profile_steps;
+mod public_broker;
 mod rule_acceptance;
 mod session;
 mod sign_up;
@@ -26,8 +28,8 @@ pub use invitation::{INVITATION_LIFETIME, Invitation, InvitationData};
 pub use member::{Member, MemberData};
 pub use notice::{EndedMembership, Notice, NoticeKind};
 pub use own_data::{
-    DATA_COPY_WAIT, LeftAccount, OwnAccount, OwnContactChange, OwnDashboard, OwnData,
-    OwnRegistration, OwnRuleAcceptance, OwnSession, PREVIOUS_EMAIL_LIFETIME,
+    DATA_COPY_WAIT, LeftAccount, OwnAccount, OwnContactChange, OwnCreciCheck, OwnCreciCheckEvent,
+    OwnDashboard, OwnData, OwnRegistration, OwnRuleAcceptance, OwnSession, PREVIOUS_EMAIL_LIFETIME,
 };
 pub use password_recovery::PasswordRecovery;
 pub use person_event::{PersonEvent, PersonEventKind};
@@ -35,6 +37,7 @@ pub use profile::{Profile, ProfileData, Registration, StoredFile};
 pub use profile_steps::{
     BankDetails, Contact, Creci, Identification, Presentation, ServiceArea, SocialLink, StepData,
 };
+pub use public_broker::{MissingBrokerItem, PublicBroker, PublicCreci};
 pub use rule_acceptance::{RULE_TEXT_VERSION, RuleAcceptance};
 pub use session::{RefreshTokenState, Session};
 pub use sign_up::{SignUp, SignUpData, TERMS_VERSION};

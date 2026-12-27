@@ -18,7 +18,7 @@ function failureOf(error: Error) {
 // with the person to other pages.
 export type ReviewStep = { run: () => Promise<unknown>; done: string; key: string; what: string };
 
-export function useReviewStep<Row extends HTMLElement>(headingRef: HeadingRef) {
+export function useReviewStep<Row extends HTMLElement>(headingRef: HeadingRef, place = "Comissões") {
   const client = useQueryClient();
   const rowRef = useRef<Row>(null);
   const landingRef = useRemovalLanding();
@@ -30,7 +30,7 @@ export function useReviewStep<Row extends HTMLElement>(headingRef: HeadingRef) {
       toast.success(done);
     },
     onError: (error, { key, what }) => {
-      sayActionFailure(key, error, failureOf(error), what, "confira em Comissões antes de repetir");
+      sayActionFailure(key, error, failureOf(error), what, `confira em ${place} antes de repetir`);
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["finance"] }),
   });

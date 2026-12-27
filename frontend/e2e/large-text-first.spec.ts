@@ -813,6 +813,7 @@ const ofPrivacy: typeof answers = [
     data: {
       rentals: [],
       erased_rental_files: [],
+      leaving_units: [],
       deals_with_other_people: [
         { id: id(40), property_title: title, is_removed: false, has_left: false },
         { id: id(44), property_title: title, is_removed: true, has_left: false },
@@ -1259,6 +1260,42 @@ test("large text loses nothing while the money of a commission may already be in
   await expectNothingLost(page, button(page, "Voltar à pergunta"));
 });
 
+test("large text loses nothing in the fees of the rentals, their sheet and its question", async ({ page }) => {
+  const fee: Schemas["RentalFeeDto"] = {
+    id: id(112),
+    status: "to_review",
+    kind: "administration",
+    property_code: "IM-0042",
+    month: "2026-11",
+    happened_on: "2026-12-10",
+    amount: most,
+  };
+  const inBook = { confirmed_amount: most, book: { id: "empresa", name: account.name }, entry_on: "2026-12-10" };
+  const waits = { counts: { to_review: 1, issues: 1 } };
+  await signIn(page, "individual", true, { rental_fees_enabled: true });
+  await largeText(page);
+  for (const [view, shown] of [
+    ["pendencias", { ...fee, ...inBook, status: "issue", amount: 0 }],
+    ["confirmadas", { ...fee, ...inBook, status: "confirmed" }],
+    ["descartadas", { ...fee, status: "discarded" }],
+    ["a-revisar", fee],
+  ] satisfies [string, Schemas["RentalFeeDto"]][]) {
+    await load(page, `/financeiro/taxas-de-aluguel?ver=${view}`, [[/^finance\/rental-fees$/, { ...listed([shown]), ...waits }]]);
+    await expect(page.getByText("IM-0042 · novembro de 2026")).toBeVisible();
+    await expectNothingLost(page);
+  }
+  const similar_income = { id: id(80), amount: most, date: "2026-12-10", description: longText, count: 2, status: "settled" };
+  await page.route("**/api/finance/rental-fees/*/confirmation", (route) =>
+    route.fulfill({ status: 409, json: { error: { code: "similar_income", message: "Já existe.", field: null, similar_income } } }),
+  );
+  await button(page, /^Confirmar: /).click();
+  await page.getByRole("dialog").getByLabel("Categoria").selectOption({ index: 1 });
+  await expectNothingLost(page, submitOf(page));
+  await submitOf(page).click();
+  await expect(page.getByRole("group", { name: "Este dinheiro já está no livro?" })).toBeFocused();
+  await expectNothingLost(page, button(page, "É outro dinheiro"));
+});
+
 test("large text loses nothing while the cell phone is changed", async ({ page }) => {
   await open(page, "/configuracoes/seguranca");
   // 0 is the widest digit: no number has less room.
@@ -1593,6 +1630,18 @@ test("large text loses nothing while a person leaves the agency", async ({ page 
   await expectNothingLost(page, submitOf(page));
 });
 
+test("large text loses nothing while a person leaves the agency before the new terms", async ({ page }) => {
+  const account = { id: owner.workspace!.id, name: `Imobiliária ${"Exemplo".repeat(8)}` };
+  const pending_terms = { ...outdatedUser.pending_terms!, owns_an_account: false, agencies_to_leave: [account] };
+  const user: [RegExp, unknown] = [/^me$/, { data: { ...outdatedUser, departures_enabled: true, pending_terms } }];
+  await open(page, "/componentes/novos-termos", [user, toAnswer, ...ofTerms]);
+  await expect(button(page, `Ver a saída de ${account.name}`)).toBeVisible();
+  await expectNothingLost(page);
+  await open(page, "/novos-termos/sair", [user, ...leaving("admin").slice(1)]);
+  await expect(button(page, "Sair da imobiliária")).toBeVisible();
+  await expectNothingLost(page);
+});
+
 test("large text loses nothing while the owner removes a person", async ({ page }) => {
   const own = { member: caio, ownership_reviews: { total: 3, repeated: 1 } };
   await open(page, `/configuracoes/membros/${caio.id}/remover`, leaving("owner", own));
@@ -1696,6 +1745,7 @@ const itemsOfErasure: Schemas["ErasureItemsDto"] = {
     { property_id: id(144), code: "IM-0007", is_removed: false, has_left: false, count: 2, signed_files: 1, ids: [id(147), id(148)] },
   ],
   erased_rental_files: [],
+  leaving_units: [],
   kept_property_authorizations: [],
   kept_property_files: [],
   kept_property_photos: [],

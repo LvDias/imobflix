@@ -40,6 +40,7 @@ const entityLabels: Record<string, string> = {
   "finance.asset": "Bem",
   "finance.statement_import": "Importação de extrato",
   "finance.commission": "Comissão",
+  "finance.rental_fee": "Taxa de aluguel",
   "finance.assistant_personal_books": "Financeiro pessoal na Ajuda com IA",
   "finance.assistant_consultation": "Consulta ao financeiro",
   workspace: "Conta",
@@ -57,15 +58,22 @@ const entityLabels: Record<string, string> = {
   follow_up: "Follow-up",
   stage: "Etapa do funil",
   label: "Etiqueta",
+  contract_template: "Modelo de contrato",
   property: "Imóvel",
   property_photo: "Foto de imóvel",
   property_document: "Arquivo de imóvel",
   property_authorization: "Autorização para anunciar",
+  site: "Meu site",
+  site_listing: "Imóvel no site",
+  site_template: "Modelo do site",
   development: "Empreendimento",
   developer: "Construtora",
   floor_plan: "Planta",
   price_list: "Tabela de preços",
+  unit: "Unidade",
+  unit_reservation: "Reserva",
   development_photo: "Imagem de empreendimento",
+  development_file: "Arquivo de empreendimento",
   property_rental: "Locação de imóvel",
   property_rental_file: "Arquivo de locação",
   departure: "Saída da imobiliária",
@@ -80,7 +88,7 @@ const isByTerm = (changes: unknown) =>
   typeof changes === "object" && changes !== null && "copy_of_who_left_erased" in changes;
 
 // A number is only shown in the page; a file opens.
-const files = ["contact_document", "property_document", "property_rental_file"];
+const files = ["contact_document", "property_document", "property_rental_file", "development_file"];
 
 export function actionLabel(action: string, changes?: unknown, entity = "") {
   if (isByTerm(changes)) return "Apagou pelo prazo";

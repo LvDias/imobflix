@@ -42,6 +42,7 @@ impl<D: CatalogData> RemoveRecordUseCase<D> {
         actor: &Actor,
         request: RemoveRecordRequest,
     ) -> Result<RemoveRecordResponse<D>, UseCaseError> {
+        actor.require_change()?;
         let book = self.book_access.open(actor, request.book_id).await?;
         let catalog = self
             .entry_repository

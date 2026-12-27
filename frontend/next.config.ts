@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
   pageExtensions: process.env.E2E_FIXTURES ? ["e2e.tsx", "tsx", "ts"] : ["tsx", "ts"],
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: { globalNotFound: true },
   turbopack: {
     rules: {
       "*.css": {
@@ -18,8 +19,14 @@ const nextConfig: NextConfig = {
     },
   },
   async rewrites() {
-    if (process.env.NODE_ENV !== "development") return [];
-    return [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }];
+    return {
+      // `outsiderHeader` of `lib/team-area.ts`. Not a rewrite in the proxy: Next tells the visitor about those.
+      beforeFiles: [
+        { source: "/:path*", has: [{ type: "header", key: "x-outsider" }], destination: "/_unknown/:path*" },
+      ],
+      afterFiles:
+        process.env.NODE_ENV === "development" ? [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }] : [],
+    };
   },
 };
 

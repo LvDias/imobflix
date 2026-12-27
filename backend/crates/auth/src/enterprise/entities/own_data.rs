@@ -1,7 +1,10 @@
-use time::{Duration, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 
 use super::{MarketingConsent, PersonEvent, Session, TermsAcceptance};
-use crate::enterprise::value_objects::{ContactChannel, Document, Role, WorkspaceKind};
+use crate::enterprise::value_objects::{
+    ContactChannel, CreciCheckDecision, CreciCheckEventKind, CreciCheckReason, CreciCheckSource,
+    CreciType, Document, Role, WorkspaceKind,
+};
 
 /// How long the address before a change still hears about a copy of the data.
 pub const PREVIOUS_EMAIL_LIFETIME: Duration = Duration::days(7);
@@ -63,6 +66,35 @@ pub struct OwnDashboard {
     pub updated_at: OffsetDateTime,
 }
 
+/// Never who of our team did it, nor in which session.
+pub struct OwnCreciCheck {
+    pub full_name: String,
+    pub professional_name: String,
+    pub document: Document,
+    pub creci_number: String,
+    pub creci_state: String,
+    pub creci_type: CreciType,
+    pub asked_at: Option<OffsetDateTime>,
+    pub decision: Option<CreciCheckDecision>,
+    pub reason: Option<CreciCheckReason>,
+    pub message: Option<String>,
+    pub source: Option<CreciCheckSource>,
+    pub decided_at: Option<OffsetDateTime>,
+    pub check_again_on: Option<Date>,
+    pub barred_at: Option<OffsetDateTime>,
+    pub events: Vec<OwnCreciCheckEvent>,
+}
+
+pub struct OwnCreciCheckEvent {
+    pub kind: CreciCheckEventKind,
+    pub creci_number: String,
+    pub creci_state: String,
+    pub reason: Option<CreciCheckReason>,
+    pub message: Option<String>,
+    pub source: Option<CreciCheckSource>,
+    pub occurred_at: OffsetDateTime,
+}
+
 pub struct OwnData {
     pub registration: OwnRegistration,
     pub accounts: Vec<OwnAccount>,
@@ -73,4 +105,5 @@ pub struct OwnData {
     pub sessions: Vec<OwnSession>,
     pub events: Vec<PersonEvent>,
     pub dashboards: Vec<OwnDashboard>,
+    pub creci_check: Option<OwnCreciCheck>,
 }

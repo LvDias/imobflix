@@ -34,6 +34,7 @@ impl RegisterEntryUseCase {
         actor: &Actor,
         request: RegisterEntryRequest,
     ) -> Result<RegisterEntryResponse, UseCaseError> {
+        actor.require_change()?;
         let (workspace_id, book_id) = (actor.workspace_id(), request.book_id);
         self.desk.book_access.open(actor, book_id).await?;
         let action = Action::new(actor, "entry.register", request.action_id);

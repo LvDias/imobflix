@@ -1,7 +1,7 @@
-REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties FROM imobflix_app;
-REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties FROM imobflix_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites FROM imobflix_app;
+REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites FROM imobflix_app;
 
-GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties TO imobflix_app;
+GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE (processed_at, attempts, next_attempt_at, last_error, failed_at)
     ON kernel.outbox TO imobflix_app;
@@ -36,6 +36,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
 
 GRANT SELECT, INSERT, DELETE ON auth.person_events TO imobflix_app;
 
+GRANT SELECT ON auth.platform_members TO imobflix_app;
+GRANT SELECT, INSERT ON auth.platform_entries, auth.creci_check_events, auth.creci_case_views TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE ON auth.creci_checks TO imobflix_app;
+
 GRANT SELECT ON billing.plans TO imobflix_app;
 GRANT SELECT, INSERT ON billing.subscriptions, billing.usage_records TO imobflix_app;
 
@@ -47,10 +51,12 @@ GRANT SELECT, INSERT, UPDATE ON
     customers.activities,
     customers.follow_ups,
     customers.labels,
+    customers.contract_templates,
     customers.deal_checklist_items,
     customers.contact_documents,
     customers.lead_forms,
-    customers.lead_submissions
+    customers.lead_submissions,
+    customers.site_lead_notices
     TO imobflix_app;
 GRANT SELECT, INSERT ON customers.lead_form_consents TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (ended_at, ended_by_member_id) ON customers.hold_facts TO imobflix_app;
@@ -117,6 +123,7 @@ GRANT SELECT, INSERT, UPDATE ON
     finance.invoice_moves,
     finance.opening_balances,
     finance.recurring_charges,
+    finance.rental_fees,
     finance.charge_payments,
     finance.charge_emails,
     finance.card_debts,
@@ -159,6 +166,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON properties.photos, properties.authorizat
 GRANT SELECT, INSERT, DELETE ON
     properties.owners,
     properties.documents,
+    properties.development_files,
     properties.authorization_signers,
     properties.authorization_events
     TO imobflix_app;
@@ -183,9 +191,18 @@ GRANT SELECT, INSERT, UPDATE (reviewed_at, missing_files) ON properties.arrivals
 GRANT SELECT, INSERT, UPDATE (ended_at) ON properties.departure_losses TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON properties.developments, properties.floor_plans TO imobflix_app;
 GRANT SELECT, INSERT ON properties.price_list_changes, properties.development_history TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE ON properties.units, properties.unit_reservations TO imobflix_app;
+GRANT SELECT, INSERT ON properties.unit_history TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON properties.rental_controls TO imobflix_app;
 GRANT SELECT, INSERT ON properties.rental_earlier_amounts TO imobflix_app;
 -- A DELETE only for a rental registered by mistake: they do not go with it by themselves.
 GRANT SELECT, INSERT, UPDATE, DELETE ON properties.rental_months TO imobflix_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (removed_at, removed_by_member_id, contact_id) ON properties.rental_month_records TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON properties.rental_month_events TO imobflix_app;
+-- Also with the site off: each change of a property refreshes its copy.
+GRANT SELECT, INSERT, UPDATE, DELETE ON properties.site_listings, properties.site_listing_photos TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE ON sites.sites TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (is_current) ON sites.addresses TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON sites.templates TO imobflix_app;
+-- Written only by who erases an account.
+GRANT SELECT ON sites.retired_addresses TO imobflix_app;

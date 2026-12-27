@@ -77,7 +77,7 @@ export function RemovalSection({
         }
         title={`Remover ${development.name}?`}
         // Without a number: there may be deals that this person does not see.
-        description="Ele sai da lista com as plantas, as tabelas e as imagens. Você pode restaurar depois em Empreendimentos removidos. Os negócios ligados continuam, com o texto que já têm."
+        description="Ele sai da lista com as plantas, as tabelas, as imagens e os arquivos. Você pode restaurar depois em Empreendimentos removidos. Se algum arquivo tem dados de cliente, remova o arquivo antes: apagar o cliente não o apaga. Os negócios ligados continuam, com o texto que já têm."
         confirmLabel="Remover empreendimento"
         onConfirm={() => void confirmRemoval()}
         headingRef={headingRef}

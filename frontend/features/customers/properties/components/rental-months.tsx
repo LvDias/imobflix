@@ -82,7 +82,7 @@ export function RentalMonths({
         <section aria-labelledby={headingId} className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 id={headingId} ref={headingRef} tabIndex={-1} className="text-sm font-semibold">
-              Meses<span className="sr-only"> da locação de {formatDay(rental.starts_on)}</span>
+              Meses{" "}<span className="sr-only">da locação de {formatDay(rental.starts_on)}</span>
             </h4>
             {canSet && control?.is_on && (
               <Button variant="ghost" className="h-11 md:h-9" onClick={(event) => showSetting(event.currentTarget, true)}>

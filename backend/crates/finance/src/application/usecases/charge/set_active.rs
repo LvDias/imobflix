@@ -31,6 +31,7 @@ impl SetChargeActiveUseCase {
         actor: &Actor,
         request: SetChargeActiveRequest,
     ) -> Result<SetChargeActiveResponse, UseCaseError> {
+        actor.require_change()?;
         let before = self
             .desk
             .find_to_change(actor, request.book_id, request.id, request.version)

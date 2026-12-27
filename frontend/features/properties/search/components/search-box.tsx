@@ -116,8 +116,8 @@ export function SearchBox<Row extends { id: string }>({
         <Button asChild variant="outline" className="h-11 md:h-9">
           <a href={register.href} target="_blank" rel="noopener">
             <Plus aria-hidden />
-            {register.label}
-            <span className="sr-only"> (abre em nova aba)</span>
+            {register.label}{" "}
+            <span className="sr-only">(abre em nova aba)</span>
           </a>
         </Button>
       )}

@@ -51,6 +51,7 @@ impl RegisterBookUseCase {
         actor: &Actor,
         request: RegisterBookRequest,
     ) -> Result<RegisterBookResponse, UseCaseError> {
+        actor.require_change()?;
         require_owner(actor)?;
         let action = Action::new(actor, "book.register", request.action_id);
         let new = new_book(actor, &request)?;

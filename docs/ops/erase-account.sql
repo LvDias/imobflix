@@ -28,12 +28,14 @@ DO $$ DECLARE
         'dashboards.dashboards',
         'properties.arrivals', 'properties.authorization_events', 'properties.authorization_signers',
         'properties.departure_losses', 'properties.departure_package_files', 'properties.departure_package_people',
-        'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_history',
-        'properties.documents', 'properties.history', 'properties.owners', 'properties.photos',
+        'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_files', 'properties.development_history',
+        'properties.documents', 'properties.history', 'properties.owners', 'properties.site_listing_photos',
+        'properties.site_listings', 'properties.photos',
         'properties.price_changes', 'properties.price_list_changes', 'properties.price_list_prices',
         'properties.rental_controls', 'properties.rental_earlier_amounts', 'properties.rental_events', 'properties.rental_files',
         'properties.rental_month_events', 'properties.rental_month_records', 'properties.rental_parties',
-        'properties.side_requests', 'properties.authorizations', 'properties.departure_packages',
+        'properties.side_requests', 'properties.unit_history', 'properties.unit_reservations', 'properties.units',
+        'properties.authorizations', 'properties.departure_packages',
         'properties.floor_plans', 'properties.price_lists', 'properties.rental_adjustments',
         'properties.rental_months', 'properties.developments', 'properties.rentals', 'properties.developers',
         'properties.properties',
@@ -41,10 +43,11 @@ DO $$ DECLARE
         'finance.card_previous_days', 'finance.charge_emails', 'finance.charge_payments', 'finance.commissions',
         'finance.imported_lines', 'finance.invoice_moves', 'finance.loan_payments', 'finance.opening_balances',
         'finance.reserve_goals', 'finance.statement_imports', 'finance.budgets', 'finance.entries', 'finance.loans',
-        'finance.recurring_charges', 'finance.invoice_payments', 'finance.subcategories', 'finance.transfers',
+        'finance.recurring_charges', 'finance.rental_fees', 'finance.invoice_payments', 'finance.subcategories', 'finance.transfers',
         'finance.accounts', 'finance.cards', 'finance.categories', 'finance.books',
         'customers.arrivals', 'customers.broker_requests', 'customers.closing_owners',
         'customers.confirmed_erasures', 'customers.contact_data_facts', 'customers.contact_labels',
+        'customers.contract_templates',
         'customers.deal_assignees', 'customers.deal_checklist_items', 'customers.deal_labels',
         'customers.deal_parties', 'customers.departure_commissions', 'customers.departure_contests',
         'customers.departure_deals', 'customers.departure_fields', 'customers.departure_files',
@@ -57,13 +60,13 @@ DO $$ DECLARE
         'customers.departure_contacts', 'customers.departure_packages', 'customers.departure_settlements',
         'customers.erasure_requests', 'customers.follow_ups', 'customers.labels', 'customers.lead_form_consents',
         'customers.leads', 'customers.contacts', 'customers.deals', 'customers.departures', 'customers.lead_forms',
-        'customers.stages',
+        'customers.site_lead_notices', 'customers.stages',
         'billing.subscriptions', 'billing.usage_records',
         'auth.invitations', 'auth.rule_acceptances'
     ];
     of_person CONSTANT text[] := ARRAY[
-        'customers.departure_wait_emails', 'auth.broker_profiles', 'auth.contact_changes', 'auth.notices',
-        'auth.password_recoveries', 'auth.recovery_links', 'auth.person_events', 'auth.terms_acceptances', 'auth.terms_emails',
+        'customers.departure_wait_emails', 'auth.broker_profiles', 'auth.contact_changes', 'auth.creci_case_views', 'auth.creci_check_events',
+        'auth.creci_checks', 'auth.notices', 'auth.platform_entries', 'auth.platform_members', 'auth.password_recoveries', 'auth.recovery_links', 'auth.person_events', 'auth.terms_acceptances', 'auth.terms_emails',
         'auth.terms_notices', 'auth.two_factors', 'auth.verification_codes', 'auth.previous_emails', 'auth.sessions'
     ];
 BEGIN
@@ -86,6 +89,9 @@ BEGIN
         SELECT suspended_at IS NOT NULL INTO is_suspended FROM auth.workspaces WHERE id = account FOR SHARE;
         IF is_suspended THEN
             blocks := blocks || 'the account is suspended'::text;
+        END IF;
+        IF EXISTS (SELECT 1 FROM auth.platform_members WHERE user_id = request.person AND removed_at IS NULL) THEN
+            blocks := blocks || 'the person is in our team'::text;
         END IF;
         IF EXISTS (SELECT 1 FROM auth.members WHERE user_id = request.person AND kind = 'agency') THEN
             blocks := blocks || 'the person is or was in an agency'::text;
@@ -178,6 +184,10 @@ BEGIN
         IF is_suspended THEN
             blocks := blocks || 'the account is suspended'::text;
         END IF;
+        -- Again: they may have entered the team since, or a restore brought them back to it.
+        IF EXISTS (SELECT 1 FROM auth.platform_members WHERE user_id = request.person AND removed_at IS NULL) THEN
+            blocks := blocks || 'the person is in our team'::text;
+        END IF;
         -- After a restore the table may have an earlier request, withdrawn since.
         IF greatest(closure.asked_at, request.asked_at) + interval '30 days' > now() THEN
             blocks := blocks || format('the wait ends on %s', greatest(closure.asked_at, request.asked_at) + interval '30 days');
@@ -202,6 +212,12 @@ BEGIN
         IF EXISTS (SELECT 1 FROM properties.rentals WHERE workspace_id = account
              AND (ended_on IS NULL OR ended_on > (now() AT TIME ZONE 'America/Sao_Paulo')::date - interval '5 years')) THEN
             blocks := blocks || 'a rental is in force or ended less than 5 years ago'::text;
+        END IF;
+        -- Only the API has the key of the hash that keeps an address from everybody else.
+        IF EXISTS (SELECT 1 FROM sites.sites WHERE workspace_id = account)
+            OR EXISTS (SELECT 1 FROM sites.addresses WHERE workspace_id = account)
+            OR EXISTS (SELECT 1 FROM sites.templates WHERE workspace_id = account) THEN
+            blocks := blocks || 'the account has a site: run erase-site first, as erase-account.md says'::text;
         END IF;
         IF cardinality(blocks) > 0 THEN
             RAISE EXCEPTION 'nothing changed: %', array_to_string(blocks, '; ');

@@ -20,6 +20,8 @@ event_types! {
     DEAL_CLOSED = "deal.closed",
     DEAL_REOPENED = "deal.reopened",
     PROPERTY_CAPTOR_TOLD = "property.captor_told",
+    RENTAL_FEE_RECORDED = "rental.fee_recorded",
+    RENTAL_FEE_CHANGED = "rental.fee_changed",
 }
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]

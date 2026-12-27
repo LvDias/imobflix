@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::followed_deals::DealsOfCustomers;
 use crate::property_owners::{CustomersAsOwners, RevealsOfCustomers};
+use crate::reserved_deals::DealsOfUnits;
 
 pub struct AuthPropertyMembers(pub AuthContext);
 
@@ -29,12 +30,14 @@ pub fn properties_context(
         members: Arc::new(AuthPropertyMembers(auth.clone())),
         owners: owners.clone(),
         owner_lock: owners,
+        reserved_deals: Arc::new(DealsOfUnits),
         member_lock: Arc::new(MembersOfAgency),
         reveal_limit: Arc::new(RevealsOfCustomers(customers.limits.clone())),
         encryption: customers.encryption.clone(),
         storage: customers.storage.clone(),
         photo_space,
         agency_properties_enabled: auth.agency_properties_enabled(),
+        rental_fees_enabled: auth.rental_fees_enabled(),
         is_delivery_paused: customers.departures.is_delivery_paused(),
     }
 }

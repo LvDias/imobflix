@@ -38,6 +38,7 @@ impl PayChargeUseCase {
         actor: &Actor,
         request: PayChargeRequest,
     ) -> Result<PayChargeResponse, UseCaseError> {
+        actor.require_change()?;
         let action = request
             .action_id
             .map(|id| Action::new(actor, "charge.pay", id));

@@ -13,6 +13,7 @@ use crate::enterprise::entities::{
 };
 use crate::enterprise::value_objects::{Availability, Category, DevelopmentEventKind};
 use crate::infra::database::photo_row::{COLUMNS as PHOTO, PhotoRow};
+use crate::infra::database::postgres_unit_repository::refuse_plan_with_units;
 
 pub struct PostgresFloorPlanRepository {
     pool: PgPool,
@@ -339,8 +340,9 @@ impl FloorPlanRepository for PostgresFloorPlanRepository {
         if !is_current {
             return Err(UseCaseError::Conflict("floor plan".into()));
         }
-        if !is_removed {
-            check_name(&mut tx, after).await?;
+        match is_removed {
+            true => refuse_plan_with_units(&mut tx, after.workspace_id, after.id).await?,
+            false => check_name(&mut tx, after).await?,
         }
         let sql = format!(
             "UPDATE properties.floor_plans SET version = $5, \

@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown } from "lucide-react";
+import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
@@ -144,7 +145,7 @@ function LeadData({
         {lead.campaign && <Value label="Campanha">{lead.campaign}</Value>}
         {lead.property_of_interest && (
           <Value label="Imóvel de interesse">
-            {lead.property_of_interest}
+            <PropertyOfInterest text={lead.property_of_interest} />
             {onLink && (
               <EditButton
                 label="Ligar imóvel"
@@ -198,6 +199,21 @@ function LeadData({
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+// What the site writes when the property already announced something else: only the code says which one it is.
+function PropertyOfInterest({ text }: { text: string }) {
+  const { canRead } = usePropertyAccess();
+  const [, code, after] = /^(IM-\d+)( \(o anúncio já tinha mudado\))$/.exec(text) ?? [];
+  if (!code || !canRead) return text;
+  return (
+    <>
+      <Link href={`/imoveis?busca=${code}`} className="inline-flex min-h-6 items-center text-primary underline">
+        {code}
+      </Link>
+      {after}
     </>
   );
 }

@@ -17,6 +17,7 @@ import { shownTitle } from "@/components/shared/shown-element";
 import { lossOf } from "@/components/shared/text-loss";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useHasContractTemplates } from "@/features/customers/shared/api/use-contract-templates";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { afterSending, openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
@@ -33,6 +34,7 @@ import type { DevelopmentSlots, PropertySlots } from "@/features/customers/share
 import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
 import { dealKey, useDeal, useDealWrites, type Deal } from "../api/use-deal";
 import { dealsPath, useBackToDeals } from "./back-to-deals";
 import { ChecklistSection } from "./checklist-section";
@@ -49,6 +51,8 @@ import { MissingSection } from "./missing-section";
 import { PartiesSection } from "./parties-section";
 import { PeopleSection } from "./people-section";
 import { PropertySection, type PropertyField } from "./property-section";
+import { ProposalsSection } from "./proposals-section";
+import { TemplatesSection } from "./templates-section";
 import { TimelineSection } from "./timeline-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 
@@ -201,6 +205,8 @@ function OpenDeal({
 }) {
   const source = useFollowUpSource();
   const canSeeDocuments = useCanSeeDocuments();
+  const hasProposals = useCurrentUser().data?.proposals_enabled;
+  const hasTemplates = useHasContractTemplates();
   const propertyRef = useRef<HTMLHeadingElement>(null);
   const partiesRef = useRef<HTMLHeadingElement>(null);
   const propertySheet = useSheet(propertyRef);
@@ -215,6 +221,7 @@ function OpenDeal({
   }
 
   const sections = {
+    proposals: { id: "propostas", title: "Propostas" },
     missing: { id: "falta-para-fechar", title: "Falta para fechar" },
     followUps: { id: "proxima-acao", title: "Próxima ação" },
     timeline: { id: "historico", title: "Comentários e histórico" },
@@ -222,6 +229,7 @@ function OpenDeal({
     parties: { id: "participantes", title: "Participantes" },
     checklist: { id: "checklist", title: "Checklist" },
     files: { id: "arquivos", title: "Arquivos" },
+    templates: { id: "contratos", title: "Contratos e autorizações" },
     description: { id: "descricao", title: "Descrição" },
     people: { id: "responsaveis", title: "Responsáveis e data" },
     leads: { id: "interesse", title: "Dados do interesse" },
@@ -229,7 +237,11 @@ function OpenDeal({
     removal: { id: "remover", title: "Remoção do negócio" },
   };
   const shown = Object.entries(sections).filter(
-    ([name]) => (name !== "missing" || missing) && (name !== "files" || canSeeDocuments),
+    ([name]) =>
+      (name !== "missing" || missing) &&
+      (name !== "files" || canSeeDocuments) &&
+      (name !== "templates" || hasTemplates) &&
+      (name !== "proposals" || hasProposals),
   );
 
   return (
@@ -258,6 +270,11 @@ function OpenDeal({
       <RecordRows placesButton>
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
           <div className="min-w-0 space-y-6">
+            {hasProposals && (
+              <OpenBlocks>
+                <ProposalsSection {...sections.proposals} deal={deal} />
+              </OpenBlocks>
+            )}
             {missing && (
               <MissingSection
                 {...sections.missing}
@@ -292,6 +309,7 @@ function OpenDeal({
               <PartiesSection {...sections.parties} deal={deal} adding={newParty} headingRef={partiesRef} />
               <ChecklistSection {...sections.checklist} dealId={id} />
               <FilesSection {...sections.files} deal={deal} />
+              {hasTemplates && <TemplatesSection {...sections.templates} deal={deal} />}
             </RowGroup>
             <RowGroup>
               <DescriptionSection

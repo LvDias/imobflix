@@ -283,7 +283,8 @@ function AskForm({
   const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
   const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
   const erasesRentalFiles = preview.erased_rental_files.length > 0;
-  const hasProperties = hasAuthorizations || erasesRentalFiles || keepsFiles || preview.properties.length > 0;
+  const leavesUnits = preview.leaving_units.length > 0;
+  const hasProperties = hasAuthorizations || erasesRentalFiles || leavesUnits || keepsFiles || preview.properties.length > 0;
   const { seesOnlySome } = usePropertyAccess();
   const described = item
     ? [`${id}-effect`]
@@ -291,6 +292,7 @@ function AskForm({
         `${id}-erased`,
         ...(hasAuthorizations ? [`${id}-erased-properties-authorizations`] : []),
         ...(erasesRentalFiles ? [`${id}-erased-properties-rentals`] : []),
+        ...(leavesUnits ? [`${id}-erased-properties-units`] : []),
         ...(keepsFiles ? [`${id}-erased-properties-files`] : []),
         ...(seesOnlySome ? [`${id}-others`] : []),
         ...(hasProperties ? [`${id}-today`] : []),

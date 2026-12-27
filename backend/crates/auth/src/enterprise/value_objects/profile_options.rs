@@ -76,6 +76,37 @@ optional_enum!(CreciStatus {
     Cancelled => "cancelled",
 });
 
+chosen_enum!(CreciCheckDecision {
+    Approved => "approved",
+    Refused => "refused",
+    Suspended => "suspended",
+});
+
+chosen_enum!(CreciCheckReason {
+    CardUnreadable => "card_unreadable",
+    RegistrationDiffers => "registration_differs",
+    NameDiffers => "name_differs",
+    NotFound => "not_found",
+    NotActive => "not_active",
+    Reported => "reported",
+    Other => "other",
+});
+
+chosen_enum!(CreciCheckSource {
+    Search => "council_search",
+    Certificate => "council_certificate",
+    Contact => "council_contact",
+});
+
+chosen_enum!(CreciCheckEventKind {
+    Asked => "asked",
+    CardOpened => "card_opened",
+    CardShown => "card_shown",
+    Approved => "approved",
+    Refused => "refused",
+    Suspended => "suspended",
+});
+
 optional_enum!(AccountType {
     Checking => "checking",
     Savings => "savings",

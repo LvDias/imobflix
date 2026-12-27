@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::{Encryption, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
@@ -5,10 +7,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::membership;
+use super::postgres_deal_repository::PropertyLock;
 use super::scope::{sees_contact, sees_deal};
-use super::{activities, contacts, deals, leads, places, stages};
+use super::{activities, contacts, deals, leads, places, site_lead_notices, stages};
 use crate::application::repositories::traits::{
-    Arrival, ContactConsent, SiteLead, SiteLeadRepository,
+    Arrival, ContactConsent, LinkCopied, SiteLead, SiteLeadRepository,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, HistoryChange};
@@ -17,11 +20,16 @@ use crate::enterprise::value_objects::{LeadIntent, Placement, StageKind, WhatsAp
 pub struct PostgresSiteLeadRepository {
     pool: PgPool,
     encryption: Encryption,
+    property_lock: Arc<dyn PropertyLock>,
 }
 
 impl PostgresSiteLeadRepository {
-    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
-        Self { pool, encryption }
+    pub fn new(pool: PgPool, encryption: Encryption, property_lock: Arc<dyn PropertyLock>) -> Self {
+        Self {
+            pool,
+            encryption,
+            property_lock,
+        }
     }
 }
 
@@ -142,6 +150,7 @@ pub(super) async fn consents(
 async fn insert_card(
     conn: &mut PgConnection,
     encryption: &Encryption,
+    property_lock: &dyn PropertyLock,
     arrival: &Arrival,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
@@ -161,6 +170,11 @@ async fn insert_card(
     let scope = Scope::everything_in(workspace_id);
     let position = places::choose(conn, scope, stage_id, deal.id(), Placement::First).await?;
     deals::insert(conn, scope, &deal.at(position), None, now).await?;
+    if let Some(LinkCopied::Property(copied)) = card.linked {
+        property_lock
+            .hold(conn, workspace_id, copied.id, copied.version)
+            .await?;
+    }
     if *possible_duplicate {
         sqlx::query(
             "UPDATE customers.deals SET possible_duplicate = true WHERE workspace_id = $1 AND id = $2",
@@ -211,7 +225,8 @@ impl SiteLeadRepository for PostgresSiteLeadRepository {
             .ok_or_else(|| UseCaseError::Internal("workspace without its first stage".into()))?;
         let arrival = sent.arrive(stage_id, &same_whatsapp, open_deal)?;
         let now = clock::now();
-        insert_card(&mut tx, &self.encryption, &arrival, now).await?;
+        let property_lock = self.property_lock.as_ref();
+        insert_card(&mut tx, &self.encryption, property_lock, &arrival, now).await?;
         let lead = arrival.lead();
         leads::insert(&mut tx, lead).await?;
         sqlx::query(
@@ -240,6 +255,9 @@ impl SiteLeadRepository for PostgresSiteLeadRepository {
             },
         };
         activities::insert(&mut tx, &Activity::new(workspace_id, entry, now)?).await?;
+        if submission.is_broker_site {
+            site_lead_notices::mark(&mut tx, workspace_id, now).await?;
+        }
         for event in arrival.events(&sent.owner)? {
             outbox::publish(&mut tx, &event).await?;
         }

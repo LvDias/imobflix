@@ -30,15 +30,9 @@ struct PublicState {
 pub fn router(context: &CustomersContext) -> Router {
     let pool = &context.pool;
     let forms = Arc::new(PostgresLeadFormRepository::new(pool.clone()));
-    let leads = PostgresSiteLeadRepository::new(pool.clone(), context.encryption.clone());
     let state = PublicState {
         open: Arc::new(OpenLeadFormUseCase::new(forms, context.members.clone())),
-        receive: Arc::new(ReceiveSiteLeadUseCase::new(
-            Arc::new(leads),
-            context.members.clone(),
-            context.limits.clone(),
-            context.site_form_limits,
-        )),
+        receive: Arc::new(receive_site_lead_use_case(context)),
     };
     Router::new()
         .route(
@@ -47,6 +41,22 @@ pub fn router(context: &CustomersContext) -> Router {
         )
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state)
+}
+
+/// The same one for the form in the site of the broker and for the one in the site that we host.
+pub fn receive_site_lead_use_case(context: &CustomersContext) -> ReceiveSiteLeadUseCase {
+    let leads = PostgresSiteLeadRepository::new(
+        context.pool.clone(),
+        context.encryption.clone(),
+        context.property_lock.clone(),
+    );
+    ReceiveSiteLeadUseCase::new(
+        Arc::new(leads),
+        context.members.clone(),
+        context.property_directory.clone(),
+        context.limits.clone(),
+        context.site_form_limits,
+    )
 }
 
 impl PublicState {

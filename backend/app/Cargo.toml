@@ -19,6 +19,7 @@ customers.workspace = true
 dashboards.workspace = true
 finance.workspace = true
 properties.workspace = true
+sites.workspace = true
 async-trait.workspace = true
 aws-lc-rs.workspace = true
 axum.workspace = true

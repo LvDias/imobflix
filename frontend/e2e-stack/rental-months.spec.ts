@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { openAll } from "../e2e/record-rows";
+import { createBook, dialog } from "./finance";
 import { call, expect, get, heading, newPhone, region, send, signUpOwner, test, type Schemas } from "./test";
 
 type Detail = Schemas["PropertyRentalMonthDetailDto"];
@@ -105,8 +106,8 @@ test("the control is turned on, and a month is received in parts, transferred, r
       await expect(form.getByLabel("Valor", { exact: true })).toHaveValue("2.250,00");
     });
     await expect(sheet).toBeHidden();
-    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "A taxa do mês, R$ 250,00, ficou com você" });
-    await notice.getByRole("button", { name: "Fechar" }).click();
+    // The fee goes to its review in Financeiro, so nothing asks to enter it by hand.
+    await expect(page.locator("[data-content]").filter({ hasText: "Repasse registrado." })).toHaveText("Repasse registrado.");
     await expect(row).not.toContainText("A repassar");
     await expect(month.getByText(new RegExp(`^Repassado para ${owner.name} · R\\$ 2\\.250,00`))).toBeVisible();
     expect(await detail()).toMatchObject({ transferred_cents: 225_000, to_transfer_cents: 0 });
@@ -245,7 +246,9 @@ test("from the notices of Início, the late rents are received, the brokerage an
   page,
   context,
 }) => {
+  test.setTimeout(240_000);
   await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
   const month = monthOf(-1);
   const name = monthName(-1);
   const brokerage_cents = 100_000;
@@ -328,11 +331,44 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await save(/^Registrar repasse/, "Registrar repasse", "Salvar repasse", (sheet) =>
       expect(amount(sheet)).toHaveValue("1.250,00"),
     );
-    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "A taxa do mês, R$ 250,00, ficou com você" });
-    await notice.getByRole("button", { name: "Fechar" }).click();
+    // The fee goes to its review in Financeiro, so nothing asks to enter it by hand.
+    await expect(page.locator("[data-content]").filter({ hasText: "Repasse registrado." })).toHaveText("Repasse registrado.");
     await expect(row).not.toContainText("A repassar");
     expect(await detail(mine)).toMatchObject({ deducted_cents: 100_000, transferred_cents: 125_000, to_transfer_cents: 0 });
     expect(await get(context, `${mine.path}/month-control`)).toMatchObject({ brokerage_missing_cents: 0 });
+  });
+
+  await test.step("the fee waits in Financeiro, and enters the book once, when it is confirmed", async () => {
+    const waiting = async () =>
+      (await get<Schemas["RentalFeeDto"][]>(context, "/finance/rental-fees?view=to_review")).map(({ kind, amount }) => `${kind} ${amount}`).sort();
+    const entries = () => get<Schemas["EntryDto"][]>(context, `/finance/books/${company.id}/entries?year=${month.slice(0, 4)}`);
+    // By the queue of the events. The brokerage was recorded after the fee: with both there, no other is on its way.
+    await expect.poll(waiting, { timeout: 30_000 }).toEqual(["administration 25000", "brokerage 100000"]);
+    expect(await entries()).toEqual([]);
+
+    await page.goto("/financeiro");
+    await page.getByRole("button", { name: "Mais em Financeiro" }).click();
+    await dialog(page, "Mais em Financeiro").getByRole("link", { name: /^Taxas de aluguel/ }).click();
+    await expect(heading(page, "Taxas de aluguel")).toBeVisible();
+    const confirm = page.getByRole("button", { name: new RegExp(`^Confirmar: Taxa de administração, ${mine.code} `) });
+    await expect(confirm).toHaveCount(1);
+    await confirm.click();
+    const form = dialog(page, "Confirmar taxa");
+    await expect(form.getByText(/^R\$\s250,00$/)).toBeVisible();
+    await expect(form.getByLabel("Data", { exact: true })).toHaveValue(`${month}-10`);
+    await form.getByLabel("Categoria", { exact: true }).selectOption(company.category("Outras receitas"));
+    await form.getByRole("button", { name: "Confirmar taxa" }).click();
+    await expect(page.getByText("Taxa confirmada.")).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+
+    const description = `Taxa de administração, ${mine.code}, ${name.toLowerCase()}`;
+    expect(await entries()).toMatchObject([
+      { amount: 25_000, date: `${month}-10`, description, group: "income", origin: "rental_fee", status: "settled" },
+    ]);
+    expect(await waiting()).toEqual(["brokerage 100000"]);
+    await page.getByLabel("Mostrar", { exact: true }).selectOption({ label: "Confirmadas" });
+    await page.getByRole("link", { name: /^Ver lançamentos: Taxa de administração/ }).click();
+    await expect(page.getByRole("row").filter({ hasText: description })).toContainText("250,00");
   });
 
   await test.step("of the rent paid to the owner, the brokerage and the fee are recorded apart", async () => {

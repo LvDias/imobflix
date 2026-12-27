@@ -19,15 +19,16 @@ IMPORT FOREIGN SCHEMA audit FROM SERVER was INTO was_audit;
 IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers;
 IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance;
 IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel;
--- The chat, the dashboards and the properties, only when both versions have them. The generated columns are computed here again.
+-- The chat, the dashboards, the properties and the sites, only when both versions have them. The generated columns are computed here again.
 CREATE SCHEMA was_assistant;
 CREATE SCHEMA was_dashboards;
 CREATE SCHEMA was_properties;
+CREATE SCHEMA was_sites;
 CREATE FOREIGN TABLE was_kernel.schemas (nspname name) SERVER was OPTIONS (schema_name 'pg_catalog', table_name 'pg_namespace');
 DO $$ DECLARE
     module text;
 BEGIN
-    FOREACH module IN ARRAY ARRAY['assistant', 'dashboards', 'properties'] LOOP
+    FOREACH module IN ARRAY ARRAY['assistant', 'dashboards', 'properties', 'sites'] LOOP
         IF to_regnamespace(module) IS NOT NULL AND EXISTS (SELECT 1 FROM was_kernel.schemas s WHERE s.nspname = module) THEN
             EXECUTE format('IMPORT FOREIGN SCHEMA %I FROM SERVER was INTO %I OPTIONS (import_generated ''false'')', module, 'was_' || module);
         END IF;
@@ -46,6 +47,22 @@ DO $$ BEGIN
         AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'suspended_at') THEN
         IF EXISTS (SELECT 1 FROM was_auth.workspaces WHERE suspended_at IS NOT NULL) THEN
             RAISE EXCEPTION 'an account is suspended: restore a version that has auth.workspaces.suspended_at';
+        END IF;
+    END IF;
+    -- What our team took off the air would come back when the site is on that version again.
+    IF to_regclass('auth.creci_checks') IS NULL AND to_regclass('was_auth.creci_checks') IS NOT NULL THEN
+        -- Also who changed one of the checked data since the approval, which no column says.
+        IF EXISTS (SELECT 1 FROM was_auth.creci_checks c LEFT JOIN was_auth.broker_profiles p ON p.user_id = c.user_id
+                    WHERE c.barred_at IS NOT NULL OR (c.decision = 'approved' AND
+                          (c.full_name, c.professional_name, c.document_type, c.document, c.creci_number, c.creci_state, c.creci_type)
+                          IS DISTINCT FROM (p.full_name, p.professional_name, p.document_type, p.document, p.creci_number, p.creci_state, p.creci_type))) THEN
+            RAISE EXCEPTION 'a CRECI is barred: restore a version that has auth.creci_checks';
+        END IF;
+    END IF;
+    -- The other way around: what this script copies would erase them, and nobody would know who was barred.
+    IF to_regclass('auth.creci_checks') IS NOT NULL AND to_regclass('was_auth.creci_checks') IS NULL THEN
+        IF EXISTS (SELECT 1 FROM auth.creci_checks) THEN
+            RAISE EXCEPTION 'the backup has CRECI checks and the current database has no place for them';
         END IF;
     END IF;
     IF to_regclass('properties.rental_months') IS NULL AND to_regclass('was_properties.rental_months') IS NOT NULL THEN
@@ -93,6 +110,20 @@ DO $$ BEGIN
     IF to_regclass('customers.broker_requests') IS NULL AND to_regclass('was_customers.broker_requests') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_customers.broker_requests WHERE kind = 'erasure') THEN
             RAISE EXCEPTION 'who left passed on a request to erase a customer: restore a version that has customers.broker_requests';
+        END IF;
+    END IF;
+END $$;
+-- Somebody else could choose an address that is already on cards and in links, also one of an account that was erased.
+DO $$ DECLARE
+    has_address boolean;
+BEGIN
+    IF to_regnamespace('sites') IS NULL AND EXISTS (SELECT 1 FROM was_kernel.schemas WHERE nspname = 'sites') THEN
+        IMPORT FOREIGN SCHEMA sites FROM SERVER was INTO was_sites;
+        IF to_regclass('was_sites.addresses') IS NOT NULL THEN
+            EXECUTE 'SELECT EXISTS (SELECT 1 FROM was_sites.addresses) OR EXISTS (SELECT 1 FROM was_sites.retired_addresses)' INTO has_address;
+            IF has_address THEN
+                RAISE EXCEPTION 'a broker has the address of a site: restore a version that has sites.addresses';
+            END IF;
         END IF;
     END IF;
 END $$;
@@ -289,6 +320,12 @@ SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id
     ON CONFLICT DO NOTHING;
 -- The addresses that still hear about a copy of the data.
 CALL pg_temp.replace_rows('auth.previous_emails', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+-- Who is in our team, who looked at each case and card and what was decided: nobody comes back to the team, and nobody leaves a suspension.
+CALL pg_temp.replace_rows('auth.platform_members', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.platform_entries', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_checks', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_check_events', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_case_views', 'w.user_id IS NULL OR EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 
 -- Nothing opened by a link, a code or a session of the backup works again.
 DELETE FROM auth.password_recoveries;
@@ -390,7 +427,7 @@ UPDATE customers.deals t SET stage_id = w.stage_id, position = w.place
   FROM (SELECT d.id, d.stage_id, (SELECT max(position) FROM customers.deals) + row_number() OVER (ORDER BY d.id) AS place
           FROM was_customers.deals d JOIN customers.stages s ON s.id = d.stage_id WHERE d.transferred_at IS NOT NULL) w
  WHERE w.id = t.id;
-CALL pg_temp.keep_empty('customers.deals', '{description,contract_url,external_reference}');
+CALL pg_temp.keep_empty('customers.deals', '{description,contract_url,external_reference,unit_id}');
 DELETE FROM customers.deal_parties t USING customers.contacts c
  WHERE c.id = t.contact_id AND c.deleted_at IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM was_customers.deal_parties w WHERE w.deal_id = t.deal_id AND w.contact_id = t.contact_id);
@@ -401,7 +438,13 @@ SELECT w.* FROM was_customers.deal_assignees w
 CALL pg_temp.copy_rows('customers.contact_documents', '{workspace_id,contact_id,deal_id}', 'w.deleted_at IS NOT NULL');
 CALL pg_temp.copy_rows('customers.leads', '{workspace_id,contact_id,deal_id}',
     'w.deleted_at IS NOT NULL OR w.contact_id IN (SELECT id FROM was_customers.contacts WHERE anonymized_at IS NOT NULL)');
-CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id,action_id,action_user_id}', 'w.body IS NULL OR w.deleted_at IS NOT NULL');
+CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id,action_id,action_user_id}',
+    $$(w.body IS NULL OR w.deleted_at IS NOT NULL) AND w.kind <> 'proposal'$$);
+-- Of a proposal, only the removal and the emptied text. The rest stays as in the backup: a state and an amount of
+-- different days would make a proposal that never existed.
+UPDATE customers.activities t SET body = CASE WHEN w.body IS NULL THEN NULL ELSE t.body END, deleted_at = w.deleted_at
+  FROM was_customers.activities w
+ WHERE w.id = t.id AND w.kind = 'proposal' AND (w.body IS NULL OR w.deleted_at IS NOT NULL);
 -- What holds a deal at a departure. A version from before this table has no place for it.
 DO $$ BEGIN
     IF to_regclass('customers.hold_facts') IS NOT NULL THEN
@@ -632,6 +675,8 @@ CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id I
 -- Every call, also of an account that was lost: the general ceiling adds them all.
 CALL pg_temp.replace_rows('assistant.model_calls');
 CALL pg_temp.replace_rows('assistant.spend_warnings');
+-- The same for the broker's own templates of contracts: a removed one, whose text was erased, stays removed.
+CALL pg_temp.replace_rows('customers.contract_templates', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
 -- The same for what each person arranged for themselves.
 CALL pg_temp.replace_rows('dashboards.dashboards', 'w.member_id IN (SELECT id FROM auth.members)');
 
@@ -647,6 +692,7 @@ CREATE TEMP TABLE sale_only_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rental_parties (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_developments (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE lost_units (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_paid_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE receiverless_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE guessed_transfers (id uuid) ON COMMIT DROP;
@@ -660,6 +706,8 @@ WITH RECURSIVE undone AS (
     SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL)
 SELECT * FROM undone;
 -- Developments: all of them as they are now, so that no old price is in force again. They have nobody's personal data.
+-- The units and the reservations too: a customer anonymized after the backup is in none of them. The deals that the
+-- backup does not have leave their reservations, which ask for an answer.
 DO $$ BEGIN
     IF to_regclass('was_properties.developments') IS NULL THEN
         RETURN;
@@ -669,6 +717,14 @@ DO $$ BEGIN
         RETURN;
     END IF;
     DELETE FROM properties.photos WHERE development_id IS NOT NULL OR floor_plan_id IS NOT NULL;
+    IF to_regclass('properties.units') IS NOT NULL THEN
+        DELETE FROM properties.unit_history;
+        DELETE FROM properties.unit_reservations;
+        DELETE FROM properties.units;
+    END IF;
+    IF to_regclass('properties.development_files') IS NOT NULL THEN
+        DELETE FROM properties.development_files;
+    END IF;
     DELETE FROM properties.development_history;
     DELETE FROM properties.price_lists;
     DELETE FROM properties.floor_plans;
@@ -679,7 +735,17 @@ DO $$ BEGIN
     CALL pg_temp.replace_rows('properties.price_lists', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.price_list_prices', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.price_list_changes', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    CALL pg_temp.replace_rows('properties.development_files', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.development_history', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    IF to_regclass('properties.units') IS NOT NULL THEN
+        CALL pg_temp.replace_rows('properties.units', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+        CALL pg_temp.replace_rows('properties.unit_reservations', 'EXISTS (SELECT 1 FROM properties.units u WHERE u.id = w.unit_id)');
+        CALL pg_temp.replace_rows('properties.unit_history', 'EXISTS (SELECT 1 FROM properties.units u WHERE u.id = w.unit_id)');
+        UPDATE properties.unit_reservations r SET deal_id = NULL
+         WHERE deal_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = r.deal_id);
+    ELSIF to_regclass('was_properties.units') IS NOT NULL THEN
+        INSERT INTO lost_units SELECT w.id FROM was_properties.units w;
+    END IF;
     INSERT INTO lost_developments
     SELECT w.id FROM was_properties.developments w WHERE NOT EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.id);
     UPDATE properties.developments SET photos_version = photos_version + 1;
@@ -951,9 +1017,43 @@ BEGIN
              WHERE p.status = 'rented' AND p.id IN (SELECT property_id FROM backup_rented)
                AND NOT EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
         END IF;
+        -- What is on the site is what is on it now: nothing taken off comes back. What it shows of a property follows the
+        -- property, and one whose district, city or state is not the one checked is to be checked again.
+        IF to_regclass('properties.site_listings') IS NOT NULL THEN
+            CALL pg_temp.replace_rows('properties.site_listings', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id
+                AND p.deleted_at IS NULL AND p.anonymized_at IS NULL)');
+            CALL pg_temp.replace_rows('properties.site_listing_photos', 'EXISTS (SELECT 1 FROM properties.site_listings l WHERE l.property_id = w.property_id)
+                AND EXISTS (SELECT 1 FROM properties.photos f WHERE f.id = w.photo_id)');
+            UPDATE properties.site_listings l
+               SET (code_number, category, sale_price_cents, accepts_financing, accepts_exchange, rent_cents, guarantees,
+                    available_from, condominium_fee_cents, property_tax_cents, property_tax_period, private_area, total_area,
+                    bedrooms, suites, bathrooms, parking_spaces, rooms, floors, built_in, furnished, private_bathroom,
+                    state, city, district, is_checked, version, changed_at)
+                 = (p.code_number, p.category, p.sale_price_cents, p.accepts_financing, p.accepts_exchange, p.rent_cents, p.guarantees,
+                    p.available_from, p.condominium_fee_cents, p.property_tax_cents, p.property_tax_period, p.private_area, p.total_area,
+                    p.bedrooms, p.suites, p.bathrooms, p.parking_spaces, p.rooms, p.floors, p.built_in, p.furnished, p.private_bathroom,
+                    p.state, p.city, p.district, l.is_checked AND (l.state, l.city, l.district) = (p.state, p.city, p.district), l.version + 1, now())
+              FROM properties.properties p WHERE p.id = l.property_id;
+        END IF;
         INSERT INTO properties.code_counters AS t (workspace_id, last_number)
         SELECT w.workspace_id, w.last_number FROM was_properties.code_counters w JOIN auth.workspaces a ON a.id = w.workspace_id
             ON CONFLICT (workspace_id) DO UPDATE SET last_number = greatest(t.last_number, excluded.last_number);
+    END IF;
+END $$;
+-- Sites: all of them as they are now, so that none turned off is on again. An address is never free again: the ones kept
+-- as a hash are of accounts that were erased, on either side.
+CREATE TEMP TABLE lost_sites (id uuid) ON COMMIT DROP;
+DO $$ BEGIN
+    IF to_regclass('sites.sites') IS NULL THEN
+        RETURN;
+    END IF;
+    DELETE FROM sites.addresses;
+    CALL pg_temp.replace_rows('sites.sites', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('sites.addresses', 'w.site_id IN (SELECT id FROM sites.sites)');
+    CALL pg_temp.replace_rows('sites.retired_addresses', 'true', true);
+    CALL pg_temp.replace_rows('sites.templates', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    IF to_regclass('was_sites.sites') IS NOT NULL THEN
+        INSERT INTO lost_sites SELECT id FROM was_sites.sites w WHERE w.id NOT IN (SELECT id FROM sites.sites);
     END IF;
 END $$;
 -- The packages, whole, also of a property that the backup does not have.
@@ -1047,6 +1147,21 @@ END $$;
 INSERT INTO audit.records
 SELECT w.* FROM was_audit.records w JOIN auth.workspaces a ON a.id = w.workspace_id ON CONFLICT DO NOTHING;
 CALL pg_temp.copy_rows('kernel.outbox', '{workspace_id,event_type,payload}');
+-- The months of the rentals are the ones of today and the finance is the one of the backup, so every review is looked at
+-- again: one that is not there waits for a person, and a confirmed one with another amount becomes a pending issue. A
+-- version without the reviews leaves them in the queue.
+DO $$ BEGIN
+    IF to_regclass('was_finance.rental_fees') IS NULL THEN
+        RETURN;
+    END IF;
+    INSERT INTO kernel.outbox (id, workspace_id, event_type, payload, occurred_at)
+    SELECT gen_random_uuid(), again.workspace_id, 'rental.fee_recorded', again.payload, now()
+      FROM (SELECT workspace_id, jsonb_build_object('record_id', record_id, 'rental_id', rental_id, 'property_id', property_id) AS payload
+              FROM was_finance.rental_fees
+             UNION
+            SELECT workspace_id, payload FROM was_kernel.outbox WHERE event_type = 'rental.fee_recorded' AND processed_at IS NULL) again
+      JOIN auth.workspaces a ON a.id = again.workspace_id;
+END $$;
 DELETE FROM auth.notices t WHERE NOT EXISTS (SELECT 1 FROM was_auth.notices w WHERE w.id = t.id);
 CALL pg_temp.copy_rows('finance.charge_emails', '{workspace_id,user_id,day}');
 INSERT INTO finance.charge_emails
@@ -1149,11 +1264,15 @@ SELECT 'property only for sale with a rental in force', id FROM sale_only_rental
 UNION ALL
 SELECT 'development that was lost', id FROM lost_developments
 UNION ALL
+SELECT 'unit of a development that was lost', id FROM lost_units
+UNION ALL
 SELECT 'property that arrived in an individual account and has nowhere to come from', property_id FROM properties_again WHERE comes_from = 'nowhere'
 UNION ALL
 SELECT 'file of a property that arrives again, to put back', id FROM property_files_again
 UNION ALL
-SELECT 'property of a broker who left, registered after the backup and not copied', id FROM uncopied_properties;
+SELECT 'property of a broker who left, registered after the backup and not copied', id FROM uncopied_properties
+UNION ALL
+SELECT 'site that was lost, whose addresses are to be reserved', id FROM lost_sites;
 
 -- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
 -- who brought the customer. No name, document or reason: this list is read on the screen of the server.
@@ -1177,7 +1296,7 @@ SELECT CASE WHEN w.to_member_id IS NULL THEN 'customer to the agency' ELSE 'cust
   FROM was_customers.ownership_requests w WHERE w.id NOT IN (SELECT id FROM kept_requests)
  ORDER BY account, customer, asked_at, request;
 
-DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_dashboards, was_properties CASCADE;
+DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_dashboards, was_properties, was_sites CASCADE;
 DROP SERVER was CASCADE;
 DROP EXTENSION postgres_fdw;
 COMMIT;

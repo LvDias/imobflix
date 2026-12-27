@@ -4,11 +4,57 @@ use shared_kernel::{Actor, Channel, UseCaseError, clock};
 use uuid::Uuid;
 
 use super::open::OpenForm;
-use crate::application::ports::{Limits, MemberDirectory, SiteFormLimits};
+use crate::application::ports::{
+    Limits, MemberDirectory, PropertyDirectory, RegisteredProperty, SiteFormLimits,
+};
 use crate::application::repositories::traits::{SiteLead, SiteLeadRepository, SiteSubmission};
 use crate::enterprise::entities::{Contact, ContactData, Lead, LeadData, Utm};
-use crate::enterprise::value_objects::text::SHORT;
+use crate::enterprise::value_objects::text::{SHORT, TITLE};
 use crate::enterprise::value_objects::{Email, LeadSource, LegalBasis, WhatsApp};
+
+/// How many times the property is read again when it changes while the lead is being stored.
+const LINK_ATTEMPTS: usize = 3;
+
+/// The property of the page of the site that we host. Found by the server, never written by the visitor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiteInterest {
+    pub code_number: i32,
+    /// `None`: it is not on the site any more.
+    pub property: Option<ShownProperty>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownProperty {
+    pub id: Uuid,
+    /// The one that the visitor read.
+    pub title: String,
+    pub is_to_rent: bool,
+}
+
+impl SiteInterest {
+    fn text(&self) -> String {
+        let code = format!("IM-{:04}", self.code_number);
+        let Some(property) = &self.property else {
+            return format!("{code} (o anúncio já tinha mudado)");
+        };
+        let purpose = match property.is_to_rent {
+            true => " (para alugar)",
+            false => " (para comprar)",
+        };
+        let named: String = format!("{code} · {}", property.title)
+            .chars()
+            .take(TITLE - purpose.chars().count())
+            .collect();
+        format!("{named}{purpose}")
+    }
+
+    /// The deals of today are only of sale. Who wants to rent enters without the link, which would bring the price
+    /// of the sale.
+    fn to_link(&self) -> Option<Uuid> {
+        let property = self.property.as_ref()?;
+        (!property.is_to_rent).then_some(property.id)
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct SiteLeadFields {
@@ -18,6 +64,8 @@ pub struct SiteLeadFields {
     pub email: Option<String>,
     pub message: Option<String>,
     pub property_of_interest: Option<String>,
+    /// Takes the place of `property_of_interest`.
+    pub interest: Option<SiteInterest>,
     pub down_payment_cents: Option<i64>,
     pub desired_installment_cents: Option<i64>,
     pub campaign: Option<String>,
@@ -37,6 +85,7 @@ pub struct ReceiveSiteLeadRequest {
 pub struct ReceiveSiteLeadUseCase {
     site_lead_repository: Arc<dyn SiteLeadRepository>,
     members: Arc<dyn MemberDirectory>,
+    properties: Arc<dyn PropertyDirectory>,
     limits: Arc<dyn Limits>,
     site_form_limits: SiteFormLimits,
 }
@@ -45,12 +94,14 @@ impl ReceiveSiteLeadUseCase {
     pub fn new(
         site_lead_repository: Arc<dyn SiteLeadRepository>,
         members: Arc<dyn MemberDirectory>,
+        properties: Arc<dyn PropertyDirectory>,
         limits: Arc<dyn Limits>,
         site_form_limits: SiteFormLimits,
     ) -> Self {
         Self {
             site_lead_repository,
             members,
+            properties,
             limits,
             site_form_limits,
         }
@@ -58,7 +109,12 @@ impl ReceiveSiteLeadUseCase {
 
     pub async fn handle(&self, request: ReceiveSiteLeadRequest) -> Result<(), UseCaseError> {
         let ReceiveSiteLeadRequest {
-            open: OpenForm { form, site },
+            open:
+                OpenForm {
+                    form,
+                    site,
+                    is_broker_site,
+                },
             client,
             fields,
         } = request;
@@ -108,7 +164,10 @@ impl ReceiveSiteLeadUseCase {
                     term: clipped(fields.utm.term),
                     content: clipped(fields.utm.content),
                 },
-                property_of_interest: fields.property_of_interest,
+                property_of_interest: match &fields.interest {
+                    Some(interest) => Some(interest.text()),
+                    None => fields.property_of_interest,
+                },
                 down_payment_cents: fields.down_payment_cents,
                 desired_installment_cents: fields.desired_installment_cents,
                 message: fields.message,
@@ -137,21 +196,47 @@ impl ReceiveSiteLeadUseCase {
             .ok_or_else(|| UseCaseError::Internal("workspace without an owner".into()))?;
         let is_in_agency = owner.is_in_agency;
         let owner = Actor::new(owner.user_id, workspace_id, Vec::new(), Channel::System);
-        self.site_lead_repository
-            .receive(&SiteLead {
-                owner,
-                is_in_agency,
-                contact,
-                lead,
-                submission: SiteSubmission {
-                    id: submission_id,
-                    form_id: form.id(),
-                    form_name: form.data().name.clone(),
-                    consent_version,
-                    page_url,
-                },
-            })
-            .await
+        let property_id = fields.interest.and_then(|interest| interest.to_link());
+        let mut sent = SiteLead {
+            owner,
+            is_in_agency,
+            contact,
+            lead,
+            property: None,
+            submission: SiteSubmission {
+                id: submission_id,
+                form_id: form.id(),
+                form_name: form.data().name.clone(),
+                is_broker_site,
+                consent_version,
+                page_url,
+            },
+        };
+        for _ in 0..LINK_ATTEMPTS {
+            sent.property = self.property_to_link(&sent.owner, property_id).await?;
+            match self.site_lead_repository.receive(&sent).await {
+                Err(UseCaseError::Conflict(_)) if sent.property.is_some() => {}
+                received => return received,
+            }
+        }
+        sent.property = None;
+        self.site_lead_repository.receive(&sent).await
+    }
+
+    /// Never refuses: without the property the person enters all the same.
+    async fn property_to_link(
+        &self,
+        owner: &Actor,
+        id: Option<Uuid>,
+    ) -> Result<Option<RegisteredProperty>, UseCaseError> {
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        let found = self.properties.find(owner, id).await?;
+        Ok(found.filter(|property| {
+            let is_gone = property.is_removed || property.is_anonymized || property.is_leaving;
+            property.is_for_sale && !is_gone
+        }))
     }
 
     async fn admit(
@@ -196,12 +281,14 @@ fn clipped(value: Option<String>) -> Option<String> {
 mod tests {
     use super::*;
     use crate::application::ports::Member;
-    use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
+    use crate::application::ports::fakes::{
+        InMemoryLimits, InMemoryMemberDirectory, InMemoryPropertyDirectory,
+    };
     use crate::application::repositories::fakes::InMemorySiteLeadRepository;
-    use crate::application::repositories::traits::Arrival;
-    use crate::enterprise::entities::{LeadForm, LeadFormData};
+    use crate::application::repositories::traits::{Arrival, LinkCopied, PropertyCopied};
+    use crate::enterprise::entities::{LeadForm, LeadFormData, Property};
     use crate::enterprise::value_objects::{LeadIntent, PartyRole, SiteAddress};
-    use crate::test_support::{lead_form_data, member};
+    use crate::test_support::{lead_form_data, member, registered_property};
 
     struct Setup {
         form: LeadForm,
@@ -211,7 +298,16 @@ mod tests {
     }
 
     fn setup(intent: LeadIntent, repository: InMemorySiteLeadRepository) -> Setup {
-        let workspace_id = Uuid::now_v7();
+        let properties = InMemoryPropertyDirectory::default();
+        setup_with(Uuid::now_v7(), intent, repository, properties)
+    }
+
+    fn setup_with(
+        workspace_id: Uuid,
+        intent: LeadIntent,
+        repository: InMemorySiteLeadRepository,
+        properties: InMemoryPropertyDirectory,
+    ) -> Setup {
         let data = LeadFormData {
             intent,
             ..lead_form_data()
@@ -230,6 +326,7 @@ mod tests {
             use_case: ReceiveSiteLeadUseCase::new(
                 repository.clone(),
                 Arc::new(members),
+                Arc::new(properties),
                 Arc::new(InMemoryLimits::default()),
                 SiteFormLimits::default(),
             ),
@@ -242,6 +339,7 @@ mod tests {
             let open = OpenForm {
                 form: self.form.clone(),
                 site: SiteAddress::parse("https://www.exemplo.com.br").unwrap(),
+                is_broker_site: false,
             };
             let request = ReceiveSiteLeadRequest {
                 open,
@@ -375,6 +473,162 @@ mod tests {
             panic!("expected a new card");
         };
         assert!(card.contact.is_some() && possible_duplicate);
+    }
+
+    fn interested_in(property: &RegisteredProperty, is_to_rent: bool) -> SiteLeadFields {
+        SiteLeadFields {
+            interest: Some(SiteInterest {
+                code_number: 1,
+                property: Some(ShownProperty {
+                    id: property.id,
+                    title: "Apartamento no Setor Bueno".into(),
+                    is_to_rent,
+                }),
+            }),
+            ..fields()
+        }
+    }
+
+    async fn card_of(
+        found: RegisteredProperty,
+        sent: SiteLeadFields,
+        repository: InMemorySiteLeadRepository,
+    ) -> Arrival {
+        let workspace_id = Uuid::now_v7();
+        let properties = InMemoryPropertyDirectory::default().with(workspace_id, found);
+        let setup = setup_with(workspace_id, LeadIntent::Buy, repository, properties);
+        setup.send("192.0.2.1", sent).await.unwrap();
+        let mut arrivals = setup.repository.take_arrivals();
+        assert_eq!(arrivals.len(), 1);
+        arrivals.remove(0)
+    }
+
+    #[tokio::test]
+    async fn who_wants_to_buy_gets_a_card_with_a_copy_of_the_property() {
+        let property = registered_property();
+        let sent = interested_in(&property, false);
+        let arrival = card_of(
+            property.clone(),
+            sent,
+            InMemorySiteLeadRepository::default(),
+        )
+        .await;
+
+        let interest = arrival.lead().data().property_of_interest.as_deref();
+        assert_eq!(
+            interest,
+            Some("IM-0001 · Apartamento no Setor Bueno (para comprar)")
+        );
+        let Arrival::NewCard { card, .. } = &arrival else {
+            panic!("expected a new card");
+        };
+        let deal = card.deal.data();
+        assert_eq!(deal.property.id, Some(property.id));
+        assert_eq!(deal.property.title, Some(property.title.clone()));
+        assert_eq!(deal.property.property_use, property.property_use);
+        assert_eq!(
+            deal.property.property_type,
+            Some(property.property_type.clone())
+        );
+        assert_eq!(deal.value_cents, property.sale_price_cents);
+        let copied = LinkCopied::Property(PropertyCopied::from(&property));
+        assert_eq!(card.linked, Some(copied));
+        assert_eq!(deal.parties.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn who_wants_to_rent_or_a_property_that_left_gives_a_card_without_the_link() {
+        let property = registered_property();
+        let off_the_site = SiteLeadFields {
+            interest: Some(SiteInterest {
+                code_number: 42,
+                property: None,
+            }),
+            ..fields()
+        };
+        let with = |change: fn(&mut RegisteredProperty)| {
+            let mut changed = property.clone();
+            change(&mut changed);
+            changed
+        };
+        let (rent, buy) = (
+            interested_in(&property, true),
+            interested_in(&property, false),
+        );
+        for (found, sent, interest) in [
+            (
+                property.clone(),
+                rent,
+                "IM-0001 · Apartamento no Setor Bueno (para alugar)",
+            ),
+            (
+                property.clone(),
+                off_the_site,
+                "IM-0042 (o anúncio já tinha mudado)",
+            ),
+            (
+                with(|p| p.is_removed = true),
+                buy.clone(),
+                "IM-0001 · Apartamento no Setor Bueno (para comprar)",
+            ),
+            (
+                with(|p| p.is_anonymized = true),
+                buy.clone(),
+                "IM-0001 · Apartamento no Setor Bueno (para comprar)",
+            ),
+            (
+                with(|p| p.is_leaving = true),
+                buy.clone(),
+                "IM-0001 · Apartamento no Setor Bueno (para comprar)",
+            ),
+            (
+                with(|p| p.is_for_sale = false),
+                buy.clone(),
+                "IM-0001 · Apartamento no Setor Bueno (para comprar)",
+            ),
+            (
+                with(|p| p.id = Uuid::now_v7()),
+                buy,
+                "IM-0001 · Apartamento no Setor Bueno (para comprar)",
+            ),
+        ] {
+            let arrival = card_of(found, sent, InMemorySiteLeadRepository::default()).await;
+            let text = arrival.lead().data().property_of_interest.as_deref();
+            assert_eq!(text, Some(interest));
+            let Arrival::NewCard { card, .. } = &arrival else {
+                panic!("expected a new card");
+            };
+            assert!(card.deal.data().property == Property::default());
+            assert_eq!((card.deal.data().value_cents, card.linked), (None, None));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_property_that_changes_meanwhile_is_read_again_and_never_loses_the_person() {
+        for (conflicts, is_linked) in [(0, true), (2, true), (3, false)] {
+            let property = registered_property();
+            let repository = InMemorySiteLeadRepository::conflicting(conflicts);
+            let sent = interested_in(&property, false);
+            let Arrival::NewCard { card, .. } = card_of(property, sent, repository).await else {
+                panic!("expected a new card");
+            };
+            assert_eq!(card.linked.is_some(), is_linked, "{conflicts}");
+        }
+    }
+
+    #[test]
+    fn the_longest_title_still_leaves_the_purpose() {
+        let interest = SiteInterest {
+            code_number: 1,
+            property: Some(ShownProperty {
+                id: Uuid::now_v7(),
+                title: "ã".repeat(TITLE),
+                is_to_rent: true,
+            }),
+        };
+        let text = interest.text();
+        assert_eq!(text.chars().count(), TITLE);
+        assert!(text.ends_with("ã (para alugar)"));
     }
 
     #[tokio::test]

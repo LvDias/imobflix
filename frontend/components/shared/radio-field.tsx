@@ -16,7 +16,7 @@ export function RadioField({
   // Only for who hears it: what is around already says it to who sees.
   hidesLegend?: boolean;
   help?: string;
-  options: { value: string; label: string; description?: string }[];
+  options: { value: string; label: string; description?: string; disabled?: boolean }[];
   error?: string;
 }) {
   const id = useId();
@@ -36,11 +36,12 @@ export function RadioField({
         aria-invalid={Boolean(error)}
         aria-describedby={[error && `${id}-error`, help && `${id}-help`].filter(Boolean).join(" ") || undefined}
       >
-        {options.map(({ value, label, description }) => (
+        {options.map(({ value, label, description, disabled }) => (
           <div key={value} className="flex gap-2">
             <RadioGroupItem
               id={`${id}-${value}`}
               value={value}
+              disabled={disabled}
               aria-describedby={description && `${id}-${value}-description`}
               className="mt-3"
             />

@@ -4,7 +4,7 @@ import { waitsForWhatOpens } from "../e2e/just-opened";
 import { openRecordRows } from "../e2e/record-rows";
 import type { components } from "../lib/api/schema";
 import { legalVersions } from "../lib/legal";
-import { agencyApiUrl, emailCode, emailLink, newCnpj, newCpf, resetLimits, webUrl, whatsAppCode } from "./stack";
+import { agencyApiUrl, authenticator, changeTeam, emailCode, emailLink, newCnpj, newCpf, resetLimits, webUrl, whatsAppCode } from "./stack";
 
 export type Schemas = components["schemas"];
 export type Person = { name: string; email: string; phone: string; password: string; cpf: string; account: string };
@@ -125,6 +125,17 @@ export async function signUpAgency(context: BrowserContext, name: string) {
 export const get = async <Data>(context: BrowserContext, path: string) =>
   (await ok<{ data: Data }>(context, "GET", path)).data;
 export const send = async <Data>(...request: Parameters<typeof call>) => (await ok<{ data: Data } | undefined>(...request))?.data as Data;
+
+/** Somebody with two steps, whom the script of the guide adds to the team. */
+export async function joinTeam(context: BrowserContext) {
+  const bruno = newPerson("Bruno");
+  await signUp(context, bruno);
+  const { secret } = await send<Schemas["TwoFactorSetupDto"]>(context, "POST", "/two-factor", { current_password: bruno.password });
+  const nextCode = authenticator(secret);
+  await send(context, "POST", "/two-factor/confirm", { code: await nextCode() });
+  changeTeam("add", bruno.email);
+  return { ...bruno, nextCode };
+}
 
 export async function changeMember(context: BrowserContext, id: string, change: Omit<Schemas["UpdateMemberBody"], "shown">) {
   const members = await get<Schemas["MemberDto"][]>(context, "/members?per_page=100");

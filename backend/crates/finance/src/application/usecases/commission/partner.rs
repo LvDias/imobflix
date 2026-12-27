@@ -50,6 +50,7 @@ impl ChangePartnerUseCase {
         actor: &Actor,
         request: ChangePartnerRequest,
     ) -> Result<ChangePartnerResponse, UseCaseError> {
+        actor.require_change()?;
         match self.change(actor, &request).await {
             // The same request may have been saved meanwhile, and then there is nothing left to do.
             Err(UseCaseError::Conflict(_)) => self.change(actor, &request).await?,

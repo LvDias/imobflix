@@ -3,8 +3,8 @@ use utoipa::ToSchema;
 
 use crate::enterprise::value_objects::{
     BookKind, BudgetStatus, CommissionIssue, CommissionStatus, EntryGroup, EntryStatus, Frequency,
-    LineSituation, MissingTarget, OpeningSource, OriginKind, PaymentMethod, Risk, SimilarKind,
-    StatementFormat,
+    LineSituation, MissingTarget, OpeningSource, OriginKind, PaymentMethod, RentalFeeKind,
+    RentalFeeStatus, Risk, SimilarKind, StatementFormat,
 };
 
 macro_rules! option_dto {
@@ -79,6 +79,23 @@ option_dto!(
         NoRecentExpense
     }
 );
+option_dto!(
+    RentalFeeKindDto,
+    RentalFeeKind {
+        Administration,
+        Brokerage
+    }
+);
+option_dto!(
+    RentalFeeStatusDto,
+    RentalFeeStatus {
+        Cancelled,
+        ToReview,
+        Discarded,
+        Confirmed,
+        Issue
+    }
+);
 option_dto!(RiskDto, Risk { High, Medium, Low });
 option_dto!(
     PaymentMethodDto,
@@ -117,7 +134,8 @@ option_dto!(
         Charge,
         Loan,
         Commission,
-        CommissionShare
+        CommissionShare,
+        RentalFee
     }
 );
 
@@ -181,6 +199,8 @@ mod tests {
             CommissionStatusDto, CommissionStatus;
             EntryGroupDto, EntryGroup;
             MissingTargetDto, MissingTarget;
+            RentalFeeKindDto, RentalFeeKind;
+            RentalFeeStatusDto, RentalFeeStatus;
             RiskDto, Risk;
             PaymentMethodDto, PaymentMethod;
             EntryStatusDto, EntryStatus;

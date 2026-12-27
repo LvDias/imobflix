@@ -67,6 +67,7 @@ impl SendDueNoticesUseCase {
             page("seguranca/saidas")
         );
         let agency_page = format!("Veja em Quem saiu:\n{}", page("membros/saidas"));
+        let own_profile = format!("{}/configuracoes/perfil?etapa=creci", self.web_url);
         let nothing_to_do = "Se foi você, não precisa fazer nada.";
         let new_password = format!(
             "Se não foi você, crie uma nova senha agora:\n{recovery}\n\nDepois, fale {support}"
@@ -154,6 +155,13 @@ impl SendDueNoticesUseCase {
                 format!("{who_left} saiu de {agency} em {when}.\nQuem confirmou: {who_ended_it}."),
                 agency_page.as_str(),
                 "Se você não esperava por isso, fale com quem confirmou.".into(),
+            ),
+            // The same for the three results, without what was decided.
+            NoticeKind::CreciCheckEnded => (
+                "A conferência do seu CRECI terminou",
+                "Abra o Imobflix para ver o resultado.".into(),
+                own_profile.as_str(),
+                format!("Se tiver dúvidas, fale {support}"),
             ),
         };
         EmailMessage {
@@ -264,7 +272,7 @@ mod tests {
         } = scenario();
         let user = verified_user("ana@example.com");
         let departure_id = Uuid::now_v7();
-        for &kind in &NoticeKind::ALL[7..] {
+        for &kind in &NoticeKind::ALL[7..10] {
             let mut notice = Notice::new(&user, kind, datetime!(2026-01-01 02:05 UTC));
             notice.departure = Some(EndedMembership {
                 departure_id,
@@ -293,6 +301,30 @@ mod tests {
         assert!(managers.text.contains("Quem confirmou: Ana Inventada."));
         let agency_page = format!("/configuracoes/membros/saidas/{departure_id}\n");
         assert!(managers.text.contains(&agency_page));
+    }
+
+    #[tokio::test]
+    async fn the_end_of_a_creci_check_says_only_where_to_look() {
+        let Scenario {
+            notices,
+            emails,
+            use_case,
+        } = scenario();
+        let user = verified_user("ana@example.com");
+        let notice = Notice::new(&user, NoticeKind::CreciCheckEnded, clock::now());
+        notices.save(&notice).await.unwrap();
+
+        use_case.handle().await.unwrap();
+
+        let sent = emails.sent();
+        assert_eq!(sent[0].subject, "A conferência do seu CRECI terminou");
+        assert_eq!(
+            sent[0].text,
+            "Abra o Imobflix para ver o resultado.\n\n\
+             https://imobflix.example/configuracoes/perfil?etapa=creci\n\n\
+             Se tiver dúvidas, fale com o suporte do Imobflix: suporte@example.com\n\n\
+             O Imobflix nunca pede sua senha ou código por e-mail.\n"
+        );
     }
 
     #[tokio::test]

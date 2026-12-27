@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use ipnet::IpNet;
@@ -12,7 +13,9 @@ use crate::application::gateways::{EmailGateway, WhatsAppGateway};
 use crate::application::identity::{ConfirmedIdentity, IdentityCheck};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
-use crate::application::ports::{OwnDashboards, PasswordHasher, Secrets};
+use crate::application::ports::{
+    OwnDashboards, PasswordHasher, PhotoCleaner, PlatformAccess, Secrets,
+};
 use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{
     MemberRepository, SessionRepository, UserRepository,
@@ -21,15 +24,19 @@ use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
 use crate::application::usecases::terms::TermsCheck;
-use crate::enterprise::entities::{ActiveAccount, TermsSchedule};
+use crate::enterprise::entities::creci_check::CreciCheckAnswer;
+use crate::enterprise::entities::{ActiveAccount, PublicBroker, TermsSchedule};
 use crate::enterprise::value_objects::{Email, Role};
 use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
 };
+use crate::infra::database::postgres_creci_check_repository;
+use crate::infra::database::postgres_platform_access::PostgresPlatformAccess;
 use crate::infra::database::{
-    ManagerGuard, PostgresMemberRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
-    PostgresSessionRepository, PostgresSignUpRepository, PostgresTermsRepository,
-    PostgresTwoFactorRepository, PostgresUserRepository,
+    ManagerGuard, PostgresMemberRepository, PostgresNoticeRepository,
+    PostgresPublicBrokerRepository, PostgresRateLimitRepository, PostgresSessionRepository,
+    PostgresSignUpRepository, PostgresTermsRepository, PostgresTwoFactorRepository,
+    PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -49,10 +56,23 @@ pub struct AuthConfig {
     pub own_account_inviters: Vec<Uuid>,
     pub properties_enabled: bool,
     pub developments_enabled: bool,
+    pub development_units_enabled: bool,
     pub rental_months_enabled: bool,
+    pub rental_fees_enabled: bool,
     pub agency_properties_enabled: bool,
+    pub contract_templates_enabled: bool,
     pub visits_enabled: bool,
+    pub proposals_enabled: bool,
     pub person_event_retention: Option<Duration>,
+    /// None: turned off, without the block of the profile nor the area of the team.
+    pub creci_review: Option<CreciReviewAccounts>,
+}
+
+/// For whom the block of the profile appears: a person with any account of the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CreciReviewAccounts {
+    All,
+    Only(BTreeSet<Uuid>),
 }
 
 impl AuthConfig {
@@ -84,6 +104,10 @@ pub struct AuthContext {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
     pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
+    /// None: every individual one.
+    pub(crate) site_accounts: Option<Arc<[Uuid]>>,
+    pub(crate) platform_access: Arc<dyn PlatformAccess>,
+    pub(crate) photo_cleaner: Option<Arc<dyn PhotoCleaner>>,
 }
 
 impl AuthContext {
@@ -101,6 +125,8 @@ impl AuthContext {
                 secrets.clone(),
             )),
             copy_slots: Arc::default(),
+            platform_access: Arc::new(PostgresPlatformAccess::new(pool.clone())),
+            photo_cleaner: None,
             pool,
             config,
             secrets,
@@ -110,6 +136,7 @@ impl AuthContext {
             storage,
             manager_guard: None,
             own_dashboards: None,
+            site_accounts: Some(Arc::default()),
         }
     }
 
@@ -120,6 +147,18 @@ impl AuthContext {
 
     pub fn with_own_dashboards(mut self, dashboards: Arc<dyn OwnDashboards>) -> Self {
         self.own_dashboards = Some(dashboards);
+        self
+    }
+
+    /// The accounts that may have a site: `None` for every individual one, and an empty list while the sites are off.
+    pub fn with_site_accounts(mut self, accounts: Option<Vec<Uuid>>) -> Self {
+        self.site_accounts = accounts.map(Into::into);
+        self
+    }
+
+    /// Without one, no photo of the area of the team is answered.
+    pub fn with_photo_cleaner(mut self, cleaner: Arc<dyn PhotoCleaner>) -> Self {
+        self.photo_cleaner = Some(cleaner);
         self
     }
 
@@ -146,6 +185,10 @@ impl AuthContext {
         self.config.visits_enabled
     }
 
+    pub fn proposals_enabled(&self) -> bool {
+        self.config.proposals_enabled
+    }
+
     pub fn departures_enabled(&self) -> bool {
         self.config.departures_enabled
     }
@@ -155,14 +198,74 @@ impl AuthContext {
         self.config.properties_enabled && self.config.developments_enabled
     }
 
+    /// Part of the developments, and only with them.
+    pub fn development_units_enabled(&self) -> bool {
+        self.developments_enabled() && self.config.development_units_enabled
+    }
+
     /// They are part of the properties, and do not exist without them.
     pub fn rental_months_enabled(&self) -> bool {
         self.config.properties_enabled && self.config.rental_months_enabled
     }
 
+    /// They come from the months of the rentals, and do not exist without them.
+    pub fn rental_fees_enabled(&self) -> bool {
+        self.rental_months_enabled() && self.config.rental_fees_enabled
+    }
+
+    pub fn contract_templates_enabled(&self) -> bool {
+        self.config.contract_templates_enabled
+    }
+
+    pub fn creci_review_enabled(&self) -> bool {
+        self.config.creci_review.is_some()
+    }
+
+    /// Whether the block of the profile exists for this person. The profile is of the person, so the account that is
+    /// open now says nothing.
+    pub async fn creci_review_reaches(&self, user_id: Uuid) -> Result<bool, UseCaseError> {
+        match &self.config.creci_review {
+            None => Ok(false),
+            Some(CreciReviewAccounts::All) => Ok(true),
+            Some(CreciReviewAccounts::Only(accounts)) => {
+                postgres_creci_check_repository::takes_part(&self.pool, user_id, accounts).await
+            }
+        }
+    }
+
+    /// The only question that the others ask about the check of somebody. Read at each request and never kept;
+    /// it answers also with the review off, because who is barred stays so. An error is a refusal.
+    /// It compares exactly, with nothing cleaned: a migration that rewrites the name, the professional name, the document
+    /// or the number, state or type of the CRECI in `auth.broker_profiles` bars every approved broker at once, unless it
+    /// rewrites the copy in `auth.creci_checks` too.
+    pub async fn creci_check(&self, user_id: Uuid) -> Result<CreciCheckAnswer, UseCaseError> {
+        postgres_creci_check_repository::answer(&self.pool, user_id).await
+    }
+
     /// The same account, read through another set of connections.
     pub fn reading_through(self, pool: PgPool) -> Self {
         Self { pool, ..self }
+    }
+
+    /// The owner of an individual account that is neither suspended nor closed.
+    pub async fn public_broker(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Option<PublicBroker>, UseCaseError> {
+        PostgresPublicBrokerRepository::new(self.pool.clone())
+            .find(workspace_id)
+            .await
+    }
+
+    /// The photo of the same person as it was sent, with its metadata: never to be shown like that.
+    pub async fn broker_photo(&self, workspace_id: Uuid) -> Result<Option<Vec<u8>>, UseCaseError> {
+        let photo = PostgresPublicBrokerRepository::new(self.pool.clone())
+            .photo(workspace_id)
+            .await?;
+        match photo {
+            Some(photo) => self.storage.read(photo.workspace_id, &photo.key).await,
+            None => Ok(None),
+        }
     }
 
     pub async fn members_with(

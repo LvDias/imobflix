@@ -27,6 +27,8 @@ Used by every route outside the app shell: `/cadastro`, `/cadastro/verificacao`,
 - **≥ md:** same column, `max-w-md`, inside a `Card` (`p-6`), centered horizontally, 64 px from the top.
 - One `h1` per screen. `<title>`: "{h1} · {brand}". Landmarks: `<header>`, `<main>`. No nav and no skip link, since only the brand comes before the content.
 
+The area of our team (`/equipe`) is not here: it has a frame of its own, in `platform-entry.md`, and for who is not of the team it does not exist. No page links to it.
+
 ## Outside the site
 
 - **A link pasted in a chat** shows, for every page, the title "Imobflix", "Clientes, negócios e finanças do corretor de imóveis em um só lugar." † and `opengraph-image.png`. It is the same for all, so that a link does not tell which page the person was in. The robots of the chats run no script and have no session: it has to be in the first HTML.

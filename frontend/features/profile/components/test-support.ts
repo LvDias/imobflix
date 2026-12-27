@@ -38,6 +38,7 @@ export const newProfile: Profile = {
   },
   steps: ["identification", "creci", "contact", "service_area", "presentation", "bank_details"].map((key) => step(key)),
   missing_publishing_items: ["creci", "photo", "address", "service_area"],
+  creci_check: null,
 };
 
 export const savedProfile: Profile = {
@@ -78,4 +79,5 @@ export const savedProfile: Profile = {
     step(key, "complete", index + 1),
   ),
   missing_publishing_items: [],
+  creci_check: null,
 };

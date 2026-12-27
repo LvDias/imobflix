@@ -37,6 +37,7 @@ impl RemoveEntryUseCase {
         actor: &Actor,
         request: RemoveEntryRequest,
     ) -> Result<RemoveEntryResponse, UseCaseError> {
+        actor.require_change()?;
         let entry = self
             .desk
             .find_to_change(actor, request.book_id, request.id)

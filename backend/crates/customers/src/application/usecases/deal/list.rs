@@ -16,6 +16,8 @@ pub struct ListDealsRequest {
     pub development_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped: bool,
+    /// Who wrote through a form and has no answer. After the days of a stopped deal, it is one of those.
+    pub new_leads: bool,
     pub sort: DealSort,
     pub page: PageRequest,
 }
@@ -67,6 +69,7 @@ impl ListDealsUseCase {
             development_id: request.development_id,
             stage_id: request.stage_id,
             stopped_since: request.stopped.then(|| now - self.stopped_after),
+            new_since: request.new_leads.then(|| now - self.stopped_after),
             ..request.search.into_filter(actor, &members)?
         };
         let (cards, totals) = self
@@ -121,6 +124,7 @@ mod tests {
             development_id: None,
             stage_id: None,
             stopped: true,
+            new_leads: true,
             sort: DealSort::LongestStopped,
             page: PageRequest::default(),
         };
@@ -136,6 +140,7 @@ mod tests {
         assert_eq!(filter.property_id, property_id);
         let since = filter.stopped_since.unwrap();
         assert!(clock::now() - since >= Duration::days(7));
+        assert_eq!(filter.new_since, Some(since));
 
         let invalid = use_case.handle(&reader, request("a\0b")).await;
         assert_eq!(invalid.err().unwrap().status().as_u16(), 422);

@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { expect } from "@playwright/test";
 
 const port = Number(process.env.WEB_PORT ?? 3400);
@@ -96,6 +98,22 @@ export const changeSuspension = (step: "suspend" | "lift", workspaceId: string) 
     { input: readFileSync("../docs/ops/suspend-account.sql"), stdio: ["pipe", "ignore", "pipe"] },
   );
 
+/** Runs the script of `platform-team.md` as the guide does, with what its step 3 finds. */
+export function changeTeam(step: "add" | "remove", email: string) {
+  const psql = (variables: string[], input: string) =>
+    execFileSync(
+      "docker",
+      ["exec", "-i", `${project}-postgres-1`, "psql", "-qtA", "-v", "ON_ERROR_STOP=1", ...variables.flatMap((variable) => ["-v", variable]),
+        "-U", "imobflix", "-d", "imobflix"],
+      { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
+    ).trim();
+  const [person, twoSteps] = psql([`email=${email}`],
+    "SELECT u.id, t.id FROM auth.users u LEFT JOIN auth.two_factors t ON t.user_id = u.id WHERE u.email = :'email';").split("|");
+  const told = psql([`step=${step}`, `person=${person}`, `two_steps=${step === "add" ? twoSteps : ""}`],
+    readFileSync("../docs/ops/platform-team.sql", "utf8"));
+  expect(told).toContain(`${step === "add" ? "added" : "removed"}|${person}|`);
+}
+
 /** An account whose owner is gone, which cannot happen: storing a lead of its site form there is an error of the server. */
 export const removeOwner = (workspaceId: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
@@ -134,6 +152,71 @@ export const withTerms = (versions: string, work: (apiUrl: string) => Promise<vo
     await expect.poll(answers, { timeout: 30_000 }).toBe(200);
     await work(apiUrl);
   });
+
+/** Removes it also when it did not start, which `docker run` would leave behind. */
+async function withContainer(args: string[], work: (id: string) => Promise<void>) {
+  const id = docker("create", "--network", `${project}_default`, ...args).trim();
+  try {
+    docker("start", id);
+    await work(id);
+  } finally {
+    docker("rm", "-fv", id);
+  }
+}
+
+const ipOf = (id: string) => docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", id).trim();
+
+/**
+ * One more API with these switches, which a server reads when it starts, pages of its own, because they ask the API that
+ * their own server knows, and a Caddy like that of the stack in front of the two: one address, as in production. The
+ * browser sends it the session of the stack, since the cookies of localhost are of every port.
+ */
+async function withServers(switches: string[], work: (url: string) => Promise<void>) {
+  // The API and the pages are told the address when they start. Held until Caddy takes it, so that nobody else does.
+  const held = createServer().listen(0, "127.0.0.1");
+  try {
+    await once(held, "listening");
+    const { port: free } = held.address() as AddressInfo;
+    const url = `http://localhost:${free}`;
+    const name = `servers-${randomUUID()}`;
+    // The addresses that Docker gives in `compose.e2e.yml`, of this Caddy and of these pages. Never the one of the visitor.
+    const ofApi = ["-e", `WEB_URL=${url}`, "-e", "TRUSTED_PROXIES=10.231.78.128/25", "--network-alias", name];
+    await withOneMoreApi([...switches, ...ofApi], async (api) => {
+      const [web, caddy] = JSON.parse(docker("inspect", `${project}-web-1`, `${project}-caddy-1`)) as { Config: { Env: string[]; Image: string } }[];
+      const like = ({ Config }: typeof web, ...args: string[]) => [...Config.Env.flatMap((entry) => ["-e", entry]), ...args, Config.Image];
+      await withContainer(like(web, "-e", `WEB_URL=${url}`, "-e", `API_INTERNAL_URL=http://${name}:8080`), async (pages) => {
+        // The names that the Caddyfile has are of the stack in the network, and the file of hosts comes first.
+        const hosts = ["--add-host", `imobflix-api:${ipOf(api)}`, "--add-host", `imobflix-web:${ipOf(pages)}`];
+        held.close();
+        await once(held, "close");
+        await withContainer(like(caddy, "--volumes-from", `${project}-caddy-1:ro`, ...hosts, "-p", `127.0.0.1:${free}:80`), async () => {
+          const answers = (path: string) => fetch(url + path).then(({ status }) => status, () => 0);
+          await expect.poll(() => answers("/api/health"), { timeout: 30_000 }).toBe(200);
+          await expect.poll(() => answers("/entrar"), { timeout: 30_000 }).toBe(200);
+          await work(url);
+        });
+      });
+    });
+  } finally {
+    if (held.listening) held.close();
+  }
+}
+
+/** The public sites only for this account. */
+export const withSite = (workspaceId: string, work: (url: string) => Promise<void>) =>
+  withServers(["-e", "BROKER_SITES_ENABLED=true", "-e", `BROKER_SITES_WORKSPACES=${workspaceId}`], work);
+
+/** The check of the CRECI only for this account, and the area of the team. */
+export const withCreciReview = (workspaceId: string, work: (url: string) => Promise<void>) =>
+  withServers(["-e", "CRECI_REVIEW_ENABLED=true", "-e", `CRECI_REVIEW_WORKSPACES=${workspaceId}`], work);
+
+/** The two together, with the sites of every broker of the stack whom the team checked. Only this account asks for the check. */
+export const withCheckedSites = (workspaceId: string, work: (url: string) => Promise<void>) =>
+  withServers(
+    ["-e", "BROKER_SITES_ENABLED=true", "-e", "BROKER_SITES_WORKSPACES=*", "-e", "CRECI_REVIEW_ENABLED=true",
+      "-e", `CRECI_REVIEW_WORKSPACES=${workspaceId}`],
+    work,
+  );
 
 /** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
 export const routinesUntil = (holds: () => Promise<boolean>) =>

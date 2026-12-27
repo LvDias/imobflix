@@ -325,6 +325,8 @@ impl SettleCommissionPartnerBody {
 #[derive(Serialize, ToSchema)]
 struct SimilarIncomeDto {
     id: Uuid,
+    /// Always the chosen one in a commission. The entry of a fee may be in another one that this person opens.
+    book_id: Uuid,
     amount: i64,
     #[serde(with = "business_date")]
     #[schema(value_type = String, format = Date)]
@@ -356,14 +358,24 @@ pub struct ConfirmCommissionErrorBody {
 
 impl From<SimilarIncome> for ConfirmCommissionErrorBody {
     fn from(similar: SimilarIncome) -> Self {
+        Self::asking(
+            similar,
+            "Já existe uma receita deste valor no livro. \
+             Confira se é o dinheiro desta comissão antes de confirmar.",
+        )
+    }
+}
+
+impl ConfirmCommissionErrorBody {
+    pub fn asking(similar: SimilarIncome, message: &'static str) -> Self {
         Self {
             error: ConfirmCommissionErrorDetail {
                 code: "similar_income",
-                message: "Já existe uma receita deste valor no livro. \
-                          Confira se é o dinheiro desta comissão antes de confirmar.",
+                message,
                 field: None,
                 similar_income: SimilarIncomeDto {
                     id: similar.id,
+                    book_id: similar.book_id,
                     amount: similar.amount.cents(),
                     date: similar.date,
                     description: similar.description,
