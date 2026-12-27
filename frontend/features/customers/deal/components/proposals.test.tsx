@@ -223,6 +223,23 @@ describe("proposals", () => {
     expect(screen.queryByRole("button", { name: /^Desfazer resposta/ })).not.toBeInTheDocument();
   });
 
+  it("asks to remove the counter-offer before undoing the answer, while there is one", async () => {
+    const first = offer("primeira", "countered");
+    const counter = { made_by: "owner", valid_until: null, status: "open", answers_id: "primeira" } as const;
+    const why = "Para desfazer a resposta, remova a contraproposta antes.";
+    proposals = [offer("contra", "open", { proposal: counter }), first];
+    const page = open();
+    await press("Ver as outras (1)");
+    expect(screen.getByText(why)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Desfazer resposta/ })).not.toBeInTheDocument();
+    page.unmount();
+    proposals = [first];
+    open();
+    await press("Ver as outras (1)");
+    expect(screen.getByRole("button", { name: /^Desfazer resposta/ })).toBeInTheDocument();
+    expect(screen.queryByText(why)).not.toBeInTheDocument();
+  });
+
   it("offers the accepted amount to the deal, and only when the person asks", async () => {
     const changes: unknown[] = [];
     server.use(

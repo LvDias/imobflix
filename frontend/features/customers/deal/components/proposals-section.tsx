@@ -172,6 +172,7 @@ export function ProposalsSection({ deal, ...section }: { id: string; title: stri
     const { status } = proposal.proposal;
     const label = <span className="sr-only">: {titleOf(proposal)}</span>;
     const button = "h-11 aria-disabled:opacity-50 md:h-9";
+    const hasCounterOffer = query.data?.rows.some((other) => other.proposal.answers_id === id);
     const offersAmount = status === "accepted" && !closed_on && amount_cents !== (value_cents ?? null);
     return (
       <li key={id} id={rowId(id)} tabIndex={-1} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
@@ -187,6 +188,9 @@ export function ProposalsSection({ deal, ...section }: { id: string; title: stri
         {offersAmount && (
           <p className="text-muted-foreground">O valor do negócio continua o mesmo: nada muda sozinho.</p>
         )}
+        {hasCounterOffer && (
+          <p className="text-muted-foreground">Para desfazer a resposta, remova a contraproposta antes.</p>
+        )}
         <div className="flex flex-wrap gap-2 pt-1">
           {offersAmount && (
             <Button
@@ -199,7 +203,7 @@ export function ProposalsSection({ deal, ...section }: { id: string; title: stri
               Usar este valor no negócio{label}
             </Button>
           )}
-          {isWaiting(proposal) ? (
+          {isWaiting(proposal) && (
             <Button
               variant="outline"
               type="button"
@@ -208,7 +212,8 @@ export function ProposalsSection({ deal, ...section }: { id: string; title: stri
             >
               Registrar resposta{label}
             </Button>
-          ) : (
+          )}
+          {!isWaiting(proposal) && !hasCounterOffer && (
             <ConfirmDialog
               trigger={
                 <Button variant="outline" type="button" className={button} aria-disabled={isBusy}>
