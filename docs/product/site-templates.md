@@ -126,6 +126,9 @@ sites.templates                 the own ones
 | `PUT /api/site/look` | `version` and one of: `ready`, `template_id` | M1 |
 | `POST /api/site/look/undo` | `version` | M1 |
 | `POST /api/site/templates`, `PUT`, `DELETE /api/site/templates/{id}` | own ones: name and arrangement; `version` in the last two | M2 |
+| `GET /api/site/preview` | `ready` or `template_id` | M1, M2 |
+| `POST /api/site/preview` | an arrangement that is still being made: nothing is saved | M2 |
+| `MySiteDto` | `+ own_template_state`: whether the own one in use is the same, has changed or was deleted. `look_notices` have the code of the property that left | M2 |
 
 - `PUT /api/site` does not change: colour, phrase and WhatsApp go on there.
 - The photo of the broker has copies of 160 and 480 px. A large opening needs one of 960 px, when the original has it.

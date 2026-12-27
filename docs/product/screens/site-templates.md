@@ -75,3 +75,12 @@ In the block of the state, with the site off: "O Imobflix voltou a uma cópia de
 - "Subir" and "Descer" have the name of the part, keep the focus, and say the new place: "Busca, 2 de 5". The first has no "Subir" and the last no "Descer".
 - A step begins with the focus on its title. The preview opens with the focus on its bar, and closing it gives the focus back to the thumbnail.
 - Each target has 44 px. At 320 px with text at 200%, the thumbnails are one in a row.
+
+## What M2 does in another way
+
+- **"O que aparece?"** has a checkbox in each row: the app has no switch.
+- **Only "Subir" and "Descer":** dragging would need a new dependency.
+- **Targets** have 44 px on a phone and 36 px from `md`, as in the rest of the app. "Subir" and "Descer" have 44 px always.
+- **"Ver imóveis"** goes to Imóveis, and appears when it is known which property left.
+- **"Escolher outra"** opens "Editar modelo". When the own one was deleted, it opens "Salvar como modelo", with what the site has.
+- **"Modelos" and the row** say "Seu site usa a versão anterior deste modelo."

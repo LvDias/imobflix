@@ -299,6 +299,8 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | The sites of the brokers | `20261230100000` | `sites/migrations/20261230100000_sites.sql` |
 | The form of the site of a broker | `20261230100000` | `customers/migrations/20261230100000_customers_broker_site_form.sql` |
 
+**The own templates of the sites ("Criar modelo") bring no migration:** the table came with the sites, and `imobflix-migrate` gives the API its permissions. Going back to a version without them, with every migration above, loses nothing: a site that uses an own one appears with "Vitrine" meanwhile, and gets its own look again with the newer version, unless its broker chose another template in between.
+
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 
 | Go back to | How | What is lost |
