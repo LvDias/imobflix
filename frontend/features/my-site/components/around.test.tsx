@@ -1,3 +1,4 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { flat } from "@/features/properties/shared/test-support";
@@ -65,11 +66,17 @@ it("the record says that one never chosen is out, and does not take another one 
 
 it("after the district changes, leads whoever may check, and names them to the others", () => {
   const site = { is_checked: false, can_check: true, checkers: ["Ana Exemplo"] };
-  const { rerender } = renderPanel(<CheckAgainNotice property={{ ...property, site }} />);
+  const { client, rerender } = renderPanel(<CheckAgainNotice property={{ ...property, site }} />);
+  const show = (changes: Partial<typeof site>) =>
+    rerender(
+      <QueryClientProvider client={client}>
+        <CheckAgainNotice property={{ ...property, site: { ...site, ...changes } }} />
+      </QueryClientProvider>,
+    );
   expect(screen.getByRole("link", { name: "Conferir textos e fotos" })).toHaveAttribute("href", `/meu-site?conferir=${property.id}`);
-  rerender(<CheckAgainNotice property={{ ...property, site: { ...site, can_check: false, checkers: ["Ana Exemplo", "Bia Exemplo"] } }} />);
+  show({ can_check: false, checkers: ["Ana Exemplo", "Bia Exemplo"] });
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
   expect(screen.getByText("Quem pode conferir: Ana Exemplo ou Bia Exemplo.")).toBeInTheDocument();
-  rerender(<CheckAgainNotice property={{ ...property, site: { ...site, is_checked: true } }} />);
+  show({ is_checked: true });
   expect(screen.queryByRole("note")).not.toBeInTheDocument();
 });

@@ -134,13 +134,13 @@ function OrderStep({ form, values }: StepProps) {
               {index > 0 && (
                 <Button id={`${id}-${part}-up`} variant="outline" className="h-11" onClick={() => change(part, -1)}>
                   <ArrowUp aria-hidden />
-                  Subir<span className="sr-only"> {partNames[part]}</span>
+                  Subir <span className="sr-only">{partNames[part]}</span>
                 </Button>
               )}
               {index < shown.length - 1 && (
                 <Button id={`${id}-${part}-down`} variant="outline" className="h-11" onClick={() => change(part, 1)}>
                   <ArrowDown aria-hidden />
-                  Descer<span className="sr-only"> {partNames[part]}</span>
+                  Descer <span className="sr-only">{partNames[part]}</span>
                 </Button>
               )}
             </div>

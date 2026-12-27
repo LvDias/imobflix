@@ -49,8 +49,8 @@ export function ListingRow({
 
   const check = (label: string) => (
     <Button variant="outline" className={action} onClick={(event) => onCheck(event.currentTarget)}>
-      {label}
-      <span className="sr-only"> {code}</span>
+      {label}{" "}
+      <span className="sr-only">{code}</span>
     </Button>
   );
 
@@ -103,22 +103,22 @@ export function ListingRow({
               if (order.isReady) void (isHighlighted ? order.drop(property_id) : order.add(property_id));
             }}
           >
-            {isHighlighted ? "Tirar do destaque" : "Pôr em destaque"}
-            <span className="sr-only"> {code}</span>
+            {isHighlighted ? "Tirar do destaque" : "Pôr em destaque"}{" "}
+            <span className="sr-only">{code}</span>
           </Button>
         )}
         {is_shown && siteAddress && (
           <Button asChild variant="outline" className={action}>
             {/* Only the code at the end finds the property. */}
             <a href={`${siteLink(siteAddress)}/imoveis/${code.toLowerCase()}`} target="_blank" rel="noopener">
-              Ver no site
-              <span className="sr-only"> {code} (abre em nova aba)</span>
+              Ver no site{" "}
+              <span className="sr-only">{code} (abre em nova aba)</span>
             </a>
           </Button>
         )}
         <Button variant="outline" className={action} aria-disabled={isRemoving} onClick={() => void remove()}>
-          {isRemoving ? "Tirando…" : "Tirar do site"}
-          <span className="sr-only"> {code}</span>
+          {isRemoving ? "Tirando…" : "Tirar do site"}{" "}
+          <span className="sr-only">{code}</span>
         </Button>
         <HighlightsFailure order={order} placeRef={rowRef} />
         {!order.hasFailed && !isHighlighted && order.isFull && <p className="w-full">Você já tem 6 em destaque. Tire um antes.</p>}
@@ -159,9 +159,9 @@ function Reasons({ listing, onCheck }: { listing: Listing; onCheck: (opener: HTM
       {others.length > 0 && (
         <>
           <Button variant="ghost" className="h-11 px-0 underline md:h-9" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen(!isOpen)}>
-            e mais {others.length}
+            e mais {others.length}{" "}
             <span className="sr-only">
-              {others.length === 1 ? " motivo" : " motivos"} de {code}
+              {others.length === 1 ? "motivo" : "motivos"} de {code}
             </span>
           </Button>
           <div id={id} hidden={!isOpen} className="space-y-2">
@@ -190,14 +190,14 @@ function Solution({
       {way ? (
         <Button asChild variant="outline" className={action}>
           <Link href={`/imoveis/${property_id}${way.hash}`}>
-            {way.label}
-            <span className="sr-only"> de {code}</span>
+            {way.label}{" "}
+            <span className="sr-only">de {code}</span>
           </Link>
         </Button>
       ) : (
         <Button variant="outline" className={action} onClick={(event) => onCheck(event.currentTarget)}>
-          Conferir
-          <span className="sr-only"> {code}</span>
+          Conferir{" "}
+          <span className="sr-only">{code}</span>
         </Button>
       )}
     </div>
