@@ -23,7 +23,8 @@ pub struct FollowUpFields {
     pub action: String,
     pub due_on: Date,
     pub due_time: Option<Time>,
-    /// None in an edit keeps what there is: a page from before visits existed does not send it.
+    /// None in an edit keeps what there is, for a page from before visits existed: only the property goes, when the
+    /// place changes.
     pub visit: Option<Visit>,
 }
 

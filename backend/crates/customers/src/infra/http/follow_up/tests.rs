@@ -940,6 +940,34 @@ async fn a_visit_that_changed_elsewhere_is_not_written_over(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn another_place_typed_in_a_page_without_visits_undoes_the_link_and_keeps_the_note(
+    pool: PgPool,
+) {
+    let broker = actor(Uuid::now_v7(), VISITOR);
+    let workspace_id = broker.workspace_id();
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let house = registered_property();
+    let properties = InMemoryPropertyDirectory::default().with(workspace_id, house.clone());
+    let app = app_with(&pool, &[(workspace_id, &me)], properties, true).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let mut body = visit_to(Some(house.id), &me, ana.id());
+    let (_, created) = send(&app, &broker, "POST", "/follow-ups", body.clone()).await;
+    let uri = format!("/follow-ups/{}", created["data"]["id"].as_str().unwrap());
+    body.as_object_mut().unwrap().remove("visit");
+    for (action, property_id) in [
+        (" Visita: Casa no Bueno ", json!(house.id)),
+        ("Visita: Casa no Centro", Value::Null),
+        ("Visita: Casa no Centro", Value::Null),
+    ] {
+        body["action"] = json!(action);
+        let (status, saved) = send(&app, &broker, "PUT", &uri, body.clone()).await;
+        assert_eq!(status, 200, "{saved}");
+        assert_eq!(saved["data"]["visit"]["property_id"], property_id);
+        assert_eq!(saved["data"]["visit"]["note"], "Chave na portaria");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn a_visit_moved_between_the_reading_and_the_result_is_a_conflict(pool: PgPool) {
     let broker = actor(Uuid::now_v7(), VISITOR);
     let workspace_id = broker.workspace_id();

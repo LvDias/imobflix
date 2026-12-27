@@ -8114,7 +8114,7 @@ export interface components {
             /** @example 82.5 */
             total_area?: string | null;
         };
-        /** @description The whole follow-up: an omitted due_time or deal_id is erased, and an omitted visit is kept. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
+        /** @description The whole follow-up: an omitted due_time or deal_id is erased, and an omitted visit is kept, without its property when action changes. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
         FollowUpBody: {
             action: string;
             /** Format: uuid */
