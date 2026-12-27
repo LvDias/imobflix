@@ -623,7 +623,7 @@ def make_a_copy():
 
 
 def get_the_copy(terminal, copy):
-    terminal.run(PLAIN, RESTORE, "./backup.sh restore <id>", id=copy)
+    terminal.run(PLAIN, RESTORE, f"./backup.sh restore {copy}")
 
 
 def get_beside(terminal, copy, folder):
@@ -1693,7 +1693,7 @@ def go_back_after_a_departure(terminal, account, agency, copy):
 
 
 def use_this_copy(copy):
-    """`latest` may be the current state: the guide says to use the ID."""
+    """The ID of the copy, in the place of `<id>`."""
     text, commands = GUIDES[PLAIN][RESTORE]
     GUIDES[PLAIN][RESTORE] = (text, [re.sub(r"(\./backup\.sh restore) \S+", rf"\1 {copy}", command) for command in commands])
 
