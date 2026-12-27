@@ -1,18 +1,17 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { FormField } from "@/components/shared/form-field";
-import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/lib/session";
 import { useSiteWrites, type MySite, type SiteForm } from "../api/use-my-site";
-import { contactMark, contactSchema, suggestedConsent } from "../schemas/site";
+import { canHideForm, consentToSave, contactSchema, suggestedConsent } from "../schemas/site";
 import type { Broker } from "./broker";
 import { SettingForm, type FormPlace } from "./setting-form";
 
@@ -41,6 +40,8 @@ export function ContactForm({
   const { control, register } = form;
   const { errors } = form.formState;
   const isActive = useWatch({ control, name: "is_active" });
+  // Decided when it is turned off, so that a field does not leave while it is being corrected.
+  const [mayHide, setMayHide] = useState(() => canHideForm(form.getValues()));
 
   async function savePhone({ whatsapp }: Contact) {
     const { accent, headline, version } = saved.current.site;
@@ -48,10 +49,10 @@ export function ContactForm({
     saved.current.site = await update({ version, accent, headline: headline ?? null, whatsapp: whatsapp || null });
   }
 
-  async function saveForm({ consent_text, is_active, policy_url, whatsapp }: Contact) {
+  async function saveForm(contact: Contact) {
+    const { is_active, policy_url } = contact;
     const before = saved.current.siteForm;
-    // Off, nobody reads the text, and it is not on the page to be finished: the way to be reached is the WhatsApp.
-    const consent = is_active ? consent_text : consent_text.replace(contactMark, formatInternationalPhone(whatsapp));
+    const consent = consentToSave(contact);
     const isSame =
       before.version > 0 &&
       before.is_active === is_active &&
@@ -95,11 +96,15 @@ export function ContactForm({
         <Controller
           control={control}
           name="is_active"
-          render={({ field: { onChange, value, ...field } }) => (
+          render={({ field: { onChange, value, ...field }, fieldState }) => (
             <CheckboxRow
               {...field}
               checked={value}
-              onCheckedChange={(checked) => onChange(checked === true)}
+              onCheckedChange={(checked) => {
+                setMayHide(canHideForm(form.getValues()));
+                onChange(checked === true);
+              }}
+              error={fieldState.error?.message}
               label="Receber pedidos pelo formulário"
               hint={`Quem preencher vira um cartão em Novo. Avisamos em ${user?.email}, sem os dados da pessoa, no máximo a cada 15 minutos.`}
             />
@@ -111,7 +116,7 @@ export function ContactForm({
           </p>
         )}
       </div>
-      {isActive && (
+      {(isActive || !mayHide) && (
         <>
           <FormField
             label="Texto da autorização"

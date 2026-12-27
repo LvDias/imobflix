@@ -115,6 +115,73 @@ describe("the first time", () => {
   });
 });
 
+describe("the contact with the form off", () => {
+  const edit = async () => {
+    await click(/^Contato/);
+    await click("Editar Contato");
+    return within(await screen.findByRole("dialog", { name: "Editar contato" }));
+  };
+  const turnOff = async (sheet: Awaited<ReturnType<typeof edit>>) =>
+    userEvent.click(sheet.getByRole("checkbox", { name: "Receber pedidos pelo formulário" }));
+  const save = async (sheet: Awaited<ReturnType<typeof edit>>) => userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+
+  it("keeps on the page the text that saving would refuse, until it is finished", async () => {
+    const { sent } = serveSite({ form: { ...readyForm, consent_text: "Peça por [seu telefone] ou [seu contato]." } });
+    open();
+    const sheet = await edit();
+    await turnOff(sheet);
+    const text = sheet.getByRole("textbox", { name: "Texto da autorização" });
+    await save(sheet);
+    expect(await sheet.findByText("Troque [seu telefone] pelo seu texto.")).toBeInTheDocument();
+    expect(text).toHaveFocus();
+    await userEvent.clear(text);
+    await userEvent.type(text, "Peça por mim.");
+    expect(text).toBeInTheDocument();
+    await save(sheet);
+    await screen.findByText("Dados salvos.");
+    expect(sent.map(({ body }) => body)).toEqual([{ version: 2, is_active: false, consent_text: "Peça por mim.", policy_url: null }]);
+  });
+
+  it("keeps on the page an address of the policy that is not valid", async () => {
+    const { sent } = serveSite();
+    open();
+    const sheet = await edit();
+    await userEvent.type(sheet.getByRole("textbox", { name: /política de privacidade/ }), "exemplo.com");
+    await turnOff(sheet);
+    await save(sheet);
+    expect(await sheet.findByText("Use um endereço que comece com https://.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  it("puts the WhatsApp in each mark of the text, and shows it before the form is on again", async () => {
+    const { sent } = serveSite({ form: { ...readyForm, consent_text: "Peça por [seu contato]. Exclusão: [seu contato]." } });
+    open();
+    const sheet = await edit();
+    await turnOff(sheet);
+    expect(sheet.queryByRole("textbox", { name: "Texto da autorização" })).not.toBeInTheDocument();
+    await save(sheet);
+    await screen.findByText("Dados salvos.");
+    const filled = "Peça por (62) 99999-0000. Exclusão: (62) 99999-0000.";
+    expect(sent.map(({ body }) => body)).toEqual([{ version: 2, is_active: false, consent_text: filled, policy_url: null }]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await click("Editar Contato");
+    const again = within(await screen.findByRole("dialog", { name: "Editar contato" }));
+    await turnOff(again);
+    expect(again.getByRole("textbox", { name: "Texto da autorização" })).toHaveValue(filled);
+  });
+
+  it("says why the server did not let it be off", async () => {
+    serveSite();
+    const why = "Deixe pelo menos um jeito de falar com você: o WhatsApp ou o formulário.";
+    server.use(http.put("*/api/site/form", () => refuse(422, why, "is_active", "validation_error")));
+    open();
+    const sheet = await edit();
+    await turnOff(sheet);
+    await save(sheet);
+    expect(await sheet.findByText(why)).toBeInTheDocument();
+  });
+});
+
 describe("the page after it", () => {
   it("says what each row has, with the one of the template", async () => {
     serveSite();

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { invalidWhatsapp, isValidInternationalPhone } from "@/components/shared/international-phone";
+import { formatInternationalPhone, invalidWhatsapp, isValidInternationalPhone } from "@/components/shared/international-phone";
 
 const text = (max: number) =>
   z
@@ -60,6 +60,10 @@ export const lookSchema = z.object({
   }),
 });
 
+// Off, nobody reads the text of the form, so the way to be reached that it still asks for is the WhatsApp.
+export const consentToSave = ({ consent_text, is_active, whatsapp }: { consent_text: string; is_active: boolean; whatsapp: string }) =>
+  is_active || !whatsapp ? consent_text : consent_text.replaceAll(contactMark, formatInternationalPhone(whatsapp));
+
 export const contactSchema = z
   .object({
     whatsapp: z.string().refine((phone) => !phone || isValidInternationalPhone(phone), invalidWhatsapp),
@@ -69,15 +73,21 @@ export const contactSchema = z
       .refine((url) => !url || (url.startsWith("https://") && URL.canParse(url)), "Use um endereço que comece com https://.")
       .refine((url) => !/["'<>]/.test(url), "Use um link sem aspas nem os sinais < e >."),
   })
-  .superRefine(({ consent_text, is_active, whatsapp }, context) => {
+  .superRefine((contact, context) => {
+    const { is_active, whatsapp } = contact;
     const refuse = (path: string, message: string) => context.addIssue({ code: "custom", path: [path], message });
     if (!whatsapp && !is_active) {
-      refuse("whatsapp", "Deixe pelo menos um jeito de falar com você: o WhatsApp ou o formulário.");
+      return refuse("whatsapp", "Deixe pelo menos um jeito de falar com você: o WhatsApp ou o formulário.");
     }
-    // Off, the form is not on the page, and neither are its fields.
-    const problem = consent_text ? unfinishedText(consent_text) : "Escreva o texto da autorização.";
-    if (is_active && problem) refuse("consent_text", problem);
+    // The server asks for it also with the form off.
+    const consent = consentToSave(contact);
+    const problem = consent ? unfinishedText(consent) : "Escreva o texto da autorização.";
+    if (problem) refuse("consent_text", problem);
   });
+
+// With the form off its fields leave the page, unless saving would stop at one of them.
+export const canHideForm = (contact: z.input<typeof contactSchema>) =>
+  contactSchema.safeParse({ ...contact, is_active: true, whatsapp: "", consent_text: contact.consent_text.replaceAll(contactMark, "") }).success;
 
 export const suggestedConsent = (name: string) =>
   `Autorizo ${name} a guardar os dados deste formulário, inclusive no sistema Imobflix, para falar comigo sobre imóveis por WhatsApp, telefone ou e-mail. Posso pedir a exclusão a qualquer momento por ${contactMark}.`;
