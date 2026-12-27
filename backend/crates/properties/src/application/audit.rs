@@ -3,8 +3,8 @@ use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, U
 use uuid::Uuid;
 
 use crate::enterprise::entities::{
-    Authorization, Developer, Development, Document, FloorPlan, Photo, Property, PropertyData,
-    Rental, RentalFile, Unit, UnitAction,
+    Authorization, Developer, Development, DevelopmentFile, Document, FloorPlan, Photo, Property,
+    PropertyData, Rental, RentalFile, Unit, UnitAction,
 };
 use crate::enterprise::value_objects::PhotoOwner;
 
@@ -236,6 +236,19 @@ pub fn document_event(
         .value("kind", record.kind.as_str())
         .value("property_id", json!(record.property_id));
     AuditEntry::new(actor, action, "property_document", record.id, changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn development_file_event(
+    actor: &Actor,
+    action: AuditAction,
+    file: &DevelopmentFile,
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = file.record();
+    let changes = AuditChanges::new()
+        .value("kind", record.kind.as_str())
+        .value("development_id", json!(record.development_id));
+    AuditEntry::new(actor, action, "development_file", record.id, changes)
         .into_event(actor.workspace_id())
 }
 

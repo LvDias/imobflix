@@ -370,6 +370,13 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(images, [true; 3]);
+    let files: Vec<String> = sqlx::query_scalar(
+        "SELECT storage_key FROM properties.development_files ORDER BY storage_key",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(files, ["development-files/2", "development-files/3"]);
     let documents: Vec<String> =
         sqlx::query_scalar("SELECT storage_key FROM properties.documents ORDER BY storage_key")
             .fetch_all(&restored)
@@ -466,7 +473,8 @@ async fn a_version_without_units_goes_on_and_lists_the_ones_that_were_lost(pool:
     }
     run(
         &restored,
-        "DROP TABLE properties.unit_history, properties.unit_reservations, properties.units; \
+        "DROP TABLE properties.unit_history, properties.unit_reservations, properties.units, \
+         properties.development_files; \
          ALTER TABLE customers.deals DROP COLUMN unit_id CASCADE",
     )
     .await;
@@ -612,7 +620,8 @@ async fn a_version_without_developments_or_sides_goes_on_only_without_agencies(p
          DELETE FROM properties.photos WHERE property_id IS NULL; \
          ALTER TABLE properties.photos DROP COLUMN development_id CASCADE, DROP COLUMN floor_plan_id CASCADE; \
          DROP TABLE properties.unit_history, properties.unit_reservations, properties.units, \
-         properties.development_history, properties.price_list_changes, properties.price_list_prices, \
+         properties.development_files, properties.development_history, properties.price_list_changes, \
+         properties.price_list_prices, \
          properties.price_lists, properties.floor_plans, properties.developments, properties.developers, \
          properties.side_requests",
     )

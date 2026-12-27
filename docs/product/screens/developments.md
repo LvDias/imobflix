@@ -68,7 +68,7 @@ Under the button: "O resto você completa depois." Success: the new record, focu
 
 ## 3. Record (`/imoveis/empreendimentos/{id}`)
 
-Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empreendimento", "Localização", "Descrição", "Anotações internas", "Negócios", "Histórico", "Remover empreendimento". One column at every width, because the plans need the room; "Ir para" as in the property.
+Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Arquivos", "Dados do empreendimento", "Localização", "Descrição", "Anotações internas", "Negócios", "Histórico", "Remover empreendimento". One column at every width, because the plans need the room; "Ir para" as in the property.
 
 **Header:** "← Empreendimentos"; name; "Construtora Exemplo · Setor Bueno, Goiânia"; "Em obras · Entrega em 12/2028"; the lowest price; "Criar negócio" (without a floor plan).
 
@@ -238,11 +238,20 @@ One `FormSheet`, in steps, each with its heading, which takes the focus, "Contin
 - Caption: "Não escreva nome, telefone nem o número da unidade." †
 - "Já são 40 imagens neste empreendimento. Remova alguma antes de enviar outra." and "Já são 5 imagens nesta planta. Remova alguma antes de enviar outra."
 
+### "Arquivos" †
+
+The block of the files of a property ("Arquivos" in `properties.md`), with the same rows, "Abrir", "Remover", preview, progress and messages. What is different:
+
+- **"Tipo do documento":** "Book" †, "Tabela de preços" †, "Memorial descritivo" †, "Outro" †.
+- Before the field, only for who may send: "Só material da construtora. Proposta, contrato e documento de cliente ficam no cadastro dele ou no negócio." †, "Se enviou um por engano, remova aqui: apagar o cliente não apaga este arquivo." † and "A tabela em PDF não muda os preços daqui: eles ficam em Plantas e preços." †
+- Who only reads sees the list, the previews and "Abrir". Empty: "Nenhum arquivo."
+- "Já são 50 arquivos neste empreendimento. Remova algum antes de enviar outro." † and "Este empreendimento foi removido e não recebe mais arquivos." †
+
 ### "Negócios", history, removing
 
 - **"Negócios":** the block of the property, with the floor plan in each row, "Planta removida" † or "Planta não escolhida". Only the ones that the person may see, also in every count. Empty: "Nenhum negócio com este empreendimento." + "Criar negócio".
 - **"Histórico":** creation, data changed (only the name of the section), plans added, changed and removed, price lists, removal and restoration.
-- **"Remover empreendimento",** for the titular, admins and who registered it: "Remover {nome}?", "Ele sai da lista com as plantas, as tabelas e as imagens. Você pode restaurar depois em Empreendimentos removidos." Always: "Os negócios ligados continuam, com o texto que já têm.", without a number, because there may be deals that the person does not see. Toast "Empreendimento removido."
+- **"Remover empreendimento",** for the titular, admins and who registered it: "Remover {nome}?", "Ele sai da lista com as plantas, as tabelas, as imagens e os arquivos. Você pode restaurar depois em Empreendimentos removidos. Se algum arquivo tem dados de cliente, remova o arquivo antes: apagar o cliente não o apaga." † Always: "Os negócios ligados continuam, com o texto que já têm.", without a number, because there may be deals that the person does not see. Toast "Empreendimento removido."
 
 **States:** 404, "Não encontramos este empreendimento", "Ele pode ter sido removido.", "Ver empreendimentos". 403, "Acesso não permitido", "Você não tem permissão para ver este empreendimento." What was read leaves the memory as in the property. Error: "Não foi possível carregar este empreendimento." Images, deals and history fail alone.
 
@@ -320,7 +329,7 @@ Without a floor plan, the sheet says in its place: "Planta não escolhida. Você
 
 - **"Tabelas de preços vencendo ou vencidas" (n),** after the authorizations, the first 5: name as link, "Vence em 31/01/2027" or "Venceu em 31/01/2027". From 5 days before the last day; it leaves with a newer list. "Ver empreendimentos" †, or "Ver empreendimentos (mais 4)" †, opens the whole list, which marks only the ones that ended. Loading and failing show nothing.
 - **"Reservas para responder" (n)** (P7b, †), after the price lists, the first 5: name of the unit and of the development as link, "Vence em 05/01/2027 às 14:00", "Venceu em 05/01/2027 às 14:00" or "O negócio desta reserva não está mais aberto." From 24 hours before the end until somebody answers. Never the customer.
-- **Auditoria:** "Empreendimento", "Construtora", "Planta", "Unidade", "Reserva", "Tabela de preços" and "Imagem de empreendimento", also for the image of a floor plan. A new order of the images shows as a change of the development or of the floor plan.
+- **Auditoria:** "Empreendimento", "Construtora", "Planta", "Unidade", "Reserva", "Tabela de preços", "Arquivo de empreendimento" † and "Imagem de empreendimento", also for the image of a floor plan. A new order of the images shows as a change of the development or of the floor plan.
 - **Anonimizar** (P7b, †): "Unidades que saem do negócio (n)", with the name of each unit and of its development, and "Reservas que perdem o negócio: 2." In P7a, no new block. A development is not the person's, and the deal keeps the copied text as today. **Exportar dados** says "Os negócios vão com o empreendimento e a planta." †, and in P7b "Os negócios vão com o empreendimento, a planta, a unidade e as reservas deles." † The developer is not in that file. The private notes of a development never go in it.
 
 ## Keyboard and screen readers

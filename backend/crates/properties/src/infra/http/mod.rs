@@ -3,6 +3,7 @@ mod seen_tests;
 
 mod authorization;
 mod development;
+mod development_file;
 mod development_photo;
 mod document;
 mod floor_plan;
@@ -159,6 +160,7 @@ impl OpenApi for ApiDoc {
         doc.merge(floor_plan::ApiDoc::openapi());
         doc.merge(price_list::ApiDoc::openapi());
         doc.merge(development_photo::ApiDoc::openapi());
+        doc.merge(development_file::ApiDoc::openapi());
         doc.merge(unit::ApiDoc::openapi());
         doc.merge(rental_month::ApiDoc::openapi());
         doc
@@ -215,6 +217,7 @@ pub fn developments_router(context: &PropertiesContext) -> Router {
         .merge(floor_plan::router(desk.clone(), covers))
         .merge(price_list::router(desk))
         .merge(development_photo::router(photos))
+        .merge(development_file::router(context))
         .layer(middleware::from_fn(hide_from_agencies))
 }
 

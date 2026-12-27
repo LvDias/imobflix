@@ -66,6 +66,9 @@ INSERT INTO properties.price_list_prices (workspace_id, development_id, price_li
 SELECT id('a', 1), id('dv', 1), id('pl', n), id('fp', 1), 100 FROM generate_series(1, 2) n;
 INSERT INTO properties.development_history (id, workspace_id, development_id, kind, changed_by_member_id, changed_at)
 VALUES (id('dh', 1), id('a', 1), id('dv', 1), 'registered', id('m', 3), '2026-01-01T12:00Z');
+-- File 1 of the development is removed later.
+INSERT INTO properties.development_files
+SELECT id('df', n), id('a', 1), id('dv', 1), 'book', 'old', 'development-files/' || n, 'application/pdf', 10, id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
 -- Deal 2 has unit 1 and deal 3 has unit 2, both reserved.
 INSERT INTO properties.units (id, workspace_id, development_id, floor_plan_id, action_id, added_by_member_id, number, checked_on, created_at)
 SELECT id('un', n), id('a', 1), id('dv', 1), id('fp', 1), id('uo', n), id('m', 3), '10' || n, '2026-01-01', now() FROM generate_series(1, 2) n;

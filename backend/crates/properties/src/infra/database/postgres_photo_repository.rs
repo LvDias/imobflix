@@ -116,7 +116,8 @@ pub(super) async fn lock_owner_for_job(
     }
 }
 
-async fn lock_development(
+/// The version of its images, and whether it was removed.
+pub async fn lock_development(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     id: Uuid,

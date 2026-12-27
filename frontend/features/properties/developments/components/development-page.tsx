@@ -26,7 +26,7 @@ import { developmentAlbum } from "../api/albums";
 import { developmentKey, useDevelopment, type Development } from "../api/use-developments";
 import { lowestPriceText, worksText } from "../format";
 import { DataSection } from "./data-section";
-import type { DevelopmentDealSlots } from "./deal-slots";
+import type { DevelopmentDealSlots, DevelopmentFilesSlot } from "./deal-slots";
 import { expiredList } from "../expired-list";
 import { FloorPlansSection, usePlanEditor, type SendSlots } from "./floor-plans-section";
 import { HistorySection } from "./history-section";
@@ -41,6 +41,7 @@ const sections = {
   plans: { id: "plantas", title: "Plantas e preços" },
   units: { id: "unidades", title: "Unidades" },
   photos: { id: "imagens", title: "Imagens" },
+  files: { id: "arquivos", title: "Arquivos" },
   data: { id: "dados", title: "Dados do empreendimento" },
   location: { id: "localizacao", title: "Localização" },
   description: { id: "descricao", title: "Descrição" },
@@ -61,7 +62,17 @@ const missingFields: Partial<Record<MissingField, { label: string; section: Sect
   description: { label: "Descrição", section: "description", field: "text" },
 };
 
-export function DevelopmentPage({ id, deals, send }: { id: string; deals?: DevelopmentDealSlots; send?: SendSlots }) {
+export function DevelopmentPage({
+  id,
+  deals,
+  send,
+  files,
+}: {
+  id: string;
+  deals?: DevelopmentDealSlots;
+  send?: SendSlots;
+  files?: DevelopmentFilesSlot;
+}) {
   const query = useDevelopment(id);
   const refusal = useRefusal(id, query);
   const development = refusal ? undefined : query.data;
@@ -108,7 +119,7 @@ export function DevelopmentPage({ id, deals, send }: { id: string; deals?: Devel
           </LoadFailure>
         )}
         {!development && query.isPending && <LoadingRows rows={8} />}
-        {development && <Sections development={development} deals={deals} send={send} />}
+        {development && <Sections development={development} deals={deals} send={send} files={files} />}
       </div>
     </SheetPage>
   );
@@ -136,10 +147,12 @@ function Sections({
   development,
   deals,
   send,
+  files: Files,
 }: {
   development: Development;
   deals: DevelopmentDealSlots | undefined;
   send: SendSlots | undefined;
+  files: DevelopmentFilesSlot | undefined;
 }) {
   const { canWrite } = usePropertyPermissions();
   const { data: user } = useCurrentUser();
@@ -174,9 +187,10 @@ function Sections({
   }
   const hasMissing = canWrite && missing.length > 0;
   const editable = (name: SectionName) => ({ ...sections[name], development, editor: editorOf(sections[name].id) });
-  const shown = (["plans", "units", "photos", "data", "location", "description", "notes", "deals", "history", "removal"] as const).filter(
+  const shown = (["plans", "units", "photos", "files", "data", "location", "description", "notes", "deals", "history", "removal"] as const).filter(
     (name) =>
       (name !== "units" || hasUnits) &&
+      (name !== "files" || Files) &&
       (name !== "notes" || canWrite) &&
       (name !== "deals" || seesDeals) &&
       (name !== "removal" || can_manage),
@@ -199,6 +213,7 @@ function Sections({
       <FloorPlansSection {...sections.plans} development={development} editor={planEditor} listEditor={listEditor} CreateDeal={deals?.Create} send={send} />
       {hasUnits && <UnitsSection {...sections.units} development={development} />}
       <AlbumSection {...sections.photos} album={developmentAlbum(development)} canWrite={canWrite} />
+      {Files && <Files {...sections.files} development={development} />}
       <DataSection {...editable("data")} />
       <LocationSection {...editable("location")} />
       <DescriptionSection {...editable("description")} />

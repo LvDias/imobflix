@@ -96,6 +96,10 @@ INSERT INTO properties.price_lists (id, workspace_id, development_id, action_id,
 VALUES (id('pl', 3), id('a', 1), id('dv', 1), id('la', 3), '2026-02-01', id('m', 3), now());
 INSERT INTO properties.price_list_prices (workspace_id, development_id, price_list_id, floor_plan_id, price_cents)
 VALUES (id('a', 1), id('dv', 1), id('pl', 3), id('fp', 1), 200);
+-- File 1 of the development was removed and 3 was sent.
+DELETE FROM properties.development_files WHERE id = id('df', 1);
+INSERT INTO properties.development_files
+VALUES (id('df', 3), id('a', 1), id('dv', 1), 'price_list', 'new', 'development-files/3', 'application/pdf', 10, id('m', 3), '2026-01-02T12:00Z');
 -- The customer of deal 2 is anonymized, unit 2 is sold and then removed, and unit 3 is reserved for a deal that the backup does not have.
 UPDATE properties.unit_reservations SET deal_id = NULL WHERE id = id('ur', 1);
 UPDATE customers.deals SET unit_id = NULL WHERE id = id('d', 2);

@@ -28,7 +28,7 @@ DO $$ DECLARE
         'dashboards.dashboards',
         'properties.arrivals', 'properties.authorization_events', 'properties.authorization_signers',
         'properties.departure_losses', 'properties.departure_package_files', 'properties.departure_package_people',
-        'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_history',
+        'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_files', 'properties.development_history',
         'properties.documents', 'properties.history', 'properties.owners', 'properties.site_listing_photos',
         'properties.site_listings', 'properties.photos',
         'properties.price_changes', 'properties.price_list_changes', 'properties.price_list_prices',

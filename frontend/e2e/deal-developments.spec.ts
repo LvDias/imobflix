@@ -86,6 +86,7 @@ async function serve(page: Page) {
     if (path === "developments/price-list-notices") {
       return list([{ development_id: development.id, development_name: longName, ends_on: "2026-11-30", state: "expired" }]);
     }
+    if (path.endsWith("/files")) return reply([]);
     if (path.endsWith("/photos")) return route.fulfill({ json: { data: [], meta: { version: 1 } } });
     if (["deals/negocio/checklist", "labels", "contact-documents", "developments/places"].includes(path)) return reply([]);
     if (path.startsWith("finance") || path === "assistant" || path.startsWith("me/")) return route.fallback();

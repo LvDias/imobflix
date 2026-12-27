@@ -162,6 +162,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON properties.photos, properties.authorizat
 GRANT SELECT, INSERT, DELETE ON
     properties.owners,
     properties.documents,
+    properties.development_files,
     properties.authorization_signers,
     properties.authorization_events
     TO imobflix_app;

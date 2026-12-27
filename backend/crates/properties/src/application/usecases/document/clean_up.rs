@@ -6,11 +6,16 @@ use uuid::Uuid;
 
 use super::erase_file;
 use crate::application::repositories::traits::DocumentRepository;
-use crate::enterprise::entities::{Authorization, Document, RentalFile, sent_at};
+use crate::enterprise::entities::{Authorization, DevelopmentFile, Document, RentalFile, sent_at};
 
 /// Longer than an upload may take, because the file arrives before its row.
 const UNRECORDED_FILE_RETENTION: Duration = Duration::hours(1);
-const FOLDERS: [&str; 3] = [Document::FOLDER, Authorization::FOLDER, RentalFile::FOLDER];
+const FOLDERS: [&str; 4] = [
+    Document::FOLDER,
+    Authorization::FOLDER,
+    RentalFile::FOLDER,
+    DevelopmentFile::FOLDER,
+];
 
 pub struct CleanUpDocumentsUseCase {
     document_repository: Arc<dyn DocumentRepository>,

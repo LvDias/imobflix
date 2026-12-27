@@ -104,6 +104,7 @@ async function serve(page: Page, enabled = true) {
       units = units.map((one) => (one.id === id ? now : one));
       return reply(now);
     }
+    if (path.endsWith("/files")) return reply([]);
     if (path.endsWith("/photos")) return route.fulfill({ json: { data: [], meta: { version: 1 } } });
     if (["deals/negocio/checklist", "labels", "contact-documents", "developments/places"].includes(path)) return reply([]);
     if (path.startsWith("finance") || path === "assistant" || path.startsWith("me/")) return route.fallback();
