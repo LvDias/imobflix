@@ -57,6 +57,7 @@ export function feeText({ terms, monthly_fee_cents }: RentalManagement) {
 const fieldTexts: Record<RentalChange["fields"][number], string> = {
   kind: "tipo de locação",
   landlords: "locador",
+  landlord_shares: "porcentagem de cada locador",
   tenants: "inquilinos",
   guarantors: "fiadores",
   start: "início",

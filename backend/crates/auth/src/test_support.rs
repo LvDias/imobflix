@@ -74,6 +74,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         rental_months_enabled: false,
         ad_texts_enabled: false,
         rental_fees_enabled: false,
+        transfer_shares_enabled: false,
         agency_properties_enabled: false,
         contract_templates_enabled: false,
         contract_extra_fields_enabled: false,

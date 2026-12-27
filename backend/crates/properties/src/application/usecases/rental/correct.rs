@@ -91,6 +91,7 @@ pub(super) async fn correction<'a>(
     let there: Vec<Uuid> = before.terms.parties().map(|(_, id)| id).collect();
     let people = desk.people(actor, property_id, &there).await?;
     let terms = with_ids(&people, request.terms, Some(&before.terms))?;
+    let terms = desk.with_shares(actor, terms, Some(&before.terms))?;
     let after = found.rental.corrected(
         request.version,
         terms,

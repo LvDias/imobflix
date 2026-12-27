@@ -4,19 +4,20 @@ mod account;
 mod changes;
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::{fmt, iter};
 
 use rust_decimal::Decimal;
 use shared_kernel::UseCaseError;
 use time::macros::format_description;
-use time::{Date, Duration, Weekday};
+use time::{Date, Duration, OffsetDateTime, Weekday};
 use uuid::Uuid;
 
 pub use account::{MonthPick, MonthSums};
 pub use changes::{MonthAction, MonthChange};
 
 use super::rental::{Rental, RentalFee, RentalTerms};
-use crate::enterprise::value_objects::rental_math::{monthly_fee, plus_months, proportion};
+use crate::enterprise::value_objects::rental_math::{monthly_fee, plus_months, proportion, split};
 use crate::enterprise::value_objects::{ChargePayer, ChargedMonth, RentReceiver, RentalFeeBase};
 
 /// The calendar month in which the property was used, kept as its first day.
@@ -653,6 +654,8 @@ pub struct MonthRecords {
     pub transferred_cents: i64,
     /// One by one, without the ones to somebody who was anonymized.
     pub transfers: Vec<(Uuid, i64)>,
+    /// When the oldest one was recorded. Not in the months of the whole account.
+    pub first_transfer_at: Option<OffsetDateTime>,
     /// Without the brokerage, which has a total of its own.
     pub administration_fee_cents: i64,
     pub brokerage_fee_cents: i64,
@@ -766,6 +769,25 @@ impl MonthAccount {
             advanced_cents: (-transfer).max(0),
             fee_to_receive_cents: fee_to_receive.max(0),
         }
+    }
+
+    /// What to transfer now to each landlord, which together is what is to transfer. Who received more than their
+    /// part gets nothing, and the others share it by what is missing for each.
+    pub fn proposed(&self, shares: &BTreeMap<Uuid, Decimal>) -> BTreeMap<Uuid, i64> {
+        let to_transfer = self.balance().to_transfer_cents;
+        let weights: Vec<_> = shares.values().copied().collect();
+        let parts = split(self.records.transferred_cents + to_transfer, &weights);
+        let missing = shares.keys().zip(parts).map(|(id, part)| {
+            let theirs = self.records.transfers.iter().filter(|(to, _)| to == id);
+            let received: i64 = theirs.map(|(_, cents)| cents).sum();
+            Decimal::from((part - received).max(0))
+        });
+        let missing: Vec<_> = missing.collect();
+        shares
+            .keys()
+            .copied()
+            .zip(split(to_transfer, &missing))
+            .collect()
     }
 
     pub fn situation(&self, due_on: Date, today: Date) -> MonthSituation {

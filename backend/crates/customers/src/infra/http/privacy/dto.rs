@@ -1073,7 +1073,7 @@ struct ExportedRentAdjustmentDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges"
+    description = "rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges. transfer_percentage is the part of this landlord in the transfers, and never the one of another; left out without one"
 )]
 struct ExportedLandlordTermsDto {
     rent_receiver: Option<String>,
@@ -1082,6 +1082,9 @@ struct ExportedLandlordTermsDto {
     fee_base: Option<String>,
     transfer_day: Option<i16>,
     brokerage_cents: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "60")]
+    transfer_percentage: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -1178,6 +1181,7 @@ impl From<ExportedRental> for ExportedRentalDto {
                 fee_base: terms.fee_base,
                 transfer_day: terms.transfer_day,
                 brokerage_cents: terms.brokerage_cents,
+                transfer_percentage: terms.transfer_percentage,
             }),
             months_note,
             months: rental.months.into_iter().map(Into::into).collect(),

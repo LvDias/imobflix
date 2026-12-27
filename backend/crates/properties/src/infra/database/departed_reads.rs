@@ -402,7 +402,7 @@ const DECIDED: [(&str, &[Decision]); 36] = [
             ("has_landlord_in_force", 1, HELD),
             ("move_property", 1, HELD),
             ("check_landlords", 1, HELD),
-            ("select", 5, HIDES),
+            ("select", 6, HIDES),
             ("read", 1, LISTED),
             ("insert_parties", 1, HELD),
             ("save_adjustment", 2, HELD),

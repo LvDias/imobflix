@@ -170,12 +170,14 @@ function missingText(kind: RecordKind, month: MonthDetail, values: Pick<RecordVa
   }
 }
 
-function proposedAmount(kind: RecordKind, month: MonthDetail, values: Pick<RecordValues, "feeKind" | "reason">) {
+const hasProposals = ({ landlords }: MonthDetail) => landlords.some(({ proposed }) => proposed !== undefined);
+
+function proposedAmount(kind: RecordKind, month: MonthDetail, values: Pick<RecordValues, "feeKind" | "landlord" | "reason">) {
   const { brokerage, feeToReceive, paidInExcess, toTransfer } = month;
   if (isBrokerage(kind, values)) return proposal((kind === "deduction" ? brokerage?.fits : brokerage?.missing) ?? 0);
   const amounts: Record<RecordKind, number> = {
     receipt: owed(month),
-    transfer: toTransfer,
+    transfer: hasProposals(month) ? (month.landlords.find(({ id }) => id === values.landlord)?.proposed ?? 0) : toTransfer,
     deduction: 0,
     return: paidInExcess,
     fee: feeToReceive,
@@ -211,6 +213,14 @@ function onlyLandlord(month: MonthDetail) {
   return first && others.length === 0 ? first.id : "";
 }
 
+function sharesText(month: MonthDetail) {
+  if (landlordsNow(month).length < 2) return undefined;
+  if (month.haveSharesChanged) return "As porcentagens mudaram depois de um repasse deste mês. Confira o valor de cada um.";
+  return hasProposals(month)
+    ? "Sugerido pela porcentagem de cada um. Você pode mudar o valor."
+    : "O sistema não calcula a parte de cada um.";
+}
+
 // Without the reviews nothing of the month goes to Financeiro by itself. Of a transfer, only of the last one, or the fee would
 // be counted at each.
 function feeLeft({ amount, kind, reason }: NewRecord, { earnedFee, isToCheck, missing, toTransfer, way }: MonthDetail) {
@@ -239,11 +249,14 @@ export function MonthRecordForm({
 }) {
   const actionIdOf = useActionId();
   const onlyBrokerage = start.feeToReceive === 0 && missesBrokerage(start);
-  const chosen = { reason: "", feeKind: onlyBrokerage ? "brokerage" : "administration" } as const;
+  const chosen = {
+    reason: "",
+    feeKind: onlyBrokerage ? "brokerage" : "administration",
+    landlord: onlyLandlord(start),
+  } as const;
   const defaultValues: RecordValues = {
     ...chosen,
     day: businessDate(),
-    landlord: onlyLandlord(start),
     amount: proposedAmount(kind, start, chosen),
     lateCharges: "",
     confirmsAdvance: false,
@@ -344,17 +357,24 @@ export function MonthRecordForm({
             <RadioField
               {...field}
               legend="Para quem"
-              help={landlords.length > 1 ? "O sistema não calcula a parte de cada um." : undefined}
-              options={landlords.map(({ id, name, transferred }) => ({
+              help={sharesText(month)}
+              options={landlords.map(({ id, name, proposed = 0, transferred }) => ({
                 value: id,
                 label: name,
                 description:
-                  landlords.length > 1 && transferred > 0 ? `Já recebeu ${reais(transferred)} neste mês` : undefined,
+                  landlords.length > 1
+                    ? [
+                        proposed > 0 && `Repasse sugerido: ${reais(proposed)}`,
+                        transferred > 0 && `Já recebeu ${reais(transferred)} neste mês`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || undefined
+                    : undefined,
               }))}
               error={errors.landlord?.message}
               onValueChange={(id) => {
-                clearTick();
                 onChange(id);
+                propose();
               }}
               className="gap-0"
             />

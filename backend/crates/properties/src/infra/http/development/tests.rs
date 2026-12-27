@@ -31,6 +31,7 @@ impl Api {
             agency_properties_enabled: false,
             referrals_enabled: false,
             rental_fees_enabled: false,
+            transfer_shares_enabled: false,
             is_delivery_paused: false,
             owners: Arc::new(InMemoryOwnerDirectory::default()),
             followed_deals: Arc::new(InMemoryFollowedDeals::default()),

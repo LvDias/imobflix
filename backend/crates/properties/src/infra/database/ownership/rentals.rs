@@ -70,6 +70,8 @@ pub struct LandlordTerms {
     pub fee_base: Option<String>,
     pub transfer_day: Option<i16>,
     pub brokerage_cents: Option<i64>,
+    /// Only theirs, never the one of another landlord.
+    pub transfer_percentage: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,7 +216,7 @@ struct PartyRentalFileRow {
     ended_on: Option<Date>,
 }
 
-fn landlord_terms(rental: &Rental) -> LandlordTerms {
+fn landlord_terms(rental: &Rental, contact_id: Uuid) -> LandlordTerms {
     let terms = &rental.record().terms;
     let management = terms.management.as_ref();
     let (fee_cents, fee_percentage, fee_base) = match management.and_then(|one| one.fee) {
@@ -233,6 +235,10 @@ fn landlord_terms(rental: &Rental) -> LandlordTerms {
         fee_base,
         transfer_day: management.and_then(|one| one.transfer_day),
         brokerage_cents: terms.brokerage_cents,
+        transfer_percentage: terms
+            .shares()
+            .get(&contact_id)
+            .map(|share| share.normalize().to_string()),
     }
 }
 
@@ -495,7 +501,7 @@ pub async fn export_party_rentals(
             has_ending_reason: ending.is_some_and(|ending| ending.reason.is_some()),
             landlord: roles
                 .contains(&RentalRole::Landlord)
-                .then(|| landlord_terms(&rental)),
+                .then(|| landlord_terms(&rental, contact_id)),
             months: months.map(|sheet| month_of(sheet, &roles)).collect(),
             files,
             roles: roles.iter().map(|role| role.as_str().to_owned()).collect(),
@@ -561,6 +567,7 @@ pub(super) async fn refuse_both_sides(
     )))
 }
 
+/// Two landlords who are one person add their percentages, so that they still make 100.
 /// The transfers go too, also the ones of who already left the contract. The answer is the properties
 /// whose rental changed. The caller holds them.
 pub(super) async fn move_party(
@@ -570,9 +577,11 @@ pub(super) async fn move_party(
 ) -> Result<Vec<Uuid>, UseCaseError> {
     Ok(sqlx::query_scalar(
         "WITH gone AS (DELETE FROM properties.rental_parties WHERE workspace_id = $1 AND contact_id = $3 \
-         RETURNING rental_id, role), \
-         kept AS (INSERT INTO properties.rental_parties (workspace_id, rental_id, contact_id, role) \
-         SELECT $1, rental_id, $2, role FROM gone ON CONFLICT DO NOTHING), \
+         RETURNING rental_id, role, share), \
+         kept AS (INSERT INTO properties.rental_parties AS there (workspace_id, rental_id, contact_id, role, share) \
+         SELECT $1, rental_id, $2, role, share FROM gone \
+         ON CONFLICT (workspace_id, rental_id, contact_id, role) \
+         DO UPDATE SET share = there.share + excluded.share), \
          paid AS (UPDATE properties.rental_month_records SET contact_id = $2 \
          WHERE workspace_id = $1 AND contact_id = $3 RETURNING rental_id) \
          UPDATE properties.rentals SET version = version + 1 WHERE workspace_id = $1 \

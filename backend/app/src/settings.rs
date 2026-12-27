@@ -122,6 +122,7 @@ pub fn log(
         rental_months = of_properties(auth.rental_months_enabled),
         ad_texts = of_properties(auth.ad_texts_enabled),
         rental_fees = of_properties(auth.rental_months_enabled && auth.rental_fees_enabled),
+        transfer_shares = of_properties(auth.rental_months_enabled && auth.transfer_shares_enabled),
         agency_properties = of_properties(auth.agency_properties_enabled),
         contract_templates = on(auth.contract_templates_enabled),
         contract_extra_fields = on(auth.contract_templates_enabled && auth.contract_extra_fields_enabled),

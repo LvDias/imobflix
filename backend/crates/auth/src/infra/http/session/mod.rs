@@ -79,6 +79,7 @@ struct SessionState {
     rental_months_enabled: bool,
     ad_texts_enabled: bool,
     rental_fees_enabled: bool,
+    transfer_shares_enabled: bool,
     agency_properties_enabled: bool,
     contract_templates_enabled: bool,
     contract_extra_fields_enabled: bool,
@@ -134,6 +135,7 @@ pub fn router(context: &AuthContext) -> Router {
         rental_months_enabled: context.rental_months_enabled(),
         ad_texts_enabled: context.ad_texts_enabled(),
         rental_fees_enabled: context.rental_fees_enabled(),
+        transfer_shares_enabled: context.transfer_shares_enabled(),
         agency_properties_enabled: context.agency_properties_enabled(),
         contract_templates_enabled: context.contract_templates_enabled(),
         contract_extra_fields_enabled: context.contract_extra_fields_enabled(),
@@ -294,6 +296,8 @@ struct CurrentUserDto {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     ad_texts_enabled: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    transfer_shares_enabled: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     visits_enabled: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     account_balances_enabled: bool,
@@ -346,6 +350,7 @@ impl CurrentUserDto {
             site_enabled: false,
             catalogue_enabled: false,
             ad_texts_enabled: false,
+            transfer_shares_enabled: false,
             visits_enabled: false,
             account_balances_enabled: false,
             property_match_enabled: false,
@@ -623,6 +628,7 @@ async fn get_current_user(
         property_match_enabled: state.property_match_enabled && has_properties,
         development_units_enabled: state.development_units_enabled && is_individual,
         rental_fees_enabled: state.rental_fees_enabled && is_individual,
+        transfer_shares_enabled: state.transfer_shares_enabled && is_individual,
         account_balances_enabled: state.account_balances_enabled,
         proposals_enabled: state.proposals_enabled,
         proposals_on_home_enabled: state.proposals_on_home_enabled,

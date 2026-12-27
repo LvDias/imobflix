@@ -2,6 +2,15 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-27 — The transfer of each landlord is proposed by percentage
+
+**Decided by the product owner:** the percentage of each landlord and the proposed amount of each transfer may be built, switched off (`TRANSFER_SHARES_ENABLED`). The person still confirms each transfer. Rules 20.1 to 20.13 of `rentals-monthly.md`.
+
+**Decided while building; reversible:**
+
+- **A month with a transfer from before the last change of the percentages gets no proposal.** Why: the new ones over an amount divided by the old ones would propose a correction that nobody agreed on. The cost: the person works out the rest of that month.
+- **Other landlords without new percentages drop the old ones.** Why: guessing who takes the part of who left would pay the wrong person.
+
 ## 2026-12-27 — The fee of the rentals goes to Financeiro through a review
 
 **Decided by the product owner:** P4c2 of `rentals-monthly.md` may be built, and comes switched off (`RENTAL_FEES_ENABLED`) until he approves it. P4c3 waits.

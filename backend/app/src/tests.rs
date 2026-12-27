@@ -101,6 +101,7 @@ mod sites;
 mod stuck_queue;
 mod suspended_accounts;
 mod terms;
+mod transfer_shares;
 mod uploads;
 
 const PASSWORD: &str = "senhalonga1!";
@@ -374,6 +375,7 @@ fn auth_config() -> AuthConfig {
         rental_months_enabled: true,
         ad_texts_enabled: true,
         rental_fees_enabled: true,
+        transfer_shares_enabled: true,
         agency_properties_enabled: false,
         contract_templates_enabled: true,
         contract_extra_fields_enabled: false,
