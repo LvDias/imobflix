@@ -376,6 +376,7 @@ fn auth_config() -> AuthConfig {
         rental_fees_enabled: true,
         agency_properties_enabled: false,
         contract_templates_enabled: true,
+        contract_extra_fields_enabled: false,
         visits_enabled: false,
         account_balances_enabled: true,
         property_match_enabled: true,

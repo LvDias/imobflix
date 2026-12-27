@@ -124,6 +124,7 @@ impl Config {
                     env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
                 )?,
                 contract_templates_enabled: switch("CONTRACT_TEMPLATES_ENABLED")?,
+                contract_extra_fields_enabled: switch("CONTRACT_EXTRA_FIELDS_ENABLED")?,
                 visits_enabled: switch("VISITS_ENABLED")?,
                 account_balances_enabled: switch("ACCOUNT_BALANCES_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
@@ -1221,6 +1222,20 @@ mod tests {
     }
 
     #[test]
+    fn the_extra_fields_of_the_contracts_are_off_until_somebody_turns_them_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains(
+                "CONTRACT_EXTRA_FIELDS_ENABLED: ${CONTRACT_EXTRA_FIELDS_ENABLED:-false}"
+            ));
+        }
+        let example = include_str!("../../../.env.example");
+        assert!(example.contains("\nCONTRACT_EXTRA_FIELDS_ENABLED=false\n"));
+    }
+
+    #[test]
     fn a_switch_is_off_unless_turned_on_and_a_wrong_value_names_it() {
         for off in [None, Some(""), Some("false")] {
             assert_eq!(is_on("PROPERTIES_ENABLED", off), Ok(false), "{off:?}");
@@ -1297,6 +1312,7 @@ mod tests {
             "AD_TEXTS_ENABLED",
             "RENTAL_FEES_ENABLED",
             "CONTRACT_TEMPLATES_ENABLED",
+            "CONTRACT_EXTRA_FIELDS_ENABLED",
         ] {
             assert!(keys.contains(&name), "{name}");
         }

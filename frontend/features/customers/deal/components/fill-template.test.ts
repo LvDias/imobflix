@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bia as biaContact } from "@/features/customers/contacts/components/test-support";
 import { fieldGroups, unknownFields } from "@/features/customers/shared/schemas/template-fields";
-import { contactsToRead, fillTemplate, numbersToReveal, revealKey, type Contact, type Filling } from "./fill-template";
+import { contactsToRead, fillTemplate, numbersToReveal, propertyToRead, revealKey, type Contact, type Filling } from "./fill-template";
 import { bia, caio, openDeal } from "./test-support";
 
 const buyer = openDeal.parties[0];
@@ -18,6 +18,8 @@ const filling = (change: Partial<Filling> = {}): Filling => ({
     [bia.contact_id, contactOf(buyer)],
     [caio.contact_id, contactOf(seller)],
   ]),
+  propertyAddress: null,
+  hasExtraFields: false,
   revealed: {},
   canSeeDocuments: true,
   today: "2026-12-27",
@@ -27,6 +29,8 @@ const fill = (text: string, change?: Partial<Filling>) =>
   fillTemplate(text, filling(change))
     .map((piece) => piece.text)
     .join("");
+
+const extraFields = ["{endereco_imovel}", "{valor_extenso}", "{comissao_extenso}"];
 
 describe("fields", () => {
   it("fills the deal and each person, whatever the capital letters, accents and spaces around", () => {
@@ -47,9 +51,12 @@ describe("fields", () => {
   });
 
   it("offers no field that it does not fill", () => {
-    const names = fieldGroups.flatMap(({ fields }) => fields.map(({ name }) => `{${name}}`));
-    expect(names).toHaveLength(28);
-    expect(unknownFields(names.join(" "))).toEqual([]);
+    const names = (hasExtra: boolean) =>
+      fieldGroups(hasExtra).flatMap(({ fields }) => fields.map(({ name }) => `{${name}}`));
+    expect(names(false)).toHaveLength(28);
+    expect(unknownFields(names(false).join(" "))).toEqual([]);
+    expect(names(true).filter((name) => !names(false).includes(name))).toEqual(extraFields);
+    expect(unknownFields(names(true).join(" "), true)).toEqual([]);
   });
 
   it("names what is not a field, once, and leaves it as it was written", () => {
@@ -88,6 +95,62 @@ describe("what is missing", () => {
     );
     expect(contactsToRead(text, deal)).toEqual([]);
     expect(numbersToReveal(text, filling({ deal }))).toEqual([]);
+  });
+});
+
+describe("the address of the property and the amounts in words", () => {
+  const linked = { id: "imovel", code: "IM-0042", is_removed: false, lacks_owner_in_deal: false };
+  const address = {
+    zip_code: "74000000",
+    street: "Rua Inventada",
+    number: "10",
+    complement: null,
+    block: "B",
+    unit: "302",
+    district: "Centro",
+    city: "Goiânia",
+    state: "GO",
+  };
+  const on = (change: Partial<Filling> = {}) => ({ hasExtraFields: true, propertyAddress: address, ...change });
+
+  it("fills them, whatever the capital letters and accents", () => {
+    expect(fill("{valor} ({Valor_Extenso}), {comissão_extenso}", on())).toBe(
+      "R$ 350.000,00 (trezentos e cinquenta mil reais), nove mil e cem reais",
+    );
+    expect(fill("{endereço_imóvel}", on())).toBe("Rua Inventada, 10, Bloco B, Unidade 302, Centro, Goiânia/GO, CEP 74000-000");
+    const typed = { ...address, complement: "Fundos", block: "bloco B", unit: null };
+    expect(fill("{endereco_imovel}", on({ propertyAddress: typed }))).toBe(
+      "Rua Inventada, 10, Fundos, bloco B, Centro, Goiânia/GO, CEP 74000-000",
+    );
+  });
+
+  it("leaves them as they were written, and names them, while the switch is off", () => {
+    const text = extraFields.join(" ");
+    expect(fill(text, on({ hasExtraFields: false }))).toBe(text);
+    expect(unknownFields(text)).toEqual(extraFields);
+    expect(propertyToRead(text, { ...openDeal, linked_property: linked }, false)).toBeUndefined();
+  });
+
+  it("marks what is missing", () => {
+    const deal = { ...openDeal, value_cents: null, fee: null };
+    expect(fill(extraFields.join("|"), on({ deal, propertyAddress: null }))).toBe(
+      "________ [falta: Endereço do imóvel]|________ [falta: Valor por extenso]|________ [falta: Comissão por extenso]",
+    );
+  });
+
+  it.each(["zip_code", "street", "number", "district", "city", "state"] as const)("shows no part of an address without %s", (part) => {
+    expect(fill("{endereco_imovel}", on({ propertyAddress: { ...address, [part]: null } }))).toBe(
+      "________ [falta: Endereço do imóvel]",
+    );
+  });
+
+  it("asks for the property only when the template has its address and the deal still has it", () => {
+    const deal = { ...openDeal, linked_property: linked };
+    expect(propertyToRead("{endereco_imovel}", deal, true)).toBe("imovel");
+    expect(propertyToRead("{imovel} {endereco_vendedor}", deal, true)).toBeUndefined();
+    expect(propertyToRead("{endereco_imovel}", openDeal, true)).toBeUndefined();
+    const removed = { ...deal, linked_property: { ...linked, is_removed: true } };
+    expect(propertyToRead("{endereco_imovel}", removed, true)).toBeUndefined();
   });
 });
 
