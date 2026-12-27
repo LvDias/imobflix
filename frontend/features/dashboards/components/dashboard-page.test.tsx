@@ -33,6 +33,7 @@ const part = (label: string, value: number) => ({ key: label, label, values: [va
 let answers: Numbers[];
 let permissions: string[];
 let role: string;
+let me: { id: string; account: string; properties_enabled: boolean };
 let books: { id: string; name: string }[];
 let asked: Asked[][];
 let panels: Panel[];
@@ -64,6 +65,7 @@ beforeEach(() => {
   reread = undefined;
   removal = () => new HttpResponse(null, { status: 204 });
   role = "owner";
+  me = { id: "ana", account: "conta", properties_enabled: false };
   status = 200;
   answered = undefined;
   creditCards = { empresa: [], pessoal: [] };
@@ -100,7 +102,7 @@ function OtherAddress() {
 
 function open(address = "") {
   server.use(
-    http.get("*/api/me", () => HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: { id: "conta", role, permissions } } })),
+    http.get("*/api/me", () => HttpResponse.json({ data: { id: me.id, name: "Ana Exemplo", properties_enabled: me.properties_enabled, workspace: { id: me.account, role, permissions } } })),
     http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
     http.get("*/api/finance/books/:book/cards", ({ params }) => {
       const data = creditCards[String(params.book)];
@@ -1048,7 +1050,7 @@ describe("several panels", () => {
     await waitForPanel("Vendas");
     expect(said).toHaveBeenCalledWith("Este painel foi excluído em outro lugar.");
     expect(saved.map(({ method }) => method)).toEqual(["PUT"]);
-    expect(screen.queryByRole("link", { name: "Clientes" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Clientes" })).not.toBeInTheDocument());
     said.mockRestore();
   });
 
@@ -1091,6 +1093,53 @@ describe("several panels", () => {
     } finally {
       for (const spy of [reading, writing, said]) spy.mockRestore();
     }
+  });
+
+  it("keeps the one that opens first apart for each person and each account", async () => {
+    panels = two();
+    open("?painel=b");
+    await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Abrir este painel primeiro" }));
+    await press("Salvar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    for (const [id, account, name] of [["bia", "conta", "Vendas"], ["ana", "outra", "Vendas"], ["ana", "conta", "Clientes"]]) {
+      cleanup();
+      me = { ...me, id, account };
+      open();
+      // The panels may come before the person, who says which one is first.
+      await screen.findByRole("button", { name: "Opções do painel" });
+      expect(openName()).toBe(name);
+    }
+  });
+
+  it.each([
+    ["sees properties", true, "property:read", true],
+    ["has them turned off", false, "property:read", false],
+    ["has no permission", true, "customer:write", false],
+  ])("offers the arrangement of properties to who %s: %s", async (_, properties_enabled, permission, isOffered) => {
+    me.properties_enabled = properties_enabled;
+    permissions = [...permissions, permission];
+    await start();
+    expect(screen.getByRole("radio", { name: "Vendas e clientes" })).toBeInTheDocument();
+    expect(screen.queryAllByRole("radio", { name: "Imóveis" })).toHaveLength(isOffered ? 1 : 0);
+  });
+
+  it("sends a name again after a lost answer without taking its own change for another one", async () => {
+    panels = two();
+    open("?painel=b");
+    await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+    await rename("Meus clientes");
+    refusal = () => {
+      panels = [panels[0], { ...panels[1], version: 6, name: "Meus clientes" }];
+      return HttpResponse.error();
+    };
+    await press("Salvar");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel foi salvo.");
+    refusal = undefined;
+    await rename("Só clientes");
+    await press("Salvar");
+    await waitForPanel("Só clientes");
+    expect(saved.map(({ method, id, body }) => [method, id, body.version])).toEqual([["PUT", "b", 5], ["PUT", "b", 6]]);
   });
 
   it("asks for a name before it sends", async () => {
