@@ -51,6 +51,7 @@ mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
 mod audit_words;
+mod auto_charges;
 mod bodies;
 mod busy_tables;
 mod captor_notices;
@@ -378,6 +379,7 @@ fn auth_config() -> AuthConfig {
         contract_templates_enabled: true,
         visits_enabled: false,
         account_balances_enabled: true,
+        auto_charges_enabled: true,
         property_match_enabled: true,
         proposals_enabled: false,
         person_event_retention: None,

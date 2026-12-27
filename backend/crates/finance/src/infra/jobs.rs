@@ -5,6 +5,7 @@ use shared_kernel::{UseCaseError, clock};
 use tokio::time::sleep;
 
 use crate::application::ports::ChargeMailer;
+use crate::application::usecases::charge::enter::{EnterChargesRequest, EnterChargesUseCase};
 use crate::application::usecases::charge::send_notices::{
     SendChargeNoticesRequest, SendChargeNoticesUseCase,
 };
@@ -42,6 +43,34 @@ async fn run_once(notices: &SendChargeNoticesUseCase) -> Result<(), UseCaseError
         };
         if let Err(error) = notices.handle(request).await {
             tracing::error!(%workspace_id, %error, "charge notices stopped, will retry");
+        }
+    }
+    Ok(())
+}
+
+pub fn charge_entering(context: &FinanceContext) -> EnterChargesUseCase {
+    EnterChargesUseCase::new(context.charge_desk())
+}
+
+pub async fn enter_charges(context: FinanceContext) {
+    let entering = charge_entering(&context);
+    loop {
+        if let Err(error) = enter_once(&entering).await {
+            tracing::error!(%error, "charges to enter were not read, will retry");
+        }
+        sleep(INTERVAL).await;
+    }
+}
+
+async fn enter_once(entering: &EnterChargesUseCase) -> Result<(), UseCaseError> {
+    let today = clock::business_date(clock::now());
+    for workspace_id in entering.workspaces(today).await? {
+        let request = EnterChargesRequest {
+            workspace_id,
+            today,
+        };
+        if let Err(error) = entering.handle(request).await {
+            tracing::error!(%workspace_id, %error, "charges stopped entering, will retry");
         }
     }
     Ok(())

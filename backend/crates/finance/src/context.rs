@@ -37,6 +37,8 @@ pub struct FinanceContext {
     personal_in_chat: Option<Arc<dyn PersonalBooksInChat>>,
     /// `ACCOUNT_BALANCES_ENABLED`: off, the routes of the balance of an account do not exist.
     pub(crate) account_balances_enabled: bool,
+    /// `AUTO_CHARGES_ENABLED`: off, no charge is marked to enter the book by itself.
+    pub(crate) auto_charges_enabled: bool,
 }
 
 impl FinanceContext {
@@ -47,12 +49,20 @@ impl FinanceContext {
             deals: None,
             personal_in_chat: None,
             account_balances_enabled: false,
+            auto_charges_enabled: false,
         }
     }
 
     pub fn with_account_balances(self, account_balances_enabled: bool) -> Self {
         Self {
             account_balances_enabled,
+            ..self
+        }
+    }
+
+    pub fn with_auto_charges(self, auto_charges_enabled: bool) -> Self {
+        Self {
+            auto_charges_enabled,
             ..self
         }
     }

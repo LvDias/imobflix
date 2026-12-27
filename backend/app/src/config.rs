@@ -126,6 +126,7 @@ impl Config {
                 contract_templates_enabled: switch("CONTRACT_TEMPLATES_ENABLED")?,
                 visits_enabled: switch("VISITS_ENABLED")?,
                 account_balances_enabled: switch("ACCOUNT_BALANCES_ENABLED")?,
+                auto_charges_enabled: switch("AUTO_CHARGES_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
                 person_event_retention: retention(
@@ -1181,6 +1182,18 @@ mod tests {
             assert!(compose.contains("VISITS_ENABLED: ${VISITS_ENABLED:-false}"));
         }
         assert!(include_str!("../../../.env.example").contains("\nVISITS_ENABLED=false\n"));
+    }
+
+    #[test]
+    fn the_charges_that_enter_by_themselves_are_off_until_somebody_turns_them_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("AUTO_CHARGES_ENABLED: ${AUTO_CHARGES_ENABLED:-false}"));
+        }
+        let example = include_str!("../../../.env.example");
+        assert!(example.contains("\nAUTO_CHARGES_ENABLED=false\n"));
     }
 
     #[test]

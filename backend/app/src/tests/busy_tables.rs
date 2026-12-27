@@ -103,6 +103,15 @@ async fn the_partner_of_a_commission_gives_up_on_a_busy_table(pool: PgPool) {
     .await;
 }
 
+#[sqlx::test(migrations = false)]
+async fn the_charges_that_enter_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = finance_migrator();
+    let version = 20270101100000;
+    let tables = "finance.recurring_charges";
+    let created = "recurring_charges.enters_on_due";
+    gives_up_on(&pool, "finance", migrator, version, tables, created).await;
+}
+
 /// The entries come after the two tables, which were already created when it stops.
 #[sqlx::test(migrations = false)]
 async fn the_balances_of_the_accounts_give_up_on_a_busy_table(pool: PgPool) {

@@ -51,7 +51,7 @@ Settling the expense by the line of the statement [R]: it stays with "Registrar 
 20. **In Lançamentos** it behaves as every entry of a charge: it counts in the month and in the filter Aguardando, only category, subcategory and note change there, and the rest leads to the charge. It is not settled nor removed there.
 21. **Late and notices do not change:** without a card, an expense in Aguardando is not a payment. The charge goes from Avisar to Atrasado, adds to "Em atraso" and is in the e-mail of every day until it is paid. On a card it leaves the notices on the due day, because it moved on.
 22. **Closed periods:** the book has none; no month is locked for writing. Only the invoice of a card closes (11).
-23. **A person in charge who left** changes nothing here: the charge is of the book, the expense enters and the notices go to the owner (criterion 50). **An account closed or suspended**, or without an owner, receives nothing. Suspended and back within 7 days, criterion 9 makes up for it.
+23. **A person in charge who left** changes nothing here: the charge is of the book, the expense enters and the notices go to the owner (criterion 50). **A closed account**, or one whose owner closed their own login, receives nothing. In a suspended one it enters as always: nobody sees it meanwhile, and the book is complete when the suspension is lifted.
 
 ### Off
 

@@ -10,7 +10,8 @@ use crate::application::action::Action;
 use crate::application::repositories::traits::{
     ChargeChange, ChargeRepository, EntryRepository, PaymentChange,
 };
-use crate::enterprise::entities::{ChargePayment, RecurringCharge};
+use crate::enterprise::entities::{ChargePayment, Entry, PAYMENT_DAYS, RecurringCharge};
+use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus, Month};
 
 struct Email {
     id: Uuid,
@@ -130,13 +131,54 @@ impl ChargeRepository for InMemoryChargeRepository {
                 payments.push(payment.clone());
             }
             Some((PaymentChange::Undone(payment), _)) => payments.retain(|kept| kept != payment),
-            None => {}
+            Some((PaymentChange::Waiting, _)) | None => {}
         }
         let mut charges = self.charges.lock().unwrap();
         let stored = charges.iter_mut().find(|charge| **charge == change.before);
         *stored.ok_or_else(stale)? = change.after.clone();
-        self.events.lock().unwrap().push(change.event.clone());
+        self.events.lock().unwrap().extend(change.event.clone());
         Ok(())
+    }
+
+    async fn waiting(
+        &self,
+        workspace_id: Uuid,
+        book_id: Uuid,
+        charge_ids: &[Uuid],
+    ) -> Result<Vec<Entry>, UseCaseError> {
+        let mut entries = self.entries.entries();
+        entries.retain(|entry| {
+            let data = entry.data();
+            (entry.workspace_id(), entry.book_id()) == (workspace_id, book_id)
+                && matches!(data.origin, EntryOrigin::Charge(id) if charge_ids.contains(&id))
+                && data.status == EntryStatus::Pending
+                && data.card_id.is_none()
+        });
+        entries.sort_by_key(|entry| (entry.data().date, entry.id()));
+        Ok(entries)
+    }
+
+    async fn has_equal_expense(
+        &self,
+        charge: &RecurringCharge,
+        due_date: Date,
+    ) -> Result<bool, UseCaseError> {
+        let month = Month::of(due_date);
+        let from = (due_date - Duration::days(PAYMENT_DAYS)).min(month.first_day());
+        Ok(self.entries.entries().iter().any(|entry| {
+            let data = entry.data();
+            entry.book_id() == charge.book_id()
+                && (from..=month.last_day()).contains(&data.date)
+                && data.amount == charge.data().amount
+                && data.card_id == charge.data().card_id
+                && entry.group() == EntryGroup::Expense
+                && matches!(data.origin, EntryOrigin::Manual | EntryOrigin::Statement)
+                && data.status != EntryStatus::Cancelled
+        }))
+    }
+
+    async fn workspaces_with_entering(&self, _today: Date) -> Result<Vec<Uuid>, UseCaseError> {
+        self.workspaces_with_notices().await
     }
 
     async fn workspaces_with_notices(&self) -> Result<Vec<Uuid>, UseCaseError> {

@@ -162,6 +162,8 @@ pub fn charge_data(catalog: &Catalog) -> ChargeData {
         paid_until: None,
         ended_on: None,
         external_reference: None,
+        enters_on_due: false,
+        enters_from: None,
     }
 }
 

@@ -169,6 +169,7 @@ pub fn fields(data: ChargeData) -> ChargeFields {
         responsible_id: data.responsible_id,
         notify: data.notify,
         paid_until: data.paid_until,
+        enters_on_due: Some(data.enters_on_due),
     }
 }
 

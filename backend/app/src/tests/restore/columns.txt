@@ -118,7 +118,7 @@ finance.invoice_payments: account_id book_id card_id closing_on created_at delet
 finance.loan_payments: book_id created_at deleted_at entry_id id installment_number loan_id workspace_id
 finance.loans: book_id created_at deleted_at due_day external_reference id installment_cents monthly_rate name next_due_on paid_installments total_installments updated_at version workspace_id
 finance.opening_balances: amount_cents book_id created_at deleted_at id updated_at version workspace_id year
-finance.recurring_charges: amount_cents book_id card_id category_id created_at due_day due_month ended_on entry_group external_reference frequency id is_active name notice_day notify paid_until payment_method responsible_id starts_on subcategory_id updated_at version workspace_id
+finance.recurring_charges: amount_cents book_id card_id category_id created_at due_day due_month ended_on enters_from enters_on_due entry_group external_reference frequency id is_active name notice_day notify paid_until payment_method responsible_id starts_on subcategory_id updated_at version workspace_id
 finance.rental_fees: amount_cents book_id created_at id property_id record_id rental_id reviewed_at status updated_at version workspace_id
 finance.reserve_goals: book_id created_at id months updated_at version workspace_id
 finance.statement_imports: account_id book_id created_at expires_at format id lines user_id workspace_id

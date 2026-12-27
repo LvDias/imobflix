@@ -7703,7 +7703,7 @@ export interface components {
             resend_block?: components["schemas"]["ResendBlockDto"] | null;
             state: components["schemas"]["ChannelStateDto"];
         };
-        /** @description Amounts in cents. status is about the dates: a deactivated charge (is_active false) keeps its own, and is shown apart. next_due_date is the cycle a payment names; it and next_notice_date are null once ended. late_total is late_count times amount, and stops on ended_on. responsible is null when that person no longer opens the book: the notices go to the owner */
+        /** @description Amounts in cents. status is about the dates: a deactivated charge (is_active false) keeps its own, and is shown apart. next_due_date is the cycle a payment names; it and next_notice_date are null once ended. late_total is late_count times amount, and stops on ended_on. responsible is null when that person no longer opens the book: the notices go to the owner. enters_on_due: on the due day its expense enters the book by itself, pending. waiting has the dates of the ones that entered and nobody paid: paying that due date settles the same expense */
         ChargeDto: {
             /** Format: int64 */
             amount: number;
@@ -7715,6 +7715,7 @@ export interface components {
             due_day: number;
             /** Format: date */
             ended_on?: string | null;
+            enters_on_due?: boolean;
             external_reference?: string | null;
             frequency: components["schemas"]["ChargeFrequencyDto"];
             /** Format: uuid */
@@ -7742,6 +7743,7 @@ export interface components {
             subcategory?: components["schemas"]["ChargeReferenceDto"] | null;
             /** Format: int32 */
             version: number;
+            waiting?: string[];
         };
         /** @enum {string} */
         ChargeFrequencyDto: "monthly" | "yearly";
@@ -8772,6 +8774,7 @@ export interface components {
             account_balances_enabled?: boolean;
             ad_texts_enabled?: boolean;
             agency_creation_enabled: boolean;
+            auto_charges_enabled?: boolean;
             can_register_properties: boolean;
             catalogue_enabled?: boolean;
             contract_templates_enabled: boolean;
@@ -13480,7 +13483,7 @@ export interface components {
             name: string;
             risk?: components["schemas"]["RiskDto"] | null;
         };
-        /** @description amount is in cents. month only for a yearly charge. Without paid_until the first cycle is the next due date from today on */
+        /** @description amount is in cents. month only for a yearly charge. Without paid_until the first cycle is the next due date from today on. enters_on_due only with auto_charges_enabled: true is 422 without it */
         RegisterChargeBody: {
             /** Format: uuid */
             action_id: string;
@@ -13492,6 +13495,7 @@ export interface components {
             category: string;
             /** Format: int64 */
             due_day: number;
+            enters_on_due?: boolean | null;
             external_reference?: string | null;
             frequency: components["schemas"]["ChargeFrequencyDto"];
             /** Format: int32 */
@@ -15707,7 +15711,7 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
-        /** @description The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at */
+        /** @description The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at. enters_on_due left out keeps what is saved, and true is 422 without auto_charges_enabled */
         UpdateChargeBody: {
             /** Format: int64 */
             amount: number;
@@ -15717,6 +15721,7 @@ export interface components {
             category: string;
             /** Format: int64 */
             due_day: number;
+            enters_on_due?: boolean | null;
             frequency: components["schemas"]["ChargeFrequencyDto"];
             /** Format: int32 */
             month: number | null;
@@ -30508,7 +30513,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved. paid_until does not go behind a recorded payment */
+            /** @description Saved. paid_until does not go behind a recorded payment. What entered by itself for a month no longer owed leaves the book */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30652,7 +30657,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Ended today, for good */
+            /** @description Ended today, for good. What entered by itself and nobody paid leaves the book */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30724,7 +30729,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The same action_id again creates nothing and answers with the charge of now */
+            /** @description The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The one that entered by itself for this due date is settled, and no other is created. The same action_id again creates nothing and answers with the charge of now */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -35487,7 +35492,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; auto_charges_enabled comes only when true: a charge can enter the book by itself on its due day; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;

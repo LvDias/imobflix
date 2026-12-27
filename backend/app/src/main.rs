@@ -303,6 +303,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         finance.clone(),
         finance::clean_up,
     );
+    if auth.auto_charges_enabled() {
+        routines::start(
+            "charges that enter by themselves",
+            &operator_alert,
+            finance.clone(),
+            finance::enter_charges,
+        );
+    }
     routines::start(
         "charge notices",
         &operator_alert,
