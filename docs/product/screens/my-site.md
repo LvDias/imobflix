@@ -102,7 +102,7 @@ More than one reason: the first in this order, and "e mais 1" opens them all. In
 
 **"Conferir textos e fotos",** `FormSheet`, wide from `lg`:
 
-1. "O público vê só o que está aqui." Then what is copied, to read: "Venda" with price, financing and exchange; "Aluguel" with the amount, guarantees and the day it is free; condominium fee and tax; areas, rooms and every other field that the site shows; neighbourhood and city. "Vem do imóvel. Mudou no imóvel, muda no site."
+1. "O público vê só o que está aqui e o dia em que o imóvel entrou no site." Then what is copied, to read: the type, "Reservado" when it is, "Venda" with price, financing and exchange; "Aluguel" with the amount, guarantees and the day it is free; condominium fee and tax; areas, rooms and every other field that the site shows; neighbourhood and city. "Vem do imóvel. Mudou no imóvel, muda no site." Saving before it is on the screen: "Os dados do imóvel ainda não apareceram. Espere, ou tente de novo acima, antes de salvar."
 2. "Título no site": starts empty, with the automatic one under it: "Sem título próprio, aparece: Apartamento de 3 quartos, Setor Exemplo."
 3. "Descrição no site": starts with the one of the property.
 4. "Fotos": all marked but the ones marked as failed or still being prepared; the caption of each one in a field. "Tire fotos com pessoas, placas, documentos ou o número do imóvel. Abra a foto para ver no tamanho do site." Each one opens in another tab in the largest size of the site. Their addresses are read again before the 10 minutes end, or when a photo fails after them, and nothing typed is lost. One without an image cannot be chosen, and says so.

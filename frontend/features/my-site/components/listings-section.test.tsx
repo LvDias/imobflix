@@ -79,6 +79,8 @@ afterEach(() => void toast.dismiss());
 
 const click = async (name: string | RegExp, within_: ReturnType<typeof within> = screen) =>
   userEvent.click(await within_.findByRole("button", { name }));
+// Nothing is saved before the data of the property are on the screen.
+const read = (sheet: ReturnType<typeof within>) => sheet.findByText("Tipo");
 const check = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário.";
 
 describe("choosing", () => {
@@ -110,6 +112,7 @@ describe("choosing", () => {
     expect(checking.getByText("1 de 2")).toBeInTheDocument();
     // Never chosen before: every photo starts marked.
     expect(await checking.findByRole("checkbox", { name: "Mostrar a foto 1" })).toBeChecked();
+    await read(checking);
     await click("Salvar e pôr no site", checking);
     expect(await checking.findByText("Marque que você conferiu.")).toBeInTheDocument();
     expect(sent).toEqual([]);
@@ -117,6 +120,7 @@ describe("choosing", () => {
     await click("Salvar e pôr no site", checking);
     expect(await checking.findByText("2 de 2")).toBeInTheDocument();
     await waitFor(() => expect(checking.getByRole("heading", { name: "Conferir textos e fotos" })).toHaveFocus());
+    await read(checking);
     await userEvent.click(await checking.findByRole("checkbox", { name: check }));
     await click("Salvar e pôr no site", checking);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -140,6 +144,7 @@ describe("checking the texts", () => {
     given = draft(free);
     open({ checking: listing().property_id });
     const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    await read(sheet);
     await userEvent.click(await sheet.findByRole("checkbox", { name: check }));
     given = draft({ ...free, source_hash: "mudou", site_description: "Texto corrigido." });
     await click("Salvar e pôr no site", sheet);
@@ -153,6 +158,7 @@ describe("checking the texts", () => {
   it("saves with the version that the texts were read with, also when the draft is read again under the form", async () => {
     const { client } = open({ chosen: [listing()], checking: listing().property_id });
     const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    await read(sheet);
     await userEvent.click(await sheet.findByRole("checkbox", { name: check }));
     given = draft({ version: 4, site_description: "Texto de outro aparelho.", photos: draft().photos.toReversed() });
     await act(() => client.refetchQueries({ queryKey: ["my-site", "draft"] }));
@@ -177,6 +183,7 @@ describe("checking the texts", () => {
       }),
     );
     const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    await read(sheet);
     const mark = await sheet.findByRole("checkbox", { name: check });
     const description = sheet.getByRole("textbox", { name: "Descrição no site" });
     await userEvent.click(mark);
@@ -255,6 +262,7 @@ it("does not send a photo without an image, and shows the refusal of the photos"
     ),
   );
   const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+  await read(sheet);
   await userEvent.click(await sheet.findByRole("checkbox", { name: check }));
   await click("Salvar", sheet);
   expect((await sheet.findByText(why)).closest("[tabindex]")).toHaveFocus();
@@ -264,15 +272,35 @@ it("does not send a photo without an image, and shows the refusal of the photos"
   });
 });
 
+it("does not save before the data of the property were on the screen", async () => {
+  open({ chosen: [listing()], checking: listing().property_id });
+  let isDown = true;
+  server.use(http.get("*/api/properties/:id", () => (isDown ? refuse(500) : HttpResponse.json({ data: flat }))));
+  const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+  await sheet.findByText("Não foi possível carregar os dados do imóvel.");
+  await userEvent.click(sheet.getByRole("checkbox", { name: check }));
+  await click("Salvar", sheet);
+  const why = /Os dados do imóvel ainda não apareceram/;
+  expect((await sheet.findByText(why)).closest("[tabindex]")).toHaveFocus();
+  expect(sent).toEqual([]);
+  isDown = false;
+  await click("Tentar novamente", sheet);
+  await waitFor(() => expect(sheet.queryByText(why)).not.toBeInTheDocument());
+  await click("Salvar", sheet);
+  await waitFor(() => expect(sent).toHaveLength(1));
+});
+
 it("shows, before the check, everything of the property that the site shows", async () => {
   open({ chosen: [listing()], checking: listing().property_id });
   server.use(
     http.get("*/api/properties/:id", () =>
-      HttpResponse.json({ data: { ...flat, category: "office", rooms: 2, floors: 1, built_in: 2015, furnished: false, private_bathroom: true } }),
+      HttpResponse.json({ data: { ...flat, category: "office", status: "reserved", rooms: 2, floors: 1, built_in: 2015, furnished: false, private_bathroom: true } }),
     ),
   );
   const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
   const valueOf = async (label: string) => (await sheet.findByText(label)).nextElementSibling?.textContent;
+  expect(await valueOf("Tipo")).toBe("Sala");
+  expect(await valueOf("Situação")).toBe("Reservado");
   expect(await valueOf("Salas")).toBe("2");
   expect(await valueOf("Andares do imóvel")).toBe("1");
   expect(await valueOf("Ano de construção")).toBe("2015");

@@ -13,7 +13,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { Money } from "@/components/shared/money-text";
-import { guaranteeLabels } from "@/components/shared/property-text";
+import { categoryLabels, guaranteeLabels } from "@/components/shared/property-text";
 import { RecordBlock } from "@/components/shared/record-block";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ import { photosLast, useListedProperty, useListingDraft, useSiteWrites, type Lis
 import { listingSchema } from "../schemas/site";
 import { photoLate } from "./words";
 
+const notRead = "Os dados do imóvel ainda não apareceram. Espere, ou tente de novo acima, antes de salvar.";
 const unconfirmed = "Não deu para confirmar se o imóvel foi para o site. Confira na lista antes de repetir.";
 
 export function ListingForm({
@@ -91,6 +92,8 @@ function DraftForm({
   // What the server found in these texts. With another text it looks again.
   const [found, setFound] = useState<{ texts: string; message: string }>();
   const [isCompared, setCompared] = useState(false);
+  const isCopiedRead = useListedProperty(id).data !== undefined;
+  const [isEarly, setEarly] = useState(false);
   const ref = useRef<HTMLFormElement>(null);
   const saidLate = useLateFailure(unconfirmed, { recordId: id });
   const form = useForm<z.input<typeof listingSchema>, unknown, Checked>({
@@ -113,6 +116,9 @@ function DraftForm({
 
   async function save(values: Checked) {
     setFailure(undefined);
+    // Who saves says that everything the public will see was read.
+    setEarly(!isCopiedRead);
+    if (!isCopiedRead) return;
     const texts = textsOf(values);
     try {
       await saveListing(id, version, {
@@ -160,7 +166,7 @@ function DraftForm({
         <p className="font-semibold wrap-anywhere">
           {draft.title}, {code}
         </p>
-        <p>O público vê só o que está aqui.</p>
+        <p>O público vê só o que está aqui e o dia em que o imóvel entrou no site.</p>
       </div>
       <Copied id={id} />
       <FormField label="Título no site" help={`Sem título próprio, aparece: ${draft.automatic_title}.`} error={errors.title?.message}>
@@ -257,6 +263,11 @@ function DraftForm({
           </FormAlert>
         </div>
       )}
+      {isEarly && !isCopiedRead && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{notRead}</FormAlert>
+        </div>
+      )}
       <Controller
         control={control}
         name="is_checked"
@@ -325,6 +336,8 @@ function Copied({ id }: { id: string }) {
           return (
             <FilledValues
               rows={[
+                { label: "Tipo", value: categoryLabels[property.category] },
+                property.status === "reserved" && { label: "Situação", value: "Reservado" },
                 purpose !== "rent" && { label: "Preço de venda", value: money(property.sale_price_cents) },
                 purpose !== "rent" && { label: "Aceita financiamento", value: yes(property.accepts_financing) },
                 purpose !== "rent" && { label: "Aceita permuta", value: yes(property.accepts_exchange) },
