@@ -94,6 +94,23 @@ export function toValues(look: Look, accent: OwnTemplate["accent"], name = "", s
   };
 }
 
+const isSame = (one: string | string[], other: string | string[]) => String(one) === String(other);
+
+// Each one is changed as a whole: a photo and its source, and the parts that are off, in whatever order they were turned off.
+const together: (keyof TemplateValues)[][] = [
+  ["opening_picture", "opening_key"],
+  ["contact_picture", "contact_key"],
+];
+
+// The newer template, with only what was changed here since `before`.
+export function withChanges(theirs: TemplateValues, before: TemplateValues, mine: TemplateValues): TemplateValues {
+  const names = Object.keys(mine) as (keyof TemplateValues)[];
+  const isChanged = (name: keyof TemplateValues) =>
+    name === "hidden" ? !isSame(mine.hidden.toSorted(), before.hidden.toSorted()) : !isSame(mine[name], before[name]);
+  const kept = names.filter((name) => (together.find((group) => group.includes(name)) ?? [name]).some(isChanged));
+  return { ...theirs, ...Object.fromEntries(kept.map((name) => [name, mine[name]])) };
+}
+
 export const shownParts = ({ order, hidden }: Pick<TemplateValues, "order" | "hidden">) => order.filter((part) => !hidden.includes(part));
 
 function toPicture(source: TemplateValues["opening_picture"], key: string): Look["opening"]["picture"] {

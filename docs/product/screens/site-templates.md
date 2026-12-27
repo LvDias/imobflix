@@ -84,6 +84,7 @@ The block of the state says it for the whole site (`my-site.md`, section 2): "O 
 - **Targets** have 44 px on a phone and 36 px from `md`, as in the rest of the app. "Subir" and "Descer" have 44 px always.
 - **"Ver imóveis"** goes to "Imóveis no site", in "Meu site", and appears when it is known which property left.
 - **"Escolher outra"** opens "Editar modelo". When the own one was deleted, it opens "Salvar como modelo", with what the site has.
+- **Changed in another tab,** "Recarregar" takes the newer template and puts back only what was changed here. If it was deleted: "Este modelo foi apagado. Se você salvar, ele vira um modelo novo."
 - **A link of the preview of a draft, opened in another tab,** shows the same page of the site as it is: the arrangement is only in the tab of the form.
 - **A photo of a property taken off the site** does not come back by itself when the property is chosen again (`../site-templates.md`, section 3).
 - **"Modelos" and the row** say "Seu site usa a versão anterior deste modelo. “Atualizar o site” também põe de volta a cor do modelo." The server does not keep the colour that was copied, so this also appears when the template has only another name and the site has another colour.

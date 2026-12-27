@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { templates } from "@/e2e/site-templates-looks";
-import { copyName, maxName, move, shownParts, templateSchema, toDraft, toValues } from "./draft";
+import { copyName, maxName, move, shownParts, templateSchema, toDraft, toValues, withChanges } from "./draft";
 
 const values = toValues(templates[0].look, "green", "Meu");
 
@@ -30,6 +30,16 @@ describe("the draft of a template", () => {
     const chosen = { ...waiting, opening_key: "0193e0a0-0000-7000-8000-0000000000f1" };
     expect(templateSchema.safeParse(chosen).success).toBe(true);
     expect(toDraft(chosen).look.opening.picture).toEqual({ source: "photo", key: chosen.opening_key });
+  });
+
+  it("puts only what was changed here over a newer one", () => {
+    const before = { ...values, opening_picture: "photo" as const, opening_key: "a", hidden: ["about", "areas"] as (typeof values)["hidden"] };
+    const theirs = { ...before, name: "Deles", accent: "pink" as const, up_to: "3" as const, opening_picture: "portrait" as const, opening_key: "" };
+    expect(withChanges(theirs, before, { ...before, hidden: before.hidden.toReversed() })).toEqual(theirs);
+    expect(withChanges(theirs, before, { ...before, name: "Meu" })).toEqual({ ...theirs, name: "Meu" });
+    // Another photo is of the source that was chosen with it.
+    const mine = { ...before, opening_key: "b", hidden: [] };
+    expect(withChanges(theirs, before, mine)).toEqual({ ...theirs, opening_picture: "photo", opening_key: "b", hidden: [] });
   });
 
   it("counts the name as the API does, and cuts the one of a copy", () => {

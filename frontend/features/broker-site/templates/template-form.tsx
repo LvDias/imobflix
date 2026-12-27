@@ -16,6 +16,7 @@ import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api/client";
 import { DraftPreview } from "../preview/draft-preview";
 import { keyOf, templatesQuery, useSaveTemplate, type OwnTemplate, type Template } from "./api";
 import {
@@ -28,6 +29,7 @@ import {
   templateSchema,
   toDraft,
   toValues,
+  withChanges,
   type Part,
   type TemplateValues,
 } from "./draft";
@@ -37,6 +39,7 @@ import { target, UseTemplate } from "./use-template";
 import { openingInHighlights } from "./words";
 
 const maybeSaved = "Não deu para confirmar se o modelo foi salvo. Confira na lista antes de repetir.";
+const gone = "Este modelo foi apagado. Se você salvar, ele vira um modelo novo.";
 const showing = { shouldDirty: true } as const;
 
 type Form = UseFormReturn<TemplateValues>;
@@ -285,7 +288,8 @@ export function TemplateForm({
   const [version, setVersion] = useState(start.editing?.version);
   const formRef = useRef<HTMLFormElement>(null);
   const previewRef = useRef<HTMLButtonElement>(null);
-  const [initial] = useState(() => toValues(start.look, start.accent, start.name, keyOf(start.look.from)));
+  const [isGone, setIsGone] = useState(false);
+  const [initial, setInitial] = useState(() => toValues(start.look, start.accent, start.name, keyOf(start.look.from)));
   const form = useForm<TemplateValues>({ resolver: zodResolver(templateSchema), defaultValues: initial });
   const { control, formState } = form;
   const { errors, isDirty, isSubmitting } = formState;
@@ -348,13 +352,31 @@ export function TemplateForm({
     } catch (error) {
       if (saidLate(error)) return;
       if (showFieldFailure(form, error)) showProblem();
-      else if (error instanceof Error) setFailure(error);
+      else if (error instanceof Error) {
+        const isMissing = editing && error instanceof ApiError && error.status === 404;
+        if (!isMissing || (await takeNewer().catch(() => true))) setFailure(error);
+      }
     }
   }, showProblem);
 
-  async function reload() {
+  // False when it was deleted: what is in the form is then saved as a new one.
+  async function takeNewer() {
     const { own } = await client.fetchQuery({ ...templatesQuery, staleTime: 0 });
-    setVersion(own.find(({ id }) => id === start.editing?.id)?.version ?? version);
+    const newer = own.find(({ id }) => id === start.editing?.id);
+    if (newer) {
+      const theirs = toValues(newer.look, newer.accent, newer.name, keyOf(newer.look.from));
+      const kept = withChanges(theirs, initial, form.getValues());
+      form.reset(theirs);
+      form.reset(kept, { keepDefaultValues: true });
+      setInitial(theirs);
+    }
+    setVersion(newer?.version);
+    setIsGone(!newer);
+    return Boolean(newer);
+  }
+
+  async function reload() {
+    await takeNewer();
     setFailure(undefined);
     previewRef.current?.focus();
   }
@@ -385,6 +407,9 @@ export function TemplateForm({
           {failure && (
             <SaveFailure error={failure} unconfirmed={maybeSaved} keepsTyped="O que você mudou continua aqui." onReload={start.editing && reload} />
           )}
+          <p role="status" className="text-sm empty:sr-only">
+            {isGone && gone}
+          </p>
           {start.isGuided ? (
             <FormSteps
               control={stepsControl}

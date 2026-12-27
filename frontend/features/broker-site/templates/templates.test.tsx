@@ -260,25 +260,30 @@ describe("the own templates", () => {
     expect(document.activeElement).toHaveTextContent(new RegExp(`${first}$`));
   });
 
-  it("changed in another tab: keeps what was changed, reads again and sends the new version", async () => {
-    const versions: number[] = [];
+  const rename = async (name: string) => {
+    await press(/^Nome do modelo/);
+    const field = screen.getByRole("textbox", { name: "Nome" });
+    await userEvent.clear(field);
+    await userEvent.type(field, name);
+  };
+
+  it("changed in another tab: puts only what was changed here over the newer one", async () => {
+    const sent: unknown[] = [];
+    const home = own.look.home.filter(({ block }) => block !== "highlights");
+    const newer: OwnTemplate = { ...own, version: 7, name: "Outro", accent: "pink", look: { ...own.look, home } };
     serve(mine, [own]);
     server.use(
       http.put(saveUrl, async ({ request }) => {
         const body = (await request.json()) as { version: number; name: string };
-        versions.push(body.version);
-        expect(body.name).toBe("Chácaras");
-        if (body.version === 7) return HttpResponse.json({ data: { ...own, version: 8, name: body.name } });
-        serve(mine, [{ ...own, version: 7, name: "Outro" }]);
+        sent.push(body);
+        if (body.version === 7) return HttpResponse.json({ data: { ...newer, version: 8, name: body.name } });
+        serve(mine, [newer]);
         return refuse(409, "conflict");
       }),
     );
     page(`?editar=${id}`);
     await sheet("Editar modelo");
-    await press(/^Nome do modelo/);
-    const name = screen.getByRole("textbox", { name: "Nome" });
-    await userEvent.clear(name);
-    await userEvent.type(name, "Chácaras");
+    await rename("Chácaras");
     await press("Salvar modelo");
     expect(await screen.findByText("O que você mudou continua aqui.")).toBeInTheDocument();
     await press("Recarregar");
@@ -286,7 +291,33 @@ describe("the own templates", () => {
     expect(screen.getByRole("textbox", { name: "Nome" })).toHaveValue("Chácaras");
     await press("Salvar modelo");
     expect(await screen.findByRole("heading", { name: "Modelo salvo." })).toBeInTheDocument();
-    expect(versions).toEqual([2, 7]);
+    const { opening, contact_page } = own.look;
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual({ version: 7, name: "Chácaras", accent: "pink", look: { opening, home, contact_page } });
+  });
+
+  it("deleted in another tab: says so, and saves what is here as a new one", async () => {
+    const created = vi.fn();
+    serve(mine, [own]);
+    server.use(
+      http.put(saveUrl, () => {
+        serve(mine);
+        return refuse(404, "not_found");
+      }),
+      http.post("*/api/site/templates", async ({ request }) => {
+        created(((await request.json()) as { name: string }).name);
+        return HttpResponse.json({ data: { ...own, id: other, version: 1, name: "Chácaras" } }, { status: 201 });
+      }),
+    );
+    page(`?editar=${id}`);
+    await sheet("Editar modelo");
+    await rename("Chácaras");
+    await press("Salvar modelo");
+    expect(await screen.findByText("Este modelo foi apagado. Se você salvar, ele vira um modelo novo.")).toBeInTheDocument();
+    expect(created).not.toHaveBeenCalled();
+    await press("Salvar modelo");
+    expect(await screen.findByRole("heading", { name: "Modelo salvo." })).toBeInTheDocument();
+    expect(created).toHaveBeenCalledExactlyOnceWith("Chácaras");
   });
 
   it("shows a refused name in its place, and does not say that a lost answer saved nothing", async () => {
