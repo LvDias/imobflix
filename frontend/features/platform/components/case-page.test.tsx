@@ -110,6 +110,16 @@ describe("what is shown", () => {
     expect(screen.queryAllByText(/^(Já recusamos|Outro login)/)).toHaveLength(1);
   });
 
+  it("says how long to wait after many profile photos", async () => {
+    check.has_photo = true;
+    server.use(http.get(`${path}/photo`, () => fail(429, "rate_limited", null, "Erro", 600)));
+    open();
+    expect(await screen.findByText("Muitas fotos abertas em pouco tempo. Tente de novo em 10 minutos.")).toBeVisible();
+    server.use(http.get(`${path}/photo`, webp));
+    await press("Tentar novamente");
+    expect(await screen.findByRole("img", { name: "Foto do perfil de Ana Exemplo" })).toBeVisible();
+  });
+
   it("does not let anybody decide on their own", async () => {
     check.is_own = true;
     open();

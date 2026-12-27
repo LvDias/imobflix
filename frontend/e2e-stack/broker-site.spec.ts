@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext } from "@playwright/test";
 import { photosOf } from "./files";
-import { webUrl, withSite } from "./stack";
+import { openAt, webUrl, withSite } from "./stack";
 import { call, expect, get, heading, newPhone, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
 type Property = Schemas["PropertyDto"];
@@ -73,12 +73,7 @@ test("a site opens with the real API, shows a property, takes a request for cont
     const consent = "Autorizo Ana Exemplo a me responder sobre imóveis.";
 
     const visitor = await newContext();
-    // As behind Caddy, the visitor sees one address, and it is that of the product: the API refuses a request for contact
-    // from a page of any other.
-    await visitor.route(`${webUrl}/**`, (route) => {
-      const { pathname, search } = new URL(route.request().url());
-      return route.continue({ url: new URL(pathname + search, pathname.startsWith("/api/") ? apiUrl : siteUrl).href });
-    });
+    await openAt(visitor, { apiUrl, siteUrl });
     const page = await visitor.newPage();
     const statusOf = async (path: string) => (await page.goto(`${webUrl}/corretor/${path}`))!.status();
 

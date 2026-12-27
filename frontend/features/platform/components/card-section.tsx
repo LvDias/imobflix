@@ -9,7 +9,7 @@ import { api, ApiError } from "@/lib/api/client";
 import type { CreciCase } from "../api/use-checks";
 import { useMemoryPhoto } from "../api/use-memory-photo";
 import { isOfTheArea, useArea } from "./area-context";
-import { caseChanged, hasStatus, tooMany } from "./check-texts";
+import { caseChanged, hasStatus, tooManyPhotos } from "./check-texts";
 
 const unreadable = "Esta foto não abre. Você pode recusar com “Não conseguimos ler a foto da carteira”.";
 
@@ -21,7 +21,7 @@ function failureOf(error: unknown) {
     case 422:
       return unreadable;
     case 429:
-      return tooMany("Muitas fotos abertas em pouco tempo", error);
+      return tooManyPhotos(error);
     case 502:
       return "A foto não abriu, e a tentativa ficou registrada. Tente de novo.";
     default:

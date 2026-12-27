@@ -77,6 +77,8 @@ export function tooMany(what: string, error: ApiError) {
   return `${what}. Tente de novo em ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.`;
 }
 
+export const tooManyPhotos = (error: ApiError) => tooMany("Muitas fotos abertas em pouco tempo", error);
+
 export const hasStatus = (error: unknown, status: number): error is ApiError =>
   error instanceof ApiError && error.status === status;
 
