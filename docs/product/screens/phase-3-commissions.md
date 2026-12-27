@@ -57,7 +57,7 @@ Newest first, paginated: deal, amount, book, "1 de 3 recebidas", link to its ent
 
 In Confirmadas and in Pendências, for a sale made with another broker (`../partner-share.md`).
 
-- **Row:** "Parceiro: {nome}, CRECI-{UF} {número}" †, "A repassar, previsto para 30/12/2026" † or "Repassado em 22/12/2026" †, and in the amounts "Parte do parceiro: R$ 4.000,00" † and "Sua parte: R$ 6.000,00" †.
+- **Row:** "Parceiro: {nome}, CRECI-{UF} {número}" †, "A repassar, previsto para 30/12/2026" † or "Repassado em 22/12/2026" †, and in the amounts "Parte do parceiro: R$ 4.000,00" † and "Sua parte: R$ 6.000,00" †. When what was received does not add up to the amount confirmed, as in "Recebido" above, also "“Sua parte” é sobre o valor confirmado, não sobre o recebido." †
 - **Buttons:** without a partner, "Dividir com parceiro" †. While it is to be passed on, "Marcar como repassado" † and "Mudar parceiro" †. After it, only "Desfazer repasse" †. In Encerradas, a reopened one with a partner has only "Tirar parceiro" †.
 - **Sheet "Dividir com parceiro":** "Só para corretor com CRECI, e só quando você recebe a comissão inteira. Se o parceiro recebe direto do cliente, não registre aqui." †
 

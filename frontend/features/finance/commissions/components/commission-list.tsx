@@ -210,7 +210,8 @@ function PartnerDetails({ commission: { partner } }: { commission: Commission })
   );
 }
 
-function PartnerAmounts({ commission: { partner } }: { commission: Commission }) {
+function PartnerAmounts({ commission }: { commission: Commission }) {
+  const { partner } = commission;
   if (!partner || partner.status === "cancelled") return null;
   return (
     <>
@@ -220,6 +221,9 @@ function PartnerAmounts({ commission: { partner } }: { commission: Commission })
       <p>
         Sua parte: <Money cents={partner.own} className="font-semibold md:block" />
       </p>
+      {cameDifferent(commission) && (
+        <p className="text-muted-foreground whitespace-normal">“Sua parte” é sobre o valor confirmado, não sobre o recebido.</p>
+      )}
     </>
   );
 }

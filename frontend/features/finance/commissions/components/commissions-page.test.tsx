@@ -1213,6 +1213,15 @@ describe("the partner of a commission", () => {
     expect(screen.queryByRole("button", { name: /^(Mudar|Dividir|Marcar)/ })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["came lower", { settled_count: 1, pending_count: 0, received: 700_000, pending: 0 }, true],
+    ["came as confirmed", { settled_count: 1, pending_count: 0, received: 800_000, pending: 0 }, false],
+  ])("when the money %s, says or not that the share is of the amount confirmed", async (_, entries, isSaid) => {
+    show({ partner: partner(), entries });
+    await screen.findByRole("button", { name: `Mudar parceiro: ${name("a")}` });
+    expect(within(row()).queryAllByText("“Sua parte” é sobre o valor confirmado, não sobre o recebido.")).toHaveLength(isSaid ? 1 : 0);
+  });
+
   it("shows nothing about a partner in a commission without one", async () => {
     show();
     await screen.findByRole("button", { name: `Dividir com parceiro: ${name("a")}` });
