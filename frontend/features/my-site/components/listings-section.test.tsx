@@ -314,7 +314,7 @@ describe("a property on the site", () => {
   it("is taken off, with the way back while its text is the checked one", async () => {
     open({ chosen: [listing(), house] });
     await click("Mais ações de IM-0042");
-    await userEvent.click((await screen.findAllByRole("button", { name: "Tirar do site" }))[0]);
+    await click("Tirar do site IM-0042");
     expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
     expect(screen.getByText("Quem já abriu o site pode ver a foto por até 1 hora.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Casa Exemplo").closest("li")).toHaveFocus());
@@ -336,7 +336,7 @@ describe("a property on the site", () => {
     const first = { ...house, highlight_position: 1 };
     open({ chosen: [first, listing({ highlight_position: 2 }), ...more] });
     await click("Mais ações de IM-0042");
-    await click("Tirar do site");
+    await click("Tirar do site IM-0042");
     expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
     server.use(http.get("*/api/site/listings", () => page([first, listing(), ...more])));
     await click("Desfazer");
@@ -351,7 +351,7 @@ describe("a property on the site", () => {
   ])("does not come back with a text that was %s after it left", async (_where, change) => {
     open({ chosen: [listing(), house] });
     await click("Mais ações de IM-0042");
-    await userEvent.click((await screen.findAllByRole("button", { name: "Tirar do site" }))[0]);
+    await click("Tirar do site IM-0042");
     expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
     given = change();
     await click("Desfazer");
@@ -362,7 +362,7 @@ describe("a property on the site", () => {
   it("does not come back by the notice when nobody read the text that is there now", async () => {
     open({ chosen: [listing({ has_changed_text: true })] });
     await click("Mais ações de IM-0042");
-    await click("Tirar do site");
+    await click("Tirar do site IM-0042");
     expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
   });
@@ -371,7 +371,7 @@ describe("a property on the site", () => {
     open({ chosen: [listing()] });
     server.use(http.delete("*/api/site/listings/:id", () => HttpResponse.error()));
     await click("Mais ações de IM-0042");
-    await click("Tirar do site");
+    await click("Tirar do site IM-0042");
     expect(await screen.findByText(/Não deu para confirmar se o imóvel saiu do site/)).toBeInTheDocument();
     expect(screen.queryByText("Imóvel fora do site.")).not.toBeInTheDocument();
   });
@@ -407,10 +407,10 @@ describe("a property on the site", () => {
     );
     await click("Mais ações de IM-0042");
     expect(await screen.findByText("Não foi possível carregar os destaques.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pôr em destaque" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pôr em destaque IM-0042" })).not.toBeInTheDocument();
     isDown = false;
     await click("Tentar novamente");
-    await click("Pôr em destaque");
+    await click("Pôr em destaque IM-0042");
     await waitFor(() => expect(sent).toEqual([{ what: "highlights", body: ["f1"] }]));
   });
 

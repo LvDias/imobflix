@@ -104,6 +104,7 @@ export function ListingRow({
             }}
           >
             {isHighlighted ? "Tirar do destaque" : "Pôr em destaque"}
+            <span className="sr-only"> {code}</span>
           </Button>
         )}
         {is_shown && siteAddress && (
@@ -111,12 +112,13 @@ export function ListingRow({
             {/* Only the code at the end finds the property. */}
             <a href={`${siteLink(siteAddress)}/imoveis/${code.toLowerCase()}`} target="_blank" rel="noopener">
               Ver no site
-              <span className="sr-only"> (abre em nova aba)</span>
+              <span className="sr-only"> {code} (abre em nova aba)</span>
             </a>
           </Button>
         )}
         <Button variant="outline" className={action} aria-disabled={isRemoving} onClick={() => void remove()}>
           {isRemoving ? "Tirando…" : "Tirar do site"}
+          <span className="sr-only"> {code}</span>
         </Button>
         <HighlightsFailure order={order} placeRef={rowRef} />
         {!order.hasFailed && !isHighlighted && order.isFull && <p className="w-full">Você já tem 6 em destaque. Tire um antes.</p>}

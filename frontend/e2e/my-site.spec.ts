@@ -332,7 +332,7 @@ test("a property taken off gives the focus to the next one", async ({ page }) =>
   await serve(page);
   await open(page, "/meu-site#imoveis-no-site", 360);
   await button(page, "Mais ações de IM-0002").press("Enter");
-  await main(page).getByRole("listitem").filter({ hasText: "2 fotos novas" }).getByRole("button", { name: "Tirar do site" }).press("Enter");
+  await button(page, "Tirar do site IM-0002").press("Enter");
   await expect(page.getByText("Imóvel fora do site.")).toBeVisible();
   await expect(page.getByText(late)).toBeVisible();
   await expect(main(page).getByRole("listitem").filter({ hasText: "O texto do imóvel mudou" })).toBeFocused();

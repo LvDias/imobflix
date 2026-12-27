@@ -143,5 +143,6 @@ Only with the site on and something off that was chosen, in one purpose or in bo
 
 - The state of the site is a text beside the icon, announced politely when it changes.
 - Swatches are radios with the name of the colour; the colour alone never says anything.
+- Each button of a row has the code of the property in its name.
 - After "Tirar do site", the focus goes to the next row; after closing a sheet, to what opened it.
 - "Copiar endereço": "Copiado", politely.
