@@ -50,10 +50,11 @@ async function fillLoan(page: Page, { name, installment, total, paid, rate }: Re
   const form = dialog(page, "Novo empréstimo");
   await form.getByLabel("Nome", { exact: true }).fill(name);
   await form.getByLabel("Valor da parcela em reais").fill(installment);
+  if (rate) await form.getByLabel(/^Taxa de juros ao mês/).fill(rate);
+  await form.getByRole("button", { name: "Continuar" }).click();
   await form.getByLabel("Total de parcelas").fill(total);
   await form.getByLabel("Parcelas já pagas").fill(paid);
   await form.getByLabel("Vencimento da próxima parcela").fill("2027-01-10");
-  if (rate) await form.getByLabel(/^Taxa de juros ao mês/).fill(rate);
   await form.getByRole("button", { name: "Salvar" }).click();
   await expect(form).toHaveCount(0);
 }
