@@ -55,14 +55,19 @@ export function DownloadEntries({ bookId, query, title, notes }: { bookId: strin
   }
 
   return (
-    <Button
-      variant="outline"
-      className="h-11 aria-disabled:opacity-50 md:h-9"
-      aria-disabled={isPending}
-      onClick={() => void download()}
-    >
-      <Download aria-hidden />
-      {isPending ? "Preparando…" : "Baixar em planilha"}
-    </Button>
+    <div>
+      <Button
+        variant="outline"
+        className="h-11 aria-disabled:opacity-50 md:h-9"
+        aria-disabled={isPending}
+        onClick={() => void download()}
+      >
+        <Download aria-hidden />
+        {isPending ? "Preparando…" : "Baixar em planilha"}
+      </Button>
+      <p role="status" className="sr-only">
+        {isPending && "Preparando…"}
+      </p>
+    </div>
   );
 }

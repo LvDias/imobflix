@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -200,6 +200,52 @@ it("shows that the book is gone when it is lost before the download", async () =
   expect(downloadCsv).not.toHaveBeenCalled();
 });
 
+it("shows that the book is gone when it is lost between two pages", async () => {
+  every = many(250);
+  openEntries();
+  answerFile((page) => {
+    if (page !== 2) return;
+    scene.books = allBooks.slice(1);
+    server.use(http.get("*/api/finance/books/empresa/entries", () => refusal(404)));
+    return refusal(404);
+  });
+  await press(button);
+  expect(await screen.findByText("Livro não encontrado")).toBeInTheDocument();
+  expect(asked.map(({ page }) => page)).toEqual(["1", "2"]);
+  expect(downloadCsv).not.toHaveBeenCalled();
+});
+
+const picker = (name: string) => screen.getByRole("combobox", { name });
+
+it.each([
+  ["filter", () => userEvent.selectOptions(picker("Grupo"), "Receita"), '"Só os lançamentos dos filtros escolhidos."'],
+  ["period", () => press("Próximo mês"), '"Período: janeiro de 2027."'],
+  ["book", () => userEvent.selectOptions(picker("Livro"), "pessoal"), '"Livro: Pessoal Exemplo"'],
+])("saves only the new list when the %s changes while it reads", async (_, change, note) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  atWidth(true);
+  // The other book is read first: with its list at hand, nothing leaves the screen in the change.
+  openEntries("?livro=pessoal&ano=2026&mes=12");
+  await screen.findByRole("button", { name: button });
+  await userEvent.selectOptions(picker("Livro"), "empresa");
+  await waitFor(() => expect(picker("Livro")).toHaveValue("empresa"));
+  answerFile(() => held);
+  await press(button);
+  await waitFor(() => expect(asked).toHaveLength(1));
+  await change();
+  await screen.findByRole("button", { name: button });
+  release();
+  await press(button);
+  await waitFor(() => expect(downloadCsv).toHaveBeenCalled());
+  await screen.findByRole("button", { name: button });
+  expect(asked).toHaveLength(2);
+  expect(downloadCsv).toHaveBeenCalledOnce();
+  expect(saved().lines).toContain(note);
+});
+
 it("takes one press while it reads, keeps the focus, and gives up when the person leaves", async () => {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
@@ -211,12 +257,14 @@ it("takes one press while it reads, keeps the focus, and gives up when the perso
   const waiting = await screen.findByRole("button", { name: "Preparando…" });
   expect(waiting).toHaveFocus();
   expect(waiting).toHaveAttribute("aria-disabled", "true");
+  expect(within(waiting.parentElement!).getByRole("status")).toHaveTextContent("Preparando…");
   await userEvent.click(waiting);
   await waitFor(() => expect(asked).toHaveLength(1));
   leave();
   release();
   comeBack();
-  expect(await screen.findByRole("button", { name: button })).toBeInTheDocument();
+  const ready = await screen.findByRole("button", { name: button });
+  expect(within(ready.parentElement!).getByRole("status")).toBeEmptyDOMElement();
   expect(asked).toHaveLength(1);
   expect(downloadCsv).not.toHaveBeenCalled();
 });

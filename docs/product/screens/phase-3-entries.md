@@ -58,7 +58,7 @@ A button (`Download`, `variant="outline"`) between the totals and the list, on a
 7. **Nothing to download:** without entries there is no button. Nor in the one entry of a link (`lancamento`).
 8. **Very many:** up to 5.000 entries. Above it no file is made: "São mais de 5.000 lançamentos, o limite da planilha. Escolha um mês ou use um filtro."
 9. **Never cut nor mixed:** the pages are read of 100 and, when there are several, read again to compare. If anything changed meanwhile, no file is made: "Os lançamentos mudaram enquanto a planilha era preparada. Baixe de novo.", and the list reloads. A failure in any page makes no file either.
-10. **While it reads,** the button says "Preparando…", keeps the focus and takes no other press. Changing the filter, the period or the book, or leaving the page, gives the download up. At the end: "Arquivo baixado."
+10. **While it reads,** the button says "Preparando…", also to screen readers (`role="status"`), keeps the focus and takes no other press. Changing the filter, the period or the book, or leaving the page, gives the download up. At the end: "Arquivo baixado."
 11. **Who may:** whoever opens the book, as for the list. A transfer with a book that the person cannot open goes as in the list, "Transferência com outro livro", without its note. An access lost while reading makes no file.
 12. **Not in the audit,** as the file of the dashboards: it is made in the browser, from readings that the person already has, and kept nowhere. Only the export of a customer, which the server makes with documents without a mask, is recorded.
 
