@@ -347,6 +347,13 @@ async fn each_landlord_exports_only_their_percentage_and_takes_it_when_erased(po
     .await
     .unwrap();
     assert_eq!(left.len(), 2);
+    // What was saved for the others is still theirs, although the rental has no percentages any more.
+    for (id, share) in scene.landlords.iter().zip(["50", "30", "20"]) {
+        if *id != scene.ready.rui {
+            let rental = export(id).await;
+            assert_eq!(rental["landlord"]["transfer_percentage"], share);
+        }
+    }
     let listed = read(router, session, &scene.ready.rentals).await;
     assert!(!listed.to_string().contains("share"), "{listed}");
     scene.app.close().await;
