@@ -1,4 +1,5 @@
 import type { BrowserContext, Page, Route } from "@playwright/test";
+import { answerTo } from "./answer-to";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
@@ -124,6 +125,25 @@ for (const [who, access] of [["signed out", undefined], ["signed in, out of the 
       expect(text, path).not.toMatch(/Área da equipe|Conferência/);
     }
     expect((await Promise.all(files)).filter((file) => /creci-checks|Área da equipe/.test(file))).toEqual([]);
+  });
+}
+
+for (const [who, access] of Object.entries({
+  "signed out": undefined,
+  "signed in, out of the team or with the switch off": "de-fora",
+  "with an error of the API": "com-erro",
+  "with a slow API": "lenta",
+})) {
+  test(`${who}: status, headers and source are the ones of an address that does not exist`, async ({ request }) => {
+    const cookie = access && `__Host-access=${access}`;
+    for (const rest of ["", "/creci", `/creci/${ana}`, "/nada-aqui"]) {
+      const area = await answerTo(request, `/equipe${rest}`, { asked: "equipe", cookie });
+      expect(area, rest).toEqual(await answerTo(request, `/ninguem${rest}`, { asked: "ninguem", cookie }));
+      expect(area.status).toBe(404);
+      expect(area.text).toContain("Página não encontrada");
+      const source = await (await request.get(`/equipe${rest}`, { headers: cookie ? { Cookie: cookie } : {} })).text();
+      expect(source, rest).not.toMatch(/\(platform\)|_unknown|x-outsider|__next_error__/);
+    }
   });
 }
 
