@@ -6,13 +6,14 @@ import { useQueryState } from "nuqs";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { businessDate } from "@/components/shared/business-date";
 import { createQueryClient } from "@/components/shared/providers";
 import { downloadCsv } from "@/lib/formula/csv";
 import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { Asked, Numbers } from "../api/use-dashboard";
 import type { Panel } from "../api/use-saved-panel";
-import type { Card } from "../catalog";
+import { monthsUntil, type Card } from "../catalog";
 import { DashboardPage } from "./dashboard-page";
 import { DashboardsWatch } from "./dashboards-watch";
 
@@ -726,6 +727,30 @@ describe("the editing", () => {
     });
     expect(screen.getByRole("heading", { name: "Editar painel" })).toBeInTheDocument();
     expect(titles()).toEqual(before);
+  });
+
+  it("stays in one month that the person chooses, which leaves when the card is drawn by month", async () => {
+    const months = monthsUntil(businessDate());
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Clientes novos", width: 3, height: 4, chart: "number", source: "customers", measures: ["count"], period: "2019-05" }])];
+    await edit();
+    await press("Ajustar Clientes novos");
+    // An older one than the list has is still there.
+    expect(screen.getByLabelText("Período")).toHaveDisplayValue("Escolher o mês");
+    expect(screen.getByLabelText("Qual mês")).toHaveDisplayValue("maio de 2019");
+    await userEvent.selectOptions(screen.getByLabelText("Período"), "Este mês");
+    expect(screen.queryByLabelText("Qual mês")).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Período"), "Escolher o mês");
+    expect(screen.getByLabelText("Qual mês")).toHaveValue(months[12]);
+    await userEvent.click(screen.getByRole("radio", { name: "Colunas por mês" }));
+    expect(screen.getByLabelText("Período")).toHaveDisplayValue("Este ano");
+    expect(within(screen.getByLabelText("Período")).queryByRole("option", { name: "Escolher o mês" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Número" }));
+    await userEvent.selectOptions(screen.getByLabelText("Período"), "Escolher o mês");
+    await userEvent.selectOptions(screen.getByLabelText("Qual mês"), months[3]);
+    await press("Aplicar");
+    await press("Pronto");
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].body.cards[0].period).toBe(months[3]);
   });
 
   it("offers no period to a card that it would not change", async () => {

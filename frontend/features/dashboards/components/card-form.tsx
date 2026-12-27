@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { businessDate } from "@/components/shared/business-date";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
@@ -8,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { leastOf, type Size } from "../arrange";
 import { useCategories, useCreditCards, useStages } from "../api/use-dashboard";
-import { asksPeriod, chartsOf, entryOf, filterOf, periodNames, periodsOf, withChart, written, type Card, type Chart, type Entry } from "../catalog";
+import { asksPeriod, chartsOf, entryOf, filterOf, isOneMonth, monthsUntil, periodNames, periodsOf, withChart, written, type Card, type Chart, type Entry } from "../catalog";
+import { monthOfYear } from "../texts";
 import { ChartExample } from "./chart-example";
 
 export type Book = { id: string; name: string };
@@ -134,6 +136,7 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
   const [isTried, setTried] = useState(false);
   const entry = entryOf(card);
   const charts = entry ? chartsOf(entry) : [];
+  const months = monthsUntil(businessDate());
   const onlyOneBy = filterOf(card, entry);
   const periods = periodsOf(card);
   const bookId = books.find(({ id }) => id === card.filter?.book_id)?.id;
@@ -181,10 +184,29 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
       {card.kind === "numbers" && periods.length > 0 && asksPeriod(card) && (
         <FormField label="Período">
           {(control) => (
-            <NativeSelect {...control} value={card.period ?? ""} onChange={(event) => change({ period: event.target.value || undefined })}>
+            <NativeSelect
+              {...control}
+              value={isOneMonth(card.period) ? "one" : (card.period ?? "")}
+              // The same month of the year before: what is most compared with the one of now.
+              onChange={(event) => change({ period: event.target.value === "one" ? months[12] : event.target.value || undefined })}
+            >
               {periods.map((period) => (
                 <NativeSelectOption key={period} value={period}>
                   {periodNames[period]}
+                </NativeSelectOption>
+              ))}
+              {periods.includes("last_month") && <NativeSelectOption value="one">Escolher o mês</NativeSelectOption>}
+            </NativeSelect>
+          )}
+        </FormField>
+      )}
+      {card.period && isOneMonth(card.period) && (
+        <FormField label="Qual mês" help="O cartão fica neste mês, também quando o mês virar.">
+          {(control) => (
+            <NativeSelect {...control} value={card.period ?? ""} onChange={(event) => change({ period: event.target.value })}>
+              {[...new Set([...months, card.period ?? ""])].map((month) => (
+                <NativeSelectOption key={month} value={month}>
+                  {monthOfYear(month)}
                 </NativeSelectOption>
               ))}
             </NativeSelect>

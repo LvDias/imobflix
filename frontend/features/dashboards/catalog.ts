@@ -109,6 +109,17 @@ export function periodsOf({ source, group_by }: Pick<Card, "source" | "group_by"
   return source === "lost_deals" || source === "customers" ? ["", ...all] : all;
 }
 
+export const isOneMonth = (period: string | null | undefined) => /^\d{4}-\d{2}$/.test(period ?? "");
+
+/** The months until the one of `today`, as 2026-12, the newest first. */
+// shortcut: three years, until somebody asks for an older one.
+export const monthsUntil = (today: string) =>
+  Array.from({ length: 36 }, (_, back) => {
+    const date = new Date(`${today.slice(0, 7)}-01`);
+    date.setUTCMonth(date.getUTCMonth() - back);
+    return date.toISOString().slice(0, 7);
+  });
+
 /** The same card drawn in another way. A number becomes the months of a year, and back. */
 export function withChart(card: Card, entry: Entry, chart: Chart): Card {
   if (entry.shows !== "series") return { ...card, chart };

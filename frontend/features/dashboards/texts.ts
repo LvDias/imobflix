@@ -17,6 +17,9 @@ const monthName = (day: string) =>
 export const nameOf = (card: Card) =>
   card.title || (card.kind === "formula" ? "Fórmula" : (entryOf(card)?.title ?? "Cartão de uma versão mais nova"));
 
+/** Of 2026-12: "dezembro de 2026". */
+export const monthOfYear = (month: string) => `${monthName(month)} de ${month.slice(0, 4)}`;
+
 type Period = Pick<Numbers, "from" | "to">;
 const spans = ({ from, to }: Period) => Boolean(from && to && from.slice(0, 4) !== to.slice(0, 4));
 

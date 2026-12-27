@@ -520,6 +520,23 @@ for (const width of [320, 360, 1280]) {
   });
 }
 
+test("a card stays in one chosen month, with no axe violations", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await edit(page);
+  await page.getByRole("button", { name: "Ajustar Receitas", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Ajustar cartão" });
+  await sheet.getByLabel("Período").selectOption({ label: "Escolher o mês" });
+  const month = await sheet.getByLabel("Qual mês").inputValue();
+  expect(month).toMatch(/^\d{4}-\d{2}$/);
+  await expectAccessible(page, 360);
+  await sheet.getByRole("button", { name: "Aplicar" }).click();
+  const reading = page.waitForRequest((request) => request.url().endsWith("/api/dashboard-numbers") && request.postData()?.includes(`"period":"${month}"`) === true);
+  await page.getByRole("button", { name: "Pronto" }).click();
+  await reading;
+  await expect(page.getByText("Painel salvo.")).toBeVisible();
+});
+
 test("a card is saved as a spreadsheet", async ({ page }) => {
   await open(page);
   const saving = page.waitForEvent("download");
