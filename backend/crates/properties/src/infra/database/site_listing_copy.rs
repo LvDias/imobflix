@@ -76,8 +76,8 @@ pub fn public(table: &str) -> String {
 }
 
 /// Called by who changes these columns, in the same transaction and with the property locked. Without a change that
-/// the public sees, nothing is written. A place that was typed again is a text that nobody checked: the property leaves
-/// the site until it is, and a form that was open does not check it.
+/// the public sees, nothing is written. A place that was typed again is a text that nobody checked, on the site or not:
+/// the property leaves the site until it is, and a form that was open does not check it.
 pub async fn refresh(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -86,7 +86,7 @@ pub async fn refresh(
     let is_new = "(l.city, l.district) IS DISTINCT FROM (p.city, p.district)";
     let sql = format!(
         "UPDATE properties.site_listings l SET ({}) = ROW ({}), changed_at = now(), \
-         is_checked = l.is_checked AND NOT (l.is_chosen AND {is_new}), \
+         is_checked = l.is_checked AND NOT {is_new}, \
          version = l.version + CASE WHEN {is_new} THEN 1 ELSE 0 END \
          FROM properties.properties p \
          WHERE p.workspace_id = $1 AND p.id = $2 AND l.workspace_id = $1 AND l.property_id = $2 \

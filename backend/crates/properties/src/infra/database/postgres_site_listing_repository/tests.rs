@@ -974,6 +974,75 @@ async fn taken_off_it_keeps_the_texts_and_loses_the_addresses_of_its_photos(pool
     assert!(scene.public.photo(first, 320).await.unwrap().is_none());
 }
 
+/// A copy that only the catalogue shows, which has no gate of its own for a text that nobody checked.
+#[sqlx::test(migrations = false)]
+async fn a_copy_off_the_site_loses_the_check_with_a_new_place_too(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.listed(&["sale"]).await;
+    let off = scene.panel.take_off.handle(&scene.ana, id, 1).await;
+    off.unwrap();
+    let copy = async || -> (bool, bool, i64) {
+        sqlx::query_as("SELECT is_chosen, is_checked, version FROM properties.site_listings")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    scene.change(id, json!({ "bedrooms": 4 })).await;
+    assert_eq!(copy().await, (false, true, 2));
+    let place = json!({ "district": "Rua Inventada, 12" });
+    scene.change(id, place).await;
+    assert_eq!(copy().await, (false, false, 3));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_copy_written_without_the_site_is_not_on_it(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.listed(&["sale"]).await;
+    let photo: Uuid = sqlx::query_scalar("SELECT photo_id FROM properties.site_listing_photos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let first = scene.found(id).await.unwrap().card.cover.public_key;
+    let write = async |version: i64, is_on_site: bool| {
+        let change = SiteListingChange {
+            property_id: id,
+            version,
+            title: Some("Só no catálogo".into()),
+            description: None,
+            photos: vec![ChosenPhoto {
+                photo_id: photo,
+                caption: None,
+            }],
+            keeps_new_photos: false,
+            member_id: Uuid::now_v7(),
+        };
+        let mut tx = pool.begin().await.unwrap();
+        write_copy(&mut tx, scene.account(), &change, is_on_site, true)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    let copy = async || -> (bool, bool, Option<String>, Uuid) {
+        sqlx::query_as(
+            "SELECT l.is_chosen, l.is_checked, l.title, sp.public_key FROM properties.site_listings l \
+             JOIN properties.site_listing_photos sp ON sp.property_id = l.property_id",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    for version in [1, 2] {
+        write(version, false).await;
+        let title = Some("Só no catálogo".to_string());
+        assert_eq!(copy().await, (false, true, title, first));
+        assert_eq!(scene.open(id).await, (false, false));
+        assert!(scene.public.photo(first, 320).await.unwrap().is_none());
+    }
+    write(3, true).await;
+    assert_eq!(scene.open(id).await, (true, false));
+    assert!(scene.public.photo(first, 320).await.unwrap().is_some());
+}
+
 #[sqlx::test(migrations = false)]
 async fn up_to_six_are_highlighted_in_order(pool: PgPool) {
     let scene = Scene::new(&pool).await;

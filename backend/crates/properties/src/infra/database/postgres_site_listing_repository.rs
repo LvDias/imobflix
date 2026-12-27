@@ -522,11 +522,69 @@ async fn held(
     }
 }
 
+/// The texts and the photos of the copy, and whether it is on the site. The property is already locked. The photos that
+/// stay keep their addresses while the copy was on the site or is offered in the catalogue.
+async fn write_copy(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    change: &SiteListingChange,
+    is_on_site: bool,
+    is_offered: bool,
+) -> Result<(), UseCaseError> {
+    lock_listings(conn, workspace_id).await?;
+    let was_chosen = held(conn, workspace_id, change.property_id, change.version).await?;
+    if is_on_site && !was_chosen {
+        let chosen: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM properties.site_listings WHERE workspace_id = $1 AND is_chosen",
+        )
+        .bind(workspace_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if chosen >= MAX_LISTINGS {
+            return Err(UseCaseError::Refused(FULL.into()));
+        }
+    }
+    let sql = format!(
+        "INSERT INTO properties.site_listings AS l (property_id, workspace_id, title, description, \
+         is_chosen, is_checked, checked_at, checked_by_member_id, source_text_hash, published_at, changed_at, version, {}) \
+         SELECT p.id, p.workspace_id, $3, $4, $7, true, now(), $5, \
+         sha256(convert_to(coalesce(p.description, ''), 'UTF8')), now(), now(), 1, {} \
+         FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2 \
+         ON CONFLICT (property_id) DO UPDATE SET title = excluded.title, \
+         description = excluded.description, is_chosen = excluded.is_chosen, is_checked = true, \
+         highlight_position = CASE WHEN excluded.is_chosen THEN l.highlight_position END, \
+         checked_at = CASE WHEN $6 THEN l.checked_at ELSE excluded.checked_at END, \
+         checked_by_member_id = excluded.checked_by_member_id, \
+         source_text_hash = excluded.source_text_hash, \
+         published_at = CASE WHEN l.is_chosen THEN l.published_at ELSE excluded.published_at END, \
+         changed_at = CASE WHEN l.is_chosen AND l.title IS NOT DISTINCT FROM excluded.title \
+           AND l.description IS NOT DISTINCT FROM excluded.description \
+           THEN l.changed_at ELSE excluded.changed_at END, \
+         version = l.version + 1",
+        PUBLIC.join(", "),
+        public("p")
+    );
+    sqlx::query(AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(change.property_id)
+        .bind(&change.title)
+        .bind(&change.description)
+        .bind(change.member_id)
+        .bind(change.keeps_new_photos)
+        .bind(is_on_site)
+        .execute(&mut *conn)
+        .await?;
+    if write_photos(conn, workspace_id, change, was_chosen || is_offered).await? {
+        super::site_listing_copy::touch(conn, workspace_id, change.property_id).await?;
+    }
+    Ok(())
+}
+
 async fn write_photos(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     change: &SiteListingChange,
-    was_chosen: bool,
+    keeps_photos: bool,
 ) -> Result<bool, UseCaseError> {
     let ids: Vec<Uuid> = change.photos.iter().map(|photo| photo.photo_id).collect();
     let captions: Vec<Option<&str>> = change
@@ -556,7 +614,7 @@ async fn write_photos(
     .bind(workspace_id)
     .bind(change.property_id)
     .bind(&ids)
-    .bind(was_chosen)
+    .bind(keeps_photos)
     .execute(&mut *conn)
     .await?;
     let written = sqlx::query(
@@ -959,50 +1017,7 @@ impl SiteListingRepository for PostgresSiteListingRepository {
         {
             return Err(UseCaseError::Refused(CLOSED.into()));
         }
-        lock_listings(&mut tx, workspace_id).await?;
-        let was_chosen = held(&mut tx, workspace_id, change.property_id, change.version).await?;
-        if !was_chosen {
-            let chosen: i64 = sqlx::query_scalar(
-                "SELECT count(*) FROM properties.site_listings WHERE workspace_id = $1 AND is_chosen",
-            )
-            .bind(workspace_id)
-            .fetch_one(&mut *tx)
-            .await?;
-            if chosen >= MAX_LISTINGS {
-                return Err(UseCaseError::Refused(FULL.into()));
-            }
-        }
-        let sql = format!(
-            "INSERT INTO properties.site_listings AS l (property_id, workspace_id, title, description, \
-             is_chosen, is_checked, checked_at, checked_by_member_id, source_text_hash, published_at, changed_at, version, {}) \
-             SELECT p.id, p.workspace_id, $3, $4, true, true, now(), $5, \
-             sha256(convert_to(coalesce(p.description, ''), 'UTF8')), now(), now(), 1, {} \
-             FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2 \
-             ON CONFLICT (property_id) DO UPDATE SET title = excluded.title, \
-             description = excluded.description, is_chosen = true, is_checked = true, \
-             checked_at = CASE WHEN $6 THEN l.checked_at ELSE excluded.checked_at END, \
-             checked_by_member_id = excluded.checked_by_member_id, \
-             source_text_hash = excluded.source_text_hash, \
-             published_at = CASE WHEN l.is_chosen THEN l.published_at ELSE excluded.published_at END, \
-             changed_at = CASE WHEN l.is_chosen AND l.title IS NOT DISTINCT FROM excluded.title \
-               AND l.description IS NOT DISTINCT FROM excluded.description \
-               THEN l.changed_at ELSE excluded.changed_at END, \
-             version = l.version + 1",
-            PUBLIC.join(", "),
-            public("p")
-        );
-        sqlx::query(AssertSqlSafe(sql))
-            .bind(workspace_id)
-            .bind(change.property_id)
-            .bind(&change.title)
-            .bind(&change.description)
-            .bind(change.member_id)
-            .bind(change.keeps_new_photos)
-            .execute(&mut *tx)
-            .await?;
-        if write_photos(&mut tx, workspace_id, &change, was_chosen).await? {
-            super::site_listing_copy::touch(&mut tx, workspace_id, change.property_id).await?;
-        }
+        write_copy(&mut tx, workspace_id, &change, true, false).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())
