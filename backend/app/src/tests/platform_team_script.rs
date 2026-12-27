@@ -333,7 +333,7 @@ async fn after_a_restore_who_was_off_the_air_stays_off(pool: PgPool) {
     }
     assert_eq!(after[1].as_array().unwrap().len(), 2);
 
-    let list = shown_ids(&pool, block(CRECI, "WHERE barred_at IS NOT NULL ORDER BY")).await;
+    let list = shown_ids(&pool, block(CRECI, "AS since")).await;
     let mut barred = [ana.user_id, caio.user_id];
     barred.sort();
     assert_eq!(list, barred);
@@ -384,6 +384,8 @@ async fn the_list_only_becomes_open_when_nobody_would_leave_the_air(pool: PgPool
     let unknown = "not an open individual account";
     assert_eq!(situations().await, ["NOT CHECKED", "checked", unknown]);
 
+    let off_the_air = || shown_ids(&pool, block(CRECI, "AS since"));
+    assert!(off_the_air().await.is_empty());
     let changed = format!(
         "UPDATE auth.broker_profiles SET creci_number = '00001' WHERE user_id = '{}'",
         ana.user_id
@@ -391,4 +393,5 @@ async fn the_list_only_becomes_open_when_nobody_would_leave_the_air(pool: PgPool
     change(&pool, &changed).await;
     let all = ["NOT CHECKED", "checked", unknown, "off the air"];
     assert_eq!(situations().await, all);
+    assert_eq!(off_the_air().await, [ana.user_id]);
 }
