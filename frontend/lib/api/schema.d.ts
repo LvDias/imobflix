@@ -3671,6 +3671,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/referred-by/{contact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listReferredProperties"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/removed": {
         parameters: {
             query?: never;
@@ -4160,6 +4176,54 @@ export interface paths {
         };
         get: operations["listPropertyPriceChanges"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyReferral"];
+        put: operations["savePropertyReferral"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/referral/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removePropertyReferral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/referral/validity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setPropertyReferralValidity"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6749,6 +6813,10 @@ export interface components {
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
             properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
             property_authorizations?: components["schemas"]["ExportedDto_ExportedAuthorizationDto"][];
+            /** @description Somebody referred a property of the person. The name is not here, as in referral. */
+            property_referrals?: components["schemas"]["ExportedPropertyReferralDto"][];
+            /** @description The properties that the person referred, without saying which. */
+            property_referrals_made?: components["schemas"]["ExportedMadeReferralDto"][];
             referral?: components["schemas"]["ExportedReferralDto"] | null;
             /** @description The customers that the person referred, without their names. */
             referrals_made?: components["schemas"]["ExportedMadeReferralDto"][];
@@ -8459,6 +8527,19 @@ export interface components {
             caption?: string | null;
             /** Format: date-time */
             sent_at: string;
+        };
+        ExportedPropertyReferralDto: {
+            /** @description Why who referred it changed, or why it was removed. */
+            change_reasons: string[];
+            invalid_reason?: string | null;
+            note?: string | null;
+            /** @example IM-0042 */
+            property_code: string;
+            /**
+             * Format: date-time
+             * @description Null when the referral was removed, and only the reasons are left.
+             */
+            recorded_at?: string | null;
         };
         ExportedReferralDto: {
             invalid_reason?: string | null;
@@ -10305,6 +10386,8 @@ export interface components {
             furnished?: boolean | null;
             guarantees: components["schemas"]["PropertyGuaranteeDto"][];
             has_price_history: boolean;
+            /** @description Left out while the referrals are off, and for who does not read the customers. */
+            has_referrals?: boolean | null;
             /** Format: uuid */
             id: string;
             listing?: components["schemas"]["PropertyListingDto"] | null;
@@ -10363,6 +10446,8 @@ export interface components {
             from_status?: components["schemas"]["PropertyStatusDto"] | null;
             kind: components["schemas"]["PropertyHistoryKindDto"];
             price?: components["schemas"]["PropertyPriceDto"] | null;
+            /** @description Why who referred the property changed or was removed. Left out for who does not see all of those people. */
+            reason?: string | null;
             sections?: components["schemas"]["PropertySectionDto"][] | null;
             to_status?: components["schemas"]["PropertyStatusDto"] | null;
         };
@@ -10559,6 +10644,46 @@ export interface components {
         PropertyPriceKindDto: "sale" | "rent";
         /** @enum {string} */
         PropertyPurposeDto: "sale" | "rent" | "sale_and_rent";
+        PropertyReferralDetailsDto: {
+            /** @description Only while the state is invalid. Null too when who referred was anonymized. */
+            invalid_reason?: string | null;
+            /** @description In progress for more than 12 months. */
+            is_old: boolean;
+            note?: string | null;
+            /** Format: date-time */
+            recorded_at: string;
+            /** @description Null when that person is not in the account any more. */
+            recorded_by?: string | null;
+            referrer: components["schemas"]["PropertyReferrerDto"];
+            /**
+             * Format: date
+             * @description The day the property was registered, when it was before the one of the referral.
+             */
+            registered_on?: string | null;
+            state: components["schemas"]["PropertyReferralStateDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description details is null when the reader does not see the record of who referred: only that there is a referral, which that reader cannot change */
+        PropertyReferralDto: {
+            details?: components["schemas"]["PropertyReferralDetailsDto"] | null;
+        };
+        PropertyReferralResponse: {
+            data?: components["schemas"]["PropertyReferralDto"] | null;
+        };
+        /**
+         * @description From the status of the property: succeeded when it is sold or rented, not_advanced when it is off the market. invalid is what somebody marked
+         * @enum {string}
+         */
+        PropertyReferralStateDto: "in_progress" | "succeeded" | "not_advanced" | "invalid";
+        PropertyReferrerDto: {
+            /**
+             * Format: uuid
+             * @description Null when the record does not open any more: removed, anonymized or gone with a broker. The note does not change then.
+             */
+            id?: string | null;
+            name: string;
+        };
         /**
          * @description Who receives the rent from the tenant: the broker, who passes it on, or the landlord, directly.
          * @enum {string}
@@ -11119,7 +11244,7 @@ export interface components {
             data: components["schemas"]["PropertyDto"];
         };
         /** @enum {string} */
-        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners" | "registry_number" | "captor" | "side";
+        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners" | "registry_number" | "captor" | "side" | "referral";
         /** @description belongs_to is the side asked. captor is who captured the property when it was asked. A name is null when the person left the account. answered_by is null too while it is open, and when it was cancelled because the data of the owner was erased */
         PropertySideRequestDto: {
             /** Format: date-time */
@@ -11343,6 +11468,25 @@ export interface components {
          * @enum {string}
          */
         ReferralStateDto: "received" | "in_progress" | "succeeded" | "not_advanced" | "invalid";
+        ReferredPropertyDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: date-time */
+            recorded_at: string;
+            state: components["schemas"]["PropertyReferralStateDto"];
+            title: string;
+        };
+        ReferredPropertyListResponse: {
+            data: components["schemas"]["ReferredPropertyDto"][];
+            meta: components["schemas"]["PageMeta"];
+            /**
+             * Format: int64
+             * @description Of every page, with the state succeeded.
+             */
+            succeeded: number;
+        };
         ReferrerDto: {
             /**
              * Format: uuid
@@ -11688,6 +11832,11 @@ export interface components {
             confirms_deal_leaves?: boolean | null;
             /** @description hold.property_leaves of the page. Without it, when a property does leave, 422 and nothing changes. */
             confirms_property_leaves?: boolean | null;
+            /** Format: int64 */
+            version: number;
+        };
+        RemovePropertyReferralBody: {
+            reason: string;
             /** Format: int64 */
             version: number;
         };
@@ -12049,6 +12198,18 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
+        SavePropertyReferralBody: {
+            note?: string | null;
+            /** @description Required to change who referred. It is erased with the note. */
+            reason?: string | null;
+            /** Format: uuid */
+            referrer_id: string;
+            /**
+             * Format: int64
+             * @description Of the referral on the screen. Null when there was none.
+             */
+            version?: number | null;
+        };
         SaveReferralBody: {
             note?: string | null;
             /** @description Required to change who referred. It is erased with the note. */
@@ -12201,6 +12362,13 @@ export interface components {
         /** @description Every owner the property has after saving, at most 10. Each one is a customer already registered. version is the one of the property. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. Nobody of those is taken out without being seen: 422 */
         SetPropertyOwnersBody: {
             contact_ids: string[];
+            /** Format: int64 */
+            version: number;
+        };
+        SetPropertyReferralValidityBody: {
+            is_valid: boolean;
+            /** @description Required to mark as not valid. */
+            reason?: string | null;
             /** Format: int64 */
             version: number;
         };
@@ -32067,6 +32235,67 @@ export interface operations {
             };
         };
     };
+    listReferredProperties: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The properties that this customer referred and whose whole record the reader opens, the newest referral first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferredPropertyListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The customer is not in this workspace or was removed, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listRemovedProperties: {
         parameters: {
             query?: {
@@ -34491,6 +34720,262 @@ export interface operations {
                 };
             };
             /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who referred the property. data is null when nobody was recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyReferralResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    savePropertyReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePropertyReferralBody"];
+            };
+        };
+        responses: {
+            /** @description Records, changes who referred, or changes the note. The date is of the server, and a change keeps it. The version of the property stays the same */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet; in an agency also a property of which the person only sees the overview, or the own one of another broker */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: somebody saved it first; refused: the reader does not see who referred, the same whoever they are, or the property is leaving with its broker */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field referrer_id: a customer that this person does not see, or an owner of the property, with the message to show; reason: missing to change who referred */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePropertyReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemovePropertyReferralBody"];
+            };
+        };
+        responses: {
+            /** @description Removed. The history of the property keeps who and when */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet; in an agency also a property of which the person only sees the overview, or the own one of another broker */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As in savePropertyReferral */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field reason: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setPropertyReferralValidity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPropertyReferralValidityBody"];
+            };
+        };
+        responses: {
+            /** @description Marked as not valid, or valid again, which forgets the reason */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet; in an agency also a property of which the person only sees the overview, or the own one of another broker */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As in savePropertyReferral */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field reason: missing or too long */
             422: {
                 headers: {
                     [name: string]: unknown;

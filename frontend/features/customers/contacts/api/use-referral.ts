@@ -1,5 +1,6 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keptForReturn } from "@/components/shared/kept-for-return";
+import { rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { readAgain, rereadAfter } from "@/components/shared/read-again";
 import { joinPages, pages } from "@/features/customers/shared/api/pages";
 import { api, ApiError } from "@/lib/api/client";
@@ -11,22 +12,50 @@ export type Referral = Schemas["ReferralDetailsDto"];
 export type ReferralState = Schemas["ReferralStateDto"];
 export type MadeReferral = Schemas["MadeReferralDto"] & { id: string };
 
-const referralKey = (contactId: string) => ["customers", "referral", contactId];
+export type ReferredProperty = Schemas["ReferredPropertyDto"] & { id: string };
 
-async function readReferral(contactId: string, signal?: AbortSignal) {
-  const { data, error, response } = await api.GET("/api/contacts/{id}/referral", {
-    params: { path: { id: contactId } },
-    signal,
-  });
+// What was referred. The state comes from the property, so another version of it reads the referral again.
+export type Referred = { kind: "contact"; id: string } | { kind: "property"; id: string; version: number };
+
+const referralKey = (referred: Referred) =>
+  referred.kind === "contact"
+    ? ["customers", "referral", referred.id]
+    : ["customers", "property-referral", referred.id, referred.version];
+
+type Params = { path: { id: string } };
+
+const requests = {
+  contact: {
+    read: (params: Params, signal?: AbortSignal) => api.GET("/api/contacts/{id}/referral", { params, signal }),
+    save: (params: Params, body: Schemas["SaveReferralBody"]) => api.PUT("/api/contacts/{id}/referral", { params, body }),
+    remove: (params: Params, body: Schemas["RemoveReferralBody"]) =>
+      api.POST("/api/contacts/{id}/referral/remove", { params, body }),
+    setValidity: (params: Params, body: Schemas["SetReferralValidityBody"]) =>
+      api.PUT("/api/contacts/{id}/referral/validity", { params, body }),
+  },
+  property: {
+    read: (params: Params, signal?: AbortSignal) => api.GET("/api/properties/{id}/referral", { params, signal }),
+    save: (params: Params, body: Schemas["SaveReferralBody"]) =>
+      api.PUT("/api/properties/{id}/referral", { params, body }),
+    remove: (params: Params, body: Schemas["RemoveReferralBody"]) =>
+      api.POST("/api/properties/{id}/referral/remove", { params, body }),
+    setValidity: (params: Params, body: Schemas["SetReferralValidityBody"]) =>
+      api.PUT("/api/properties/{id}/referral/validity", { params, body }),
+  },
+};
+
+async function readReferral({ kind, id }: Referred, signal?: AbortSignal): Promise<Schemas["ReferralDto"] | null> {
+  const { data, error, response } = await requests[kind].read({ path: { id } }, signal);
   if (!data) throw new ApiError(response, error);
   return data.data ?? null;
 }
 
-export function useReferral(contactId: string) {
+export function useReferral(referred: Referred) {
   return useQuery({
     ...keptForReturn,
-    queryKey: referralKey(contactId),
-    queryFn: ({ signal }) => readReferral(contactId, signal),
+    queryKey: referralKey(referred),
+    queryFn: ({ signal }) => readReferral(referred, signal),
+    placeholderData: referred.kind === "property" ? keepPreviousData : undefined,
   });
 }
 
@@ -46,28 +75,49 @@ export function useMadeReferrals(contactId: string) {
   });
 }
 
-export function useReferralWrites(contactId: string) {
+export function useReferredProperties(contactId: string) {
+  return useInfiniteQuery({
+    queryKey: ["customers", "referred-properties", contactId],
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/properties/referred-by/{contact_id}", {
+        params: { path: { contact_id: contactId }, query: { page: pageParam } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return { ...data, data: data.data.map((made): ReferredProperty => ({ ...made, id: made.property_id })) };
+    },
+    ...pages,
+    select: (read) => ({ ...joinPages(read), succeeded: read.pages.at(-1)?.succeeded ?? 0 }),
+  });
+}
+
+export function useReferralWrites(referred: Referred) {
   const queryClient = useQueryClient();
-  const queryKey = referralKey(contactId);
-  const path = { id: contactId };
+  const queryKey = referralKey(referred);
+  const { kind, id } = referred;
+  const params = { path: { id } };
 
   async function settle(request: Promise<{ response: Response; error?: Schemas["ErrorBody"] }>) {
-    const { response, error } = await request;
-    if (!response.ok) throw new ApiError(response, error);
+    const answered = request.then(({ response, error }) => {
+      if (!response.ok) throw new ApiError(response, error);
+    });
+    await (kind === "property" ? rereadOverviewIfRefused(queryClient, id, answered) : answered);
+    // The history of the property says that it changed.
+    if (kind === "property") void queryClient.invalidateQueries({ queryKey: ["properties"] });
     void queryClient.invalidateQueries({
       queryKey: ["customers"],
-      predicate: ({ queryKey: [, area] }) => area !== "referral",
+      predicate: ({ queryKey: [, area] }) => area !== queryKey[1],
     });
     await rereadAfter(() => queryClient.invalidateQueries({ queryKey }));
   }
 
   return {
     save: (body: Schemas["SaveReferralBody"]) =>
-      settle(api.PUT("/api/contacts/{id}/referral", { params: { path }, body })),
+      settle(requests[kind].save(params, body)),
     remove: (body: Schemas["RemoveReferralBody"]) =>
-      settle(api.POST("/api/contacts/{id}/referral/remove", { params: { path }, body })),
+      settle(requests[kind].remove(params, body)),
     setValidity: (body: Schemas["SetReferralValidityBody"]) =>
-      settle(api.PUT("/api/contacts/{id}/referral/validity", { params: { path }, body })),
+      settle(requests[kind].setValidity(params, body)),
     reload: () => readAgain<Schemas["ReferralDto"] | null>(queryClient, queryKey),
   };
 }

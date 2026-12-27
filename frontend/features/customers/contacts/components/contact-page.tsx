@@ -45,7 +45,7 @@ import { FilesBlock } from "./files-block";
 import { OwnershipSection } from "./ownership-section";
 import { PropertiesBlock, RentalsBlock, useOwnBlock } from "./properties-block";
 import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
-import { MadeReferralsBlock, ReferralSection } from "./referral-section";
+import { MadeReferralsBlock, ReferralSection, ReferredPropertiesBlock } from "./referral-section";
 import { RepeatedNotice } from "./repeated-notice";
 
 export function ContactPage({
@@ -199,6 +199,7 @@ function Record({
   const rentals = { id: "locacoes", title: "Locações" };
   const files = { id: "arquivos", title: "Arquivos" };
   const referrals = { id: "indicacoes", title: "Indicações feitas" };
+  const referredProperties = { id: "imoveis-indicados", title: "Imóveis indicados" };
   const history = { id: "linha-do-tempo", title: "Linha do tempo" };
   const privacy = { id: "privacidade", title: "Dados e privacidade" };
 
@@ -235,6 +236,7 @@ function Record({
             ...(showsRentals ? [rentals] : []),
             ...(canSeeDocuments ? [files] : []),
             ...(contact.has_referrals ? [referrals] : []),
+            ...(contact.has_referrals && readsProperties ? [referredProperties] : []),
             ...data,
             privacy,
           ]}
@@ -253,6 +255,9 @@ function Record({
                 {showsRentals && <RentalsBlock {...rentals} query={rented} hadFocusRef={rentalsHadFocus} />}
                 {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
                 {contact.has_referrals && <MadeReferralsBlock {...referrals} contactId={contactId} />}
+                {contact.has_referrals && readsProperties && (
+                  <ReferredPropertiesBlock {...referredProperties} contactId={contactId} />
+                )}
               </RowGroup>
             </div>
             <div className="min-w-0">

@@ -5,6 +5,7 @@ import { AuthorizationSection } from "@/features/customers/properties/components
 import { CaptorActions } from "@/features/customers/properties/components/captor-actions";
 import { FilesSection } from "@/features/customers/properties/components/files-section";
 import { OwnersSection } from "@/features/customers/properties/components/owners-section";
+import { PropertyReferralSection } from "@/features/customers/properties/components/property-referral-section";
 import { RegistryNumberSection } from "@/features/customers/properties/components/registry-number-section";
 import { RentalSection } from "@/features/customers/properties/components/rental-section";
 import { PropertyPage, type ExtraSection } from "@/features/properties/record/components/property-page";
@@ -26,6 +27,13 @@ const extra: ExtraSection[] = [
     permission: "customer:read",
     missing: { label: "Proprietário", before: "description" },
     Content: OwnersSection,
+  },
+  {
+    id: "indicado-por",
+    title: "Indicado por",
+    group: "people",
+    permission: "customer:read",
+    Content: PropertyReferralSection,
   },
   {
     id: "autorizacao",

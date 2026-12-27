@@ -9,7 +9,7 @@ import { FormSheetFooter, useLateFailure, useRereadAfterDoubt } from "@/componen
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
-import { useReferralWrites, type Referral } from "../api/use-referral";
+import { useReferralWrites, type Referral, type Referred } from "../api/use-referral";
 import { referralReasonSchema } from "../schemas/referral";
 
 export type ReasonStep = "remove" | "invalidate" | "validate";
@@ -20,10 +20,13 @@ export const reasonTitles: Record<ReasonStep, string> = {
   validate: "Voltar a valer",
 };
 
-const consequences: Record<ReasonStep, string> = {
-  remove: "O histórico do cliente guarda quem removeu e quando, sem o nome de quem indicou.",
-  invalidate: "A indicação continua na ficha, com o motivo. Dá para desfazer depois.",
-  validate: "A situação volta a vir dos negócios do cliente, e o motivo de não valer é apagado.",
+export const ofWhat: Record<Referred["kind"], string> = { contact: "cliente", property: "imóvel" };
+
+const consequences: Record<ReasonStep, (kind: Referred["kind"]) => string> = {
+  remove: (kind) => `O histórico do ${ofWhat[kind]} guarda quem removeu e quando, sem o nome de quem indicou.`,
+  invalidate: () => "A indicação continua na ficha, com o motivo. Dá para desfazer depois.",
+  validate: (kind) =>
+    `A situação volta a vir ${kind === "contact" ? "dos negócios do cliente" : "do imóvel"}, e o motivo de não valer é apagado.`,
 };
 
 const done: Record<ReasonStep, string> = {
@@ -34,20 +37,20 @@ const done: Record<ReasonStep, string> = {
 
 export function ReferralReasonForm({
   step,
-  contactId,
+  referred,
   referral,
   onSaved,
   onReload,
 }: {
   step: ReasonStep;
-  contactId: string;
+  referred: Referred;
   referral: Referral;
   onSaved: () => void;
   onReload: () => Promise<unknown>;
 }) {
-  const { remove, setValidity, reload } = useReferralWrites(contactId);
+  const { remove, setValidity, reload } = useReferralWrites(referred);
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure(undefined, { recordId: contactId });
+  const saidLate = useLateFailure(undefined, { recordId: referred.id });
   const rereadAfter = useRereadAfterDoubt(reload);
   const needsReason = step !== "validate";
   const form = useForm({
@@ -79,7 +82,7 @@ export function ReferralReasonForm({
       <p className="text-sm wrap-anywhere">
         Quem indicou: <span className="font-semibold">{referral.referrer.name}</span>
       </p>
-      <p className="text-sm">{consequences[step]}</p>
+      <p className="text-sm">{consequences[step](referred.kind)}</p>
       {needsReason && (
         <FormField label="Motivo" error={errors.reason?.message}>
           {(field) => <Textarea {...field} {...form.register("reason")} />}

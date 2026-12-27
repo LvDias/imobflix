@@ -264,6 +264,14 @@ describe("merging", () => {
     expect(says(await screen.findByRole("alertdialog"))).toBe(has_referrals);
   });
 
+  it.each([true, false])("says of the properties that one referred of the other only to who reads them: %s", async (readsProperties) => {
+    people = { [bia.id]: { ...bia, has_referrals: true }, [beatriz.id]: { ...beatriz, has_referrals: true } };
+    open(undefined, undefined, readsProperties);
+    await toResult();
+    const text = /Se um indicou um imóvel do outro, essa indicação também é apagada\./;
+    expect(within(screen.getByRole("region", { name: "Resultado" })).queryAllByText(text)).toHaveLength(readsProperties ? 1 : 0);
+  });
+
   it("shows who stays, sends the versions that were shown and reloads the page", async () => {
     const members = vi.fn();
     server.use(http.get("*/api/members", () => void members()));
@@ -744,6 +752,27 @@ describe("exporting", () => {
     expect(within(notice).getAllByRole("term").map((term) => term.textContent)).toEqual(labels);
     expect(within(notice).getAllByRole("definition").map((definition) => definition.textContent)).toEqual(texts);
     expect(warning.closest("[tabindex='-1']")).toHaveFocus();
+  });
+
+  it("shows what was typed about who referred a property of the person, and says after it that there was a referral", async () => {
+    const property_referrals = [
+      { property_code: "IM-0002", recorded_at: "2026-12-10T13:30:00Z", note, invalid_reason: null, change_reasons: ["Era Bento."] },
+      { property_code: "IM-0003", recorded_at: null, note: null, invalid_reason: null, change_reasons: ["Engano."] },
+    ];
+    const data = { files_of_removed_deals: 0, activities: [], property_referrals };
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data })));
+    open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    const warning = await screen.findByText(
+      "O arquivo não diz quem indicou, mas leva a observação e os motivos das trocas e das remoções nos imóveis como foram escritos. Leia todos antes de entregar: eles podem trazer o nome dessa pessoa.",
+    );
+    const notice = within(warning.closest<HTMLElement>("[role=note]")!);
+    expect(notice.getAllByRole("definition").map(({ textContent }) => textContent)).toEqual([note, "Era Bento.", "Engano."]);
+    expect(screen.queryByText(/chegou por indicação/)).not.toBeInTheDocument();
+    await press("Baixar mesmo assim");
+    expect(await screen.findByText(/^Um imóvel desta pessoa chegou por indicação\./)).toBeInTheDocument();
+    expect(screen.queryByText(/^Esta pessoa chegou por indicação/)).not.toBeInTheDocument();
   });
 
   describe("with something to read first", () => {

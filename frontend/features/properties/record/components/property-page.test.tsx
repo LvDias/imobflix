@@ -1314,6 +1314,22 @@ describe("history", () => {
     expect(rows[2]).toHaveTextContent("Autor não disponível, 21/12/2026 14:05");
   });
 
+  it("says that the referral changed, and why only when the API does", async () => {
+    const changed = { kind: "updated", sections: ["referral"], changed_by: { name: "Ana Exemplo" } };
+    server.use(
+      http.get(`${at}/history`, () =>
+        list([
+          { ...changed, changed_at: "2026-12-23T17:05:00Z", reason: "Disse o nome errado" },
+          { ...changed, changed_at: "2026-12-22T17:05:00Z" },
+        ]),
+      ),
+    );
+    open();
+    const rows = await within(await section("Histórico")).findAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent(/^IndicaçãoMotivo: Disse o nome errado/);
+    expect(rows[1]).not.toHaveTextContent("Motivo");
+  });
+
   it("fails alone", async () => {
     server.use(http.get(`${at}/history`, () => refuse(400)));
     open();
