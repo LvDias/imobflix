@@ -575,6 +575,8 @@ describe("history", () => {
     creci_number: "E-123",
     creci_state: "SP",
     occurred_at: since,
+    // The API does not send it. If it ever does, it does not show.
+    team_user_name: "Pessoa da Equipe",
     ...more,
   });
 
@@ -600,6 +602,7 @@ describe("history", () => {
       "Você pediu a conferência",
     ]);
     for (const item of items) expect(item).toHaveTextContent("26/12/2026 10:00 · CRECI E-123/SP");
+    expect(await findCard()).not.toHaveTextContent("Pessoa da Equipe");
   });
 
   it("is not there before the first request", async () => {
