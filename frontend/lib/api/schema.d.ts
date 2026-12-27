@@ -5090,7 +5090,7 @@ export interface paths {
         };
         get: operations["previewSite"];
         put?: never;
-        post?: never;
+        post: operations["previewSiteDraft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5186,8 +5186,24 @@ export interface paths {
         };
         get: operations["listSiteTemplates"];
         put?: never;
-        post?: never;
+        post: operations["createSiteTemplate"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateSiteTemplate"];
+        post?: never;
+        delete: operations["deleteSiteTemplate"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6122,8 +6138,14 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description One of ready and template_id */
         ChangeSiteLookBody: {
-            ready: components["schemas"]["SiteReadyLookDto"];
+            ready?: components["schemas"]["SiteReadyLookDto"] | null;
+            /**
+             * Format: uuid
+             * @description An own one, which also has its colour.
+             */
+            template_id?: string | null;
             /** Format: int64 */
             version: number;
         };
@@ -9218,6 +9240,7 @@ export interface components {
              */
             next_address_change_on?: string | null;
             off_reason?: components["schemas"]["SiteOffReasonDto"] | null;
+            own_template_state: components["schemas"]["SiteOwnTemplateStateDto"] | null;
             portrait?: components["schemas"]["MySitePortraitDto"] | null;
             state: components["schemas"]["SiteStateDto"];
             /** @description From the professional name, and free now. Null when there is an address, or nothing to suggest. */
@@ -9725,6 +9748,10 @@ export interface components {
             agreed_penalty_cents: number;
             /** Format: date */
             ended_on: string;
+        };
+        PreviewSiteDraftBody: {
+            accent: components["schemas"]["SiteAccentDto"];
+            look: components["schemas"]["SiteArrangementDto"];
         };
         PreviousContactDto: {
             email?: string | null;
@@ -11777,6 +11804,12 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
+        SaveSiteTemplateBody: {
+            accent: components["schemas"]["SiteAccentDto"];
+            look: components["schemas"]["SiteArrangementDto"];
+            /** @description Only for the account: no page of the site has it. */
+            name: string;
+        };
         SavedDealDto: {
             /** Format: uuid */
             id: string;
@@ -12081,6 +12114,12 @@ export interface components {
         };
         /** @enum {string} */
         SiteAreaUnitDto: "square_meter" | "hectare";
+        /** @description All of it. A block appears once, and contact always: highlights go up to 3 or 6. A photo has to be on the site now */
+        SiteArrangementDto: {
+            contact_page: components["schemas"]["SiteTemplateContactPageDto"];
+            home: components["schemas"]["SiteTemplateBlockDto"][];
+            opening: components["schemas"]["SiteTemplateOpeningDto"];
+        };
         SiteCategoryCountDto: {
             category: components["schemas"]["SiteCategoryDto"];
             /** Format: int64 */
@@ -12311,15 +12350,23 @@ export interface components {
             title: string;
         };
         SiteLookNoticeDto: {
+            /**
+             * @description The property of a photo that left. Null when it was removed, or when it went back to the site after leaving it.
+             * @example IM-0042
+             */
+            code: string | null;
             kind: components["schemas"]["SiteLookNoticeKindDto"];
         };
         /**
-         * @description Why something of the template does not appear now. `few_listings`: fewer than 4, so without the search. `small_first_photo`: narrower than 1,024 px, so not large.
+         * @description Why something of the template does not appear now. `opening_photo_left` and `contact_photo_left`: the property is out of the site. `opening_in_highlights`: the home would have the same picture twice. `few_listings`: fewer than 4, so without the search. `small_first_photo`: narrower than 1,024 px, so not large.
          * @enum {string}
          */
-        SiteLookNoticeKindDto: "no_portrait" | "no_listings" | "few_listings" | "small_first_photo" | "no_presentation" | "no_areas";
+        SiteLookNoticeKindDto: "no_portrait" | "opening_photo_left" | "contact_photo_left" | "opening_in_highlights" | "no_listings" | "few_listings" | "small_first_photo" | "no_presentation" | "no_areas";
+        /** @description One of the two. An own one may have been deleted since then. */
         SiteLookOriginDto: {
-            ready: components["schemas"]["SiteReadyLookDto"];
+            ready: components["schemas"]["SiteReadyLookDto"] | null;
+            /** Format: uuid */
+            template_id: string | null;
         };
         SiteLookPictureDto: {
             /** @description From the smallest to the largest, never empty. */
@@ -12352,18 +12399,41 @@ export interface components {
         };
         /** @enum {string} */
         SiteOpeningSizeDto: "large" | "small";
+        SiteOwnTemplateDto: {
+            /** @description It goes to the site with the template. A ready one has none, and leaves the one that the site has. */
+            accent: components["schemas"]["SiteAccentDto"];
+            /** Format: uuid */
+            id: string;
+            look: components["schemas"]["SiteTemplateLookDto"];
+            name: string;
+            /** Format: int64 */
+            version: number;
+        };
+        SiteOwnTemplateResponse: {
+            data: components["schemas"]["SiteOwnTemplateDto"];
+        };
+        /**
+         * @description Of the own template that the site has a copy of. `changed`: it has something else since then, and the site stays as it was.
+         * @enum {string}
+         */
+        SiteOwnTemplateStateDto: "current" | "changed" | "deleted";
         SitePhotoDto: {
             caption?: string | null;
             /** @description From the smallest to the largest, never empty. */
             images: components["schemas"]["SiteImageDto"][];
         };
-        /** @description `portrait`: the photo of the broker. `first_highlight`: the cover of the first highlight. */
+        /** @description `portrait`: the photo of the broker. `first_highlight`: the cover of the first highlight. `photo`: one of a property that is on the site, by the key that its address in the preview has. */
         SitePictureSourceDto: {
             /** @enum {string} */
             source: "portrait";
         } | {
             /** @enum {string} */
             source: "first_highlight";
+        } | {
+            /** Format: uuid */
+            key: string;
+            /** @enum {string} */
+            source: "photo";
         };
         SitePlaceCountDto: {
             /** Format: int64 */
@@ -12496,6 +12566,8 @@ export interface components {
             size: components["schemas"]["SiteOpeningSizeDto"];
         };
         SiteTemplatesDto: {
+            /** @description The ones that the account made, up to 20, by name. */
+            own: components["schemas"]["SiteOwnTemplateDto"][];
             /** @description The ones of the product, the same for everybody. */
             ready: components["schemas"]["SiteTemplateDto"][];
         };
@@ -13189,6 +13261,13 @@ export interface components {
             consent_text: string;
             is_active: boolean;
             policy_url: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        UpdateSiteTemplateBody: {
+            accent: components["schemas"]["SiteAccentDto"];
+            look: components["schemas"]["SiteArrangementDto"];
+            name: string;
             /** Format: int64 */
             version: number;
         };
@@ -37951,7 +38030,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved: the site has a copy of the template, and its texts, colour and properties are the same. On the air it changes at the next request */
+            /** @description Saved: the site has a copy of the template, and its texts and properties are the same. An own one also brings its colour. On the air it changes at the next request */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -37978,7 +38057,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The account may not have a site */
+            /** @description The account may not have a site, or the template is not of it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -38148,8 +38227,10 @@ export interface operations {
     previewSite: {
         parameters: {
             query?: {
-                /** @description Left out: the template that the site has. */
+                /** @description Without it and without template_id: the template that the site has. */
                 ready?: "showcase" | "portrait" | "direct" | "districts";
+                /** @description An own one, with its colour. */
+                template_id?: string;
             };
             header?: never;
             path?: never;
@@ -38157,7 +38238,67 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What the public would get with the site on, also while it is off or closed. address, name and creci are null while they are missing. With ready, in that template, and nothing is saved */
+            /** @description What the public would get with the site on, also while it is off or closed. address, name and creci are null while they are missing. With ready or template_id, in that template, and nothing is saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SitePreviewResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the template is not of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a template */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewSiteDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewSiteDraftBody"];
+            };
+        };
+        responses: {
+            /** @description As in previewSite, in an arrangement that is still being made. Nothing is saved */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -38193,7 +38334,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not a template */
+            /** @description On look: a repeated block, or without contact */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -38520,6 +38661,213 @@ export interface operations {
             };
             /** @description The account may not have a site */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    createSiteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSiteTemplateBody"];
+            };
+        };
+        responses: {
+            /** @description Created. The site is the same until changeSiteLook */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteOwnTemplateResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: the account already has 20 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description On name: empty, too long or of another template of the account. On opening_picture and contact_picture: the photo is not on the site of the account. On look: a repeated block, or without contact */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateSiteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSiteTemplateBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. A site that uses it stays as it is until changeSiteLook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteOwnTemplateResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the template is not of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As in createSiteTemplate */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteSiteTemplate: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted, for good. A site that uses it stays as it is */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the template is not of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

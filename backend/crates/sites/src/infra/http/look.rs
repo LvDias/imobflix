@@ -146,7 +146,9 @@ impl From<SitePictureSourceDto> for Picture {
 /// One of the two. An own one may have been deleted since then.
 #[derive(Serialize, ToSchema)]
 pub struct SiteLookOriginDto {
+    #[schema(required = true)]
     ready: Option<SiteReadyLookDto>,
+    #[schema(required = true)]
     template_id: Option<Uuid>,
 }
 
@@ -380,7 +382,7 @@ pub struct SiteTemplatesResponse {
 pub struct SiteLookNoticeDto {
     kind: SiteLookNoticeKindDto,
     /// The property of a photo that left. Null when it was removed, or when it went back to the site after leaving it.
-    #[schema(example = "IM-0042")]
+    #[schema(required = true, example = "IM-0042")]
     code: Option<String>,
 }
 

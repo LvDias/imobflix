@@ -32950,7 +32950,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved: the site has a copy of the template, and its texts, colour and properties are the same. On the air it changes at the next request",
+            "description": "Saved: the site has a copy of the template, and its texts and properties are the same. An own one also brings its colour. On the air it changes at the next request",
             "content": {
               "application/json": {
                 "schema": {
@@ -32980,7 +32980,7 @@
             }
           },
           "404": {
-            "description": "The account may not have a site",
+            "description": "The account may not have a site, or the template is not of it",
             "content": {
               "application/json": {
                 "schema": {
@@ -33182,7 +33182,7 @@
           {
             "name": "ready",
             "in": "query",
-            "description": "Left out: the template that the site has.",
+            "description": "Without it and without template_id: the template that the site has.",
             "required": false,
             "schema": {
               "type": "string",
@@ -33194,11 +33194,89 @@
                 "districts"
               ]
             }
+          },
+          {
+            "name": "template_id",
+            "in": "query",
+            "description": "An own one, with its colour.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "What the public would get with the site on, also while it is off or closed. address, name and creci are null while they are missing. With ready, in that template, and nothing is saved",
+            "description": "What the public would get with the site on, also while it is off or closed. address, name and creci are null while they are missing. With ready or template_id, in that template, and nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SitePreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account may not have a site, or the template is not of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "operationId": "previewSiteDraft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewSiteDraftBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "As in previewSite, in an arrangement that is still being made. Nothing is saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -33238,7 +33316,7 @@
             }
           },
           "422": {
-            "description": "Not a template",
+            "description": "On look: a repeated block, or without contact",
             "content": {
               "application/json": {
                 "schema": {
@@ -33749,6 +33827,256 @@
           },
           "404": {
             "description": "The account may not have a site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "operationId": "createSiteTemplate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSiteTemplateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created. The site is the same until changeSiteLook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteOwnTemplateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account may not have a site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused, with the message to show: the account already has 20",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "On name: empty, too long or of another template of the account. On opening_picture and contact_picture: the photo is not on the site of the account. On look: a repeated block, or without contact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/site/templates/{id}": {
+      "put": {
+        "tags": [
+          "site"
+        ],
+        "operationId": "updateSiteTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSiteTemplateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved. A site that uses it stays as it is until changeSiteLook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteOwnTemplateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account may not have a site, or the template is not of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "As in createSiteTemplate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "site"
+        ],
+        "operationId": "deleteSiteTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted, for good. A site that uses it stays as it is"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account may not have a site, or the template is not of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
             "content": {
               "application/json": {
                 "schema": {
@@ -37173,13 +37501,28 @@
       },
       "ChangeSiteLookBody": {
         "type": "object",
+        "description": "One of ready and template_id",
         "required": [
-          "version",
-          "ready"
+          "version"
         ],
         "properties": {
           "ready": {
-            "$ref": "#/components/schemas/SiteReadyLookDto"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SiteReadyLookDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "template_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "An own one, which also has its colour."
           },
           "version": {
             "type": "integer",
@@ -48398,6 +48741,7 @@
           "accent",
           "look",
           "look_name",
+          "own_template_state",
           "is_look_unreadable",
           "has_previous_look",
           "look_notices",
@@ -48479,6 +48823,17 @@
               {
                 "$ref": "#/components/schemas/SiteOffReasonDto",
                 "description": "Null when it is on, and when it was never on."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "own_template_state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SiteOwnTemplateStateDto",
+                "description": "Null with a ready template."
               },
               {
                 "type": "null"
@@ -50167,6 +50522,21 @@
           "ended_on": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "PreviewSiteDraftBody": {
+        "type": "object",
+        "required": [
+          "accent",
+          "look"
+        ],
+        "properties": {
+          "accent": {
+            "$ref": "#/components/schemas/SiteAccentDto"
+          },
+          "look": {
+            "$ref": "#/components/schemas/SiteArrangementDto"
           }
         }
       },
@@ -57856,6 +58226,28 @@
           }
         }
       },
+      "SaveSiteTemplateBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "accent",
+          "look"
+        ],
+        "properties": {
+          "accent": {
+            "$ref": "#/components/schemas/SiteAccentDto"
+          },
+          "look": {
+            "$ref": "#/components/schemas/SiteArrangementDto"
+          },
+          "name": {
+            "type": "string",
+            "description": "Only for the account: no page of the site has it.",
+            "maxLength": 60,
+            "minLength": 1
+          }
+        }
+      },
       "SavedDealDto": {
         "type": "object",
         "required": [
@@ -58950,6 +59342,29 @@
           "hectare"
         ]
       },
+      "SiteArrangementDto": {
+        "type": "object",
+        "description": "All of it. A block appears once, and contact always: highlights go up to 3 or 6. A photo has to be on the site now",
+        "required": [
+          "opening",
+          "home",
+          "contact_page"
+        ],
+        "properties": {
+          "contact_page": {
+            "$ref": "#/components/schemas/SiteTemplateContactPageDto"
+          },
+          "home": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteTemplateBlockDto"
+            }
+          },
+          "opening": {
+            "$ref": "#/components/schemas/SiteTemplateOpeningDto"
+          }
+        }
+      },
       "SiteCategoryCountDto": {
         "type": "object",
         "required": [
@@ -59871,9 +60286,18 @@
       "SiteLookNoticeDto": {
         "type": "object",
         "required": [
-          "kind"
+          "kind",
+          "code"
         ],
         "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The property of a photo that left. Null when it was removed, or when it went back to the site after leaving it.",
+            "example": "IM-0042"
+          },
           "kind": {
             "$ref": "#/components/schemas/SiteLookNoticeKindDto"
           }
@@ -59881,9 +60305,12 @@
       },
       "SiteLookNoticeKindDto": {
         "type": "string",
-        "description": "Why something of the template does not appear now. `few_listings`: fewer than 4, so without the search. `small_first_photo`: narrower than 1,024 px, so not large.",
+        "description": "Why something of the template does not appear now. `opening_photo_left` and `contact_photo_left`: the property is out of the site. `opening_in_highlights`: the home would have the same picture twice. `few_listings`: fewer than 4, so without the search. `small_first_photo`: narrower than 1,024 px, so not large.",
         "enum": [
           "no_portrait",
+          "opening_photo_left",
+          "contact_photo_left",
+          "opening_in_highlights",
           "no_listings",
           "few_listings",
           "small_first_photo",
@@ -59893,12 +60320,28 @@
       },
       "SiteLookOriginDto": {
         "type": "object",
+        "description": "One of the two. An own one may have been deleted since then.",
         "required": [
-          "ready"
+          "ready",
+          "template_id"
         ],
         "properties": {
           "ready": {
-            "$ref": "#/components/schemas/SiteReadyLookDto"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SiteReadyLookDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "template_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -60026,6 +60469,56 @@
           "small"
         ]
       },
+      "SiteOwnTemplateDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "name",
+          "accent",
+          "look"
+        ],
+        "properties": {
+          "accent": {
+            "$ref": "#/components/schemas/SiteAccentDto",
+            "description": "It goes to the site with the template. A ready one has none, and leaves the one that the site has."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "look": {
+            "$ref": "#/components/schemas/SiteTemplateLookDto"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SiteOwnTemplateResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SiteOwnTemplateDto"
+          }
+        }
+      },
+      "SiteOwnTemplateStateDto": {
+        "type": "string",
+        "description": "Of the own template that the site has a copy of. `changed`: it has something else since then, and the site stays as it was.",
+        "enum": [
+          "current",
+          "changed",
+          "deleted"
+        ]
+      },
       "SitePhotoDto": {
         "type": "object",
         "required": [
@@ -60076,9 +60569,28 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "key",
+              "source"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "photo"
+                ]
+              }
+            }
           }
         ],
-        "description": "`portrait`: the photo of the broker. `first_highlight`: the cover of the first highlight."
+        "description": "`portrait`: the photo of the broker. `first_highlight`: the cover of the first highlight. `photo`: one of a property that is on the site, by the key that its address in the preview has."
       },
       "SitePlaceCountDto": {
         "type": "object",
@@ -60506,9 +61018,17 @@
       "SiteTemplatesDto": {
         "type": "object",
         "required": [
-          "ready"
+          "ready",
+          "own"
         ],
         "properties": {
+          "own": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteOwnTemplateDto"
+            },
+            "description": "The ones that the account made, up to 20, by name."
+          },
           "ready": {
             "type": "array",
             "items": {
@@ -63373,6 +63893,32 @@
               "null"
             ],
             "maxLength": 500
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "UpdateSiteTemplateBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "accent",
+          "look"
+        ],
+        "properties": {
+          "accent": {
+            "$ref": "#/components/schemas/SiteAccentDto"
+          },
+          "look": {
+            "$ref": "#/components/schemas/SiteArrangementDto"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1
           },
           "version": {
             "type": "integer",

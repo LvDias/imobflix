@@ -276,6 +276,7 @@ pub struct MySiteDto {
     #[schema(example = "Vitrine")]
     look_name: String,
     /// Null with a ready template.
+    #[schema(required = true)]
     own_template_state: Option<SiteOwnTemplateStateDto>,
     /// The one that was saved cannot be read: look is the first template in its place, and choosing another one writes over it.
     is_look_unreadable: bool,
