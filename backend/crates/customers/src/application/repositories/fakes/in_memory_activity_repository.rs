@@ -67,6 +67,7 @@ impl ActivityRepository for InMemoryActivityRepository {
         scope: Scope,
         target: ActivityTarget,
         filter: Option<TimelineFilter>,
+        _with_referrals: bool,
         _page: PageRequest,
     ) -> Result<(Vec<TimelineItem>, u64), UseCaseError> {
         let workspace_id = scope.workspace_id();

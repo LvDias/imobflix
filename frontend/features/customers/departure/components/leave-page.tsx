@@ -138,9 +138,10 @@ export function LeavePage() {
 
 function Preview({ preview }: { preview: DeparturePreview }) {
   const { goes, held, stays, held_until, held_deals, contestable_deals, removed_customers, properties } = preview;
-  const { held_customers, held_customers_total, contestable_total, is_delivery_paused } = preview;
+  const { held_customers, held_customers_total, contestable_total, is_delivery_paused, has_referrals } = preview;
   const moreHeld = firstOnesText(held_deals.length, held.deals);
   const leavesClosedDeals = goes.customers > 0 || held.customers > 0 || stays.deals > 0;
+  const leavesReferrals = has_referrals && (goes.customers > 0 || held.customers > 0);
   return (
     <>
       <DepartureSummary
@@ -202,6 +203,9 @@ function Preview({ preview }: { preview: DeparturePreview }) {
             )}
             {leavesClosedDeals && (
               <li>Negócios fechados ficam na imobiliária. Dos clientes que vão para você, você guarda só o imóvel e a data.</li>
+            )}
+            {leavesReferrals && (
+              <li>Quem indicou um cliente só vai com você, com a observação e o motivo de não valer, se só você registrou e se quem indicou também for.</li>
             )}
           </ul>
         </Section>

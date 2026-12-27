@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
@@ -254,6 +255,39 @@ for (const width of [360, 768, 1024, 1280]) {
       [...document.querySelectorAll("[data-slot=table-container], dl")].map((box) => box.scrollWidth - box.clientWidth),
     );
     expect(Math.max(...hidden)).toBeLessThanOrEqual(0);
+  });
+}
+
+for (const width of [360, 1280]) {
+  test(`the keyboard saves every page of the entries as a spreadsheet at ${width}px`, async ({ page }) => {
+    await visit(page, december, width);
+    const all = Array.from({ length: 120 }, (_, index) => entry(`p${index}`));
+    all[0].description = '=HYPERLINK("http://exemplo";"Ação")';
+    all[1].note = "Primeira linha\nsegunda; com ponto e vírgula";
+    await page.route(/\/entries\?.*per_page=100/, (route) => {
+      const at = Number(new URL(route.request().url()).searchParams.get("page"));
+      const totals = { income: 0, expense: 6_000_000, investment: 0, redemption: 0, contribution: 0, withdrawal: 0 };
+      return route.fulfill({
+        json: { data: all.slice((at - 1) * 100, at * 100), meta: { page: at, per_page: 100, total: all.length }, totals },
+      });
+    });
+    const download = button(page, "Baixar em planilha");
+    await download.focus();
+    await expectAccessible(page, width);
+    const saving = page.waitForEvent("download");
+    await page.keyboard.press("Enter");
+    const saved = await saving;
+    expect(saved.suggestedFilename()).toBe("imobflix-lancamentos-de-dezembro-de-2026.csv");
+    const lines = (await readFile(await saved.path(), "utf8")).split("\r\n");
+    expect(lines[0]).toMatch(/^\ufeff"Data";"Descrição";"Grupo"/);
+    expect(lines[1]).toBe(
+      `"10/12/2026";"'=HYPERLINK(""http://exemplo"";""Ação"")";"Gasto";"Marketing";;"Pix";;"Efetivado";-500,00;;`,
+    );
+    expect(lines[2]).toMatch(/;"Primeira linha\nsegunda; com ponto e vírgula"$/);
+    expect(lines[120]).toContain('"Lançamento p119"');
+    expect(lines.slice(121)).toEqual(["", '"Período: dezembro de 2026."', '"Livro: Empresa Exemplo"', ""]);
+    await expect(page.getByText("Arquivo baixado.")).toBeVisible();
+    await expect(download).toBeFocused();
   });
 }
 

@@ -32,9 +32,15 @@ Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 36
 | Lost answer, one of them is gone | As for a record that is not found: the other tabs forget it, and the page goes to Clientes. It never says "Cadastros unidos.": somebody else may have removed it |
 | Lost answer, and nothing could be read in 10 s | "Não deu para confirmar se os cadastros foram unidos. Confira em Clientes antes de repetir." † |
 
+With the referrals on, the result and the dialog also say "Se os dois tiverem quem os indicou, fica a indicação válida mais antiga. Se um indicou o outro, essa indicação é apagada.".
+
 ## Exportar dados
 
 `FormSheet` "Exportar dados de {nome}": "O arquivo reúne os dados desta pessoa que estão nesta conta, inclusive documentos sem máscara. Entregue só a ela." † Then what the file does not even list: "Quando há outra pessoa no negócio, os arquivos dele que não estão no nome desta não entram, nem como lista." †; in an agency, also "O pedido escrito da pessoa, anexado em Pedir para apagar, também não entra." †; with Imóveis on, "O contrato e as vistorias das locações entram só como lista, com o tipo e a data." † and, for who has `property:read`, "Se a pessoa pedir o arquivo, abra e cubra os dados das outras pessoas antes de entregar." † With Imóveis off, only the first sentence, after the download and with the focus, when the file has a rental: nobody can open them there. Limit: whether the files themselves must go waits for the lawyer (`properties.md`, "For the legal review"). Button "Baixar arquivo" / "Preparando…". It downloads `dados-do-cliente.json`, with no name in the file name.
+
+After the download, when the person was referred: "Esta pessoa chegou por indicação. O arquivo diz que a conta sabe quem indicou, mas não traz o nome. Se ela perguntar quem foi, responda.".
+
+**Before the download**, when something was typed about who referred, with or without a referral today, "Baixar arquivo" prepares the file and does not deliver it: with the focus, "O arquivo não diz quem indicou, mas leva a observação e o motivo da troca como foram escritos. Leia os dois antes de entregar: eles podem trazer o nome dessa pessoa." †, and each text below it, as it is in the file. It names only what is there: "a observação", "o motivo de não valer", "o motivo da troca" and "o motivo da remoção", in the plural for several of one kind; with one text, "como foi escrita" and "Leia antes de entregar: ela pode…"; with three or more, "Leia todos". The button becomes "Baixar mesmo assim" †, and only that press saves the file, without asking the server again; the texts stay on the sheet after it. Closing the sheet or leaving the page delivers nothing and keeps no copy: the next time starts over, and counts as another export. Without a text, the first press downloads. Nothing looks for a name in the texts or cuts them.
 
 Below, "Arquivos desta pessoa": the list with "Abrir", as in the record; the JSON lists them but does not contain them. Text: "A exportação fica registrada na auditoria.".
 
@@ -46,7 +52,7 @@ Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the she
 
 `FormSheet` "Anonimizar {nome}", for when the person asks for their data to be removed. In an agency, for a customer that somebody else brought, "Pedir para apagar" takes its place: `phase-4-erasure-requests.md`.
 
-- "Apaga de vez:" nome, contatos, documentos, endereço, nascimento, anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups.
+- "Apaga de vez:" nome, contatos, documentos, endereço, nascimento, anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups. The place and the note of a visit are text of a follow-up.
 - "Continua:" os negócios, com valor, datas e etapa, em nome de "Pessoa removida". "A descrição, o checklist e os comentários também são apagados quando não há outra pessoa no negócio."
 - When `GET /contacts/{id}/anonymize` brings deals, two lists with links, each only if it has items: "Nestes negócios há outra pessoa. Textos, arquivos e follow-ups dela ficam; confira se citam quem pediu." † and, for the removed ones, without link, "Estes negócios removidos serão apagados, mesmo com outra pessoa neles.". A deal that left the agency (`has_left`) reads "{título} (saiu da imobiliária)" †, without a link; when all of them left, the title of the list ends with "ficam e podem citar quem pediu." †.
 - Always, one sentence: "Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.". Then "Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.": erasing one record does not erase the other. It is linked to the field by `aria-describedby`.

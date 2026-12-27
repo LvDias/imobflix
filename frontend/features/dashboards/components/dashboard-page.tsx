@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { LayoutDashboard, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
@@ -14,13 +15,17 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
 import { useBooks, useCreditCards, useNumbers } from "../api/use-dashboard";
-import { useSavedPanel } from "../api/use-saved-panel";
+import { useSavedPanels, type Panel } from "../api/use-saved-panel";
 import { resultsOf } from "../calculation";
 import { askedOf, catalog, type Area } from "../catalog";
+import { firstOf, rememberFirst } from "../panels";
 import { readyPanel } from "../ready-panel";
 import { FirstPanel, isBlank } from "./first-panel";
+import { NewPanel } from "./new-panel";
 import { panelGrid, PanelCardBox } from "./panel-card";
 import { PanelEditor } from "./panel-editor";
+import { PanelOptions } from "./panel-options";
+import { PanelSwitch } from "./panel-switch";
 
 export function DashboardPage() {
   const { data: user } = useCurrentUser();
@@ -28,14 +33,23 @@ export function DashboardPage() {
   const seesFinance = can("finance:access");
   const seesDeals = can("customer:read");
   const books = useBooks(seesFinance);
-  const saved = useSavedPanel();
-  const [isEditing, setEditing] = useState(false);
+  const saved = useSavedPanels();
+  // The panel that is being changed, whatever the address says meanwhile. Without an id it is the ready one.
+  const [editing, setEditing] = useState<{ id?: string; name: string }>();
+  const isEditing = editing !== undefined;
+  const [address, setAddress] = useQueryState("painel", parseAsString);
+  const [chosenFirst, setChosenFirst] = useState<string>();
   const [chosen, setChosen] = useQueryState("livro", parseAsString);
   const contentRef = useRef<HTMLDivElement>(null);
   const list = seesFinance ? books.data : undefined;
   const bookId = (list?.find(({ id }) => id === chosen) ?? list?.[0])?.id;
   const failsAtBooks = seesFinance && books.isLoadingError;
-  const panel = saved.data ?? null;
+  const panels = saved.data ?? [];
+  const firstId = chosenFirst ?? (user && panels.length > 1 ? firstOf(user) : undefined);
+  const first = panels.find(({ id }) => id === firstId) ?? panels.at(0) ?? null;
+  const openId = editing ? editing.id : address;
+  const panel = panels.find(({ id }) => id === openId) ?? first;
+  const name = panel?.name ?? "Painel";
   // Only the ready panel chooses one. An arranged panel already says which.
   const choosesCredit = Boolean(bookId) && saved.isSuccess && !panel;
   const { data: creditCards, isPending: isReadingCredit } = useCreditCards(choosesCredit ? bookId : undefined);
@@ -65,21 +79,25 @@ export function DashboardPage() {
     void failing.refetch();
   }
 
-  function endEditing() {
-    setEditing(false);
-    contentRef.current?.focus();
+  const focusContent = () => contentRef.current?.focus();
+  const reload = () => saved.refetch({ throwOnError: true });
+
+  function endEditing(stay?: Panel) {
+    setEditing(undefined);
+    if (stay) void setAddress(stay.id);
+    focusContent();
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Painel"
+        title={editing?.name ?? name}
         actions={
           isReady &&
           !isEditing && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 md:justify-end">
               {(entries.length > 0 || cards.length > 0) && (
-                <Button variant="outline" className="h-11 md:h-9" onClick={() => setEditing(true)}>
+                <Button variant="outline" className="h-11 md:h-9" onClick={() => setEditing({ id: panel?.id, name })}>
                   <SlidersHorizontal aria-hidden />
                   Editar painel
                 </Button>
@@ -95,10 +113,42 @@ export function DashboardPage() {
               {numbers.isFetching && numbers.data ? "Atualizando…" : "Atualizar"}
             </Button>
               )}
+              {entries.length > 0 && (
+                <NewPanel
+                  panels={panels}
+                  panel={panel}
+                  sees={{ seesDeals, seesProperties: opens["Imóveis"], seesRentals: opens["Aluguéis do mês"] }}
+                  books={list ?? []}
+                  bookId={bookId}
+                  onReload={reload}
+                  onCreated={({ id }) => void setAddress(id, { history: "push" })}
+                  onLand={focusContent}
+                />
+              )}
+              {panel && (
+                <PanelOptions
+                  panels={panels}
+                  panel={panel}
+                  isFirst={panel === first}
+                  onReload={reload}
+                  onSaved={({ id }, opensFirst) => {
+                    if (opensFirst && user) {
+                      if (rememberFirst(user, id)) setChosenFirst(id);
+                      else toast.warning("Este navegador não guardou qual painel abre primeiro.");
+                    }
+                    void setAddress(id);
+                  }}
+                  onRemoved={() => void setAddress(null)}
+                  onLand={focusContent}
+                />
+              )}
             </div>
           )
         }
       />
+      {panels.length > 1 && panel && !isEditing && (
+        <PanelSwitch panels={panels} openId={panel.id} onOpen={(id) => void setAddress(id, { history: "push" })} />
+      )}
       {list && list.length > 1 && bookId && !panel && !isEditing && (
         <div className="md:max-w-80">
           <FormField label="Livro">
@@ -126,7 +176,7 @@ export function DashboardPage() {
             asked={asked}
             numbers={numbers.isError ? undefined : numbers.data}
             isReading={numbers.isPending}
-            onReload={() => saved.refetch({ throwOnError: true })}
+            onReload={reload}
             onEnd={endEditing}
           />
         ) : failsAtBooks || saved.isLoadingError || numbers.isError ? (

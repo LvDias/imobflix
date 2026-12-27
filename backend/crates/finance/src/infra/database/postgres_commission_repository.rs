@@ -9,14 +9,15 @@ use super::entry_store::{EntryRow, claim_action, entry_columns, write_entries};
 use crate::application::repositories::traits::{
     CommissionChange, CommissionRepository, DealReopening,
 };
-use crate::enterprise::entities::{ClosedDeal, Commission, CommissionRecord, Entry};
+use crate::enterprise::entities::{ClosedDeal, Commission, CommissionRecord, Entry, Partner};
 use crate::enterprise::value_objects::{Amount, CommissionIssue, CommissionStatus};
 
 macro_rules! select_commissions {
     ($rest:literal) => {
         concat!(
             "SELECT id, workspace_id, deal_id, closing_id, closed_on, sale_value_cents, \
-             fee_cents, fee_percentage, status, book_id, amount_cents, issue_reason, \
+             fee_cents, fee_percentage, status, book_id, amount_cents, partner_name, \
+             partner_creci, partner_creci_state, partner_percentage, partner_share_cents, partner_planned_on, issue_reason, \
              reviewed_at, reopened_at, resolved_at, version FROM finance.commissions \
              WHERE workspace_id = $1 AND closed_on IS NOT NULL AND ",
             $rest
@@ -47,6 +48,12 @@ struct CommissionRow {
     status: String,
     book_id: Option<Uuid>,
     amount_cents: Option<i64>,
+    partner_name: Option<String>,
+    partner_creci: Option<String>,
+    partner_creci_state: Option<String>,
+    partner_percentage: Option<Decimal>,
+    partner_share_cents: Option<i64>,
+    partner_planned_on: Option<Date>,
     issue_reason: Option<String>,
     reviewed_at: Option<OffsetDateTime>,
     reopened_at: Option<OffsetDateTime>,
@@ -58,6 +65,22 @@ impl TryFrom<CommissionRow> for Commission {
     type Error = UseCaseError;
 
     fn try_from(row: CommissionRow) -> Result<Self, Self::Error> {
+        let partner = match (
+            row.partner_name,
+            row.partner_creci,
+            row.partner_creci_state,
+            row.partner_share_cents,
+        ) {
+            (Some(name), Some(creci), Some(creci_state), Some(cents)) => Some(Partner {
+                name,
+                creci,
+                creci_state,
+                percentage: row.partner_percentage,
+                share: Amount::new("amount", cents)?,
+                planned_on: row.partner_planned_on,
+            }),
+            _ => None,
+        };
         Ok(Self::restore(CommissionRecord {
             id: row.id,
             workspace_id: row.workspace_id,
@@ -75,6 +98,7 @@ impl TryFrom<CommissionRow> for Commission {
                 .amount_cents
                 .map(|cents| Amount::new("amount", cents))
                 .transpose()?,
+            partner,
             issue: row
                 .issue_reason
                 .as_deref()
@@ -208,8 +232,8 @@ impl CommissionRepository for PostgresCommissionRepository {
             "SELECT DISTINCT c.deal_id FROM finance.commissions c WHERE c.workspace_id = $1 \
              AND c.book_id = ANY ($2) AND c.deal_id = ANY ($3) AND c.status IN ('issue', 'resolved') \
              AND (c.status = 'issue' OR EXISTS (SELECT 1 FROM finance.entries e \
-             WHERE e.workspace_id = c.workspace_id AND e.origin = 'commission' AND e.origin_id = c.id \
-             AND e.status = 'settled' AND e.deleted_at IS NULL))",
+             WHERE e.workspace_id = c.workspace_id AND e.origin_id = c.id \
+             AND e.origin IN ('commission', 'commission_share') AND e.status = 'settled' AND e.deleted_at IS NULL))",
         )
         .bind(workspace_id)
         .bind(book_ids)
@@ -226,8 +250,9 @@ impl CommissionRepository for PostgresCommissionRepository {
         sqlx::query_as::<_, EntryRow>(concat!(
             "SELECT ",
             entry_columns!(),
-            " FROM finance.entries WHERE workspace_id = $1 AND origin = 'commission' \
-             AND origin_id = ANY ($2) AND deleted_at IS NULL ORDER BY entry_date, id"
+            " FROM finance.entries WHERE workspace_id = $1 \
+             AND origin IN ('commission', 'commission_share') AND origin_id = ANY ($2) \
+             AND deleted_at IS NULL ORDER BY entry_date, id"
         ))
         .bind(workspace_id)
         .bind(commission_ids)
@@ -267,6 +292,7 @@ impl CommissionRepository for PostgresCommissionRepository {
 
     async fn save(&self, change: &CommissionChange<'_>) -> Result<(), UseCaseError> {
         let (before, after) = (change.before.record(), change.after.record());
+        let partner = after.partner.as_ref();
         let mut tx = self.pool.begin().await?;
         if let Some(action) = change.action {
             let ids = change.batch.created_ids();
@@ -277,7 +303,9 @@ impl CommissionRepository for PostgresCommissionRepository {
         let updated = sqlx::query(
             "UPDATE finance.commissions SET status = $4, book_id = $5, amount_cents = $6, \
              issue_reason = $7, reviewed_at = $8, reopened_at = $9, resolved_at = $10, \
-             version = $11, updated_at = now() \
+             version = $11, partner_name = $12, partner_creci = $13, partner_creci_state = $14, \
+             partner_percentage = $15, partner_share_cents = $16, \
+             partner_planned_on = $17, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND version = $3",
         )
         .bind(before.workspace_id)
@@ -291,6 +319,12 @@ impl CommissionRepository for PostgresCommissionRepository {
         .bind(after.reopened_at)
         .bind(after.resolved_at)
         .bind(after.version)
+        .bind(partner.map(|partner| partner.name.as_str()))
+        .bind(partner.map(|partner| partner.creci.as_str()))
+        .bind(partner.map(|partner| partner.creci_state.as_str()))
+        .bind(partner.and_then(|partner| partner.percentage))
+        .bind(partner.map(|partner| partner.share.cents()))
+        .bind(partner.and_then(|partner| partner.planned_on))
         .execute(&mut *tx)
         .await?;
         if updated.rows_affected() != 1 {

@@ -45,6 +45,23 @@ Newest date first.
 - Marks after the description, as muted text: "Transferência", "Gasto pessoal", "Fatura paga", "Comissão", "Cobrança", "Importado".
 - Row action on Aguardando entries of a bank account or without one: "Marcar como efetivado". Small sheet with "Data" (the entry's date, or today when that one is in the future) and "Se o dinheiro caiu em outro dia, corrija a data. O mês do lançamento muda junto." Button "Marcar como efetivado", toast "Lançamento efetivado." Card entries do not have it: they become Efetivado when the invoice is paid.
 
+## "Baixar em planilha" †
+
+A button (`Download`, `variant="outline"`) between the totals and the list, on any width. The file is the CSV of the dashboards (`dashboards.md`): `;` between cells, comma in the decimals, the mark that keeps the accents, and an empty cell for what has no value.
+
+1. **What goes:** every entry of the filters in use, of every page, in the order of the list, the newest date first. One line each.
+2. **Columns:** "Data" (`22/12/2026`), "Descrição", "Grupo", "Categoria", "Subcategoria", "Forma", "Conta ou cartão", "Situação", "Valor", "Valor cancelado", "Observação".
+3. **Money is a number,** without "R$", with the sign of the list: Gasto, Investimento and Retirada are negative. A cancelled entry has its amount in "Valor cancelado" and nothing in "Valor", so the sum of "Valor" is the balance of the filter and never counts what does not count on the screen.
+4. **A text never runs as a formula:** one that starts with `=`, `+`, `-` or `@`, also after spaces, goes with an apostrophe in front.
+5. **After an empty line,** out of the table: "Período: dezembro de 2026." or "Só os lançamentos de uma comissão, de todas as datas.", "Livro: {nome}" and, with any other filter, "Só os lançamentos dos filtros escolhidos."
+6. **Name:** `imobflix-lancamentos-de-dezembro-de-2026.csv`, `imobflix-lancamentos-de-2026.csv` or `imobflix-lancamentos-de-uma-comissao.csv`. Never the book, the search nor a customer, because the name stays in the history of the browser.
+7. **Nothing to download:** without entries there is no button. Nor in the one entry of a link (`lancamento`).
+8. **Very many:** up to 5.000 entries. Above it no file is made: "São mais de 5.000 lançamentos, o limite da planilha. Escolha um mês ou use um filtro."
+9. **Never cut nor mixed:** the pages are read of 100 and, when there are several, read again to compare. If anything changed meanwhile, no file is made: "Os lançamentos mudaram enquanto a planilha era preparada. Baixe de novo.", and the list reloads. A failure in any page makes no file either.
+10. **While it reads,** the button says "Preparando…", also to screen readers (`role="status"`), keeps the focus and takes no other press. Changing the filter, the period or the book, or leaving the page, gives the download up. At the end: "Arquivo baixado."
+11. **Who may:** whoever opens the book, as for the list. A transfer with a book that the person cannot open goes as in the list, "Transferência com outro livro", without its note. An access lost while reading makes no file.
+12. **Not in the audit,** as the file of the dashboards: it is made in the browser, from readings that the person already has, and kept nowhere. Only the export of a customer, which the server makes with documents without a mask, is recorded.
+
 ## New or edit entry (sheet)
 
 Title "Novo lançamento" / "Editar lançamento". Quick entry on the phone needs only amount, description and category (criterion 22): they fit above the keyboard line without scrolling, and the rest comes filled.
@@ -86,7 +103,7 @@ No steps here: a simple expense keeps its few taps. Under them, two closed group
 ### Editing
 
 - An installment, whose description ends in "(2/12)", shows "A alteração vale só para esta parcela." The number stays in the description, so it needs no separate mark in the list.
-- An entry created by a transfer, a personal-money expense, a charge payment or a loan installment shows where it came from: "Criado por {origem}. Para mudar valor, data ou situação, abra {origem}." with the link. Amount, date, status, account and description are text, not fields. Category (of the same group), subcategory and note can still change. It has no "Excluir": undoing happens at the origin (criterion 24).
+- An entry created by a transfer, a personal-money expense, a charge payment or a loan installment shows where it came from: "Criado por {origem}. Para mudar valor, data ou situação, abra {origem}." with the link. Amount, date, status, account and description are text, not fields. Category (of the same group), subcategory and note can still change. It has no "Excluir": undoing happens at the origin (criterion 24). The share of a partner: "É a parte do parceiro numa comissão. Para mudar valor, data ou situação, abra a comissão. Se ela não estiver em Confirmadas, procure em Pendências." † with the link to Confirmadas, because the entry does not know the situation of the commission. Cancelled, which only the reopening does: "Este repasse foi cancelado porque o negócio foi reaberto. Para tirar o parceiro, abra a comissão." † with the link to Encerradas.
 - **Card entry:** in the form, one closed line: "Fatura de janeiro de 2027", "Fecha em 05/01/2027 · Vence em 12/01/2027 · Mover de fatura" † (without the last part when it cannot move). In the sheet opened from the invoice, where there is nothing else to do, it is open. Inside, "Mover para a fatura anterior" and "Mover para a próxima fatura" (criterion 36). Help: "Use se o banco colocou a compra em outra fatura. O mês do gasto não muda." Applies at once, toast "Movido para a fatura de fevereiro de 2027."
 - An entry in a paid invoice: amount, date, card and status are blocked: "Esta fatura está paga. Desfaça o pagamento para alterar."
 - **Another book:** nothing moves an entry. Above "Excluir", for who has more than one book: "Para mudar de livro, lance de novo no outro livro e depois mude a situação deste para Cancelado." † Never by removing it: the next statement with those days would offer its line as "Nova", and the money could end in both books. A cancelled one is out of the sums, can be undone, and its line stays "Já importada". Not of one already cancelled, nor of one made by a charge, a loan or a transfer, or in a paid invoice, whose sheet has no "Situação", nor of a commission, which would leave the confirmed ones and not come back to "A revisar".

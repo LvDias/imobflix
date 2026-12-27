@@ -11,6 +11,7 @@ mod property_arrivals;
 mod property_copies;
 mod property_originals;
 mod property_originals_restored;
+mod referrals;
 mod rental_holds;
 mod rentals;
 mod restored_customers;

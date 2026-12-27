@@ -351,6 +351,9 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         ),
         ("ownership-review", json!({ "is_repeated": false })),
         ("restore-data", json!({ "block": "rg", "version": 1 })),
+        ("remove", json!({ "reason": "Engano", "version": 1 })),
+        ("validity", json!({ "is_valid": true, "version": 1 })),
+        ("referral", json!({ "referrer_id": id })),
         ("reveals", json!({ "field": "document" })),
         ("checklist", json!({ "text": "Item", "version": 1 })),
         ("lose", json!({ "reason": "gave_up", "version": 1 })),
@@ -928,6 +931,22 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
     scene
         .only_the_owner(route, &format!("{commission}/confirmation"), confirm)
         .await;
+    let partner = json!({
+        "version": 2, "name": "Corretora Inventada", "creci": "12345-F", "creci_state": "GO",
+        "percentage": "40", "category": category(0, "expense"), "date": "2026-01-12",
+    });
+    let passed_on = json!({ "version": 3, "date": "2026-01-12" });
+    for (method, path, version, body) in [
+        ("PUT", "partner", "", partner),
+        ("POST", "partner/settlement", "", passed_on),
+        ("DELETE", "partner/settlement", "?version=4", json!({})),
+        ("DELETE", "partner", "?version=5", json!({})),
+    ] {
+        let route = format!("{method} /commissions/{{id}}/{path}");
+        scene
+            .only_the_owner(&route, &format!("{commission}/{path}{version}"), body)
+            .await;
+    }
     let received: Uuid = sqlx::query_scalar(
         "SELECT id FROM finance.entries WHERE origin = 'commission' ORDER BY entry_date LIMIT 1",
     )

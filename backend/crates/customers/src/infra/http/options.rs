@@ -7,6 +7,7 @@ use crate::application::repositories::traits::{
 };
 use crate::application::usecases::departure::customers::DepartureGroup;
 use crate::application::usecases::departure::preview::HoldEnd;
+use crate::application::usecases::follow_up::complete::VisitOutcome;
 use crate::enterprise::entities::{
     ContestReason, DataBlock, ErasureStatus, HoldReason, OwnerNoticeKind, RequestStatus, StayReason,
 };
@@ -82,6 +83,7 @@ option_dtos! {
     }
     PropertyUseDto = PropertyUse { Residential, Commercial }
     RecordKindDto = RecordKind { Call, Message, Visit, Proposal, Note }
+    VisitOutcomeDto = VisitOutcome { Happened, Missed, Cancelled }
     LossReasonDto = LossReason { Price, CreditDenied, BoughtElsewhere, GaveUp, NoAnswer, Other }
     MissingDealFieldDto = MissingDealField { PropertyTitle, ValueCents, Fee, ClosedOn, Buyer }
     MissingPartyFieldDto = MissingPartyField { Document, Rg, Address, Restricted }

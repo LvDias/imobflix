@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { api, ApiError } from "./client";
 
@@ -71,6 +71,42 @@ describe("session refresh", () => {
     );
     expect((await api.GET("/api/me")).response.status).toBe(200);
     expect(refreshes).toBe(0);
+  });
+
+  describe("where the browser blocks localStorage", () => {
+    beforeEach(() => {
+      const blocked = () => {
+        throw new DOMException("Denied", "SecurityError");
+      };
+      const spies = [
+        vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked),
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked),
+      ];
+      return () => spies.forEach((spy) => spy.mockRestore());
+    });
+
+    it("refreshes, and repeats once the write that was refused", async () => {
+      const { calls } = expiredAccess({ refresh: noContent });
+      expect((await api.DELETE("/api/sessions")).response.status).toBe(204);
+      expect(calls).toEqual(["write", "refresh", "write"]);
+    });
+
+    it("still refreshes once for simultaneous requests of the tab, and again after the next expiry", async () => {
+      const { calls, expire } = expiredAccess({ refresh: noContent });
+      const results = await Promise.all([api.GET("/api/me"), api.GET("/api/me"), api.DELETE("/api/sessions")]);
+      expect(results.map(({ response }) => response.ok)).toEqual([true, true, true]);
+      expect(calls.filter((call) => call === "refresh")).toHaveLength(1);
+
+      expire();
+      expect((await api.GET("/api/me")).response.status).toBe(200);
+      expect(calls.filter((call) => call === "refresh")).toHaveLength(2);
+    });
+
+    it("sends a write only once when the session is over", async () => {
+      const { calls } = expiredAccess({ refresh: unauthorized });
+      expect((await api.DELETE("/api/sessions")).response.status).toBe(401);
+      expect(calls).toEqual(["write", "refresh"]);
+    });
   });
 
   it("returns the 401 without repeating when the session is over", async () => {
