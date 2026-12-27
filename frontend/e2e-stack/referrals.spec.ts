@@ -202,14 +202,14 @@ test("a broker reads no name they may not see, and a departure takes only the re
 
   await test.step("the pages say it before", async () => {
     await page.goto("/configuracoes/membros/sair");
-    await expect(page.getByText("Quem indicou um cliente só vai com você, com a anotação e o motivo de não valer, se só você registrou e se quem indicou também for.")).toBeVisible();
+    await expect(page.getByText("Quem indicou um cliente só vai com você, com a observação e o motivo de não valer, se só você registrou e se quem indicou também for.")).toBeVisible();
     await region(page, "Clientes que vão com você").getByRole("button", { expanded: false }).click();
     await button(page, "Ver o que vai e o que fica de Bia Inventada").click();
-    await expect(page.getByRole("dialog", { name: "O que vai e o que fica" }).getByText("Quem indicou o cliente, com a anotação e o motivo de não valer, a não ser que só você tenha registrado e que essa pessoa também vá.")).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "O que vai e o que fica" }).getByText("Quem indicou o cliente, com a observação e o motivo de não valer, a não ser que só você tenha registrado e que essa pessoa também vá.")).toBeVisible();
     const members = await get<Schemas["MemberDto"][]>(context, "/members?per_page=100");
     const ana = await context.newPage();
     await ana.goto(`/configuracoes/membros/${members.find((member) => member.name === name)!.id}/remover`);
-    await expect(ana.getByText("Quem indicou um cliente só vai para o corretor, com a anotação e o motivo de não valer, se só ele registrou e se quem indicou também for.")).toBeVisible();
+    await expect(ana.getByText("Quem indicou um cliente só vai para o corretor, com a observação e o motivo de não valer, se só ele registrou e se quem indicou também for.")).toBeVisible();
   });
 
   await test.step("and only the one Bruno recorded arrives", async () => {
