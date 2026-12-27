@@ -100,6 +100,9 @@ impl ParticipantRepository for PostgresParticipantRepository {
 
 #[cfg(test)]
 mod tests {
+    use time::Duration;
+    use time::macros::datetime;
+
     use super::*;
 
     #[sqlx::test(migrations = false)]
@@ -130,5 +133,38 @@ mod tests {
             BTreeSet::from([ana])
         );
         assert!(repository.accepted(&[ana], 2).await.unwrap().is_empty());
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn only_other_rules_change_who_accepted_them_and_when(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        crate::migrate(&pool).await.unwrap();
+        let repository = PostgresParticipantRepository::new(pool.clone());
+        let [ana, first, second] = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
+        let start = datetime!(2027-01-10 15:00 UTC);
+        let later = start + Duration::DAY;
+        for (version, whatsapp, rules, member, now, expected) in [
+            (1, "+5562900000001", 1, first, start, (start, first)),
+            (2, "+5562900000002", 1, second, later, (start, first)),
+            (3, "+5562900000002", 2, second, later, (later, second)),
+        ] {
+            let participant = Participant {
+                workspace_id: ana,
+                partner_whatsapp: whatsapp.into(),
+                rules_version: rules,
+                version,
+            };
+            let audit = OutboxEvent::new(ana, "audit.recorded", serde_json::json!({}));
+            let saved = repository.save(&participant, member, now, &audit).await;
+            assert!(saved.unwrap());
+            assert_eq!(repository.find(ana).await.unwrap(), Some(participant));
+            let accepted: (OffsetDateTime, Uuid) = sqlx::query_as(
+                "SELECT rules_accepted_at, rules_accepted_by_member_id FROM catalogue.participants",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(accepted, expected, "{version}");
+        }
     }
 }

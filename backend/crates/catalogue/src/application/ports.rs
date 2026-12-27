@@ -532,12 +532,15 @@ pub trait OfferAccess: Send + Sync {
     ) -> Result<Option<AccessNumber>, UseCaseError>;
 }
 
+/// The number of `auth`, which counts it.
+pub const CRECIS_PER_DAY: usize = 20;
+
 /// Over the limiter of `auth`. Past the number, `UseCaseError` says until when.
 #[async_trait]
 pub trait CatalogueLimits: Send + Sync {
     /// 30 a minute for each person: the pages of the list and the options of its filters, together.
     async fn page_of_list(&self, user_id: Uuid) -> Result<(), UseCaseError>;
 
-    /// 20 a day for each account.
-    async fn creci_search(&self, workspace_id: Uuid, count: u32) -> Result<(), UseCaseError>;
+    /// `CRECIS_PER_DAY` for each account, all of them or none. One that it searched today does not count again.
+    async fn creci_search(&self, workspace_id: Uuid, crecis: &[Creci]) -> Result<(), UseCaseError>;
 }

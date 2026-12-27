@@ -7,6 +7,8 @@ use crate::enterprise::value_objects::RateLimit;
 
 /// Criterion 13, for each account.
 pub const CRECI_SEARCHES: RateLimit = RateLimit::daily("catalogue_creci_searches", 20);
+/// Of one account for one CRECI: the same one again, in the same day, is not another search.
+pub const CRECI_SEARCHED: RateLimit = RateLimit::daily("catalogue_creci_searched", 1);
 
 /// An account of the list, with the CRECI that our team looked at.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +35,7 @@ pub enum MissingCatalogueItem {
 }
 
 /// The rule of the check of the CRECI, whose function of the same name takes the place of this one.
-fn comparable_number(number: &str) -> String {
+pub fn comparable_number(number: &str) -> String {
     let kept: String = number.chars().filter(|one| one.is_alphanumeric()).collect();
     kept.trim_start_matches('0').to_uppercase()
 }

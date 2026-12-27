@@ -21,7 +21,7 @@ use crate::application::repositories::traits::{
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::catalogue_broker::{
-    self, CRECI_SEARCHES, CatalogueBroker, ListedBroker, MissingCatalogueItem,
+    self, CRECI_SEARCHED, CRECI_SEARCHES, CatalogueBroker, ListedBroker, MissingCatalogueItem,
 };
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
 use crate::application::usecases::terms::TermsCheck;
@@ -267,19 +267,25 @@ impl AuthContext {
         self.catalogue_repository().member_names(workspace_id).await
     }
 
-    /// All of them or none.
+    /// All of them or none, each with its state and number. One that this account searched today does not count again.
     pub async fn count_creci_searches(
         &self,
         workspace_id: Uuid,
-        count: u32,
+        crecis: &[(&str, &str)],
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError> {
+        let marked = crecis.iter().map(|(state, number)| {
+            let (state, number) = (
+                state.trim().to_uppercase(),
+                catalogue_broker::comparable_number(number),
+            );
+            format!("{workspace_id}/{state}/{number}")
+        });
+        let marked: Vec<String> = marked.collect();
         let subject = workspace_id.to_string();
-        let searches: Vec<_> = (0..count)
-            .map(|_| (CRECI_SEARCHES, subject.as_str()))
-            .collect();
-        let _ = self.rate_limiter.reserve(&searches, now).await?;
-        Ok(())
+        self.rate_limiter
+            .count_new((CRECI_SEARCHES, &subject), (CRECI_SEARCHED, &marked), now)
+            .await
     }
 
     pub async fn members_with(

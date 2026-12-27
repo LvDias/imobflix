@@ -132,7 +132,8 @@ impl Finding {
         })
     }
 
-    /// The cover of one that was shown or opened today, and the others of one that was opened today.
+    /// The cover of one that was shown or opened today or yesterday, and the others of one that was opened then: a page
+    /// opened just before midnight still has its photos.
     pub async fn photo(
         &self,
         actor: &Actor,
@@ -142,17 +143,17 @@ impl Finding {
         let offer = self.offers.offer(&entered.reader, offer_id).await?;
         let card = offer.ok_or_else(not_found)?.card;
         let workspace_id = actor.workspace_id();
-        let today = clock::business_date(clock::now());
+        let since = clock::business_date(clock::now()) - Duration::DAY;
         let is_cover = card.cover.catalogue_key == catalogue_key;
         let may_read = card.captor_workspace_id == workspace_id
             || self
                 .counting
-                .was_opened(workspace_id, offer_id, today)
+                .was_opened(workspace_id, offer_id, since)
                 .await?
             || is_cover
                 && self
                     .counting
-                    .was_shown(workspace_id, offer_id, today)
+                    .was_shown(workspace_id, offer_id, since)
                     .await?;
         if !may_read || width > LARGEST_PHOTO {
             return Err(not_found());
