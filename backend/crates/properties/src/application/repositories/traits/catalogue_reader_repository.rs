@@ -206,6 +206,13 @@ pub trait OfferedPropertyRepository: Send + Sync {
         offer_id: Uuid,
     ) -> Result<Option<OfferedCaptor>, UseCaseError>;
 
+    /// Each one with the id of its offer. One that `captor_of` would not find is not there.
+    async fn captors_of(
+        &self,
+        viewer: &CatalogueViewer,
+        offer_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, OfferedCaptor)>, UseCaseError>;
+
     /// The address, the gate, the number of the reader and the authorization of every day since `asked_on`, in one
     /// statement: a street that changes in between never leaves with the old number.
     async fn address(

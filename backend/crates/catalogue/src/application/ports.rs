@@ -504,8 +504,8 @@ pub struct AccessNumber {
     pub epoch: i64,
     /// Of the last time that it went up.
     pub cause: Option<EpochCause>,
-    /// The authorization confirmed was the one in force on every day since the one asked about. One that takes the place
-    /// by its first day raises no number.
+    /// The authorization confirmed was the one that counted on every day since the one asked about, in force or not. One
+    /// that takes the place by its first day raises no number.
     pub had_authorization: bool,
 }
 
