@@ -39,13 +39,6 @@ export const useMySite = (enabled = true) =>
 export const useSiteForm = () =>
   useQuery({ queryKey: formKey, queryFn: ({ signal }) => answer(api.GET("/api/site/form", { signal })) });
 
-// Only what the site shows of it: the rest is private, and stays out of this cache.
-export const useBroker = () =>
-  useQuery({
-    queryKey: [...siteKey, "profile"],
-    queryFn: async ({ signal }) => (await answer(api.GET("/api/profile", { signal }))).public,
-  });
-
 type ListingFilters = { is_chosen?: boolean; only_ready?: boolean; has_hold?: boolean; search?: string };
 
 async function readListings(query: ListingFilters & { page: number; per_page: number }, signal?: AbortSignal) {
@@ -111,12 +104,6 @@ export const useListingDraft = (id: string) =>
     queryFn: ({ signal }) => readDraft(id, signal),
     staleTime: Infinity,
     gcTime: 0,
-  });
-
-export const useListedProperty = (id: string) =>
-  useQuery({
-    queryKey: [...siteKey, "property", id],
-    queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}", { params: { path: { id } }, signal })),
   });
 
 export const checkAddress = async (address: string) =>

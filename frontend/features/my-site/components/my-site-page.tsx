@@ -8,6 +8,7 @@ import { failureText, isStale } from "@/components/shared/failure-text";
 import { FormSheet, isUnconfirmed, SheetPage } from "@/components/shared/form-sheet";
 import { formatDay } from "@/components/shared/dates";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { useOwnBroker } from "@/components/shared/listing-copy/use-own-property";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { changeNotSaved, pageForbidden } from "@/components/shared/messages";
@@ -21,7 +22,7 @@ import { useSheet, type SheetControl } from "@/components/shared/use-sheet";
 import { Value, Values } from "@/components/shared/values";
 import { Button } from "@/components/ui/button";
 import { currentUserKey } from "@/lib/session";
-import { useBroker, useMySite, useSiteForm, useSiteWrites, type MySite, type SiteForm } from "../api/use-my-site";
+import { useMySite, useSiteForm, useSiteWrites, type MySite, type SiteForm } from "../api/use-my-site";
 import { AddressForm } from "./address-form";
 import type { Broker } from "./broker";
 import { ContactForm } from "./contact-form";
@@ -45,7 +46,7 @@ export function MySitePage({
 }) {
   const site = useMySite();
   const siteForm = useSiteForm();
-  const broker = useBroker();
+  const broker = useOwnBroker();
   const queries = [site, siteForm, broker];
   const queryClient = useQueryClient();
   const refusal = queries.map(({ error }) => refusalOf(error)).find(Boolean);

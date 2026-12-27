@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { failureText, isStale } from "@/components/shared/failure-text";
 import { dropDoubt, giveFocusBack, lastingNotice, saidDoubt } from "@/components/shared/lasting-notice";
+import { photoLate } from "@/components/shared/listing-copy/copy-fields";
 import { LoadMore } from "@/components/shared/load-more";
 import { changeNotSaved } from "@/components/shared/messages";
 import { RecordBlock } from "@/components/shared/record-block";
@@ -16,7 +17,7 @@ import { ChooseForm } from "./choose-form";
 import { Highlights, useHighlightOrder } from "./highlights";
 import { ListingForm } from "./listing-form";
 import { ListingRow } from "./listing-row";
-import { photoLate, purposesText } from "./words";
+import { purposesText } from "./words";
 
 export const saidFailure = (error: unknown) => {
   if (error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
