@@ -1,6 +1,6 @@
 # Developments (launches): P7
 
-**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner.** P7a3 was added on 2026-12-27, and its texts and legal points wait for review. **P7b is approved to build since 2026-12-27, switched off by `DEVELOPMENT_UNITS_ENABLED` until the product owner approves what he sees.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
+**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner.** P7a3 and P7a4 were added on 2026-12-27, and their texts and legal points wait for review. **P7b is approved to build since 2026-12-27, switched off by `DEVELOPMENT_UNITS_ENABLED` until the product owner approves what he sees.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
 
 Goal: a broker who sells launches stops typing the development, the floor plan and the price in each deal, and does not quote a price list that is no longer valid.
 
@@ -32,6 +32,7 @@ A development is not a property: it has no owner, no authorization and no regist
 | **P7a** | development, floor plans, price list, images, link with the deal | the broker finds what fits the customer, sees if the price is still valid and creates the deal without typing it again | P1c and P2a |
 | **P7a2** | the price list read from a spreadsheet of the developer | nobody types dozens of prices again at each new list | P7a |
 | **P7a3** | adjusting a price list by a percentage, and simulating installments | a new list of "+3%" takes one step, and the broker answers a buyer about down payment and installments on the spot | P7a |
+| **P7a4** | files: book, price list in PDF, specifications | the broker opens what the developer sent from the page of the development, without looking for it in the phone | P7a |
 | **P7b** | units and reservations | a reservation does not expire unnoticed, and nobody promises the same unit twice | P7a |
 | **Later** | see "Left for later" | | |
 
@@ -45,8 +46,8 @@ No new permission. Only individual accounts, until P3 opens properties to agenci
 
 | | Titular, admin | Broker | Assistant | Finance |
 |---|---|---|---|---|
-| See development, floor plans, price list, images, units | yes | yes | yes | no |
-| Register and change them, price list included (`property:write`) | yes | yes | yes | no |
+| See development, floor plans, price list, images, files, units | yes | yes | yes | no |
+| Register and change them, price list included, and send and remove files (`property:write`) | yes | yes | yes | no |
 | Remove and restore (`property:manage`, or who registered it) | yes | what they registered | what they registered | no |
 | Reserve, renew and release (`property:write` and `customer:write`) | yes | yes | yes | no |
 
@@ -91,7 +92,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 21. **Photos and perspectives of the development,** up to 40, and **images of each floor plan,** up to 5, with the preparation, the order, the cover, the captions, the signed addresses and the limits of space of P 36 and P 37. The same limit of the account covers properties and developments together. They use the same queue, one image at a time in the whole API.
 22. The drawing of a floor plan is prepared with more quality, or without loss, because its measures have to be read (ADR 0002). One whose versions pass 6 MB together is made again with the quality of a photo, and fails if it still passes. Test: the text of a drawing in the 1920 px version. **The memory of the API is measured again, with these drawings, before `DEVELOPMENTS_ENABLED` is turned on** (`docs/ops/deploy.md`).
 23. Beside the button: "Diga na legenda quando for perspectiva ou imagem ilustrativa." † and the warning of P 38. **[confirmar]**
-24. Files (book, price list in PDF, specifications) are not in P7a. The screen does not offer what does not exist.
+24. Files (book, price list in PDF, specifications) are not in P7a. They are P7a4.
 
 ### List
 
@@ -154,6 +155,26 @@ Only the screen: no migration, no new route and no new field in the API.
 
 Tests: the numbers of 53 and 59; one installment; the most there may be; who only reads simulates and does not adjust; 100 floor plans; 320, 360 and 1280 px, by keyboard, with axe, and with the text at 200%.
 
+## P7a4. Files
+
+What the developer sent: the book, the price list in PDF, the specifications ("memorial descritivo"). Under `DEVELOPMENTS_ENABLED`, with no variable of its own: off, its routes answer 404 as the others. It reuses what a file of a property has.
+
+62. **"Arquivos" †, in the page of the development, after "Imagens".** Each file has a kind: "Book" †, "Tabela de preços" †, "Memorial descritivo" † or "Outro" †. PDF, JPG, PNG or WebP, up to 20 MB, checked by its content and not by its name. Newest first, with the name, the size and the day it was sent, so the age of a price list is seen.
+63. **Who:** whoever sees the development lists, previews and opens (`property:read`); whoever changes it sends and removes (`property:write`), also a file that a colleague sent, as with an image. `customer:document` is not asked for: these files have nobody's data. [M]
+64. **No data of a customer.** Before the button: "Só material da construtora. Proposta, contrato e documento de cliente ficam no cadastro dele ou no negócio." † **Limit:** nobody reads the file to check, so anonymizing, exporting and joining customers do not look there.
+65. **A price list in PDF changes no price.** Before the button too: "A tabela em PDF não muda os preços daqui: eles ficam em Plantas e preços." †
+66. **Opening** gives a signed address that lasts 2 minutes, in a new tab. Opening, preview, sending and removing go to the audit, "Arquivo de empreendimento" †, with the kind and the id of the development, never the name of the file. They count in the same limits as the ones of the other files: 60 openings and 300 previews in an hour.
+67. **Removing** asks first and erases for good, from the storage too: there is no restore. Nothing is edited: whoever chose the wrong kind sends it again.
+68. **Removing the development** takes its files out of sight, and restoring brings them back, as in 45. A removed one takes no file (409).
+69. **Space:** at most 50 files per development, also when two arrive together, and the limits of every other file: 200 in a day per person, 1,000 per account, and none while the disk of the server has less than 20% free. As the files of properties, they are outside the 10 GB of photos of the account. [M]
+70. **Nothing that nobody points to stays:** the hourly cleanup of the files of properties takes them too, also in an account that has a development and no property. Closing the account erases them with everything else.
+71. **Backup.** Complete return: the files are as they are now, and an erased one does not come back. Simple return: one sent after the copy is lost, and one erased after it may be back, and the guide says to remove it.
+72. **Departure of a broker:** nothing to do. Developments are only in individual accounts, and none leaves with a broker.
+
+**Out of it:** sending a file to a buyer, a link to share, reading prices from the PDF, and files of a floor plan or of a unit.
+
+Tests: another account gets 404 in the list, the opening, the preview and the removal, and so does a file asked through another development; who only reads opens and does not send; two sent together with 49 there, one stays; the file that is refused leaves nothing in the storage; the cleanup without any property; both returns; 320, 360 and 1280 px, by keyboard, with axe, and with the text at 200%.
+
 ## P7b. Units and reservations
 
 Only with `DEVELOPMENT_UNITS_ENABLED` on, which counts only beside `PROPERTIES_ENABLED` and `DEVELOPMENTS_ENABLED`. Off, nothing of it shows and its routes answer 404; a deal that already has a unit keeps it, and what erases, exports and comes back goes on as below.
@@ -193,7 +214,7 @@ Only with `DEVELOPMENT_UNITS_ENABLED` on, which counts only beside `PROPERTIES_E
 42. **Request to erase (T5):** the same path, on its own day, with what exists on that day. The preview says which unit leaves, and that it may change until then.
 43. **Exporting a customer** adds to each deal the development, the developer, the floor plan and, in P7b, the unit and every reservation of that deal, closed ones too, with their dates. Never the private notes, of the development nor of anything else here, and never another customer interested in the same unit: a reservation whose place another deal took is exported as released.
 44. **Joining two customers** moves nothing here, because no table has the id of a customer. The reservation follows the deal. A test proves both.
-45. **Removing a development** is a soft delete, with "Empreendimentos removidos" † and restore. Its floor plans, price lists and images leave and return with it. The deals keep the copied text and lose the link while it is removed. With a reservation in force it is refused (409), without saying whose. One that ended is closed with it, and the history of its unit says that it was released, and by whom. While the deal of a reservation was closed and nobody answered it, also after its end, neither the unit nor the development is removed (409), because after restoring it the unit would say "Disponível": "O negócio de uma unidade deste empreendimento foi fechado. Marque a unidade como vendida ou libere a reserva antes de remover." †, and for the unit, the text of 39. **Removing a floor plan is not undone:** it leaves the development and the price list in force, and also the one that waits; its images are erased as in 46. No price is erased: a list that started while it existed goes on showing its name and price once it is an earlier one. The deals keep the copied text and lose the link. **Known limit:** the name of a removed floor plan can no longer be corrected, and stays in the history and in the earlier lists. To take the name of a person out of it, rename it before removing it. In P7b, the floor plan of a unit is not changed while an open deal has the unit (409): "Um negócio aberto está com esta unidade. Tire a unidade do negócio antes de trocar a planta." † With the deal lost or closed it is changed, and a deal opened again after that keeps the old floor plan until somebody chooses again. A unit in a deal may be removed and restored as a development, and a floor plan with a unit is not removed (409).
+45. **Removing a development** is a soft delete, with "Empreendimentos removidos" † and restore. Its floor plans, price lists, images and files leave and return with it. The deals keep the copied text and lose the link while it is removed. With a reservation in force it is refused (409), without saying whose. One that ended is closed with it, and the history of its unit says that it was released, and by whom. While the deal of a reservation was closed and nobody answered it, also after its end, neither the unit nor the development is removed (409), because after restoring it the unit would say "Disponível": "O negócio de uma unidade deste empreendimento foi fechado. Marque a unidade como vendida ou libere a reserva antes de remover." †, and for the unit, the text of 39. **Removing a floor plan is not undone:** it leaves the development and the price list in force, and also the one that waits; its images are erased as in 46. No price is erased: a list that started while it existed goes on showing its name and price once it is an earlier one. The deals keep the copied text and lose the link. **Known limit:** the name of a removed floor plan can no longer be corrected, and stays in the history and in the earlier lists. To take the name of a person out of it, rename it before removing it. In P7b, the floor plan of a unit is not changed while an open deal has the unit (409): "Um negócio aberto está com esta unidade. Tire a unidade do negócio antes de trocar a planta." † With the deal lost or closed it is changed, and a deal opened again after that keeps the old floor plan until somebody chooses again. A unit in a deal may be removed and restored as a development, and a floor plan with a unit is not removed (409).
 46. A photo removed is erased for good, as in P 37. Every new table with images enters the cleanup of files that no row points to.
 47. **Coming back from a backup.** The migration only adds. The new tables enter `grants.sql`, `restore-keep.sql` and its rehearsal: what was removed after the backup stays removed, erased images do not return, and the unit of a customer anonymized after the backup leaves again.
     - **Complete return** (`docs/ops/restore-after-changes.md`, with the current database read): price lists and prices stay as they are today, not as in the backup. In P7b, so do reservations and the situation of the units, and the unit of whoever was anonymized also leaves the old reservations and the old history that the backup brings.
@@ -222,7 +243,7 @@ Only with `DEVELOPMENT_UNITS_ENABLED` on, which counts only beside `PROPERTIES_E
 
 ## Left for later
 
-In no fixed order: files (book, price list in PDF, specifications); typing many units at once, or the whole table of the building; reading the price list from a PDF; the installments one by one with their dates, intermediate payments, interest and indexes, and the simulation of financing; the fee agreed with the developer; a video; the developer with CNPJ; map; agencies (with P3); sharing with other brokers (P5) and publishing (P8 and the site); a text to send to the customer. The system does not talk to the developer, reserve there, receive a deposit or sign anything.
+In no fixed order: sending a file of a development to a buyer; typing many units at once, or the whole table of the building; reading the price list from a PDF; the installments one by one with their dates, intermediate payments, interest and indexes, and the simulation of financing; the fee agreed with the developer; a video; the developer with CNPJ; map; agencies (with P3); sharing with other brokers (P5) and publishing (P8 and the site); a text to send to the customer. The system does not talk to the developer, reserve there, receive a deposit or sign anything.
 
 ## For the backend
 
