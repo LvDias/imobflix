@@ -217,7 +217,8 @@ export function PropertyPage({
       {TopReadings && (
         <TopReadings id={id} property={property} isAllowed={seesAll && !refusal && !recordRefusal} onRead={endWait} />
       )}
-      <div className="space-y-6">
+      {/* The gap is of what arrives. With space-y, it is of the header, which may be drawn without it after the rows come. */}
+      <div className="[&>*+*]:mt-6">
         <PageHeader
           title={refused ? refused.title : (shown?.title ?? "Imóvel")}
           description={refused?.description}

@@ -815,12 +815,9 @@ for (const width of [320, 1280]) {
       await expect(button).toHaveCount(0);
       const tops = await page.evaluateHandle(() => {
         const seen = new Set<number>();
-        let isDrawn = false;
         const look = () => {
           const button = [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Abrir tudo");
-          // From the second frame: in the first one, Chromium still draws the header as if nothing came after it.
-          if (button && isDrawn) seen.add(Math.round(button.getBoundingClientRect().top + window.scrollY));
-          isDrawn = Boolean(button);
+          if (button) seen.add(Math.round(button.getBoundingClientRect().top + window.scrollY));
           requestAnimationFrame(look);
         };
         look();
