@@ -12,7 +12,8 @@ pub use application::ports::{
     CatalogueReader, Category, ChosenPhoto, City, DeskDraft, DeskFilter, DeskImage, DeskOffer,
     DeskPhoto, DeskRow, EpochCause, FullAddress, ImageSize, MissingItem, Offer, OfferAccess,
     OfferAudience, OfferCaptor, OfferCard, OfferDesk, OfferFilter, OfferHold, OfferPage,
-    OfferPlaces, OfferReader, OfferSort, PropertyTax, ReleasedAddress, SaveOffer, TaxPeriod,
+    OfferPlaces, OfferReader, OfferSort, OwnProperty, PropertyTax, ReleasedAddress, SaveOffer,
+    TaxPeriod,
 };
 pub use application::switches::{CatalogueSwitches, Creci, ListedAccount, ReadingLimits};
 pub use context::{CatalogueContext, CataloguePorts};

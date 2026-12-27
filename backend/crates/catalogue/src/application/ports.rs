@@ -59,6 +59,8 @@ pub enum MissingItem {
     Creci,
     /// The one of the profile is not the one that our team looked at.
     ListedCreci,
+    /// Our team suspended or refused it.
+    CreciCheck,
     Photo,
     Address,
     ServiceArea,
@@ -81,6 +83,20 @@ pub trait BrokerDirectory: Send + Sync {
         listed: &[ListedAccount],
         creci: &Creci,
     ) -> Result<Option<Broker>, UseCaseError>;
+
+    /// The member of this person in the own account, for the columns of who did it. `None` for who left it.
+    async fn member_of(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError>;
+
+    /// By id, everybody who was ever a member of the own account, also who left. Empty when it only ever had one: there
+    /// is nobody to tell apart.
+    async fn member_names(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<BTreeMap<Uuid, String>, UseCaseError>;
 
     /// The number of criterion 29 of each account that exists.
     async fn access_epochs(
@@ -187,7 +203,8 @@ pub struct Offer {
     /// The cover is the first.
     pub photos: Vec<CataloguePhoto>,
     pub offered_on: Date,
-    /// Only in an offer of the reader, which opens also while it is out.
+    /// Only in an offer of the reader, which opens also while it is out. Without a price or a ready photo there is no
+    /// page to show, and it does not open: the desk says why.
     pub holds: Vec<OfferHold>,
 }
 
@@ -364,7 +381,8 @@ pub struct DeskRow {
     pub holds: Vec<OfferHold>,
     /// The last day of the authorization in force for sale.
     pub authorization_ends_on: Option<Date>,
-    /// Of the copy and of the offer together. Zero for a property that never had a copy.
+    /// The one of the copy, `site_listings.version`, which every write of the offer raises too: two counters added
+    /// may repeat. Zero for a property that never had a copy.
     pub version: i64,
 }
 
@@ -412,6 +430,14 @@ pub struct SaveOffer {
     pub confirms_partners: bool,
 }
 
+/// Of a request received, also after its offer was taken out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnProperty {
+    pub property_id: Uuid,
+    pub code_number: i32,
+    pub title: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DeskFilter {
     /// `false`: the ones that may still be offered.
@@ -432,6 +458,16 @@ pub trait OfferDesk: Send + Sync {
     ) -> Result<(Vec<DeskRow>, u64), UseCaseError>;
 
     async fn draft(&self, actor: &Actor, property_id: Uuid) -> Result<DeskDraft, UseCaseError>;
+
+    /// In the own account, offered or not. Without the removed and the anonymized.
+    async fn properties_of_codes(
+        &self,
+        actor: &Actor,
+        code_numbers: &[i32],
+    ) -> Result<Vec<OwnProperty>, UseCaseError>;
+
+    /// How many offers of the own account came back from a backup and wait for the captor.
+    async fn to_confirm(&self, actor: &Actor) -> Result<u32, UseCaseError>;
 
     async fn save(&self, actor: &Actor, offer: SaveOffer) -> Result<DeskRow, UseCaseError>;
 

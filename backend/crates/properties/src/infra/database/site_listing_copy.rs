@@ -174,8 +174,8 @@ pub async fn name_offer_photos(
     property_id: Uuid,
 ) -> Result<(), UseCaseError> {
     sqlx::query(
-        "INSERT INTO properties.catalogue_offer_photos (catalogue_key, workspace_id, offer_id, photo_id) \
-         SELECT gen_random_uuid(), o.workspace_id, o.id, sp.photo_id FROM properties.catalogue_offers o \
+        "INSERT INTO properties.catalogue_offer_photos (catalogue_key, workspace_id, offer_id, property_id, photo_id) \
+         SELECT gen_random_uuid(), o.workspace_id, o.id, o.property_id, sp.photo_id FROM properties.catalogue_offers o \
          JOIN properties.site_listing_photos sp ON sp.workspace_id = o.workspace_id AND sp.property_id = o.property_id \
          WHERE o.workspace_id = $1 AND o.property_id = $2 ON CONFLICT (offer_id, photo_id) DO NOTHING",
     )

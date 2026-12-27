@@ -9,8 +9,8 @@ use uuid::Uuid;
 use super::ports::{
     AccessNumber, Broker, BrokerDirectory, CatalogueLimits, CatalogueReader, City, DeskDraft,
     DeskFilter, DeskOffer, DeskRow, FullAddress, MissingItem, Offer, OfferAccess, OfferAudience,
-    OfferCaptor, OfferDesk, OfferFilter, OfferPage, OfferPlaces, OfferReader, ReleasedAddress,
-    SaveOffer,
+    OfferCaptor, OfferDesk, OfferFilter, OfferPage, OfferPlaces, OfferReader, OwnProperty,
+    ReleasedAddress, SaveOffer,
 };
 use super::switches::{Creci, ListedAccount};
 
@@ -23,7 +23,13 @@ pub struct InMemoryCatalogue {
     pub brokers: Mutex<Vec<Broker>>,
     pub missing: Mutex<BTreeMap<Uuid, Vec<MissingItem>>>,
     pub account_epochs: Mutex<BTreeMap<Uuid, i64>>,
+    /// By account and user. Without a line, the member has the id of the user.
+    pub members: Mutex<BTreeMap<(Uuid, Uuid), Uuid>>,
+    /// By account, and then by member.
+    pub member_names: Mutex<BTreeMap<Uuid, BTreeMap<Uuid, String>>>,
     pub offers: Mutex<Vec<Offer>>,
+    /// By offer, only of the ones to chosen accounts.
+    pub audiences: Mutex<BTreeMap<Uuid, Vec<Uuid>>>,
     /// By key, with the bytes of every width.
     pub photos: Mutex<BTreeMap<Uuid, Vec<u8>>>,
     pub addresses: Mutex<BTreeMap<Uuid, FullAddress>>,
@@ -48,9 +54,13 @@ fn no_property() -> UseCaseError {
 impl InMemoryCatalogue {
     fn seen(&self, reader: &CatalogueReader) -> Result<Vec<Offer>, UseCaseError> {
         let offers = locked(&self.offers)?;
-        let seen = offers
-            .iter()
-            .filter(|offer| reader.captors().contains(&offer.card.captor_workspace_id));
+        let audiences = locked(&self.audiences)?;
+        let seen = offers.iter().filter(|offer| {
+            let captor = offer.card.captor_workspace_id;
+            let chosen = audiences.get(&offer.card.offer_id);
+            let is_chosen = chosen.is_none_or(|readers| readers.contains(&reader.workspace_id()));
+            reader.captors().contains(&captor) && (is_chosen || captor == reader.workspace_id())
+        });
         Ok(seen.cloned().collect())
     }
 
@@ -94,6 +104,24 @@ impl BrokerDirectory for InMemoryCatalogue {
         let mut found = self.taking_part(listed).await?;
         found.retain(|broker| broker.creci == *creci);
         Ok(found.pop().filter(|_| found.is_empty()))
+    }
+
+    async fn member_of(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError> {
+        let members = locked(&self.members)?;
+        let member_id = members.get(&(workspace_id, user_id)).copied();
+        Ok(member_id.or(Some(user_id)))
+    }
+
+    async fn member_names(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<BTreeMap<Uuid, String>, UseCaseError> {
+        let names = locked(&self.member_names)?;
+        Ok(names.get(&workspace_id).cloned().unwrap_or_default())
     }
 
     async fn access_epochs(
@@ -262,6 +290,33 @@ impl OfferDesk for InMemoryCatalogue {
         found
             .map(|(_, draft)| draft.clone())
             .ok_or_else(no_property)
+    }
+
+    async fn properties_of_codes(
+        &self,
+        actor: &Actor,
+        code_numbers: &[i32],
+    ) -> Result<Vec<OwnProperty>, UseCaseError> {
+        let desk = locked(&self.desk)?;
+        let own = desk.iter().filter(|(workspace_id, draft)| {
+            *workspace_id == actor.workspace_id() && code_numbers.contains(&draft.row.code_number)
+        });
+        let own = own.map(|(_, draft)| OwnProperty {
+            property_id: draft.row.property_id,
+            code_number: draft.row.code_number,
+            title: draft.row.title.clone(),
+        });
+        Ok(own.collect())
+    }
+
+    async fn to_confirm(&self, actor: &Actor) -> Result<u32, UseCaseError> {
+        let desk = locked(&self.desk)?;
+        let waiting = desk.iter().filter(|(workspace_id, draft)| {
+            let offer = draft.row.offer.as_ref();
+            *workspace_id == actor.workspace_id()
+                && offer.is_some_and(|offer| offer.restored_from.is_some())
+        });
+        Ok(waiting.count() as u32)
     }
 
     async fn save(&self, actor: &Actor, offer: SaveOffer) -> Result<DeskRow, UseCaseError> {

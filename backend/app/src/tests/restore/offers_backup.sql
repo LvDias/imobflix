@@ -9,7 +9,7 @@ SELECT id('o', n), id('a', 1), id('i', n), CASE n WHEN 2 THEN 'chosen' ELSE 'eve
        now(), id('m', 1), now(), id('m', 1), 1 FROM generate_series(1, 3) n;
 INSERT INTO properties.catalogue_audiences SELECT id('o', 2), id('a', 1), id('a', n) FROM generate_series(2, 3) n;
 INSERT INTO properties.catalogue_accesses VALUES (id('o', 2), id('a', 1), id('a', 2), 0, NULL), (id('o', 3), id('a', 1), id('a', 2), 0, NULL);
-INSERT INTO properties.catalogue_offer_photos SELECT id('ok', n), id('a', 1), id('o', n), id('if', n) FROM generate_series(1, 2) n;
+INSERT INTO properties.catalogue_offer_photos SELECT id('ok', n), id('a', 1), id('o', n), id('i', n), id('if', n) FROM generate_series(1, 2) n;
 INSERT INTO catalogue.address_requests (id, action_id, offer_id, property_code, captor_workspace_id, asker_workspace_id,
     asked_by_member_id, asker_name, asker_creci, asker_whatsapp, reason, status, asked_at, expires_at,
     reader_epoch, captor_epoch, asker_epoch, version)

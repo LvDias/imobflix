@@ -6394,7 +6394,7 @@ export interface components {
             /** @example GO */
             state: string;
         };
-        /** @description Both whole. Compared without spaces, dots and case */
+        /** @description Both whole. Compared only by letters and digits, without case and the zeros on the left */
         CatalogueCreciBody: {
             number: string;
             state: string;
@@ -6511,10 +6511,10 @@ export interface components {
             width: number;
         };
         /**
-         * @description `listed_creci`: the one of the profile is not the one that our team looked at.
+         * @description `listed_creci`: the one of the profile is not the one that our team looked at. `creci_check`: our team suspended or refused it.
          * @enum {string}
          */
-        CatalogueMissingItemDto: "professional_name" | "document" | "creci" | "listed_creci" | "photo" | "address" | "service_area";
+        CatalogueMissingItemDto: "professional_name" | "document" | "creci" | "listed_creci" | "creci_check" | "photo" | "address" | "service_area";
         CatalogueNoticeDto: {
             /** @example IM-0042 */
             code: string;

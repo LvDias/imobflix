@@ -349,7 +349,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id",
             "catalogue_accesses: epoch epoch_cause offer_id reader_workspace_id workspace_id",
             "catalogue_audiences: offer_id reader_workspace_id workspace_id",
-            "catalogue_offer_photos: catalogue_key offer_id photo_id workspace_id",
+            "catalogue_offer_photos: catalogue_key offer_id photo_id property_id workspace_id",
             "catalogue_offers: audience held_at id offered_at offered_by_member_id partners_authorization_id partners_confirmed_at partners_confirmed_by_member_id partners_file_key property_id restored_from version workspace_id",
             "code_counters: last_number workspace_id",
             "departure_losses: decided_at decided_by departure_id ended_at file_id id property_id reason workspace_id",

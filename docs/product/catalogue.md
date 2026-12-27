@@ -117,7 +117,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
    **Limit, said to the captor when offering:** neighbourhood, area, condominium fee, property tax and photos, together, may let somebody who knows the place find the building, even without the address. "Quem conhece a região pode reconhecer o prédio pelas fotos e pelos valores." † The captor may take photos of the front out, and offer only to chosen ones.
 8. **Of the captor, before anything is asked:** professional name, CRECI (number, state, "-J" for a company **[confirmar]**) and cities. Of the profile, nothing more. **The photo of the captor is not in this version:** the one that is stored has the metadata of the file, the place included (S 27).
 9. **WhatsApp para parceiros:** a field of the catalogue, typed there and never filled with another number. The captor reads the one of the asker in the request; the asker reads the one of the captor when the address is released. So nobody collects the phones of every broker.
-10. **"Meus no catálogo"** opens the same page that the others see, with the same output type: what is wrong there is wrong for all.
+10. **"Meus no catálogo"** opens the same page that the others see, with the same output type: what is wrong there is wrong for all. It opens also while the offer is out, but not without a price or a ready photo: then there is no page to show, and the list says why.
 
 ## 3. Offering
 
@@ -217,7 +217,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
     - **At once, without any tolerance:** another authorization or another file in it, a change of the owners, a change of the address, leaving "Quem vê", and what **our team** does to either account: suspending the account, suspending or refusing the CRECI (release 5), blocking the catalogue. Undone one second later, the address still does not open. Two numbers do it, both only of the server:
         - **of the reader in the offer,** `epoch` of `properties.catalogue_accesses`: a line for each account that asked for that offer. It goes up, in the same transaction, for **every** reader when the owners change, when an address column changes, when another authorization becomes the one in force for sale, when its signed file changes or when it is confirmed (criterion 12); and for **each one who is out of the new audience** when "Quem vê" changes, also from "Todos os corretores" to chosen ones;
         - **of the account,** `access_epoch` of `auth.workspaces`: it goes up in the transaction of the suspension of the account, of the suspension or refusal of the CRECI and of the block, also when a script does it. Lifting any of them does not bring it down.
-      The request keeps the three numbers of when it was made: reader in the offer, captor and asker. It is only released, and only opens, while the three are equal. `property.offer_access_ended` in the outbox, with ids only, lets its consumer write `cancelled` or `ended` afterwards, with the cause.
+      The request keeps the three numbers of when it was made: reader in the offer, captor and asker. It is only released, and only opens, while the three are equal. `property.offer_access_ended` in the outbox, with `offer_id`, `reader_workspace_id`, `epoch` (the number after it went up) and `cause`, lets its consumer write `cancelled` or `ended` afterwards. **It ends only the requests whose number of the reader is smaller than `epoch`:** the event may be late, and a request made after it is valid.
     - **An authorization that takes the place by its first day** has no transaction. So opening and releasing also ask, `ReleasedAddress` and `OfferAccess::current` from the day of the request, that the authorization confirmed was the one in force on every day since the request: one that took its place, even for a day, ended the release.
     - **With a tolerance of up to 5 minutes, only for who leaves by their own will or for an item missing in the profile:** changing the profile or the situation of the CRECI, changing one of the checked data, or asking to close the account. A routine of `catalogue`, when the API starts and every 5 minutes, writes `cancelled` in what is open and `ended` in what is released with an account that does not take part now. The same routine closes what is past its date, an open request after `expires_at` and a release after `released_until`, with the cause `date`. Who leaves and is back between two rounds keeps the release, **also when somebody tried to open meanwhile:** that attempt reads the 404 and writes nothing. While they were out, nothing opened.
     - **Out of the list** (`CATALOGUE_WORKSPACES`) only changes when the API starts, and the first round of the routine ends **before the API answers anything**.
@@ -295,8 +295,9 @@ properties.catalogue_offers
   partners_authorization_id UUID · partners_file_key TEXT · partners_confirmed_at · partners_confirmed_by_member_id
   held_at NULL · offered_at · offered_by_member_id · version BIGINT
   restored_from TIMESTAMPTZ NULL             -- hour of the backup of a plain restore. Filled: out until the captor confirms
-  UNIQUE (workspace_id, id)
+  UNIQUE (workspace_id, id) · UNIQUE (workspace_id, property_id, id)
   FK (workspace_id, property_id) → properties.site_listings, without a cascade
+  -- every write of the offer raises site_listings.version too, and that is the only `version` of the screen
 
 properties.catalogue_audiences
   offer_id · workspace_id (the captor) · reader_workspace_id
@@ -312,10 +313,13 @@ properties.catalogue_accesses               one line for each account that asked
   INDEX (reader_workspace_id)
 
 properties.catalogue_offer_photos
-  catalogue_key UUID PK (random, v4) · workspace_id · offer_id · photo_id
+  catalogue_key UUID PK (random, v4) · workspace_id · offer_id · property_id · photo_id
   UNIQUE (offer_id, photo_id)
-  FK (workspace_id, offer_id) → properties.catalogue_offers ON DELETE CASCADE
-  FK (photo_id) → properties.site_listing_photos (photo_id) ON DELETE CASCADE
+  FK (workspace_id, property_id, offer_id) → properties.catalogue_offers ON DELETE CASCADE
+  FK (workspace_id, property_id, photo_id) → properties.site_listing_photos ON DELETE CASCADE
+                                             -- so a photo of another property or account is refused
+
+properties.site_listings                    INDEX (state, search_key(city)), for the list of a city
 
 catalogue.participants
   workspace_id UUID PK · partner_whatsapp TEXT (E.164)
@@ -398,7 +402,7 @@ catalogue.blocks                            only read by the API
 | Variable | Effect |
 |---|---|
 | `CATALOGUE_ENABLED` | needs `PROPERTIES_ENABLED`. Off: routes 404, nothing on screen and no released address opens; back on, the ones whose date did not pass open again (criterion 29). What was stored is still refreshed, closed, erased and restored |
-| `CATALOGUE_WORKSPACES` | the accounts of the list, separated by commas, each as `id:UF-number`, for example `…:GO-00000`, with the CRECI that our team looked at. **An account whose CRECI is not the one of its item does not take part:** the profile is typed by the person. Empty: none. **`*` is refused, and the API does not start with it,** until release 5 is on. The same CRECI in two accounts is refused too: one of the two was not checked. An account enters after the steps of S 50, without opening the card |
+| `CATALOGUE_WORKSPACES` | the accounts of the list, separated by commas, each as `id:UF-number`, for example `…:GO-12345`, with the CRECI that our team looked at. A number of only zeros is refused. **An account whose CRECI is not the one of its item does not take part:** the profile is typed by the person. Empty: none. **`*` is refused, and the API does not start with it,** until release 5 is on. The same CRECI in two accounts is refused too: one of the two was not checked. An account enters after the steps of S 50, without opening the card |
 | the five of criterion 31 | the numbers to begin with |
 
 ### Personal data
@@ -537,12 +541,16 @@ Beside the rules above, which are criteria too:
 | **H** | Whole journey | `frontend/e2e-stack/catalogue.spec.ts` | all |
 
 - **At the same time after 0 and T1:** A1, A2, C, D, E2 and S. After T2: B1, B2 and E1.
-- **Two lists of the source are of everybody:** each part adds the lines of its own files, and nothing else, to `only_these_files_reach_another_account` (`backend/app/src/tests/catalogue.rs`) and, in `properties`, to `departed_reads.rs`.
+- **The lists of the source are of everybody:** each part adds the lines of its own files, and nothing else, to `only_these_files_reach_another_account` and `only_these_functions_take_the_reader` (`backend/app/src/tests/catalogue.rs`) and, in `properties`, to `departed_reads.rs`.
 - **What belongs to nobody by its files alone:**
 
 | What | Part |
 |---|---|
-| Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction, and whether a barred CRECI takes part (it does not) | C, with the check of the CRECI of release 5. **Pending:** `postgres_catalogue_broker_repository.rs` has `raise_access_epoch`, which nobody calls yet, and says in `find` where who is barred leaves |
+| Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction, and whether a barred CRECI takes part (it does not) | C, with the check of the CRECI of release 5. **Pending:** `postgres_catalogue_broker_repository.rs` has `raise_access_epoch`, which nobody calls yet, and says in `find` where who is barred is told apart |
+| The consumer of `property.offer_closed` runs also with `CATALOGUE_ENABLED` off: a property is removed and erased all the same, and an event left there holds the erasure of its account | F |
+| `BrokerDirectory::member_of` and `member_names`, over `auth.members`: the member that is not deleted, of this person in this account; and the names of all of them, also of who left, for `answered_by` | C |
+| `OfferDesk::properties_of_codes`, the property and the title of a request received, also after the offer was taken out; and `to_confirm`, how many offers wait after a plain restore | B1 |
+| The missing item `creci_check`, of a CRECI that our team suspended or refused | C, with the check of the CRECI. **Pending:** the same `find` says where |
 | Ending every live request after the restore that keeps the data of now | T2, done in `restore-keep.sql` |
 | Going back to a version from before the catalogue and then forward again: the tables are new and empty, so the lists of blocked accounts and of offers held, kept outside the database, are applied again before the site opens | G |
 | `WAITING` in `backend/app/src/tests.rs`: it leaves with the consumers of the two events. **B1 is not turned on before that:** an event that nobody consumes stays in the queue, and holds the erasure of the account | F |

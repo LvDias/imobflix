@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use shared_kernel::UseCaseError;
 use sqlx::{PgConnection, PgPool};
@@ -47,9 +47,10 @@ impl PostgresCatalogueBrokerRepository {
 
     /// The owners of the individual accounts among these that are neither suspended nor closed, in one statement.
     ///
-    /// Pending, with the check of the CRECI of `creci-review.md`: who it answers `Barred` for does not come from here.
-    /// `auth.creci_checks` is read in this same statement, and `CreciCheck::answer` decides. One question for each
-    /// person would be some hundreds of them at each request.
+    /// Pending, with the check of the CRECI of `creci-review.md`: `auth.creci_checks` is read in this same statement, and
+    /// `CreciCheck::answer` decides. One question for each person would be some hundreds of them at each request. Who it
+    /// answers `Barred` for still comes from here: `catalogue_broker::missing` gives one more item, the `creci_check` of
+    /// the contract, so that the person reads what is missing and not a page that does not exist.
     pub async fn find(
         &self,
         workspace_ids: &[Uuid],
@@ -126,6 +127,43 @@ impl PostgresCatalogueBrokerRepository {
                 .fetch_all(&self.pool)
                 .await?;
         Ok(epochs.into_iter().collect())
+    }
+
+    pub async fn member_of(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError> {
+        let id = sqlx::query_scalar(
+            "SELECT id FROM auth.members WHERE workspace_id = $1 AND user_id = $2 AND deleted_at IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(id)
+    }
+
+    pub async fn member_names(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<BTreeMap<Uuid, String>, UseCaseError> {
+        let members: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+            "SELECT m.id, m.user_id, u.name FROM auth.members m JOIN auth.users u ON u.id = m.user_id \
+             WHERE m.workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+        // Who left and came back is one person with two members.
+        let people: BTreeSet<Uuid> = members.iter().map(|(_, person, _)| *person).collect();
+        if people.len() < 2 {
+            return Ok(BTreeMap::new());
+        }
+        Ok(members
+            .into_iter()
+            .map(|(id, _, name)| (id, name))
+            .collect())
     }
 }
 
@@ -383,6 +421,28 @@ mod tests {
             let epochs = context.access_epochs(&asked).await.unwrap();
             assert_eq!(epochs, [(a, expected), (b, 0), (agency, 0)].into());
         }
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_members_of_an_account_have_names_only_when_there_is_somebody_to_tell_apart(
+        pool: PgPool,
+    ) {
+        let (ana, a) = insert_broker(&pool, CPF_A, "62900000001", "12345").await;
+        let (bia, b) = insert_broker(&pool, CPF_B, "62900000002", "222").await;
+        let context = context(pool.clone());
+        let of_ana = context.member_of(a, ana).await.unwrap().unwrap();
+        assert_eq!(context.member_of(b, ana).await.unwrap(), None);
+        run(&pool, "UPDATE auth.members SET deleted_at = now()").await;
+        assert_eq!(context.member_of(a, ana).await.unwrap(), None);
+        let again = insert_member(&pool, a, ana, Role::Owner).await;
+        assert_eq!(context.member_of(a, ana).await.unwrap(), Some(again));
+        assert_eq!(context.member_names(a).await.unwrap(), BTreeMap::new());
+
+        let of_bia = insert_member(&pool, a, bia, Role::Assistant).await;
+        let names = context.member_names(a).await.unwrap();
+        let ids: Vec<Uuid> = names.into_keys().collect();
+        assert_eq!(ids, [of_ana, again, of_bia]);
+        assert_eq!(context.member_names(b).await.unwrap(), BTreeMap::new());
     }
 
     #[sqlx::test(migrations = "./migrations")]

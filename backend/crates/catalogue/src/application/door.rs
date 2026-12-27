@@ -106,7 +106,7 @@ mod tests {
     impl Scene {
         fn new() -> Self {
             let [ana, bruno] = [Uuid::now_v7(), Uuid::now_v7()];
-            let listed = [(ana, "GO-00000"), (bruno, "GO-11111")];
+            let listed = [(ana, "GO-00001"), (bruno, "GO-11111")];
             let accounts = listed.map(|(id, creci)| (id, Creci::parse(creci).unwrap()));
             let scene = Self {
                 ana,

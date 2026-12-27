@@ -39,7 +39,7 @@ In place of every page of the catalogue, for who has `workspace:write`:
 
 Without `workspace:write`: "O titular ou um administrador precisa entrar no catálogo primeiro." New rules: the same block, `h2` "As regras do catálogo mudaram", with the number kept.
 
-**Something of the profile is missing:** `TriangleAlert`, "O catálogo está fechado para você agora.", the reason and the way: "O CRECI do seu perfil não está ativo." + "Conferir CRECI"; "O CRECI do seu perfil não é o que conferimos." + "Falar com o suporte"; "Falta a foto no seu perfil." + "Ir para o perfil". Under it, only when there is something offered: "Seus imóveis também saíram do catálogo, e voltam quando isso for resolvido. Os endereços liberados foram encerrados: será preciso pedir de novo."
+**Something of the profile is missing:** `TriangleAlert`, "O catálogo está fechado para você agora.", the reason and the way: "O CRECI do seu perfil não está ativo." + "Conferir CRECI"; "O CRECI do seu perfil não é o que conferimos." + "Falar com o suporte"; "O CRECI do seu perfil não passou na nossa conferência." † + "Ver no perfil" †, to the step CRECI of Perfil (`creci_check`); "Falta a foto no seu perfil." + "Ir para o perfil". Under it, only when there is something offered: "Seus imóveis também saíram do catálogo, e voltam quando isso for resolvido. Os endereços liberados foram encerrados: será preciso pedir de novo."
 
 **Blocked by our team:** the same place, "O catálogo está fechado para você. Fale com o suporte." + "Falar com o suporte". No other reason. The rest of the product goes on.
 

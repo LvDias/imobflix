@@ -105,6 +105,58 @@ async fn every_route_of_the_catalogue_is_not_found_for_a_signed_in_account(pool:
     }
 }
 
+/// The names of the functions of `text` that take one of these types.
+fn taking<'a>(text: &'a str, types: &[&str]) -> Vec<&'a str> {
+    let functions = text.split("fn ").skip(1);
+    let taking = functions.filter_map(|function| {
+        let (name, rest) = function.split_once(['(', '<'])?;
+        let ends = [" {\n", ";\n", "\n{"];
+        let end = ends.iter().filter_map(|end| rest.find(end)).min();
+        let signature = &rest[..end.unwrap_or(rest.len())];
+        let parameters = signature
+            .rsplit_once(" -> ")
+            .map_or(signature, |(before, _)| before);
+        let takes = types.iter().any(|name| parameters.contains(name));
+        takes.then_some(name)
+    });
+    taking.collect()
+}
+
+#[test]
+fn a_function_that_takes_the_reader_is_found() {
+    let text = "fn a(\n    &self,\n    reader: &CatalogueReader,\n) -> X {\n}\nfn b(id: Uuid) -> CatalogueReader {\n}\n\
+                fn c(id: Uuid);\nfn d<T>(one: CatalogueReader, two: T)\nwhere\n    T: X,\n{\n}\n";
+    assert_eq!(taking(text, &["CatalogueReader"]), ["a", "d"]);
+}
+
+/// Criterion 44: every function that may read or write something of another account by the reader that it takes. A new
+/// line is read by security-qa.
+#[test]
+fn only_these_functions_take_the_reader() {
+    let backend = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut files = Vec::new();
+    for folder in ["app/src", "crates"] {
+        sources(&backend.join(folder), &mut files);
+    }
+    let mut found = Vec::new();
+    for path in &files {
+        let text = std::fs::read_to_string(path).unwrap();
+        let functions = taking(&text, &["CatalogueReader", "CatalogueViewer"]);
+        if !functions.is_empty() {
+            let file = path.strip_prefix(backend).unwrap().to_str().unwrap();
+            found.push(format!("{file}: {}", functions.join(" ")));
+        }
+    }
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "crates/catalogue/src/application/fakes.rs: seen places page offer photo captor_of read open",
+            "crates/catalogue/src/application/ports.rs: places page offer photo captor_of read open",
+        ]
+    );
+}
+
 /// Criterion 44: where something of another account may be read or written. A new line is read by security-qa.
 #[test]
 fn only_these_files_reach_another_account() {

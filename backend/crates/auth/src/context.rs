@@ -248,6 +248,25 @@ impl AuthContext {
             .await
     }
 
+    /// The member of this person in the account. `None` for who left it.
+    pub async fn member_of(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError> {
+        self.catalogue_repository()
+            .member_of(workspace_id, user_id)
+            .await
+    }
+
+    /// By member, everybody who was ever in the account, also who left. Empty when it only ever had one person.
+    pub async fn member_names(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<BTreeMap<Uuid, String>, UseCaseError> {
+        self.catalogue_repository().member_names(workspace_id).await
+    }
+
     /// All of them or none.
     pub async fn count_creci_searches(
         &self,

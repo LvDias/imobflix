@@ -527,6 +527,10 @@ pub(super) async fn held(
 
 /// The texts and the photos of the copy, and whether it is on the site. The property is already locked. The photos that
 /// stay keep their addresses while the copy was on the site or is offered in the catalogue.
+///
+/// The first offer of a property goes in this order: the copy, by this function with `is_offered` false; the row of the
+/// offer, which needs the copy; and then `name_offer_photos`, which needs both. Every write of the offer raises the
+/// version of the copy too, which is the only one that the screen sends back.
 pub(super) async fn write_copy(
     conn: &mut PgConnection,
     workspace_id: Uuid,

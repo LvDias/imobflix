@@ -39024,7 +39024,7 @@
       },
       "CatalogueCreciBody": {
         "type": "object",
-        "description": "Both whole. Compared without spaces, dots and case",
+        "description": "Both whole. Compared only by letters and digits, without case and the zeros on the left",
         "required": [
           "number",
           "state"
@@ -39384,12 +39384,13 @@
       },
       "CatalogueMissingItemDto": {
         "type": "string",
-        "description": "`listed_creci`: the one of the profile is not the one that our team looked at.",
+        "description": "`listed_creci`: the one of the profile is not the one that our team looked at. `creci_check`: our team suspended or refused it.",
         "enum": [
           "professional_name",
           "document",
           "creci",
           "listed_creci",
+          "creci_check",
           "photo",
           "address",
           "service_area"
