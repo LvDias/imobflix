@@ -1,3 +1,4 @@
+pub mod ad_text;
 pub mod authorization;
 pub mod development;
 pub mod document;

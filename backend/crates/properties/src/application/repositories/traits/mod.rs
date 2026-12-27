@@ -1,3 +1,4 @@
+mod ad_text_repository;
 mod authorization_repository;
 mod development_repository;
 mod document_repository;
@@ -12,6 +13,7 @@ mod rental_repository;
 mod side_request_repository;
 mod site_listing_repository;
 
+pub use ad_text_repository::{AdText, AdTextChange, AdTextRepository, AdTexts};
 pub use authorization_repository::{
     AuthorizationChange, AuthorizationEvent, AuthorizationNotice, AuthorizationRepository,
     AuthorizationUpdate,

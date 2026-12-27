@@ -76,6 +76,7 @@ struct SessionState {
     properties_enabled: bool,
     developments_enabled: bool,
     rental_months_enabled: bool,
+    ad_texts_enabled: bool,
     agency_properties_enabled: bool,
     visits_enabled: bool,
     property_match_enabled: bool,
@@ -121,6 +122,7 @@ pub fn router(context: &AuthContext) -> Router {
         properties_enabled: context.config.properties_enabled,
         developments_enabled: context.developments_enabled(),
         rental_months_enabled: context.rental_months_enabled(),
+        ad_texts_enabled: context.ad_texts_enabled(),
         agency_properties_enabled: context.agency_properties_enabled(),
         visits_enabled: context.config.visits_enabled,
         property_match_enabled: context.config.property_match_enabled,
@@ -251,6 +253,8 @@ struct CurrentUserDto {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     site_enabled: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    ad_texts_enabled: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     visits_enabled: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     property_match_enabled: bool,
@@ -287,6 +291,7 @@ impl CurrentUserDto {
             can_register_properties,
             own_account_invitations_closed: false,
             site_enabled: false,
+            ad_texts_enabled: false,
             visits_enabled: false,
             property_match_enabled: false,
             workspace: response.active.map(Into::into),
@@ -502,7 +507,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -543,6 +548,7 @@ async fn get_current_user(
     let data = CurrentUserDto {
         own_account_invitations_closed,
         site_enabled: has_site,
+        ad_texts_enabled: state.ad_texts_enabled && has_properties,
         visits_enabled: state.visits_enabled,
         property_match_enabled: state.property_match_enabled && has_properties,
         ..CurrentUserDto::new(

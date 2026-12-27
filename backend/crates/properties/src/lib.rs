@@ -61,7 +61,7 @@ pub use infra::database::{
     overviewed_properties, property_offer, property_owners, refuse_own_properties,
     wanted_properties,
 };
-pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};
+pub use infra::http::{ApiDoc, ad_texts_router, developments_router, rental_months_router, router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
 
 /// How many properties, for the dashboards. `pool` has the time limit and the connections of who asks.

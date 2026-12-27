@@ -3831,6 +3831,38 @@ export interface paths {
         patch: operations["updateProperty"];
         trace?: never;
     };
+    "/api/properties/{id}/ad-texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyAdTexts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/ad-texts/{channel}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["savePropertyAdText"];
+        post?: never;
+        delete: operations["removePropertyAdText"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}/arrival": {
         parameters: {
             query?: never;
@@ -7110,6 +7142,7 @@ export interface components {
             has_header: boolean;
         };
         CurrentUserDto: {
+            ad_texts_enabled?: boolean;
             agency_creation_enabled: boolean;
             can_register_properties: boolean;
             departures_enabled: boolean;
@@ -10169,6 +10202,27 @@ export interface components {
             data: components["schemas"]["ProfileDto"];
         };
         /** @enum {string} */
+        PropertyAdChannelDto: "portal" | "instagram" | "whatsapp";
+        PropertyAdTextDto: {
+            channel: components["schemas"]["PropertyAdChannelDto"];
+            /** @description What may be said of the property is not what it was when the text was saved */
+            has_changed_property: boolean;
+            text: string;
+            /** Format: int64 */
+            version: number;
+            /** @description Sentences to show beside the text, worked out now. They refuse nothing */
+            warnings: string[];
+        };
+        PropertyAdTextsDto: {
+            /** @description Of the property now, to send back when saving */
+            source_hash: string;
+            /** @description Only the channels that have a text */
+            texts: components["schemas"]["PropertyAdTextDto"][];
+        };
+        PropertyAdTextsResponse: {
+            data: components["schemas"]["PropertyAdTextsDto"];
+        };
+        /** @enum {string} */
         PropertyAreaUnitDto: "square_meter" | "hectare";
         /** @description A property that came with the broker from an agency, which is never named. */
         PropertyArrivalDto: {
@@ -12163,6 +12217,14 @@ export interface components {
             prices: components["schemas"]["PriceListPriceBody"][];
             /** Format: date */
             starts_on: string;
+        };
+        /** @description version is the one of the text, 0 when the channel has none; source_hash is the one of the list that the person read */
+        SavePropertyAdTextBody: {
+            source_hash: string;
+            /** @description Up to 3000 characters in portal, 2200 in instagram and 4096 in whatsapp */
+            text: string;
+            /** Format: int64 */
+            version: number;
         };
         SavePropertySearchBody: {
             search: components["schemas"]["PropertySearchDto"];
@@ -29446,7 +29508,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -32979,6 +33041,197 @@ export interface operations {
                 };
             };
             /** @description Invalid field; on accepts_loss, the change drops data; on purpose, the status has to change first */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyAdTexts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The texts that the broker copies to each channel, with what to check in each one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAdTextsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, only seen by its overview, or the texts are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    savePropertyAdText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                channel: components["schemas"]["PropertyAdChannelDto"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePropertyAdTextBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, with every text of the property. The same text for the same source_hash, sent again, writes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAdTextsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or property:write, or a property of the agency of which the person only sees the overview */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, a channel that does not exist, or the texts are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the text or the property changed meanwhile. refused, with the message to show: the property takes no texts any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field text: empty or longer than the channel takes */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePropertyAdText: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                channel: components["schemas"]["PropertyAdChannelDto"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The texts that are left. Without a text in the channel, also sent again, nothing is written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAdTextsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or property:write, or a property of the agency of which the person only sees the overview */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, a channel that does not exist, or the texts are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: somebody else saved it first. refused, with the message to show: the property takes no texts any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
             422: {
                 headers: {
                     [name: string]: unknown;

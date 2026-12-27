@@ -24,7 +24,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 28] = [
+const DECIDED: [(&str, &[Decision]); 29] = [
     (
         "matches.rs",
         &[
@@ -187,6 +187,17 @@ const DECIDED: [(&str, &[Decision]); 28] = [
             ("originals", 4, TERM),
             ("erase_original", 16, TERM),
             ("count_kept_originals", 5, "only how many, for the log"),
+        ],
+    ),
+    (
+        "postgres_ad_text_repository.rs",
+        &[
+            ("list", 1, HIDES),
+            ("save", 1, HELD),
+            ("remove", 1, HELD),
+            ("hold", 1, HELD),
+            ("is_same_source", 1, HELD),
+            ("erase", 1, REACHES),
         ],
     ),
     (
@@ -416,7 +427,7 @@ const DECIDED: [(&str, &[Decision]); 28] = [
     ),
 ];
 
-const TABLES: [&str; 13] = [
+const TABLES: [&str; 14] = [
     "properties",
     "owners",
     "photos",
@@ -430,6 +441,7 @@ const TABLES: [&str; 13] = [
     "departure_properties",
     "site_listings",
     "site_listing_photos",
+    "ad_texts",
 ];
 
 fn first_word(text: &str) -> &str {

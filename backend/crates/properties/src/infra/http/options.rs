@@ -10,8 +10,8 @@ use crate::enterprise::entities::{
     Standing,
 };
 use crate::enterprise::value_objects::{
-    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo, Category,
-    ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
+    AdChannel, AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo,
+    Category, ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
     DocumentKind, FollowedStage, Guarantee, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind,
     Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind,
     RentalGuarantee, RentalKind, RentalRole, Section, SideRequestStatus, Status, TaxPeriod, Works,
@@ -61,6 +61,7 @@ option_dtos! {
     impl both PropertyBelongsToDto = BelongsTo { Agency, Captor }
     impl both PropertyTaxPeriodDto = TaxPeriod { Monthly, Yearly }
     impl both PropertyGuaranteeDto = Guarantee { Deposit, Guarantor, RentInsurance, CapitalizationBond, InvestmentFundShares }
+    impl both PropertyAdChannelDto = AdChannel { Portal, Instagram, Whatsapp }
     impl both PropertyPriceKindDto = PriceKind { Sale, Rent }
     impl shown PropertyAreaUnitDto = AreaUnit { SquareMeter, Hectare }
     impl shown PropertyMissingDto = Missing { Price, Area, Bedrooms, Address, Description }

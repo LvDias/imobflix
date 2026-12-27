@@ -355,6 +355,7 @@ fn auth_config() -> AuthConfig {
         properties_enabled: true,
         developments_enabled: true,
         rental_months_enabled: true,
+        ad_texts_enabled: true,
         agency_properties_enabled: false,
         visits_enabled: false,
         property_match_enabled: true,

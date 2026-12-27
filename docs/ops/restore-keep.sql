@@ -968,6 +968,10 @@ BEGIN
              WHERE p.status = 'rented' AND p.id IN (SELECT property_id FROM backup_rented)
                AND NOT EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
         END IF;
+        -- The texts of the ad are the ones of the backup, but not of what was erased since.
+        IF to_regclass('properties.ad_texts') IS NOT NULL THEN
+            DELETE FROM properties.ad_texts t USING properties.properties p WHERE p.id = t.property_id AND p.anonymized_at IS NOT NULL;
+        END IF;
         -- What is on the site is what is on it now: nothing taken off comes back. What it shows of a property follows the
         -- property, and one whose district, city or state is not the one checked is to be checked again.
         IF to_regclass('properties.site_listings') IS NOT NULL THEN

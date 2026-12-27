@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::{ListingRowView, SiteListingDesk, allow};
 use crate::application::audit::site_listing_event;
 use crate::application::repositories::traits::{ChosenPhoto, SiteListingChange};
-use crate::enterprise::value_objects::{CAPTION, Finding, OwnAddress, findings, text};
+use crate::enterprise::value_objects::{CAPTION, OwnAddress, described, findings, text};
 
 const DESCRIPTION: usize = 5000;
 
@@ -57,15 +57,7 @@ impl SaveSiteListingUseCase {
         if !request.accepts_findings {
             let captions = photos.iter().filter_map(|photo| photo.caption.as_deref());
             let texts = title.as_deref().into_iter().chain(description.as_deref());
-            let data = property.data();
-            let own = OwnAddress {
-                street: data.street.as_deref(),
-                street_number: data.number.as_deref(),
-                zip_code: data.zip_code.as_deref(),
-                condominium: data.condominium_name.as_deref(),
-                block: data.block.as_deref(),
-                unit: data.unit.as_deref(),
-            };
+            let own = property.data().own_address();
             refuse_findings(texts.chain(captions), own)?;
         }
         let writer = desk.writer(actor, property_id).await?;
@@ -122,27 +114,11 @@ fn refuse_findings<'a>(
     texts: impl Iterator<Item = &'a str>,
     own: OwnAddress<'_>,
 ) -> Result<(), UseCaseError> {
-    let mut found: Vec<(Finding, Vec<String>)> = Vec::new();
-    for (finding, piece) in texts.flat_map(|text| findings(text, own)) {
-        let piece = format!("“{piece}”");
-        match found.iter_mut().find(|(known, _)| *known == finding) {
-            Some((_, pieces)) if pieces.contains(&piece) => {}
-            Some((_, pieces)) => pieces.push(piece),
-            None => found.push((finding, vec![piece])),
-        }
+    match described(texts.flat_map(|text| findings(text, own))) {
+        Some(found) => Err(UseCaseError::validation(
+            "accepts_findings",
+            &format!("Os textos parecem ter: {found}. Confira antes de salvar."),
+        )),
+        None => Ok(()),
     }
-    if found.is_empty() {
-        return Ok(());
-    }
-    let found = found.iter();
-    let found: Vec<String> = found
-        .map(|(finding, pieces)| format!("{} {}", finding.label(), pieces.join(", ")))
-        .collect();
-    Err(UseCaseError::validation(
-        "accepts_findings",
-        &format!(
-            "Os textos parecem ter: {}. Confira antes de salvar.",
-            found.join("; ")
-        ),
-    ))
 }

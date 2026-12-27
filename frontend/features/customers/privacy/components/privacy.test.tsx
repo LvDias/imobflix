@@ -12,6 +12,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import { RecoveryCodes } from "@/features/security/components/recovery-codes";
@@ -1011,6 +1012,19 @@ describe("anonymizing", () => {
     expect(screen.queryByRole("heading", { name: /que ficam$/ })).not.toBeInTheDocument();
     const copiedTitle = "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.";
     for (const group of [erased, kept]) expect(group.parentElement).toHaveTextContent(copiedTitle);
+  });
+
+  it.each([
+    [true, /, anotações, textos do anúncio, fotos, arquivos e a autorização/],
+    [undefined, /, anotações, fotos, arquivos e a autorização/],
+  ])("names the texts of the ad among what is erased when they are on: %s", async (ad_texts_enabled, said) => {
+    owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_left: false, has_other_owners: false }];
+    const { client } = open(undefined, undefined, true);
+    act(() => {
+      client.setQueryData<components["schemas"]["CurrentUserDto"]>(currentUserKey, (user) => user && { ...user, ad_texts_enabled });
+    });
+    await press("Anonimizar");
+    expect(await screen.findByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(said);
   });
 
   it("says the same with properties off, because what is erased does not come back when they are turned on", async () => {
