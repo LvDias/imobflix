@@ -89,7 +89,7 @@ describe("the first time", () => {
 
   it("says when somebody took the address meanwhile", async () => {
     serveSite({ site: newSite, form: newForm });
-    server.use(http.put("*/api/site/address", () => refuse(409, "Indisponível", null, "refused")));
+    server.use(http.put("*/api/site/address", () => refuse(409, "Este endereço não está disponível. Tente outro.", null, "refused")));
     open();
     const address = await screen.findByRole("textbox", { name: /Endereço do site/ });
     await userEvent.click(address);

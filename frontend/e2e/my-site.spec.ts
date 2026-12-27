@@ -7,6 +7,7 @@ import { expect, owner, test } from "./test";
 type Schemas = components["schemas"];
 type Site = Schemas["MySiteDto"];
 type Listing = Schemas["MySiteListingRowDto"];
+type Draft = Schemas["MySiteListingDto"];
 
 const picture = "/icon.svg";
 const id = (index: number) => `0193e0a0-0000-7000-8000-e${String(index).padStart(11, "0")}`;
@@ -63,7 +64,7 @@ const chosen = [
     title: "Lote, Jardim Inventado",
     is_shown: false,
     holds: ["no_photo"],
-    purposes: [{ ...sale, price_cents: null, holds: ["no_price", "no_authorization"] }],
+    purposes: [{ ...sale, price_cents: null, holds: ["no_authorization", "no_price"] }],
   }),
 ];
 
@@ -126,15 +127,17 @@ async function serve(page: Page, { site: more, permissions, site_enabled = true,
     const { pathname, searchParams } = new URL(request.url());
     const path = pathname.replace("/api/site", "");
     asked.push(`${request.method()} ${path}`);
-    const say = (data: unknown) => route.fulfill({ json: { data } });
+    const say = (data: Site | typeof form | Listing | Draft | Schemas["SiteAddressAvailabilityDto"]) => route.fulfill({ json: { data } });
+    const asRow = [...chosen, ...others].find(({ property_id }) => path.endsWith(property_id)) ?? row(1);
     if (request.method() === "DELETE") {
       rows = rows.filter(({ property_id }) => !path.endsWith(property_id));
-      return say(draftOf(row(1)));
+      return say({ ...asRow, is_chosen: false, is_shown: false, highlight_position: null, holds: ["not_checked"], version: asRow.version + 1 });
     }
     if (request.method() === "PUT") {
       const body = request.postDataJSON();
       if (path === "/form") {
-        form = { ...body, version: form.version + 1 };
+        const { consent_text, is_active, policy_url } = body;
+        form = { consent_text, is_active, policy_url, notice: null, consent_version: 1, version: form.version + 1 };
         site = { ...site, has_active_form: body.is_active };
         return say(form);
       }
@@ -145,10 +148,10 @@ async function serve(page: Page, { site: more, permissions, site_enabled = true,
         });
         return route.fulfill({ status: 204 });
       }
-      if (path.startsWith("/listings/")) return say(draftOf(row(1)));
+      if (path.startsWith("/listings/")) return say({ ...asRow, is_chosen: true, is_shown: true, holds: [], version: asRow.version + 1 });
       const change: Partial<Site> = {
         "": { accent: body.accent, headline: body.headline, whatsapp: body.whatsapp?.replace("+", "") ?? null },
-        "/address": { address: body.address },
+        "/address": { address: body.address, suggested_address: null },
         "/portrait": { portrait: body.is_used ? { images: [{ url: picture, width: 160, height: 160 }], is_outdated: false } : null },
         "/state": { state: body.is_on ? ("on" as const) : ("off" as const) },
       }[path]!;
@@ -157,10 +160,7 @@ async function serve(page: Page, { site: more, permissions, site_enabled = true,
     }
     if (path === "/form") return say(form);
     if (path === "/address-availability") return say({ is_available: true });
-    if (path.startsWith("/listings/")) {
-      const found = [...chosen, ...others].find(({ property_id }) => path.endsWith(property_id));
-      return say(draftOf(found ?? row(1)));
-    }
+    if (path.startsWith("/listings/")) return say(draftOf(asRow));
     if (path === "/listings") {
       let data = searchParams.get("is_chosen") === "false" ? others : rows;
       if (searchParams.get("only_ready") === "true") data = data.filter(({ purposes }) => purposes[0].holds.length === 0);
@@ -178,7 +178,7 @@ const others = [
   row(9, { is_chosen: false, is_shown: false, holds: ["not_checked"], title: "Galpão, Distrito Inventado", purposes: [{ ...sale, holds: ["no_authorization"] }] }),
 ];
 
-const draftOf = (listing: Listing): Schemas["MySiteListingDto"] => ({
+const draftOf = (listing: Listing): Draft => ({
   ...listing,
   automatic_title: listing.title,
   site_title: null,
@@ -192,12 +192,36 @@ const draftOf = (listing: Listing): Schemas["MySiteListingDto"] => ({
   })),
 });
 
-const property = {
-  ...{ id: id(1), code: "IM-0001", version: 7, title: "Casa em condomínio", title_is_manual: false, status: "available", purpose: "sale" },
-  ...{ category: "condominium_house", use: "residential", type: "Casa de condomínio", state: "GO", city: "Goiânia", district: "Setor Inventado" },
-  ...{ sale_price_cents: 65_000_000, private_area: "182.5", total_area: "300", total_area_unit: "square_meter", bedrooms: 3, suites: 1 },
-  ...{ bathrooms: 2, parking_spaces: 2, accepts_financing: true, accepts_exchange: false, guarantees: [], missing: [], features: [] },
-  ...{ conditions: [], reference_points: [], can_manage: true, updated_at: "2026-12-20T15:00:00Z", created_at: "2026-12-01T15:00:00Z" },
+const property: Schemas["PropertyDto"] = {
+  id: id(1),
+  code: "IM-0001",
+  version: 7,
+  title: "Casa em condomínio",
+  automatic_title: "Casa em condomínio",
+  title_is_manual: false,
+  status: "available",
+  purpose: "sale",
+  category: "condominium_house",
+  state: "GO",
+  city: "Goiânia",
+  district: "Setor Inventado",
+  sale_price_cents: 65_000_000,
+  accepts_financing: true,
+  accepts_exchange: false,
+  private_area: "182.5",
+  total_area: "300",
+  total_area_unit: "square_meter",
+  bedrooms: 3,
+  suites: 1,
+  bathrooms: 2,
+  parking_spaces: 2,
+  guarantees: [],
+  reference_points: [],
+  missing: [],
+  can_manage: true,
+  has_price_history: false,
+  created_at: "2026-12-01T15:00:00Z",
+  updated_at: "2026-12-20T15:00:00Z",
 };
 
 const main = (page: Page) => page.getByRole("main");

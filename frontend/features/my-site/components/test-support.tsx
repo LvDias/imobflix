@@ -17,6 +17,7 @@ export const newSite: Schemas["MySiteDto"] = {
   address: null,
   suggested_address: "ana-exemplo",
   address_changes_left: 5,
+  next_address_change_on: null,
   accent: "black",
   headline: null,
   whatsapp: null,
@@ -24,6 +25,7 @@ export const newSite: Schemas["MySiteDto"] = {
   has_active_form: false,
   listings: { chosen: 0, shown: 0, shown_for_sale: 0, shown_for_rent: 0, with_hold: 0, waiting_check: 0 },
   is_indexed: false,
+  turned_on_at: null,
   look: { from: { ready: "showcase" }, home: [], opening: { picture: null, size: "large" }, contact_page: { picture: null } },
   look_name: "Vitrine",
   look_notices: [],
@@ -40,12 +42,20 @@ export const readySite: Schemas["MySiteDto"] = {
   listings: { chosen: 3, shown: 2, shown_for_sale: 2, shown_for_rent: 1, with_hold: 1, waiting_check: 0 },
 };
 
-export const newForm: Schemas["SiteFormSettingsDto"] = { version: 0, is_active: false };
+export const newForm: Schemas["SiteFormSettingsDto"] = {
+  version: 0,
+  is_active: false,
+  consent_text: null,
+  consent_version: null,
+  notice: null,
+  policy_url: null,
+};
 export const readyForm: Schemas["SiteFormSettingsDto"] = {
   version: 2,
   is_active: true,
   consent_text: "Autorizo Ana Exemplo a falar comigo. Contato: ana@exemplo.com.",
   consent_version: 1,
+  notice: "Com o envio, também ficam guardados o endereço desta página e, se for de um imóvel, qual é ele.",
   policy_url: null,
 };
 
@@ -92,6 +102,16 @@ export const draft = (data: Partial<Schemas["MySiteListingDto"]> = {}): Schemas[
   ...data,
 });
 
+/** The row that the API answers after "Tirar do site": the texts and the photos stay, the check does not. */
+export const takenOff = <Row extends Schemas["MySiteListingRowDto"]>(row: Row): Row => ({
+  ...row,
+  is_chosen: false,
+  is_shown: false,
+  highlight_position: null,
+  holds: [...row.holds.filter((hold) => hold !== "not_checked"), "not_checked"],
+  version: row.version + 1,
+});
+
 export const refuse = (status: number, message = "Erro", field: string | null = null, code = "error") =>
   HttpResponse.json({ error: { code, field, message } }, { status });
 
@@ -128,7 +148,7 @@ export function serveSite({ site: given = readySite, form: givenForm = readyForm
     })),
     save("/address", ({ address }: Schemas["ChangeSiteAddressBody"]) => ({ address, suggested_address: null })),
     save("/portrait", ({ is_used }: Schemas["SetSitePortraitBody"]) => ({
-      portrait: is_used ? { images: [{ url: "/api/foto", width: 160, height: 160 }], is_outdated: false } : null,
+      portrait: is_used ? { images: [{ url: "/api/site/preview/portrait/160", width: 160, height: 160 }], is_outdated: false } : null,
     })),
     save("/state", ({ is_on }: Schemas["SetSiteStateBody"]) => ({ state: is_on ? "on" : "off", off_reason: is_on ? null : "broker" })),
     http.get("*/api/site/address-availability", ({ request }) =>
@@ -138,7 +158,16 @@ export function serveSite({ site: given = readySite, form: givenForm = readyForm
     http.put("*/api/site/form", async ({ request }) => {
       const body = (await request.json()) as Schemas["UpdateSiteFormBody"];
       sent.push({ what: "/form", body });
-      form = { ...body, version: form.version + 1, consent_version: 1 };
+      if (body.version !== form.version) return refuse(409, "Mudou", null, "conflict");
+      const isSameText = body.consent_text === form.consent_text && (body.policy_url ?? null) === form.policy_url;
+      form = {
+        is_active: body.is_active,
+        consent_text: body.consent_text,
+        policy_url: body.policy_url ?? null,
+        notice: readyForm.notice,
+        version: form.version + 1,
+        consent_version: (form.consent_version ?? 0) + (isSameText ? 0 : 1),
+      };
       site = { ...site, has_active_form: body.is_active };
       return HttpResponse.json({ data: form });
     }),

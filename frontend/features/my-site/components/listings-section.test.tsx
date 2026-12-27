@@ -9,7 +9,7 @@ import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { useMySite } from "../api/use-my-site";
 import { ListingsSection } from "./listings-section";
-import { draft, listing, refuse, renderPanel, serveSite } from "./test-support";
+import { draft, listing, refuse, renderPanel, serveSite, takenOff } from "./test-support";
 
 type Listing = components["schemas"]["MySiteListingRowDto"];
 type Draft = components["schemas"]["MySiteListingDto"];
@@ -46,12 +46,15 @@ function open({ chosen = [], others, checking }: { chosen?: Listing[]; others?: 
     http.get("*/api/properties/:id", () => HttpResponse.json({ data: flat })),
     http.get("*/api/site/listings/:id", ({ params }) => HttpResponse.json({ data: { ...given, property_id: String(params.id) } })),
     http.put("*/api/site/listings/:id", async ({ params, request }) => {
-      sent.push({ what: `PUT ${String(params.id).slice(-2)}`, body: await request.json() });
-      return HttpResponse.json({ data: given });
+      const body = (await request.json()) as components["schemas"]["SaveMySiteListingBody"];
+      sent.push({ what: `PUT ${String(params.id).slice(-2)}`, body });
+      if (body.version !== given.version) return refuse(409, "Mudou", null, "conflict");
+      return HttpResponse.json({ data: listing({ property_id: String(params.id), version: given.version + 1 }) });
     }),
     http.delete("*/api/site/listings/:id", ({ params, request }) => {
       sent.push({ what: `DELETE ${String(params.id).slice(-2)}`, body: new URL(request.url).searchParams.get("version") });
-      return HttpResponse.json({ data: given });
+      given = takenOff(given);
+      return HttpResponse.json({ data: takenOff(listing({ property_id: String(params.id), version: given.version - 1 })) });
     }),
     http.put("*/api/site/highlights", async ({ request }) => {
       const body = (await request.json()) as { property_ids: string[] };
@@ -126,14 +129,15 @@ describe("choosing", () => {
 describe("checking the texts", () => {
   it("shows what was found, asks for the check again, and accepts only the same texts", async () => {
     open({ chosen: [listing()], checking: listing().property_id });
+    const findings = "Os textos parecem ter: telefone “(62) 99999-0000”. Confira antes de salvar.";
     const bodies: components["schemas"]["SaveMySiteListingBody"][] = [];
     server.use(
       http.put("*/api/site/listings/:id", async ({ request }) => {
         const body = (await request.json()) as (typeof bodies)[number];
         bodies.push(body);
         return body.accepts_findings
-          ? HttpResponse.json({ data: given })
-          : refuse(422, "Parece um telefone: “(62) 99999-0000”.", "accepts_findings", "validation");
+          ? HttpResponse.json({ data: listing({ version: 4 }) })
+          : refuse(422, findings, "accepts_findings", "validation_error");
       }),
     );
     const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
@@ -141,7 +145,7 @@ describe("checking the texts", () => {
     const description = sheet.getByRole("textbox", { name: "Descrição no site" });
     await userEvent.click(mark);
     await click("Salvar", sheet);
-    expect(await sheet.findByText("Parece um telefone: “(62) 99999-0000”.")).toBeInTheDocument();
+    expect(await sheet.findByText(findings)).toBeInTheDocument();
     expect(mark).not.toBeChecked();
 
     await userEvent.type(description, " Mais.");
