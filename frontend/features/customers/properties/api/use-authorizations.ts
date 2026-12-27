@@ -1,11 +1,12 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { justRead } from "@/components/shared/just-read";
 import { rereadPropertyAfter } from "@/components/shared/property-overview";
 import { answer } from "@/features/customers/shared/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
 import type { components } from "@/lib/api/schema";
 import { sendWithProgress } from "@/lib/api/send";
-import type { Property } from "./use-property";
 
 type Schemas = components["schemas"];
 
@@ -18,13 +19,39 @@ export type AuthorizationChange = Schemas["PropertyAuthorizationChangeDto"];
 
 const authorizationsKey = ["customers", "property-authorizations"];
 
+const readSituation = (id: string, signal?: AbortSignal) =>
+  answer(api.GET("/api/properties/{id}/authorizations/situation", { params: { path: { id } }, signal }));
+
+const earlyReadings = new Map<string, Promise<Situation[]>>();
+
+// Asks for the situation together with the property. Only the first version of it that comes takes this answer, and once: any
+// other one is asked for again.
+export function useEarlySituation(id: string, isAsked: boolean) {
+  useEffect(() => {
+    if (!isAsked) return;
+    const reading = readSituation(id);
+    const forget = () => {
+      if (earlyReadings.get(id) === reading) earlyReadings.delete(id);
+    };
+    const forgetSoon = () => void setTimeout(forget, justRead.staleTime);
+    earlyReadings.set(id, reading);
+    reading.then(forgetSoon, forgetSoon);
+  }, [id, isAsked]);
+  useEffect(() => () => void earlyReadings.delete(id), [id]);
+}
+
 // The version is in the key because the purposes of the property decide what is asked for.
-export function useAuthorizationSituation({ id, version }: Property) {
+export function useAuthorizationSituation({ id, version }: { id: string; version?: number }, isAllowed = true) {
   return useQuery({
     queryKey: [...authorizationsKey, id, "situation", version],
-    queryFn: ({ signal }) =>
-      answer(api.GET("/api/properties/{id}/authorizations/situation", { params: { path: { id } }, signal })),
+    queryFn: ({ signal }) => {
+      const early = earlyReadings.get(id);
+      earlyReadings.delete(id);
+      return early ?? readSituation(id, signal);
+    },
     placeholderData: keepPreviousData,
+    ...justRead,
+    enabled: isAllowed && version !== undefined,
   });
 }
 

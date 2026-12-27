@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "gen:api": "openapi-typescript openapi.json -o lib/api/schema.d.ts"
+    "gen:api": "openapi-typescript openapi.json -o lib/api/schema.d.ts",
+    "gen:notices": "node scripts/notices.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.24",
