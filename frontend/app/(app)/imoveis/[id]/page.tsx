@@ -9,6 +9,7 @@ import { RegistryNumberSection } from "@/features/customers/properties/component
 import { RentalSection } from "@/features/customers/properties/components/rental-section";
 import { PropertyPage, type ExtraSection } from "@/features/properties/record/components/property-page";
 import { SiteSection } from "@/features/my-site/components/site-section";
+import { AdTexts } from "./ad-texts";
 import { HeaderAction } from "./header-action";
 import { Notices } from "./notices";
 import { SendProperty } from "./send-property";
@@ -62,6 +63,12 @@ const extra: ExtraSection[] = [
     group: "papers",
     permission: "customer:document",
     Content: FilesSection,
+  },
+  {
+    id: "textos-do-anuncio",
+    title: "Textos do anúncio",
+    group: "property",
+    Content: AdTexts,
   },
   {
     id: "site",
