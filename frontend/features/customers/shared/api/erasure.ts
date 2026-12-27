@@ -2,11 +2,12 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { components } from "@/lib/api/schema";
 import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
+import { openChannel } from "@/lib/open-channel";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
 import { dropLeftBehind } from "@/components/shared/drop-left-behind";
 import { textLost } from "@/components/shared/text-loss";
 
-const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
+const channel = openChannel("customer-erasure");
 
 export type ErasureNotice = ArrivalNotice;
 // "departed": somebody left the agency with customers, and the API does not say which. The id is of nothing shown.

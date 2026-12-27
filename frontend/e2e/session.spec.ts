@@ -177,7 +177,7 @@ async function openAnaAudit(page: Page, context: BrowserContext) {
   return { session, rows };
 }
 
-test("two tabs open with an ended access where the browser blocks localStorage", async ({ page, context }) => {
+test("two tabs open with an ended access where the browser blocks localStorage and the notices between tabs", async ({ page, context }) => {
   const session = await fakeSession(context, { access: false, refresh: true });
   await context.addInitScript(() => {
     Object.defineProperty(window, "localStorage", {
@@ -185,6 +185,12 @@ test("two tabs open with an ended access where the browser blocks localStorage",
         throw new DOMException("Denied", "SecurityError");
       },
     });
+    window.BroadcastChannel = class extends BroadcastChannel {
+      constructor(name: string) {
+        super(name);
+        throw new DOMException("Denied", "SecurityError");
+      }
+    };
   });
   const second = await context.newPage();
   await Promise.all([page.goto("/configuracoes"), second.goto("/configuracoes")]);

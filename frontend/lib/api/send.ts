@@ -1,3 +1,4 @@
+import { openChannel } from "@/lib/open-channel";
 import type { components } from "./schema";
 
 type Transport = (request: Request) => Promise<Response>;
@@ -8,7 +9,7 @@ const signUpRoutes = /^\/api\/sign-ups(\/|$)/;
 const switchRoute = "/api/active-workspace";
 const sessionRoutes = /^\/api\/(active-workspace$|sign-(in|out)(\/|$)|sign-ups\/current\/[^/]+\/confirm$)/;
 const accountNotice = "account";
-const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("session");
+const channel = openChannel("session");
 
 type Leaving = { path?: string; notice?: string | { warning: string }; signedOut?: boolean; saysLoss?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
 type PageWatch = { leave: (leaving: Leaving) => void; stop: (accountName?: string) => void; recheck: () => void };

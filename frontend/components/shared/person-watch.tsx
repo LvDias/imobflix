@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { checkPage, leavePage, watchPage } from "@/lib/api/send";
+import { openChannel } from "@/lib/open-channel";
 import { currentUserKey, keepLostAccount, replaceDocument, signInPath } from "@/lib/session";
 import { freezePage } from "./freeze-page";
 import { lossOf, typedSheets } from "./text-loss";
@@ -82,7 +83,8 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
 
   // From the start: ErasureWatch goes away with the live page, and the copy may show the customer that was just erased.
   useEffect(() => {
-    const erasures = new BroadcastChannel("customer-erasure");
+    const erasures = openChannel("customer-erasure");
+    if (!erasures) return;
     erasures.onmessage = () => {
       erasedAt.current = performance.now();
       if (stopped.current) leavePage();
