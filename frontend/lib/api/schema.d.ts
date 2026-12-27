@@ -6497,6 +6497,7 @@ export interface components {
         AcceptAssistantTextBody: {
             /** Format: int32 */
             text_version: number;
+        };
         AcceptInvitationBody: {
             /** Format: uuid */
             invitation_id?: string | null;
@@ -6545,8 +6546,10 @@ export interface components {
             moves_out: number;
             /** Format: int64 */
             stated: number;
+        };
         AccountBalanceCheckResponse: {
             data: components["schemas"]["AccountBalanceCheckDto"];
+        };
         /** @description What the person read in the bank at the end of that day, in cents. It may be negative */
         AccountBalanceDto: {
             /** Format: int64 */
@@ -6555,8 +6558,10 @@ export interface components {
             date: string;
             /** Format: int32 */
             version: number;
+        };
         AccountBalanceResponse: {
             data: components["schemas"]["AccountBalanceDto"];
+        };
         AccountDto: {
             bank?: string | null;
             /** Format: uuid */
@@ -6576,11 +6581,14 @@ export interface components {
             id: string;
             receiver: components["schemas"]["EntryReferenceDto"];
             sender: components["schemas"]["EntryReferenceDto"];
+        };
         AccountMoveListResponse: {
             data: components["schemas"]["AccountMoveDto"][];
             meta: components["schemas"]["PageMeta"];
+        };
         AccountMoveResponse: {
             data: components["schemas"]["AccountMoveDto"];
+        };
         AccountRentalMonthCountsDto: {
             /** Format: int64 */
             all: number;
@@ -6642,8 +6650,10 @@ export interface components {
             changed_before: number;
             /** Format: int64 */
             current?: number | null;
+        };
         AccountWithBalanceListResponse: {
             data: components["schemas"]["AccountWithBalanceDto"][];
+        };
         /** @description While a version of the terms has to be accepted, only the id. */
         ActiveWorkspaceDto: {
             /** Format: uuid */
@@ -9945,6 +9955,7 @@ export interface components {
             is_removed: boolean;
             matches_difference: boolean;
             reason: components["schemas"]["ExplainingReasonDto"];
+        };
         /** @enum {string} */
         ExplainingReasonDto: "without_account" | "pending" | "same_amount" | "changed_before";
         ExportedContactDto: {
@@ -13514,6 +13525,7 @@ export interface components {
             receiver: string;
             /** Format: uuid */
             sender: string;
+        };
         /** @description Exactly one of contact_id and deal_id. A comment on the card is a note on the deal. action_id is made by the client once per form and repeated until an answer arrives: a repetition by the same person answers the first record, whatever the other fields, and 404 when it was removed meanwhile. The code of somebody else of the workspace is 404. Without it, every request registers another one */
         RegisterActivityBody: {
             /** Format: uuid */
@@ -14589,18 +14601,6 @@ export interface components {
             amount: number;
             /** Format: int32 */
             version?: number | null;
-        };
-        };
-        };
-        };
-        };
-        };
-        };
-        };
-        };
-        };
-        };
-        };
         };
         SetChargeActiveBody: {
             is_active: boolean;
