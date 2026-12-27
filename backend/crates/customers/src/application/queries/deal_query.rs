@@ -34,6 +34,8 @@ pub struct DealFilter {
     pub development_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped_since: Option<OffsetDateTime>,
+    /// Only with an entry from a form after this that nobody acted on.
+    pub new_since: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -45,6 +47,7 @@ pub enum DealSort {
     DueDate,
     Board,
     LongestStopped,
+    LongestWaiting,
     /// Then the last changed.
     OpenFirst,
 }
@@ -101,6 +104,8 @@ pub struct DealCard {
     pub held_until: Option<Date>,
     /// Of the customer of `DealFilter::contact_id`, and only in the list.
     pub contact_role: Option<PartyRole>,
+    /// The first entry that nobody acted on. Only in the list with `DealFilter::new_since`.
+    pub waiting_since: Option<OffsetDateTime>,
     pub last_movement_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }

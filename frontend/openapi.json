@@ -4899,7 +4899,7 @@
         "tags": [
           "deal"
         ],
-        "description": "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; property_id is the one of a registered property, and development_id of a development, refused without property:read or while developments are turned off",
+        "description": "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; new_leads=true keeps only the open deals of who wrote through a form in the last days and nobody acted on since; property_id is the one of a registered property, and development_id of a development, refused without property:read or while developments are turned off",
         "operationId": "listDeals",
         "parameters": [
           {
@@ -5010,6 +5010,14 @@
             }
           },
           {
+            "name": "new_leads",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -5022,14 +5030,15 @@
                 "due_date",
                 "board",
                 "longest_stopped",
-                "open_first"
+                "open_first",
+                "longest_waiting"
               ]
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before",
+            "description": "OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before; longest_waiting is for new_leads",
             "content": {
               "application/json": {
                 "schema": {
@@ -41391,6 +41400,14 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "waiting_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Only in listDeals with new_leads: when the person wrote, the first time that nobody acted on."
           }
         }
       },

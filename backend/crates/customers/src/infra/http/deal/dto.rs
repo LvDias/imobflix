@@ -132,6 +132,12 @@ pub struct DealCardDto {
     /// Only in listDeals with contact_id: the role of that customer in this deal.
     #[serde(skip_serializing_if = "Option::is_none")]
     contact_role: Option<PartyRoleDto>,
+    /// Only in listDeals with new_leads: when the person wrote, the first time that nobody acted on.
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    waiting_since: Option<OffsetDateTime>,
     is_late: bool,
     #[schema(example = 9)]
     stopped_days: Option<i64>,
@@ -168,6 +174,7 @@ impl From<CardView> for DealCardDto {
             possible_duplicate: card.possible_duplicate,
             held_until: card.held_until.map(|date| date.to_string()),
             contact_role: card.contact_role.map(Into::into),
+            waiting_since: card.waiting_since,
             is_late: view.is_late,
             stopped_days: view.stopped_days,
             updated_at: card.updated_at,
@@ -665,6 +672,7 @@ pub struct ListDealsQuery {
     pub development_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped: Option<bool>,
+    pub new_leads: Option<bool>,
     #[param(inline)]
     pub sort: Option<DealSortDto>,
 }
@@ -725,6 +733,7 @@ pub enum DealSortDto {
     Board,
     LongestStopped,
     OpenFirst,
+    LongestWaiting,
 }
 
 impl From<DealSortDto> for DealSort {
@@ -737,6 +746,7 @@ impl From<DealSortDto> for DealSort {
             DealSortDto::Board => Self::Board,
             DealSortDto::LongestStopped => Self::LongestStopped,
             DealSortDto::OpenFirst => Self::OpenFirst,
+            DealSortDto::LongestWaiting => Self::LongestWaiting,
         }
     }
 }

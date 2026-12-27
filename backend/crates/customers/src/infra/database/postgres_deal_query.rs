@@ -22,12 +22,40 @@ use crate::enterprise::entities::{Address, DealParty, PartyIdentity};
 use crate::enterprise::value_objects::{ContactType, PartyRole, StageKind, WhatsApp};
 use crate::infra::database::{deals, departure_hold, leads};
 
-const LAST_MOVEMENT: &str = "greatest(d.created_at, \
+macro_rules! movement {
+    () => {
+        "a.kind IN ('call', 'message', 'visit', 'proposal', 'note', 'stage_changed', 'deal_reopened')"
+    };
+}
+
+const LAST_MOVEMENT: &str = concat!(
+    "greatest(d.created_at, \
      (SELECT max(a.occurred_at) FROM customers.activities a \
       WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id AND a.deleted_at IS NULL \
-      AND a.kind IN ('call', 'message', 'visit', 'proposal', 'note', 'stage_changed', 'deal_reopened')), \
+      AND ",
+    movement!(),
+    "), \
      (SELECT max(f.completed_at) FROM customers.follow_ups f \
-      WHERE f.workspace_id = d.workspace_id AND f.deal_id = d.id AND f.deleted_at IS NULL))";
+      WHERE f.workspace_id = d.workspace_id AND f.deal_id = d.id AND f.deleted_at IS NULL))"
+);
+
+/// The entries from a form that nobody acted on, by when the action was recorded: a call may be noted with an earlier
+/// hour. What was noted on the customer counts too.
+const UNANSWERED: &str = concat!(
+    " FROM customers.leads l \
+     JOIN customers.lead_submissions s ON s.workspace_id = l.workspace_id AND s.lead_id = l.id \
+     JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+     WHERE l.workspace_id = d.workspace_id AND l.deal_id = d.id AND l.deleted_at IS NULL \
+     AND c.deleted_at IS NULL AND c.transferred_at IS NULL \
+     AND NOT EXISTS (SELECT 1 FROM customers.activities a WHERE a.workspace_id = l.workspace_id \
+      AND (a.deal_id = l.deal_id OR a.contact_id = l.contact_id) AND a.deleted_at IS NULL \
+      AND a.created_at > l.received_at AND ",
+    movement!(),
+    ") \
+     AND NOT EXISTS (SELECT 1 FROM customers.follow_ups f WHERE f.workspace_id = l.workspace_id \
+      AND (f.deal_id = l.deal_id OR f.contact_id = l.contact_id) AND f.deleted_at IS NULL \
+      AND (f.created_at > l.received_at OR f.completed_at > l.received_at))"
+);
 
 pub(super) const IS_OPEN: &str = "(d.closed_on IS NULL AND d.loss_reason IS NULL)";
 
@@ -84,6 +112,7 @@ struct CardRow {
     possible_duplicate: bool,
     held_until: Option<Date>,
     contact_role: Option<String>,
+    waiting_since: Option<OffsetDateTime>,
     last_movement_at: OffsetDateTime,
     updated_at: OffsetDateTime,
 }
@@ -133,6 +162,7 @@ impl TryFrom<CardRow> for DealCard {
                 .contact_role
                 .map(|role| stored("deal_parties.role", PartyRole::parse(&role)))
                 .transpose()?,
+            waiting_since: row.waiting_since,
             last_movement_at: row.last_movement_at,
             updated_at: row.updated_at,
         })
@@ -301,14 +331,28 @@ pub(super) fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, fi
             .push(" <= ")
             .push_bind(stopped_since);
     }
+    if let Some(new_since) = filter.new_since {
+        query
+            .push(" AND ")
+            .push(IS_OPEN)
+            .push(" AND EXISTS (SELECT 1")
+            .push(UNANSWERED)
+            .push(" AND l.received_at > ")
+            .push_bind(new_since)
+            .push(")");
+    }
 }
 
 async fn cards(
     conn: &mut PgConnection,
     scope: Scope,
     ids: &[Uuid],
-    contact_id: Option<Uuid>,
+    filter: &DealFilter,
 ) -> Result<Vec<DealCard>, UseCaseError> {
+    let waiting_since = match filter.new_since {
+        Some(_) => format!("(SELECT min(l.received_at){UNANSWERED})"),
+        None => "NULL::timestamptz".into(),
+    };
     let main_name = shown_name("c", "d.closed_on IS NOT NULL", scope);
     let sql = format!(
         "SELECT d.id, d.version, d.stage_id, s.kind AS stage_kind, main.contact_id, \
@@ -327,6 +371,7 @@ async fn cards(
           AND h.deal_id = d.id AND h.status = 'held') AS held_until, \
          (SELECT p.role FROM customers.deal_parties p WHERE p.workspace_id = d.workspace_id \
           AND p.deal_id = d.id AND p.contact_id = $3) AS contact_role, \
+         {waiting_since} AS waiting_since, \
          {LAST_MOVEMENT} AS last_movement_at, d.updated_at \
          FROM unnest($2::uuid[]) WITH ORDINALITY AS picked (id, place) \
          JOIN customers.deals d ON d.id = picked.id AND d.workspace_id = $1 AND d.deleted_at IS NULL \
@@ -346,7 +391,7 @@ async fn cards(
     sqlx::query_as::<_, CardRow>(sqlx::AssertSqlSafe(sql))
         .bind(scope.workspace_id())
         .bind(ids)
-        .bind(contact_id)
+        .bind(filter.contact_id)
         .fetch_all(conn)
         .await?
         .into_iter()
@@ -382,11 +427,12 @@ impl DealQuery for PostgresDealQuery {
         let picked: Vec<(Uuid, Uuid, i64)> = query.build_query_as().fetch_all(&mut *conn).await?;
 
         let ids: Vec<Uuid> = picked.iter().map(|(id, _, _)| *id).collect();
-        let mut by_id: HashMap<Uuid, DealCard> = cards(&mut conn, scope, &ids, None)
-            .await?
-            .into_iter()
-            .map(|card| (card.id, card))
-            .collect();
+        let mut by_id: HashMap<Uuid, DealCard> =
+            cards(&mut conn, scope, &ids, &DealFilter::default())
+                .await?
+                .into_iter()
+                .map(|card| (card.id, card))
+                .collect();
         let mut pages: Vec<BoardPage> = Vec::new();
         for (id, stage_id, total) in picked {
             if pages.last().is_none_or(|page| page.stage_id != stage_id) {
@@ -433,6 +479,10 @@ impl DealQuery for PostgresDealQuery {
             DealSort::DueDate => query.push("d.due_on NULLS LAST, d.id"),
             DealSort::Board => query.push("d.position, d.id"),
             DealSort::LongestStopped => query.push(LAST_MOVEMENT).push(", d.id"),
+            DealSort::LongestWaiting => query
+                .push("(SELECT min(l.received_at)")
+                .push(UNANSWERED)
+                .push(") NULLS LAST, d.id"),
             DealSort::OpenFirst => query
                 .push(IS_OPEN)
                 .push(" DESC, d.updated_at DESC, d.id DESC"),
@@ -443,7 +493,7 @@ impl DealQuery for PostgresDealQuery {
             .push(" OFFSET ")
             .push_bind(page.offset());
         let ids: Vec<Uuid> = query.build_query_scalar().fetch_all(&mut *conn).await?;
-        let cards = cards(&mut conn, scope, &ids, filter.contact_id).await?;
+        let cards = cards(&mut conn, scope, &ids, filter).await?;
         Ok((cards, totals))
     }
 
@@ -453,7 +503,8 @@ impl DealQuery for PostgresDealQuery {
         let Some(deal) = deals::find(&mut conn, scope, id).await? else {
             return Ok(None);
         };
-        let Some(card) = cards(&mut conn, scope, &[id], None).await?.pop() else {
+        let alone = DealFilter::default();
+        let Some(card) = cards(&mut conn, scope, &[id], &alone).await?.pop() else {
             return Ok(None);
         };
         let contact_ids: Vec<Uuid> = deal

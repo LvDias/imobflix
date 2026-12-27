@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use shared_kernel::{Actor, AuditAction, Channel};
+use time::Duration;
 
 use super::*;
 use crate::application::audit::{duplicate_dismissed, lead_form_event};
@@ -12,7 +13,7 @@ use crate::enterprise::entities::{Contact, ContactData, Lead, LeadData, LeadForm
 use crate::enterprise::value_objects::{LeadSource, LegalBasis};
 use crate::infra::database::{PostgresDealQuery, PostgresLeadFormRepository};
 use crate::test_support::{
-    activities_of_deal, actor, encryption, insert_contact, insert_deal, lead_form_data,
+    activities_of_deal, actor, broker, encryption, insert_contact, insert_deal, lead_form_data,
     no_properties,
 };
 
@@ -339,4 +340,193 @@ async fn simultaneous_submissions_make_one_person_one_card_and_no_repeated_lead(
     assert_eq!(site.counts().await, [1, 1, 5, 5]);
     // The e-mail is only of the form of the site that we host.
     assert_eq!(site.count("site_lead_notices").await, 0);
+}
+
+struct NewLeads {
+    query: PostgresDealQuery,
+    pool: PgPool,
+    workspace_id: Uuid,
+}
+
+impl NewLeads {
+    async fn seen_by(&self, scope: Scope) -> Vec<(Uuid, OffsetDateTime)> {
+        let filter = DealFilter {
+            new_since: Some(clock::now() - Duration::days(7)),
+            ..DealFilter::default()
+        };
+        let page = PageRequest::default();
+        let sort = DealSort::LongestWaiting;
+        let (cards, totals) = self.query.list(scope, &filter, sort, page).await.unwrap();
+        assert_eq!(totals.total, cards.len() as u64);
+        cards
+            .iter()
+            .map(|card| (card.id, card.waiting_since.unwrap()))
+            .collect()
+    }
+
+    async fn ids(&self) -> Vec<Uuid> {
+        let seen = self.seen_by(Scope::everything_in(self.workspace_id)).await;
+        seen.into_iter().map(|(id, _)| id).collect()
+    }
+
+    async fn run(&self, sql: &str, deal_id: Uuid) {
+        sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
+            .bind(self.workspace_id)
+            .bind(deal_id)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+    }
+
+    async fn wrote(&self, days_ago: i32, lead: &SiteLead) {
+        sqlx::query(
+            "UPDATE customers.leads SET received_at = now() - make_interval(days => $1) \
+             WHERE id = (SELECT lead_id FROM customers.lead_submissions WHERE submission_id = $2)",
+        )
+        .bind(days_ago)
+        .bind(lead.submission.id)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+}
+
+async fn new_leads(pool: &PgPool) -> (Site, NewLeads) {
+    let workspace_id = Uuid::now_v7();
+    let site = Site::new(pool, workspace_id).await;
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
+    let pool = pool.clone();
+    (
+        site,
+        NewLeads {
+            query,
+            pool,
+            workspace_id,
+        },
+    )
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_lead_is_new_until_somebody_acts_on_the_deal_or_the_person(pool: PgPool) {
+    let (site, new) = new_leads(&pool).await;
+    // Registered by a person: never of this list.
+    let typed = insert_contact(&pool, new.workspace_id, "Ana Inventada").await;
+    insert_deal(&pool, &[&typed]).await;
+    let lead = site.lead("62900000002", LeadIntent::Buy);
+    site.repository.receive(&lead).await.unwrap();
+    let [deal] = new.ids().await[..] else {
+        panic!("one new lead");
+    };
+
+    let activity = |target: &str, kind: &str, created: &str| {
+        format!(
+            "INSERT INTO customers.activities (id, workspace_id, {target}_id, kind, occurred_at, created_at, updated_at) \
+             SELECT gen_random_uuid(), $1, p.{target}_id, '{kind}', now() - interval '3 days', {created}, now() \
+             FROM customers.deal_parties p WHERE p.workspace_id = $1 AND p.deal_id = $2"
+        )
+    };
+    let follow_up = |created: &str, completed: &str| {
+        format!(
+            "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, assignee_id, action, due_on, \
+             completed_at, created_at, updated_at) SELECT gen_random_uuid(), $1, p.contact_id, \
+             gen_random_uuid(), 'Ligar', current_date, {completed}, {created}, now() \
+             FROM customers.deal_parties p WHERE p.workspace_id = $1 AND p.deal_id = $2"
+        )
+    };
+    let (before, after) = ("now() - interval '1 day'", "now() + interval '1 minute'");
+    for (sql, ends) in [
+        (activity("deal", "value_changed", after), false),
+        (activity("deal", "assignee_added", after), false),
+        (activity("deal", "note", before), false),
+        // Noted now, with the hour of three days ago.
+        (activity("deal", "call", after), true),
+        (activity("contact", "message", after), true),
+        (activity("deal", "stage_changed", after), true),
+        (follow_up(before, "NULL"), false),
+        (follow_up(before, after), true),
+        (follow_up(after, "NULL"), true),
+    ] {
+        new.run(&sql, deal).await;
+        assert_eq!(new.ids().await.is_empty(), ends, "{sql}");
+        for table in ["activities", "follow_ups"] {
+            let sql = format!(
+                "UPDATE customers.{table} SET deleted_at = now() WHERE workspace_id = $1 \
+                 AND $2::uuid IS NOT NULL"
+            );
+            new.run(&sql, deal).await;
+        }
+        assert_eq!(new.ids().await, [deal]);
+    }
+
+    for (out, back) in [
+        (
+            "deals SET deleted_at = now() WHERE workspace_id = $1 AND id = $2",
+            "deals SET deleted_at = NULL WHERE workspace_id = $1 AND id = $2",
+        ),
+        (
+            "contacts SET transferred_at = now() WHERE workspace_id = $1 AND $2::uuid IS NOT NULL",
+            "contacts SET transferred_at = NULL WHERE workspace_id = $1 AND $2::uuid IS NOT NULL",
+        ),
+        (
+            "deals SET loss_reason = 'gave_up', stage_id = (SELECT id FROM customers.stages \
+             WHERE workspace_id = $1 AND kind = 'lost') WHERE id = $2",
+            "deals SET loss_reason = NULL, stage_id = (SELECT id FROM customers.stages \
+             WHERE workspace_id = $1 AND kind = 'new') WHERE id = $2",
+        ),
+    ] {
+        new.run(&format!("UPDATE customers.{out}"), deal).await;
+        assert!(new.ids().await.is_empty(), "{out}");
+        new.run(&format!("UPDATE customers.{back}"), deal).await;
+        assert_eq!(new.ids().await, [deal]);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn who_waits_longest_is_first_until_the_days_of_a_stopped_deal(pool: PgPool) {
+    let (site, new) = new_leads(&pool).await;
+    let leads = ["62900000002", "62900000003", "62900000004"]
+        .map(|whatsapp| site.lead(whatsapp, LeadIntent::Buy));
+    for (lead, days_ago) in leads.iter().zip([1, 6, 8]) {
+        site.repository.receive(lead).await.unwrap();
+        new.wrote(days_ago, lead).await;
+    }
+    let everything = Scope::everything_in(new.workspace_id);
+    let days = async || -> Vec<i64> {
+        let seen = new.seen_by(everything).await;
+        let waited = seen.iter().map(|(_, since)| clock::now() - *since);
+        waited.map(|time| time.whole_days()).collect()
+    };
+    assert_eq!(days().await, [6, 1]);
+
+    // Wrote again: back in the list, waiting since the first time.
+    let again = site.lead("62900000004", LeadIntent::Buy);
+    site.repository.receive(&again).await.unwrap();
+    assert_eq!(days().await, [8, 6, 1]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_new_lead_is_seen_only_by_who_sees_the_deal(pool: PgPool) {
+    let (site, new) = new_leads(&pool).await;
+    let lead = site.lead("62900000002", LeadIntent::Buy);
+    site.repository.receive(&lead).await.unwrap();
+    let everything = Scope::everything_in(new.workspace_id);
+    let [(deal, _)] = new.seen_by(everything).await[..] else {
+        panic!("one new lead");
+    };
+    let elsewhere = Scope::everything_in(Uuid::now_v7());
+    assert!(new.seen_by(elsewhere).await.is_empty());
+
+    let who = broker(new.workspace_id);
+    assert!(new.seen_by(Scope::from(&who)).await.is_empty());
+    sqlx::query("UPDATE customers.deal_assignees SET user_id = $1 WHERE deal_id = $2")
+        .bind(who.user_id())
+        .bind(deal)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(new.seen_by(Scope::from(&who)).await.len(), 1);
 }
