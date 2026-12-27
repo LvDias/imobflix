@@ -41029,6 +41029,7 @@
         "type": "object",
         "required": [
           "state",
+          "is_barred",
           "missing",
           "history"
         ],
@@ -41039,6 +41040,10 @@
               "$ref": "#/components/schemas/CreciCheckEventDto"
             },
             "description": "The last 20, newest first. Never who of our team it was."
+          },
+          "is_barred": {
+            "type": "boolean",
+            "description": "What depends on the check is off, in any state: also while a new request waits after a suspension."
           },
           "message": {
             "type": [

@@ -6,13 +6,14 @@ use time::OffsetDateTime;
 use crate::application::repositories::traits::creci_check_repository::CreciCheckRepository;
 use crate::enterprise::entities::Profile;
 use crate::enterprise::entities::creci_check::{
-    CheckedData, CreciCheckEvent, CreciCheckState, Reason, missing_to_ask,
+    CheckedData, CreciCheckAnswer, CreciCheckEvent, CreciCheckState, Reason, missing_to_ask,
 };
 use crate::enterprise::value_objects::ProfileFile;
 
 /// What the person reads of their own check.
 pub struct CreciCheckView {
     pub state: CreciCheckState,
+    pub is_barred: bool,
     pub since: Option<OffsetDateTime>,
     pub reason: Option<Reason>,
     pub missing: Vec<&'static str>,
@@ -40,6 +41,7 @@ impl GetCreciCheckUseCase {
         let Some(record) = self.creci_check_repository.find(actor.user_id()).await? else {
             return Ok(CreciCheckView {
                 state: CreciCheckState::NotAsked,
+                is_barred: false,
                 since: None,
                 reason: None,
                 missing,
@@ -59,6 +61,7 @@ impl GetCreciCheckUseCase {
         };
         Ok(CreciCheckView {
             state,
+            is_barred: check.answer(said.as_ref()) == CreciCheckAnswer::Barred,
             since: asked_at.or(decision.map(|decision| decision.decided_at)),
             reason: reason.cloned(),
             missing,

@@ -639,7 +639,7 @@ async fn a_broker_asks_for_the_check_with_nothing_missing_and_once(pool: PgPool)
         "creci_status",
         "creci_card",
     ];
-    let empty = json!({ "state": "not_asked", "since": null, "reason": null, "message": null,
+    let empty = json!({ "state": "not_asked", "is_barred": false, "since": null, "reason": null, "message": null,
                         "missing": missing, "history": [] });
     assert_eq!(check_of(&ana).await, empty);
     let (status, body) = ask_for_the_check(&ana).await;
@@ -694,7 +694,9 @@ async fn what_is_compared_ends_a_check_and_a_request_and_put_back_brings_it_back
         body["version"] = ana.get().await["steps"][step]["version"].take();
         let (status, body) = ana.put(path, body).await;
         assert_eq!(status, 200, "{body}");
-        body["data"]["creci_check"]["state"].clone()
+        let check = &body["data"]["creci_check"];
+        assert_eq!(check["is_barred"], check["state"] == "data_changed");
+        check["state"].clone()
     };
     let another_document = json!({ "type": "cpf", "value": "11144477735" });
     for (step, field, other) in [
@@ -746,17 +748,19 @@ async fn a_refusal_says_why_and_never_who_of_our_team(pool: PgPool) {
     let check = check_of(&ana).await;
 
     assert_eq!(check["state"], "refused");
+    assert_eq!(check["is_barred"], true);
     for said in [&check, &check["history"][0]] {
         assert_eq!(said["reason"], "other");
         assert_eq!(said["message"], "A foto é de outra carteira.");
     }
     assert!(!check.to_string().contains(&team.to_string()));
 
-    // Asked again, the reason stays only in the history.
+    // Asked again, the reason stays only in the history, and what was off is still off.
     let (_, body) = ask_for_the_check(&ana).await;
     let check = &body["data"]["creci_check"];
     assert_eq!(check["state"], "waiting");
     assert_eq!(check["reason"], Value::Null);
+    assert_eq!(check["is_barred"], true);
     assert_eq!(check["history"].as_array().unwrap().len(), 3);
 }
 

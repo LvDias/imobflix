@@ -18,6 +18,8 @@ pub struct CreciCheckDto {
     /// not_asked, waiting, request_changed, checked, data_changed, refused or suspended
     #[schema(example = "waiting")]
     state: &'static str,
+    /// What depends on the check is off, in any state: also while a new request waits after a suspension.
+    is_barred: bool,
     /// The day it was asked for, while it waits, or decided. Null for not_asked.
     #[serde(with = "time::serde::rfc3339::option")]
     since: Option<OffsetDateTime>,
@@ -51,6 +53,7 @@ impl From<CreciCheckView> for CreciCheckDto {
         let (reason, message) = parts(view.reason.as_ref());
         Self {
             state: view.state.as_str(),
+            is_barred: view.is_barred,
             since: view.since,
             reason,
             message,

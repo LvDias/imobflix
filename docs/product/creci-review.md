@@ -223,7 +223,7 @@ auth.notices.kind  + 'creci_check_ended'
 
 | Route | Who | Does |
 |---|---|---|
-| `GET /api/profile` | `Actor` | gains `creci_check`: null with the review off or the account out of the list; else `state`, `since`, `reason`, `message`, `missing`, and `history`, the last 20 |
+| `GET /api/profile` | `Actor` | gains `creci_check`: null with the review off or the account out of the list; else `state`, `is_barred` (criterion 33, in any state), `since`, `reason`, `message`, `missing`, and `history`, the last 20 |
 | `POST /api/profile/creci-check-requests` | `Actor`, web | asks. Body: `identification_version`, `creci_version`, the ones on the screen; another is 409. 422 with the first missing field; 409 `refused` when already waiting or checked |
 | `GET /api/platform/entry` | team, not entered yet | `has_two_factor`, `entered_until` or null |
 | `POST /api/platform/entries` | same | password and code; 403 `two_factor_required` without two steps |
