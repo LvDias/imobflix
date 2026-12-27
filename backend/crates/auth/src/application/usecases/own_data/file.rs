@@ -77,7 +77,7 @@ pub fn build(
     archive(files).map_err(|error| UseCaseError::Internal(error.to_string()))
 }
 
-fn archive(files: Vec<(String, Vec<u8>)>) -> zip::result::ZipResult<Vec<u8>> {
+pub fn archive(files: Vec<(String, Vec<u8>)>) -> zip::result::ZipResult<Vec<u8>> {
     let size = files
         .iter()
         .map(|(name, bytes)| bytes.len() + 2 * name.len() + ENTRY_OVERHEAD);

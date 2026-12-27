@@ -137,6 +137,7 @@ impl Config {
                 proposals_on_home_enabled: switch("PROPOSALS_ON_HOME_ENABLED")?,
                 authorization_fee_hint_enabled: switch("AUTHORIZATION_FEE_HINT_ENABLED")?,
                 morning_email_enabled: switch("MORNING_EMAIL_ENABLED")?,
+                account_export_enabled: switch("ACCOUNT_EXPORT_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
@@ -1301,6 +1302,18 @@ mod tests {
         }
         let example = include_str!("../../../.env.example");
         assert!(example.contains("\nMORNING_EMAIL_ENABLED=false\n"));
+    }
+
+    #[test]
+    fn the_file_of_the_whole_account_is_off_until_somebody_turns_it_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("ACCOUNT_EXPORT_ENABLED: ${ACCOUNT_EXPORT_ENABLED:-false}"));
+        }
+        let example = include_str!("../../../.env.example");
+        assert!(example.contains("\nACCOUNT_EXPORT_ENABLED=false\n"));
     }
 
     #[test]

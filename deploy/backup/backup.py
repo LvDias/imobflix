@@ -130,6 +130,9 @@ def stream(out, dump=("/opt/pg/pg_dump", "-h", "imobflix-postgres", "-U", "imobf
                          'docs/ops/deploy.md, "The database roles"')
         copied = gone = 0
         for name in names_of_files():
+            # Everything of an account in one file, for 24 hours only: never outside the server.
+            if "/account-exports/" in name:
+                continue
             try:
                 with get(f"/imobflix-private/{name}") as answer:
                     add(tar, f"files/{name}", int(answer.headers["Content-Length"]), answer, answer.headers["Content-Type"])

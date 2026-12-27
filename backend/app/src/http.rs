@@ -20,6 +20,7 @@ use sqlx::PgPool;
 use tracing::Instrument;
 use utoipa::{OpenApi, ToSchema};
 
+use crate::account_sheets::SheetsOfModules;
 use crate::assistant_chat::{ApiTools, Chat, SignedInSessions};
 use crate::assistant_members::AuthAssistantMembers;
 use crate::assistant_records::AccountRecords;
@@ -246,6 +247,10 @@ fn routes(
 ) -> Router {
     let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
     let departure = departure_route::router(pool.clone(), auth, customers.encryption.clone());
+    let account_sheets = SheetsOfModules {
+        pool: pool.clone(),
+        encryption: customers.encryption.clone(),
+    };
     let contract_templates = match auth.contract_templates_enabled() {
         true => customers::contract_templates_router(&customers),
         false => Router::new(),
@@ -294,7 +299,8 @@ fn routes(
     let accounts = catalogue.iter().flat_map(|on| on.switches.accounts.keys());
     let auth_of_routes = auth_with_sites
         .with_catalogue_accounts(accounts.copied().collect())
-        .with_own_dashboards(Arc::new(AuthDashboardMembers(pool.clone())));
+        .with_own_dashboards(Arc::new(AuthDashboardMembers(pool.clone())))
+        .with_account_sheets(Arc::new(account_sheets));
     let auth_of_routes = match own_records {
         Some(records) => auth_of_routes.with_own_records(Arc::new(records)),
         None => auth_of_routes,

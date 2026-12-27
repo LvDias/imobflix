@@ -31,6 +31,7 @@ use crate::application::usecases::session::switch_workspace::{
 };
 use crate::context::AuthContext;
 use crate::enterprise::entities::{Member, Session, TermsNotice};
+use crate::enterprise::value_objects::Role;
 use crate::infra::crypto::AccessTokenKeys;
 use crate::infra::database::{
     PostgresMembershipRepository, PostgresSessionRepository, PostgresTwoFactorRepository,
@@ -94,6 +95,7 @@ struct SessionState {
     proposals_on_home_enabled: bool,
     authorization_fee_hint_enabled: bool,
     morning_email_enabled: bool,
+    account_export_enabled: bool,
     only_own_account_inviters: Option<Vec<Uuid>>,
     site_accounts: Option<Arc<[Uuid]>>,
     catalogue_accounts: Arc<[Uuid]>,
@@ -155,6 +157,7 @@ pub fn router(context: &AuthContext) -> Router {
         proposals_on_home_enabled: context.proposals_on_home_enabled(),
         authorization_fee_hint_enabled: context.config.authorization_fee_hint_enabled,
         morning_email_enabled: context.config.morning_email_enabled,
+        account_export_enabled: context.config.account_export_enabled,
         only_own_account_inviters: context.config.only_own_account_inviters(),
         site_accounts: context.site_accounts.clone(),
         catalogue_accounts: context.catalogue_accounts.clone(),
@@ -331,6 +334,8 @@ struct CurrentUserDto {
     authorization_fee_hint_enabled: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     morning_email_enabled: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    account_export_enabled: bool,
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<OwnWorkspaceDto>,
@@ -382,6 +387,7 @@ impl CurrentUserDto {
             proposals_on_home_enabled: false,
             authorization_fee_hint_enabled: false,
             morning_email_enabled: false,
+            account_export_enabled: false,
             workspace: response.active.map(Into::into),
             workspaces: response
                 .memberships
@@ -597,7 +603,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_visits_enabled comes only when true: the page of a property has its visits; owner_search_enabled comes only when true: searchProperties exists, and also finds a property by the name of its owner; account_balances_enabled comes only when true: the finance has the balance of each account; undo_import_enabled comes only when true: the import of a bank statement can be undone; auto_charges_enabled comes only when true: a charge can enter the book by itself on its due day; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; proposals_on_home_enabled comes only when true: the open ones are listed too; authorization_fee_hint_enabled comes only when true: the active account has properties, and the closing of a deal shows the agreed fee of the authorization of its property; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; morning_email_enabled comes only when true: the person may turn on the e-mail of the morning; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_visits_enabled comes only when true: the page of a property has its visits; owner_search_enabled comes only when true: searchProperties exists, and also finds a property by the name of its owner; account_balances_enabled comes only when true: the finance has the balance of each account; undo_import_enabled comes only when true: the import of a bank statement can be undone; auto_charges_enabled comes only when true: a charge can enter the book by itself on its due day; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; proposals_on_home_enabled comes only when true: the open ones are listed too; authorization_fee_hint_enabled comes only when true: the active account has properties, and the closing of a deal shows the agreed fee of the authorization of its property; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; morning_email_enabled comes only when true: the person may turn on the e-mail of the morning; account_export_enabled comes only when true: the person is the owner of the active account, an individual one, and may ask for the file with its customers and deals; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -644,6 +650,8 @@ async fn get_current_user(
     let catalogue_enabled = is_let_in(Some(&state.catalogue_accounts));
     let pending = response.pending_terms.as_ref();
     let are_terms_outdated = pending.is_some_and(|pending| pending.terms.is_outdated);
+    let is_owner = |member: &Member| member.role() == Role::Owner;
+    let is_holder = is_individual && response.active.as_ref().is_some_and(is_owner);
     let data = CurrentUserDto {
         contract_templates_enabled: state.contract_templates_enabled,
         contract_extra_fields_enabled: state.contract_extra_fields_enabled,
@@ -666,6 +674,7 @@ async fn get_current_user(
         authorization_fee_hint_enabled: state.authorization_fee_hint_enabled && has_properties,
         // Its routes are closed until the terms are accepted.
         morning_email_enabled: state.morning_email_enabled && !are_terms_outdated,
+        account_export_enabled: state.account_export_enabled && is_holder,
         ..CurrentUserDto::new(
             response,
             state.agency_creation_enabled,

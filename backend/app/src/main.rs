@@ -1,3 +1,4 @@
+mod account_sheets;
 mod assistant_chat;
 mod assistant_config;
 mod assistant_members;
@@ -57,7 +58,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use assistant::SpendMailer;
-use auth::{AuthContext, DayAgenda};
+use auth::{AccountSheets, AuthContext, DayAgenda};
 use customers::{CustomersContext, LostPropertyFilesUseCase, SiteFormLimits};
 use finance::FinanceContext;
 use shared_kernel::clock;
@@ -66,6 +67,7 @@ use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 
+use crate::account_sheets::SheetsOfModules;
 use crate::charge_mailer::EmailChargeMailer;
 use crate::cleanup::CleanupStorage;
 use crate::config::Config;
@@ -284,6 +286,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
             |(auth, agenda)| auth::send_morning_emails(auth, agenda),
         );
     }
+    let sheets: Arc<dyn AccountSheets> = Arc::new(SheetsOfModules {
+        pool: pool.clone(),
+        encryption: customers.encryption.clone(),
+    });
+    routines::start(
+        "files of the whole account",
+        &operator_alert,
+        (auth.clone(), sheets),
+        |(auth, sheets)| auth::prepare_account_exports(auth, sheets),
+    );
     routines::start(
         "erasure requests",
         &operator_alert,

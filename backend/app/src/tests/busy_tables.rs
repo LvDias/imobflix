@@ -194,6 +194,14 @@ async fn the_morning_emails_give_up_on_a_busy_table(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_files_of_the_whole_account_give_up_on_a_busy_table(pool: PgPool) {
+    let version = 20270102110000;
+    let tables = "auth.notices, auth.users, auth.workspaces";
+    let created = "account_exports";
+    gives_up_on(&pool, "auth", auth_migrator(), version, tables, created).await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_suspended_accounts_give_up_on_a_busy_table(pool: PgPool) {
     let version = 20261229130000;
     let tables = "auth.workspaces";

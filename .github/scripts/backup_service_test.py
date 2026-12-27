@@ -196,6 +196,10 @@ def streamed(code=0):
 
 
 assert streamed() == FILES
+# The whole of an account in one file lives for a day, and only in the server.
+FILES["a/account-exports/1.zip"] = (b"everything", "application/zip")
+assert streamed() == {name: file for name, file in FILES.items() if name != "a/account-exports/1.zip"}
+del FILES["a/account-exports/1.zip"]
 answers["a/foto.webp"] = 404
 assert streamed() == {name: file for name, file in FILES.items() if name != "a/foto.webp"}
 for case, answer, code in [("the storage fails", 500, 0), ("no permission", 403, 0), ("a file is cut", "cut", 0), ("the database fails", 200, 1)]:

@@ -5,15 +5,16 @@ use shared_kernel::{UseCaseError, clock};
 use time::OffsetDateTime;
 use tokio::time::sleep;
 
-use crate::application::ports::DayAgenda;
+use crate::application::ports::{AccountSheets, DayAgenda};
+use crate::application::usecases::account_export::prepare::PrepareAccountExportUseCase;
 use crate::application::usecases::cleanup::run::RunCleanupUseCase;
 use crate::application::usecases::morning_email::send::SendMorningEmailUseCase;
 use crate::application::usecases::notice::send_due::SendDueNoticesUseCase;
 use crate::application::usecases::terms::announce::AnnounceTermsUseCase;
 use crate::context::AuthContext;
 use crate::infra::database::{
-    PostgresCleanupRepository, PostgresMorningEmailRepository, PostgresNoticeRepository,
-    PostgresTermsEmailRepository,
+    PostgresAccountExportRepository, PostgresCleanupRepository, PostgresMorningEmailRepository,
+    PostgresNoticeRepository, PostgresTermsEmailRepository,
 };
 
 const NOTICE_INTERVAL: Duration = Duration::from_secs(1);
@@ -21,6 +22,7 @@ const TERMS_EMAIL_INTERVAL: Duration = Duration::from_secs(1);
 const TERMS_EMAIL_PAUSE: Duration = Duration::from_secs(60);
 const MORNING_EMAIL_INTERVAL: Duration = Duration::from_secs(1);
 const MORNING_EMAIL_PAUSE: Duration = Duration::from_secs(5 * 60);
+const ACCOUNT_EXPORT_PAUSE: Duration = Duration::from_secs(20);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 pub fn notices(context: &AuthContext) -> SendDueNoticesUseCase {
@@ -95,6 +97,38 @@ pub async fn send_morning_emails(context: AuthContext, agenda: Arc<dyn DayAgenda
             }
         };
         sleep(wait).await;
+    }
+}
+
+/// The next file of an account that waits, and the next one that must go. False when there was neither.
+pub async fn prepare_next_account_export(
+    context: &AuthContext,
+    sheets: Arc<dyn AccountSheets>,
+    now: OffsetDateTime,
+) -> Result<bool, UseCaseError> {
+    PrepareAccountExportUseCase {
+        account_export_repository: Arc::new(PostgresAccountExportRepository::new(
+            context.pool.clone(),
+        )),
+        sheets,
+        storage: context.storage.clone(),
+        is_enabled: context.config.account_export_enabled,
+    }
+    .handle(now)
+    .await
+}
+
+/// It also runs with the files of the accounts turned off, to erase what was left.
+pub async fn prepare_account_exports(context: AuthContext, sheets: Arc<dyn AccountSheets>) {
+    loop {
+        match prepare_next_account_export(&context, sheets.clone(), clock::now()).await {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(error) => {
+                tracing::error!(%error, "the files of the accounts were not looked at, will retry");
+            }
+        }
+        sleep(ACCOUNT_EXPORT_PAUSE).await;
     }
 }
 

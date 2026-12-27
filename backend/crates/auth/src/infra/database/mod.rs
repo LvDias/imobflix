@@ -2,6 +2,7 @@ mod creci_check_rows;
 #[cfg(test)]
 mod creci_check_table_tests;
 pub mod departure;
+mod postgres_account_export_repository;
 mod postgres_agency_rule_repository;
 mod postgres_catalogue_broker_repository;
 mod postgres_cleanup_repository;
@@ -29,6 +30,7 @@ mod postgres_two_factor_repository;
 mod postgres_user_repository;
 mod postgres_workspace_repository;
 
+pub use postgres_account_export_repository::PostgresAccountExportRepository;
 pub use postgres_agency_rule_repository::PostgresAgencyRuleRepository;
 pub use postgres_catalogue_broker_repository::PostgresCatalogueBrokerRepository;
 pub use postgres_cleanup_repository::PostgresCleanupRepository;

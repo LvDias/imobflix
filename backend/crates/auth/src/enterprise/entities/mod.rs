@@ -1,3 +1,4 @@
+mod account_export;
 mod active_account;
 mod contact_change;
 pub mod creci_check;
@@ -20,6 +21,7 @@ mod user;
 mod verification_code;
 mod workspace;
 
+pub use account_export::{AccountExport, AccountExportStatus};
 pub use active_account::ActiveAccount;
 pub use contact_change::ContactChange;
 pub use marketing_consent::{MARKETING_CONSENT_VERSION, MarketingConsent};

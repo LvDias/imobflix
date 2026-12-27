@@ -43,6 +43,7 @@ use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
 mod account_balances;
 mod account_closure;
+mod account_export;
 mod agency_deal_links;
 mod agency_property_people;
 mod assistant_chat;
@@ -394,6 +395,7 @@ fn auth_config() -> AuthConfig {
         proposals_on_home_enabled: false,
         authorization_fee_hint_enabled: false,
         morning_email_enabled: true,
+        account_export_enabled: true,
         person_event_retention: None,
         creci_review: Some(auth::CreciReviewAccounts::All),
     }
@@ -773,6 +775,8 @@ fn openapi_documents_every_route() {
         "/api/sign-out",
         "/api/me",
         "/api/me/morning-email",
+        "/api/account-export",
+        "/api/account-export/download",
         "/api/active-workspace",
         "/api/sessions",
         "/api/sessions/refresh",

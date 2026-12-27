@@ -14,7 +14,7 @@ use crate::application::identity::{ConfirmedIdentity, IdentityCheck};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{
-    OwnDashboards, OwnRecords, PasswordHasher, PhotoCleaner, PlatformAccess, Secrets,
+    AccountSheets, OwnDashboards, OwnRecords, PasswordHasher, PhotoCleaner, PlatformAccess, Secrets,
 };
 use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{
@@ -78,6 +78,7 @@ pub struct AuthConfig {
     pub proposals_on_home_enabled: bool,
     pub authorization_fee_hint_enabled: bool,
     pub morning_email_enabled: bool,
+    pub account_export_enabled: bool,
     pub person_event_retention: Option<Duration>,
     /// None: turned off, without the block of the profile nor the area of the team.
     pub creci_review: Option<CreciReviewAccounts>,
@@ -120,6 +121,7 @@ pub struct AuthContext {
     pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
     pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
     pub(crate) own_records: Option<Arc<dyn OwnRecords>>,
+    pub(crate) account_sheets: Option<Arc<dyn AccountSheets>>,
     /// None: every individual one.
     pub(crate) site_accounts: Option<Arc<[Uuid]>>,
     pub(crate) catalogue_accounts: Arc<[Uuid]>,
@@ -154,6 +156,7 @@ impl AuthContext {
             manager_guard: None,
             own_dashboards: None,
             own_records: None,
+            account_sheets: None,
             site_accounts: Some(Arc::default()),
             catalogue_accounts: Arc::default(),
         }
@@ -166,6 +169,12 @@ impl AuthContext {
 
     pub fn with_own_records(mut self, records: Arc<dyn OwnRecords>) -> Self {
         self.own_records = Some(records);
+        self
+    }
+
+    /// Without them, the routes of the file of the account do not exist.
+    pub fn with_account_sheets(mut self, sheets: Arc<dyn AccountSheets>) -> Self {
+        self.account_sheets = Some(sheets);
         self
     }
 
@@ -543,7 +552,7 @@ impl AuthContext {
             .await
     }
 
-    fn identity_check(&self) -> IdentityCheck {
+    pub(crate) fn identity_check(&self) -> IdentityCheck {
         IdentityCheck {
             user_repository: Arc::new(PostgresUserRepository::new(self.pool.clone())),
             two_factor_repository: Arc::new(PostgresTwoFactorRepository::new(self.pool.clone())),

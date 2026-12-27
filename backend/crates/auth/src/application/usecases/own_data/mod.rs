@@ -9,7 +9,10 @@ use uuid::Uuid;
 use crate::application::repositories::traits::OwnDataRepository;
 use crate::enterprise::entities::DATA_COPY_WAIT;
 
-async fn held_until(
+pub(super) use download::on_hold;
+pub(super) use file::archive;
+
+pub(super) async fn held_until(
     repository: &dyn OwnDataRepository,
     user_id: Uuid,
     now: OffsetDateTime,

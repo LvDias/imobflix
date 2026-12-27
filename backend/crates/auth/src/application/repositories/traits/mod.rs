@@ -1,3 +1,4 @@
+mod account_export_repository;
 mod agency_rule_repository;
 mod cleanup_repository;
 mod contact_change_repository;
@@ -22,6 +23,7 @@ mod two_factor_repository;
 mod user_repository;
 mod workspace_repository;
 
+pub use account_export_repository::{AccountExportRepository, BuiltExport};
 pub use agency_rule_repository::{AcceptedRule, AgencyRuleRepository, RuleRecording};
 pub use cleanup_repository::CleanupRepository;
 pub use contact_change_repository::{ContactChangeOutcome, ContactChangeRepository};

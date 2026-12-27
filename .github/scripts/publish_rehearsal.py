@@ -53,7 +53,7 @@ SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled
             "rental_fees_enabled", "contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled", "site_enabled",
             "catalogue_enabled", "ad_texts_enabled", "property_match_enabled", "contract_extra_fields_enabled",
             "proposals_on_home_enabled", "authorization_fee_hint_enabled", "transfer_shares_enabled", "morning_email_enabled",
-            "property_visits_enabled", "owner_search_enabled", "undo_import_enabled", "auto_charges_enabled")
+            "property_visits_enabled", "owner_search_enabled", "undo_import_enabled", "auto_charges_enabled", "account_export_enabled")
 
 
 def use_version(folder, image):

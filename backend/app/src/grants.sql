@@ -15,6 +15,7 @@ GRANT SELECT, INSERT ON auth.rule_acceptances TO imobflix_app;
 GRANT SELECT, INSERT ON auth.terms_acceptances, auth.terms_notices TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (next_attempt_at, sent_at) ON auth.terms_emails TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (is_on, day, email_id, attempts, next_attempt_at, done_at) ON auth.morning_emails TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (status, attempts, started_at, expires_at, left_out) ON auth.account_exports TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON
     auth.users,
     auth.members,

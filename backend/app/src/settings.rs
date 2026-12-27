@@ -143,6 +143,7 @@ pub fn log(
         proposals_on_home = on(auth.proposals_enabled && auth.proposals_on_home_enabled),
         authorization_fee_hint = of_properties(auth.authorization_fee_hint_enabled),
         morning_email = on(auth.morning_email_enabled),
+        account_export = on(auth.account_export_enabled),
         chat = on(has_chat),
         broker_sites = on(sites.is_enabled),
         broker_sites_accounts = %site_accounts,

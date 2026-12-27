@@ -1,3 +1,4 @@
+mod account_export;
 mod agency_rule;
 pub mod client_ip;
 mod contact_change;
@@ -49,6 +50,7 @@ impl OpenApi for ApiDoc {
             .merge_from(invitation::ApiDoc::openapi())
             .merge_from(password::ApiDoc::openapi())
             .merge_from(own_data::ApiDoc::openapi())
+            .merge_from(account_export::ApiDoc::openapi())
             .merge_from(morning_email::ApiDoc::openapi())
             .merge_from(profile::ApiDoc::openapi())
             .merge_from(contact_change::ApiDoc::openapi())
@@ -69,6 +71,7 @@ pub fn router(context: AuthContext) -> Router {
         .merge(invitation::router(&context))
         .merge(password::router(&context))
         .merge(own_data::router(&context))
+        .merge(account_export::router(&context))
         .merge(morning_email::router(&context))
         .merge(profile::router(&context))
         .merge(contact_change::router(&context))

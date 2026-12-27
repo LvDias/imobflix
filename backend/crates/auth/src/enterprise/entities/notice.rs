@@ -18,10 +18,11 @@ pub enum NoticeKind {
     /// For the owner and the admins.
     MemberLeft,
     CreciCheckEnded,
+    AccountExportRequested,
 }
 
 impl NoticeKind {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::PasswordChanged,
         Self::EmailChanged,
         Self::PhoneChanged,
@@ -33,6 +34,7 @@ impl NoticeKind {
         Self::RemovedFromAgency,
         Self::MemberLeft,
         Self::CreciCheckEnded,
+        Self::AccountExportRequested,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -48,6 +50,7 @@ impl NoticeKind {
             Self::RemovedFromAgency => "removed_from_agency",
             Self::MemberLeft => "member_left",
             Self::CreciCheckEnded => "creci_check_ended",
+            Self::AccountExportRequested => "account_export_requested",
         }
     }
 

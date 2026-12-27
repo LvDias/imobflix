@@ -76,6 +76,11 @@ impl SendDueNoticesUseCase {
             "Se não foi você, fale agora {support}\n\n\
              Este endereço não entra mais na sua conta, então criar uma nova senha não resolve."
         );
+        let change_password = if claimed.signs_in {
+            format!("Se não foi você, troque a senha agora: {recovery}\n\nDepois, fale {support}")
+        } else {
+            only_support.clone()
+        };
         let (subject, event, own, advice) = match notice.kind {
             NoticeKind::PasswordChanged => (
                 "Sua senha do Imobflix foi alterada",
@@ -127,13 +132,16 @@ impl SendDueNoticesUseCase {
                 "Uma cópia dos seus dados foi baixada",
                 format!("Uma cópia dos seus dados no Imobflix foi baixada em {when}."),
                 nothing_to_do,
-                if claimed.signs_in {
-                    format!(
-                        "Se não foi você, troque a senha agora: {recovery}\n\nDepois, fale {support}"
-                    )
-                } else {
-                    only_support
-                },
+                change_password,
+            ),
+            NoticeKind::AccountExportRequested => (
+                "Alguém pediu uma cópia da sua conta no Imobflix",
+                format!(
+                    "Uma cópia dos clientes e negócios da sua conta no Imobflix foi pedida em {when}. \
+                     O arquivo só abre com a sua senha."
+                ),
+                nothing_to_do,
+                change_password,
             ),
             NoticeKind::LeftAgency => (
                 "Você saiu de uma imobiliária no Imobflix",
@@ -301,6 +309,34 @@ mod tests {
         assert!(managers.text.contains("Quem confirmou: Ana Inventada."));
         let agency_page = format!("/configuracoes/membros/saidas/{departure_id}\n");
         assert!(managers.text.contains(&agency_page));
+    }
+
+    #[tokio::test]
+    async fn a_request_for_the_whole_account_says_what_locks_it_and_what_to_do() {
+        let Scenario {
+            notices,
+            emails,
+            use_case,
+        } = scenario();
+        let user = verified_user("ana@example.com");
+        let at = datetime!(2026-01-01 02:05 UTC);
+        let notice = Notice::new(&user, NoticeKind::AccountExportRequested, at);
+        notices.save(&notice).await.unwrap();
+
+        use_case.handle().await.unwrap();
+
+        let sent = emails.sent();
+        assert_eq!(
+            sent[0].subject,
+            "Alguém pediu uma cópia da sua conta no Imobflix"
+        );
+        for part in [
+            "foi pedida em 31/12/2025 às 23:05",
+            "O arquivo só abre com a sua senha.",
+            "Se não foi você, troque a senha agora: https://imobflix.example/recuperar-senha",
+        ] {
+            assert!(sent[0].text.contains(part), "{}", sent[0].text);
+        }
     }
 
     #[tokio::test]
