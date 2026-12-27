@@ -67,8 +67,12 @@ pub enum MissingItem {
 /// Over `auth`. It never reads a block: `CatalogueDoor` takes the blocked ones out before asking.
 #[async_trait]
 pub trait BrokerDirectory: Send + Sync {
-    /// The ones among these that are individual, open, with nothing missing in the profile and with the CRECI of the
-    /// list. One question for all of them.
+    /// The ones among these that take part (criterion 1), by one question for all of them:
+    /// - the account is individual, not suspended and not closed: `suspended_at` and `deleted_at` are null;
+    /// - its owner is in it and has a login: neither the row of `auth.members` nor the one of `auth.users` is deleted;
+    /// - nothing is missing in the profile of that owner, and its CRECI is the one of the list.
+    ///
+    /// The first two are the join of `PostgresPublicBrokerRepository::profile`, in `auth`.
     async fn taking_part(&self, listed: &[ListedAccount]) -> Result<Vec<Broker>, UseCaseError>;
 
     /// `None` for one that does not exist, does not take part, or is of two of them.

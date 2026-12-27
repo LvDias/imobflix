@@ -44,7 +44,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 
 1. **An account takes part only when all of this is true, checked at each request and never kept, not even for seconds:**
    - `CATALOGUE_ENABLED` and `PROPERTIES_ENABLED` are on;
-   - it is individual, not suspended, not closed;
+   - it is individual, not suspended, not closed, and its owner is still in it, with a login that is not closed;
    - the profile of its owner has "Nome profissional" and nothing in `missing_publishing_items`: so the CRECI is "Ativo" and is not of an intern (P 71) **[confirmar]**;
    - **the list lets it in** (criterion 38): the account is in `CATALOGUE_WORKSPACES` and the CRECI of its profile is the one of its item there. Until release 5 exists that is the proof, with the steps of S 50: our team looks at the public page of the council and does not open the card. **[Q5]**
    - it is not **blocked** (criterion 33).
@@ -524,7 +524,7 @@ Beside the rules above, which are criteria too:
 | **T1** | Tables of `catalogue`, and `access_epoch` | `catalogue/migrations/**`, the migration of `auth`, `backend/app/src/grants.sql`, `docs/ops/{erase-account,restore-keep,suspend-account}.sql`, and the tests of the whole database | 0 |
 | **A1** | Participation, limits, counts, blocks, and the routes of the desk and of finding | `catalogue/src/application/usecases/{participation,desk,finding,counting}/**`, `catalogue/src/infra/database/{postgres_participant,postgres_counting,postgres_block}_repository.rs`, `catalogue/src/infra/http/{participation,desk,finding}/**` | 0, T1 |
 | **A2** | Requests, openings, routine that ends releases | `catalogue/src/enterprise/**`, `catalogue/src/application/usecases/{request,routine}/**`, `catalogue/src/infra/database/postgres_request_repository.rs`, `catalogue/src/infra/http/{request,notices}/**` | 0, T1 |
-| **C** | Who takes part, search by CRECI, numbers of the account, the real `catalogue_enabled` | `auth/src/infra/database/postgres_catalogue_broker_repository.rs`, `auth/src/application/usecases/catalogue_broker/**`, `auth/src/{context,lib}.rs`, `auth/src/infra/http/session/mod.rs` | 0, T1 |
+| **C** | Who takes part, with the join of `postgres_public_broker_repository.rs`, search by CRECI, numbers of the account, the real `catalogue_enabled` | `auth/src/infra/database/postgres_catalogue_broker_repository.rs`, `auth/src/application/usecases/catalogue_broker/**`, `auth/src/{context,lib}.rs`, `auth/src/infra/http/session/mod.rs` | 0, T1 |
 | **S** | The copy with where it appears (criteria 6, 11 and 17) | `properties/src/infra/database/{postgres_site_listing_repository.rs,postgres_site_listing_repository/tests.rs,site_listing_copy.rs}`, `properties/src/application/usecases/site_listing/save.rs` | the site |
 | **T2** | Tables of the offer, and closing it with the copy | the migration of `properties`, `properties/src/{lib,context}.rs`, the empty files of B1 and B2, `site_listing_copy.rs::erase`, `properties/src/infra/database/{departed_reads,departure_columns}.rs`, and the files of T1 again. The person of T1 | T1, S |
 | **B1** | The side of the captor | `properties/src/application/usecases/catalogue_desk/**`, `properties/src/application/repositories/traits/catalogue_desk_repository.rs`, `properties/src/infra/database/{postgres_catalogue_desk_repository,catalogue_epoch}.rs`, and one call of `catalogue_epoch::raise` in each place that writes an owner, an authorization or the address | T2 |
