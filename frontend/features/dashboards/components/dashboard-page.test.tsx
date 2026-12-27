@@ -1013,6 +1013,18 @@ describe("several panels", () => {
     expect(saved.at(-1)).toEqual({ method: "PUT", id: "b", body: { version: 6, name: "Meus clientes", cards: [sales] } });
   });
 
+  it("does not undo the name that was given in another place, when the person changed only what opens first", async () => {
+    panels = two();
+    const client = open("?painel=b");
+    await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+    panels = [panels[0], { ...panels[1], version: 6, name: "Do outro aparelho" }];
+    await act(() => client.refetchQueries({ queryKey: ["dashboards", "panels"] }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Abrir este painel primeiro" }));
+    await press("Salvar");
+    await waitForPanel("Do outro aparelho");
+    expect(saved).toEqual([]);
+  });
+
   it("asks for a name before it sends", async () => {
     panels = two();
     open();

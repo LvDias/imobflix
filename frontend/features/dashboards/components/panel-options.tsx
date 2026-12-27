@@ -65,7 +65,7 @@ export function PanelOptions({ onSaved, onRemoved, onLand, ...props }: Props & {
 function OptionsForm({ panels, panel, isFirst, titleRef, onReload, onSaved, onRemoved }: Props & { titleRef: React.RefObject<HTMLHeadingElement | null> }) {
   // The one of when the sheet opened, whatever the address says after.
   const [start] = useState({ panel, isFirst, isAlone: panels.length === 1 });
-  // Read again meanwhile, it is the newer one that takes the name: nothing else of it is changed here.
+  // Read again meanwhile, it is the newer one that takes the name, and only a name that the person changed.
   const base = panels.find(({ id }) => id === start.panel.id) ?? start.panel;
   const [name, setName] = useState(start.panel.name);
   const [opensFirst, setOpensFirst] = useState(false);
@@ -88,7 +88,8 @@ function OptionsForm({ panels, panel, isFirst, titleRef, onReload, onSaved, onRe
     if (!clean) return nameRef.current?.focus();
     removing.reset();
     let saved = base;
-    if (clean !== base.name || sending.current.lost.length > 0) {
+    const isRenamed = clean !== oneLine(start.panel.name) && clean !== base.name;
+    if (isRenamed || sending.current.lost.length > 0) {
       try {
         saved = await saving.mutateAsync({ base, name: clean, cards: base.cards, sending: sending.current });
       } catch (error) {
