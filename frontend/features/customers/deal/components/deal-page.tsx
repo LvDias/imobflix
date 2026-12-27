@@ -24,6 +24,7 @@ import { useStages, type Stage } from "@/features/customers/shared/api/use-stage
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { cutPlace } from "@/features/customers/shared/components/visit-text";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
@@ -236,7 +237,7 @@ function OpenDeal({
       source={source}
       fixed={{ contact: main && { id: main.contact_id, name: main.name }, deal: { id, property_title } }}
       visitAt={{
-        action: property_title ?? undefined,
+        action: cutPlace(property_title ?? ""),
         visit: linked && !linked.is_removed ? { property_id: linked.id, property_code: linked.code } : {},
       }}
       PropertySearch={property?.Search}
