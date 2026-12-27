@@ -42,7 +42,14 @@ option_dto!(
         Exceeded
     }
 );
-option_dto!(CommissionIssueDto, CommissionIssue { Received, Transfer });
+option_dto!(
+    CommissionIssueDto,
+    CommissionIssue {
+        Received,
+        PassedOn,
+        Transfer
+    }
+);
 option_dto!(
     CommissionStatusDto,
     CommissionStatus {
