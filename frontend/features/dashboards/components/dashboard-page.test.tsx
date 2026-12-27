@@ -1069,6 +1069,30 @@ describe("several panels", () => {
     expect(nameField()).toHaveAccessibleDescription("Este painel tem um cartão de uma versão mais nova. Para mudar o nome, tire esse cartão em Editar painel.");
   });
 
+  it("opens, and says that the choice was not kept, in a browser that keeps nothing", async () => {
+    const said = vi.spyOn(toast, "warning");
+    // Only what this page keeps: the session has its own key.
+    const blocked = (key: string) => {
+      if (key.startsWith("dashboards:")) throw new DOMException("Blocked", "SecurityError");
+    };
+    const reading = vi.spyOn(Storage.prototype, "getItem").mockImplementation((key) => {
+      blocked(key);
+      return null;
+    });
+    const writing = vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
+    try {
+      panels = two();
+      open("?painel=b");
+      await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+      await userEvent.click(screen.getByRole("checkbox", { name: "Abrir este painel primeiro" }));
+      await press("Salvar");
+      await waitForPanel("Clientes");
+      expect(said).toHaveBeenCalledWith("Este navegador não guardou qual painel abre primeiro.");
+    } finally {
+      for (const spy of [reading, writing, said]) spy.mockRestore();
+    }
+  });
+
   it("asks for a name before it sends", async () => {
     panels = two();
     open();

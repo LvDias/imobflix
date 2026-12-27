@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { LayoutDashboard, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
@@ -132,8 +133,8 @@ export function DashboardPage() {
                   onReload={reload}
                   onSaved={({ id }, opensFirst) => {
                     if (opensFirst && user) {
-                      rememberFirst(user, id);
-                      setChosenFirst(id);
+                      if (rememberFirst(user, id)) setChosenFirst(id);
+                      else toast.warning("Este navegador não guardou qual painel abre primeiro.");
                     }
                     void setAddress(id);
                   }}

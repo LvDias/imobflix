@@ -25,5 +25,20 @@ type Person = { id: string; workspace?: { id: string } | null };
 const firstKey = ({ id, workspace }: Person) => `dashboards:first:${workspace?.id}:${id}`;
 
 // shortcut: only in this browser, until the server has a field for it, which takes a migration.
-export const firstOf = (person: Person) => localStorage.getItem(firstKey(person));
-export const rememberFirst = (person: Person, id: string) => localStorage.setItem(firstKey(person), id);
+export function firstOf(person: Person) {
+  try {
+    return localStorage.getItem(firstKey(person));
+  } catch {
+    return null;
+  }
+}
+
+/** False when the browser keeps nothing: blocked by the person, or full. */
+export function rememberFirst(person: Person, id: string) {
+  try {
+    localStorage.setItem(firstKey(person), id);
+    return true;
+  } catch {
+    return false;
+  }
+}
