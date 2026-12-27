@@ -53,7 +53,7 @@ Three buttons, by the state: "Aprovar" (main) and "Recusar" for a waiting reques
 **Recusar** and **Suspender,** a `FormSheet`:
 
 - "Motivo", radios with the texts of the spec, complete, as the broker will read them.
-- "Outro motivo" opens "Explique para o corretor", 10 to 300 characters. Help: "O corretor vai ler exatamente este texto. Não escreva dados de outras pessoas."
+- "Outro motivo" opens "Explique para o corretor", 10 to 300 characters. Help: "O corretor vai ler exatamente este texto. Não escreva dados de outras pessoas." The browser does not keep it to suggest later.
 - "Recusar pedido", with "Se o motivo não for a foto da carteira, o que depende da conferência, como o site, também sai do ar." †, or "Suspender conferência" with "O que depende dela, como o site, sai do ar agora. O corretor continua usando o sistema."
 - Both show, before sending: "{nome} recebe um e-mail e lê o motivo no perfil."
 

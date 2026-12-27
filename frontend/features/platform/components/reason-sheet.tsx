@@ -102,7 +102,7 @@ function ReasonForm({ kind, check, ...answers }: Props) {
           help="O corretor vai ler exatamente este texto. Não escreva dados de outras pessoas."
           error={formState.errors.message?.message}
         >
-          {(field) => <Textarea {...field} {...register("message")} />}
+          {(field) => <Textarea {...field} {...register("message")} autoComplete="off" />}
         </FormField>
       )}
       <p className="text-sm">{check.full_name} recebe um e-mail e lê o motivo no perfil.</p>

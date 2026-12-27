@@ -380,6 +380,7 @@ describe("refusing and suspending", () => {
     ]);
     await userEvent.click(form.getByRole("radio", { name: "Outro motivo" }));
     const text = form.getByLabelText("Explique para o corretor");
+    expect(text).toHaveAttribute("autocomplete", "off");
     await userEvent.type(text, "Curto");
     await userEvent.click(form.getByRole("button", { name: "Suspender conferência" }));
     expect(await form.findByText("Escreva de 10 a 300 caracteres.")).toBeVisible();
