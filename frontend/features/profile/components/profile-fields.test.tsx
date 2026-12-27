@@ -149,6 +149,11 @@ describe("lists", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Site" }), "semponto");
     await userEvent.click(more);
     expect(more).toHaveAccessibleDescription("semponto");
+    await userEvent.click(more);
+    await userEvent.click(screen.getByRole("button", { name: "Adicionar rede social" }));
+    await userEvent.type(screen.getByLabelText("Endereço do perfil"), "anaexemplo");
+    await userEvent.click(more);
+    expect(more).toHaveAccessibleDescription("semponto · anaexemplo");
     await save();
     expect(await screen.findByRole("textbox", { name: "Site" })).toBeInvalid();
     expect(more).toHaveAttribute("aria-expanded", "true");

@@ -27,7 +27,7 @@ type ContactValues = z.input<typeof contactSchema>;
 
 function moreSummary({ phones, social_links, website }: ContactValues) {
   const numbers = phones.map(({ number }) => number.trim()).filter(Boolean);
-  const networks = social_links.map(({ network }) => network.trim()).filter(Boolean);
+  const networks = social_links.map(({ address, network }) => network.trim() || address.trim()).filter(Boolean);
   return [...numbers, website.trim(), ...networks].filter(Boolean).join(" · ") || nothingYet;
 }
 
