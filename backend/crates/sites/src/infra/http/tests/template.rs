@@ -77,6 +77,8 @@ async fn the_site_has_a_copy_that_no_change_of_the_template_reaches() {
     assert_eq!(listed["ready"].as_array().unwrap().len(), 4);
     assert_eq!(mine(&scene).await, first);
 
+    // Seeing the site is in the audit too.
+    scene.sites.take_events();
     let copied = used(&scene, 1, &template).await;
     let shown = scene.read(SITE).await.data();
     assert_eq!(copied["look"], template["look"]);
@@ -431,9 +433,9 @@ async fn an_arrangement_is_seen_before_it_is_saved_and_the_preview_saves_nothing
         assert_eq!(refused.error().0, 422);
     }
 
-    // A photo of who knows whom is only missing.
+    // A photo of who knows whom is missing, as one that left: the photo of the broker takes its place.
     let mut stranger = draft();
     stranger["look"]["opening"]["picture"] = picture(Uuid::new_v4());
     let seen = scene.as_ana("POST", "/site/preview", stranger).await.data();
-    assert_eq!(whose(&seen["look"]["opening"]["picture"]), "none");
+    assert_eq!(whose(&seen["look"]["opening"]["picture"]), "portrait");
 }
