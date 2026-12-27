@@ -272,6 +272,8 @@ async fn a_balance_is_typed_changed_and_removed_with_its_version(pool: PgPool) {
         (2_000, Some(2), Err(409)),
         (-2_000, Some(1), Ok(2)),
         (3_000, Some(1), Err(409)),
+        (-2_000, Some(1), Err(409)),
+        (-2_000, None, Ok(2)),
     ] {
         let body = json!({ "amount": amount, "version": version });
         let (status, answer) = scene.send(&scene.ana, "PUT", &uri, body).await;
@@ -459,6 +461,31 @@ async fn only_what_touches_the_money_of_the_account_counts_as_changed_behind_it(
     let batch = EntryBatch::new(&scene.ana).update(before, after);
     entries.save(&batch).await.unwrap();
     assert_eq!(scene.accounts().await[0]["changed_before"], 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn typing_the_same_balance_again_with_its_version_puts_the_notice_out(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let account = scene.company.account;
+    scene.type_balance(account, 0, 1_000).await;
+    scene
+        .settled(EntryGroup::Expense, 0, 300, Some(account))
+        .await;
+    let audited = "SELECT count(*) FROM kernel.outbox";
+    let before = scene.count(audited).await;
+    scene.type_balance(account, 0, 1_000).await;
+    assert_eq!(scene.accounts().await[0]["changed_before"], 1);
+    assert_eq!(scene.count(audited).await, before);
+
+    let uri = scene.balance_of(account, 0);
+    let body = json!({ "amount": 1_000, "version": 1 });
+    assert_eq!(scene.done("PUT", &uri, body).await["version"], 2);
+    let found = scene.accounts().await;
+    assert_eq!(
+        (&found[0]["current"], &found[0]["changed_before"]),
+        (&json!(1_000), &json!(0))
+    );
+    assert_eq!(scene.count(audited).await, before + 1);
 }
 
 #[sqlx::test(migrations = false)]

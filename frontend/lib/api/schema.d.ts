@@ -23753,7 +23753,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Typed. amount is in cents and may be negative; version is the one on the screen, null when the day has no typed balance */
+            /** @description Typed. amount is in cents and may be negative; version is the one on the screen, null when the day has no typed balance. The same amount with the current version counts as typed now; without a version it writes nothing */
             200: {
                 headers: {
                     [name: string]: unknown;

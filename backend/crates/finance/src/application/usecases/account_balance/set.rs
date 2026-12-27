@@ -3,7 +3,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::{AccountBalanceDesk, active_account, balance_fields, ensure_not_after};
-use crate::application::audit::{self, FinanceEntity};
+use crate::application::audit::{self, AuditField, FinanceEntity};
 use crate::enterprise::entities::{AccountBalance, AccountBalanceData};
 
 pub struct SetAccountBalanceRequest {
@@ -54,14 +54,18 @@ impl SetAccountBalanceUseCase {
                 let event = audit::created(actor, entity, new.id(), balance_fields(&new))?;
                 self.desk.balances.create(&new, &event).await?;
             }
-            (Some(current), version)
-                if current.data() == &data
-                    && version.is_none_or(|version| version == current.version()) => {}
+            (Some(current), None) if current.data() == &data => {}
+            // The same amount too: the person looked at the bank again, and what was behind the balance is in it now.
             (Some(current), Some(version)) if version == current.version() => {
                 let id = current.id();
                 let changed =
                     AccountBalance::restore(id, workspace_id, book_id, data, version + 1, false);
-                let (before, after) = (balance_fields(&current), balance_fields(&changed));
+                let fields = |balance: &AccountBalance| {
+                    let mut fields = balance_fields(balance);
+                    fields.push(AuditField::shown("version", balance.version()));
+                    fields
+                };
+                let (before, after) = (fields(&current), fields(&changed));
                 let event = audit::updated(actor, entity, id, before, after)?;
                 self.desk
                     .balances

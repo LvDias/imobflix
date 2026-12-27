@@ -159,7 +159,7 @@ async fn list_account_balances(
     params(("book_id" = Uuid, Path), ("id" = Uuid, Path, description = "The account"), ("date" = String, Path, format = Date)),
     request_body = SetAccountBalanceBody,
     responses(
-        (status = 200, description = "Typed. amount is in cents and may be negative; version is the one on the screen, null when the day has no typed balance", body = AccountBalanceResponse),
+        (status = 200, description = "Typed. amount is in cents and may be negative; version is the one on the screen, null when the day has no typed balance. The same amount with the current version counts as typed now; without a version it writes nothing", body = AccountBalanceResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not an active account of a book this person can open", body = ErrorBody),
