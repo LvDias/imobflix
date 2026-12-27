@@ -68,7 +68,8 @@ impl<'a> Broker<'a> {
         let profile = self.profile().await;
         let body = json!({
             "identification_version": profile["steps"][0]["version"],
-            "creci_version": profile["steps"][1]["version"]
+            "creci_version": profile["steps"][1]["version"],
+            "consent_version": 1
         });
         let uri = "/api/profile/creci-check-requests";
         send(self.router, "POST", uri, &self.session, body).await;

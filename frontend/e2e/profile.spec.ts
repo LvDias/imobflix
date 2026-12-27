@@ -642,7 +642,7 @@ test.describe("the check of the CRECI", () => {
       await expect(page.getByText("Conferência pedida em 26/12/2026")).toBeVisible();
       await expect(page.getByText("Pedido enviado.")).toBeVisible();
       await expect(heading(page)).toBeFocused();
-      expect(bodies).toEqual([{ identification_version: 1, creci_version: 2 }]);
+      expect(bodies).toEqual([{ identification_version: 1, creci_version: 2, consent_version: 1 }]);
 
       const number = page.getByRole("textbox", { name: "Número do CRECI" });
       await number.fill("E-999");

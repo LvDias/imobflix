@@ -44,8 +44,10 @@ pub struct CaseFacts {
     /// Somebody else is checked, or was ever suspended, with the same number in the same state.
     pub same_number: bool,
     pub was_ever_approved: bool,
-    /// This person, in this login or in another one with the same document.
+    /// In this login.
     pub was_refused_or_suspended: bool,
+    /// Another login with the same document, which may be of somebody else. Not for a photo that could not be read.
+    pub same_document_refused: bool,
     /// When who asks opened the card of this person, the last time that the photo reached them.
     pub card_shown_at: Option<OffsetDateTime>,
 }

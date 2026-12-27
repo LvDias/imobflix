@@ -36,6 +36,7 @@ export const ana: CreciCase = {
   next_check_on: "2027-06-25",
   same_number: false,
   was_refused_or_suspended: false,
+  same_document_refused: false,
   can_be_suspended: false,
   is_card_opened: false,
   asked_at: "2026-12-26T17:05:00Z",

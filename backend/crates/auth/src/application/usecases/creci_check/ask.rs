@@ -8,7 +8,7 @@ use crate::application::repositories::traits::creci_check_repository::{
 };
 use crate::application::usecases::creci_check::get::CreciCheckView;
 use crate::enterprise::entities::Profile;
-use crate::enterprise::entities::creci_check::{CreciCheck, CreciCheckEvent};
+use crate::enterprise::entities::creci_check::{CONSENT_VERSION, CreciCheck, CreciCheckEvent};
 use crate::enterprise::value_objects::{ProfileStep, RateLimit};
 
 pub struct AskCreciCheckRequest<'a> {
@@ -16,6 +16,8 @@ pub struct AskCreciCheckRequest<'a> {
     pub profile: &'a Profile,
     /// What the screen shows: with another version, what would be compared is not what the person saw.
     pub from: AskedFrom,
+    /// Of the text that the person read: a page open since before a deploy may show an old one.
+    pub consent_version: i32,
 }
 
 pub struct AskCreciCheckUseCase {
@@ -34,6 +36,12 @@ impl AskCreciCheckUseCase {
     ) -> Result<CreciCheckView, UseCaseError> {
         if actor.channel() != Channel::Web {
             return Err(UseCaseError::Forbidden);
+        }
+        if request.consent_version != CONSENT_VERSION {
+            return Err(UseCaseError::Refused(
+                "O texto deste pedido mudou. Atualize a página e leia de novo antes de pedir."
+                    .into(),
+            ));
         }
         let user_id = actor.user_id();
         let profile = request.profile;
@@ -105,11 +113,13 @@ mod tests {
             requests_per_user: RateLimit::daily("creci_check_requests_per_user", 1),
         };
         // More than the limit: none of them reaches our team.
-        for (channel, creci, status) in [
-            (Channel::Assistant, 0, 403),
-            (Channel::Web, 1, 409),
-            (Channel::Web, 0, 422),
-            (Channel::Web, 0, 422),
+        for (channel, consent_version, creci, status) in [
+            (Channel::Assistant, 1, 0, 403),
+            (Channel::Web, 0, 0, 409),
+            (Channel::Web, 2, 0, 409),
+            (Channel::Web, 1, 1, 409),
+            (Channel::Web, 1, 0, 422),
+            (Channel::Web, 1, 0, 422),
         ] {
             let actor = Actor::new(signed_in.user_id, Uuid::now_v7(), vec![], channel);
             let from = AskedFrom {
@@ -119,6 +129,7 @@ mod tests {
             let request = AskCreciCheckRequest {
                 profile: &profile,
                 from,
+                consent_version,
             };
             let refused = use_case.handle(&actor, &signed_in, request).await;
             assert_eq!(refused.err().unwrap().status().as_u16(), status);

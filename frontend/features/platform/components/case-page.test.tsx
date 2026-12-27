@@ -100,6 +100,16 @@ describe("what is shown", () => {
     expect(screen.queryByRole("link", { name: /Abrir a consulta/ })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["was_refused_or_suspended", "Já recusamos ou suspendemos esta pessoa antes. Veja o histórico."],
+    ["same_document_refused", "Outro login com este CPF ou CNPJ já foi recusado ou suspenso. Pode ser de outra pessoa."],
+  ] as const)("says what %s means, and nothing else", async (sign, text) => {
+    check[sign] = true;
+    open();
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(screen.queryAllByText(/^(Já recusamos|Outro login)/)).toHaveLength(1);
+  });
+
   it("does not let anybody decide on their own", async () => {
     check.is_own = true;
     open();

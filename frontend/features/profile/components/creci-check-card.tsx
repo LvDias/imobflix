@@ -62,6 +62,9 @@ function lateAskFailure(error: Error) {
     : `O pedido de conferência do CRECI não foi enviado. ${askFailure(error)} Para tentar de novo, abra Perfil, etapa CRECI.`;
 }
 
+// Of the text of the question, below. The same as CONSENT_VERSION, in creci_check.rs of the server: another text changes both.
+const consentVersion = 1;
+
 export function CreciCheckCard({
   profile,
   check,
@@ -106,7 +109,7 @@ export function CreciCheckCard({
     setFailure(undefined);
     setRefused(undefined);
     try {
-      await request.mutateAsync(versions);
+      await request.mutateAsync({ ...versions, consent_version: consentVersion });
       toast.dismiss(lateId);
       toast.success("Pedido enviado.");
     } catch (error) {
@@ -163,7 +166,7 @@ export function CreciCheckCard({
             </Button>
           }
           title="Pedir a conferência do CRECI?"
-          // Another text is another CONSENT_VERSION, in creci_check.rs of the server.
+          // Another text is another `consentVersion`.
           description="Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar nome, número, estado, tipo e situação com a consulta do conselho. Ela também vê a foto do seu perfil e parte do seu CPF ou CNPJ. Cada abertura da foto da carteira fica registrada, e você vê a data aqui."
           confirmLabel="Pedir conferência"
           destructive={false}
