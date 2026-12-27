@@ -268,7 +268,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 33. **Warning and block.**
     - At 80% of **any** number, of the day or of the 30 days, the API writes one line in the log, once for each account, number and day, with the id of the account, the name of the number and the total. So who stays every day just under the number of the day is seen by the one of the 30 days. A query of `docs/ops/` lists the accounts by the total of the 30 days.
     - **Who copies is blocked in the catalogue alone:** `catalogue.blocks`, written only by a script of `docs/ops/`. The API may only read it. A blocked account does not take part (criterion 1): it looks at nothing, its offers are out and its released addresses end. It does not depend on the list, does not touch the site nor the check of the CRECI, and ends only by the script. The person reads "O catálogo está fechado para você. Fale com o suporte." †
-34. **Holding one offer:** `held_at` in the offer, written only by a script of `docs/ops/`, as the suspension of an account: the API has no permission to change it. The captor reads "Fora: em análise pelo Imobflix." and the way to the support. **While it is held the captor does not take it out,** by any way: offered again, it would be another offer without the hold. The answer is "Este imóvel está em análise pelo Imobflix e não pode sair do catálogo agora." † Removing the property is always possible, and restoring it finds the offer still held, with the texts to check again. **Holding and letting go each update, at once, the list of offers held kept outside the database** (criterion 42), with the id, the day and the last step. Applying it after a restore repeats the last step: it also lets go the one let go after the copy.
+34. **Holding one offer:** `held_at` in the offer, written only by a script of `docs/ops/`, as the suspension of an account: the API has no permission to change it. The captor reads "Fora: em análise pelo Imobflix." and the way to the support. **While it is held the captor does not take it out,** by any way: offered again, it would be another offer without the hold. The answer is "Este imóvel está em análise pelo Imobflix e não pode sair do catálogo agora." † Removing the property is always possible, and restoring it finds the offer still held, with the texts to check again; while removed, it takes none of the 200 places. **The same property registered again is not offered either,** with the same answer: one with the same registry number (`registry_number_hash`), or with the same postal code and address, as the warning of repeated properties compares them, as one of this account that is held, removed or not. Who changes the address, or leaves out the postal code, still gets by it: the answer of our team is then the block of the account. **Holding and letting go each update, at once, the list of offers held kept outside the database** (criterion 42), with the id, the day and the last step. Applying it after a restore repeats the last step: it also lets go the one let go after the copy.
 
 ## 8. Server
 
@@ -278,7 +278,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 
 | Port of `catalogue` | Implemented over | Answers |
 |---|---|---|
-| `BrokerDirectory` | `auth` | for a list of accounts: who takes part, professional name, CRECI, cities; one account by CRECI; what an account still lacks; and the `access_epoch` of each |
+| `BrokerDirectory` | `auth` | for a list of accounts: who takes part, professional name, CRECI, cities; what an account still lacks; and the `access_epoch` of each |
 | `OfferReader` | `properties` | page, options of the filters, one offer, photo, whose offer it is. Everything after the gate, for one reader |
 | `OfferDesk` | `properties` | for the captor: texts and photos of the copy, offer, audience, why something is out, closing |
 | `ReleasedAddress` | `properties` | the columns of criterion 25, for one offer and one reader, after the gate |
@@ -450,7 +450,8 @@ catalogue.blocks                            only read by the API
 | the gate of `OfferReader` | `properties.properties`, `properties.authorizations`, files of the authorization, photos | reads status, purpose, price, dates and whether there is a file, **only to decide.** Nothing of it is in an answer | at each reading |
 | `ReleasedAddress` | `properties.properties` | reads the columns of criterion 25 and nothing else | with a release in force, after the gate |
 | `BrokerDirectory` | `auth.broker_profiles`, `members` and `workspaces` | reads what criterion 8 shows, and whether the account takes part | at each request |
-| `BrokerDirectory`, search by CRECI | the same | reads the professional name of one account | criterion 13 |
+| the search by CRECI, only among who the entrance let in: neither blocked nor without the rules | none: over the answers of `BrokerDirectory` | reads the professional name of one account | criterion 13 |
+| the copy of the own data (`own_catalogue`) | `catalogue.participants`, `readings`, `address_requests`, `address_openings` | reads what the person did, by its own memberships, with the columns of criterion 28 for its side; the captor only as `BrokerDirectory` answers | criterion 39 |
 | the entrance of `catalogue`, over the answers of `BrokerDirectory` | `catalogue.blocks` | reads whether the captor, the reader or the account searched by CRECI is blocked, **only to decide.** Nothing of it is in an answer to another account | at each reading |
 | the audience, by the captor | `properties.catalogue_audiences` | writes a line of the captor with the id of the reader | criterion 13 |
 | asking for an address | `properties.catalogue_accesses` | writes a line of the captor with the id of the reader, and reads its number | criteria 26 and 29 |
@@ -547,19 +548,22 @@ Beside the rules above, which are criteria too:
 
 | What | Part |
 |---|---|
-| Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction, and whether a barred CRECI takes part (it does not) | C, with the check of the CRECI of release 5. **Pending:** `postgres_catalogue_broker_repository.rs` has `raise_access_epoch`, which nobody calls yet, and says in `find` where who is barred is told apart |
-| The consumer of `property.offer_closed` runs also with `CATALOGUE_ENABLED` off: a property is removed and erased all the same, and an event left there holds the erasure of its account | F |
+| **Condition of the switch.** Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction; a barred CRECI does not take part, and reads the missing item `creci_check` | C, with the check of the CRECI of release 5. **Pending:** until it is joined, a CRECI barred by our team still takes part, and nobody calls `raise_access_epoch` of `postgres_catalogue_broker_repository.rs`, whose `find` says where who is barred is told apart |
+| The consumer of the two events runs also with `CATALOGUE_ENABLED` off: a property is removed and erased all the same, and an event left there holds the erasure of its account | F, done in `dispatcher.rs` |
 | `BrokerDirectory::member_of` and `member_names`, over `auth.members`: the member that is not deleted, of this person in this account; and the names of all of them, also of who left, for `answered_by` | C |
 | `OfferDesk::properties_of_codes`, the property and the title of a request received, also after the offer was taken out; and `to_confirm`, how many offers wait after a plain restore | B1 |
-| The missing item `creci_check`, of a CRECI that our team suspended or refused | C, with the check of the CRECI. **Pending:** the same `find` says where |
 | Ending every live request after the restore that keeps the data of now | T2, done in `restore-keep.sql` |
 | Going back to a version from before the catalogue and then forward again: the tables are new and empty, so the lists of blocked accounts and of offers held, kept outside the database, are applied again before the site opens | G |
-| **B2 is not turned on without B1:** only B1 raises the number of a reader when the authorization, an owner, the address or "Quem vê" changes. Without it, an address released before goes on opening after them | F |
-| `WAITING` in `backend/app/src/tests.rs`: it leaves with the consumers of the two events. **B1 is not turned on before that:** an event that nobody consumes stays in the queue, and holds the erasure of the account | F |
+| **B2 is not turned on without B1:** only B1 raises the number of a reader when the authorization, an owner, the address or "Quem vê" changes. Without it, an address released before goes on opening after them | Done: F has both |
 | The two tests that say that every route is 404 prove little. Each part takes its routes out of them and puts in their place the accounts A to E of section 9 | A1, A2 |
 
 - "Conferir textos e fotos" is in `features/my-site`, and a feature never imports another. E1 moves that form to `components/shared/listing-copy/`, and both screens use it.
-- Everything goes in turned off, and the API refuses `CATALOGUE_ENABLED=true` outside `APP_ENV=development` until F and G are in.
+- Everything goes in turned off, and the API refuses `CATALOGUE_ENABLED=true` outside `APP_ENV=development` until everything below is done:
+    - part G, and part F with every test run;
+    - a CRECI barred by our team does not take part, and barring it raises `access_epoch`;
+    - the texts of "For the legal review" read, and the † texts read by the owner;
+    - `CATALOGUE_WORKSPACES` with a company written with its J: `GO-12345-J`.
+- **When the API starts,** one round of the routine of criterion 29 runs before any answer. If it fails, or takes more than 30 seconds, the API starts with the catalogue off, says so in the log, and only another start turns it on: the rest of the CRM does not wait for it.
 
 **Documents to update with the code:** `multi-tenancy.md` (criterion 44), `docs/ops/backup.md` (the step of criterion 42), `properties.md` (P 68 to 71 cite this file), `broker-site.md` (S 20: "Onde aparece"), ADR 0004 (the offer in the order of the locks), `decisions.md`, `properties-frontend.md`, `screens/my-site.md`, `screens/properties.md`.
 

@@ -223,17 +223,6 @@ impl AuthContext {
         Ok(catalogue_broker::taking_part(listed, &found))
     }
 
-    /// The same work and the same answer for one that does not exist, does not take part, or is of two of them.
-    pub async fn catalogue_broker_by_creci(
-        &self,
-        listed: &[ListedBroker],
-        state: &str,
-        number: &str,
-    ) -> Result<Option<CatalogueBroker>, UseCaseError> {
-        let brokers = self.catalogue_brokers(listed).await?;
-        Ok(catalogue_broker::by_creci(brokers, state, number))
-    }
-
     /// `None` for an account that no change of the profile brings in: an agency, suspended, closed or without its owner.
     pub async fn missing_for_the_catalogue(
         &self,

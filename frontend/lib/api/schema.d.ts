@@ -15514,7 +15514,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first. refused, with the message to show: 200 offers already */
+            /** @description conflict: someone else saved it first. refused, with the message to show: 200 offers already, or our team holds the offer */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15523,7 +15523,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field; on readers, a CRECI that is not of one broker of the catalogue; on is_checked, confirms_partners and accepts_findings, what the person did not confirm */
+            /** @description Invalid field; on readers, a CRECI that is not of one broker of the catalogue, or more than 20 new ones; on is_checked, confirms_partners and accepts_findings, what the person did not confirm */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -15592,7 +15592,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Someone else saved it first */
+            /** @description conflict: someone else saved it first. refused, with the message to show: our team holds the offer */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15672,7 +15672,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without readers, or a CRECI that is not of one broker of the catalogue */
+            /** @description Without readers, a CRECI that is not of one broker of the catalogue, or more than 20 new ones */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -15984,7 +15984,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: it is reserved, it is the own one, there is one already, 5 wait for the same captor, or 7 days did not pass since a refusal */
+            /** @description conflict: this action_id came before with another reason. refused, with the message to show: it is reserved, it is the own one, there is one already, 5 wait for the same captor, or 7 days did not pass since a refusal */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16560,7 +16560,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description It ended or changed meanwhile */
+            /** @description conflict: it ended or changed meanwhile. refused, with the message to show: the asker does not take part now */
             409: {
                 headers: {
                     [name: string]: unknown;

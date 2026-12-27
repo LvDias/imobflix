@@ -710,6 +710,12 @@ async fn the_offer_asks_for_the_mark_about_the_authorization_and_stops_at_200(po
     // The site counts its own 200, and has only this one.
     scene.save(other, true, None).await;
     assert_eq!(scene.places(other).await, (true, false));
+    // One held and removed leaves its place, since nobody can take it out.
+    let removed = "UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = id \
+         WHERE workspace_id = $1 AND code_number = 1001";
+    scene.run(removed, scene.account()).await;
+    scene.save(other, true, everyone()).await;
+    assert_eq!(scene.places(other).await, (true, true));
 }
 
 #[sqlx::test(migrations = false)]
@@ -950,4 +956,38 @@ async fn no_way_out_of_the_catalogue_ends_the_hold_of_our_team(pool: PgPool) {
     scene.run(let_go, id).await;
     let out = scene.desk.take_out.handle(&scene.ana, id, row.version);
     assert_eq!(out.await.unwrap().row.offer, None);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_held_property_registered_again_is_not_offered(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (id, _, _) = scene.offered().await;
+    let (again, _) = scene.property().await;
+    let address = json!({ "zip_code": "74210010" });
+    scene.change(id, address.clone()).await;
+    scene.change(again, address).await;
+    let hold = "UPDATE properties.catalogue_offers SET held_at = now() WHERE property_id = $1";
+    scene.run(hold, id).await;
+    let is_refused = async || {
+        let request = scene.request(again, false, everyone()).await;
+        let saved = scene.desk.save.handle(&scene.ana, request).await;
+        matches!(saved.err(), Some(UseCaseError::Refused(message)) if message == HELD)
+    };
+    assert!(is_refused().await);
+    let uri = format!("/properties/{id}?version={}", scene.version(id).await);
+    scene.send("DELETE", &uri, Value::Null).await;
+    assert!(is_refused().await);
+
+    // At another address, by the registry number.
+    let elsewhere = json!({ "zip_code": "74210010", "number": "1483" });
+    scene.change(again, elsewhere).await;
+    let same_number = "UPDATE properties.properties SET registry_number = 'x', registry_number_hash = sha256('x') \
+         WHERE workspace_id = $1";
+    scene.run(same_number, scene.account()).await;
+    assert!(is_refused().await);
+    let another_number =
+        "UPDATE properties.properties SET registry_number_hash = sha256('y') WHERE id = $1";
+    scene.run(another_number, again).await;
+    assert!(!is_refused().await);
+    assert_eq!(scene.places(again).await, (false, true));
 }

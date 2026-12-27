@@ -974,19 +974,21 @@ BEGIN
             IF to_regclass('properties.catalogue_offers') IS NOT NULL THEN
                 DELETE FROM properties.catalogue_offers;
             END IF;
+            -- Also of a property removed: only an offer held by our team keeps its copy there, and the hold goes with it.
             CALL pg_temp.replace_rows('properties.site_listings', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id
-                AND p.deleted_at IS NULL AND p.anonymized_at IS NULL)');
+                AND p.anonymized_at IS NULL)');
             CALL pg_temp.replace_rows('properties.site_listing_photos', 'EXISTS (SELECT 1 FROM properties.site_listings l WHERE l.property_id = w.property_id)
                 AND EXISTS (SELECT 1 FROM properties.photos f WHERE f.id = w.photo_id)');
             UPDATE properties.site_listings l
                SET (code_number, category, sale_price_cents, accepts_financing, accepts_exchange, rent_cents, guarantees,
                     available_from, condominium_fee_cents, property_tax_cents, property_tax_period, private_area, total_area,
                     bedrooms, suites, bathrooms, parking_spaces, rooms, floors, built_in, furnished, private_bathroom,
-                    state, city, district, is_checked, version, changed_at)
+                    state, city, district, is_chosen, highlight_position, is_checked, version, changed_at)
                  = (p.code_number, p.category, p.sale_price_cents, p.accepts_financing, p.accepts_exchange, p.rent_cents, p.guarantees,
                     p.available_from, p.condominium_fee_cents, p.property_tax_cents, p.property_tax_period, p.private_area, p.total_area,
                     p.bedrooms, p.suites, p.bathrooms, p.parking_spaces, p.rooms, p.floors, p.built_in, p.furnished, p.private_bathroom,
-                    p.state, p.city, p.district, l.is_checked AND (l.city, l.district) = (p.city, p.district), l.version + 1, now())
+                    p.state, p.city, p.district, l.is_chosen AND p.deleted_at IS NULL, CASE WHEN p.deleted_at IS NULL THEN l.highlight_position END,
+                    l.is_checked AND p.deleted_at IS NULL AND (l.city, l.district) = (p.city, p.district), l.version + 1, now())
               FROM properties.properties p WHERE p.id = l.property_id;
             -- The offers of the catalogue as they are now: one taken out does not show again, nor to who left its audience.
             CALL pg_temp.replace_rows('properties.catalogue_offers', 'EXISTS (SELECT 1 FROM properties.site_listings l WHERE l.property_id = w.property_id)');

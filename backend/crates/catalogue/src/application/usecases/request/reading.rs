@@ -67,12 +67,8 @@ impl AddressRequests {
         let now = clock::now();
         let (requests, total) = self.requests.list(party, situation, page, now).await?;
         self.requests.mark_seen(party, &ids(&requests), now).await?;
-        let mut items = Vec::with_capacity(requests.len());
-        for request in requests {
-            items.push(self.sent(&entered, request).await?);
-        }
         Ok(SentPage {
-            items,
+            items: self.sent(&entered, requests).await?,
             meta: page.meta(total),
         })
     }
@@ -104,7 +100,7 @@ impl AddressRequests {
     ) -> Result<Option<SentRequest>, UseCaseError> {
         let asker = entered.reader.workspace_id();
         match self.requests.latest(asker, offer_id).await? {
-            Some(request) => self.sent(entered, request).await.map(Some),
+            Some(request) => self.sent_one(entered, request).await.map(Some),
             None => Ok(None),
         }
     }
@@ -166,9 +162,12 @@ impl AddressRequests {
             };
             lines.push((request.asked_at, news));
         }
-        for request in self.requests.unseen(Party::Asker(own), now).await? {
+        let released = self.requests.unseen(Party::Asker(own), now).await?;
+        let offer_ids: Vec<_> = released.iter().map(|request| request.offer_id).collect();
+        let mut captors = self.captors(&entered, &offer_ids).await?;
+        for request in released {
             // An offer that this account does not see now says nothing of its captor.
-            let Some((_, broker)) = self.captor(&entered, request.offer_id).await? else {
+            let Some((_, broker)) = captors.remove(&request.offer_id) else {
                 continue;
             };
             let news = News {

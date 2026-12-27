@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError, outbox};
@@ -42,6 +42,22 @@ impl ParticipantRepository for PostgresParticipantRepository {
             rules_version: row.rules_version,
             version: row.version,
         }))
+    }
+
+    async fn whatsapps(
+        &self,
+        workspace_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, String>, UseCaseError> {
+        if workspace_ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let found: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT workspace_id, partner_whatsapp FROM catalogue.participants WHERE workspace_id = ANY ($1)",
+        )
+        .bind(workspace_ids)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(found.into_iter().collect())
     }
 
     async fn accepted(

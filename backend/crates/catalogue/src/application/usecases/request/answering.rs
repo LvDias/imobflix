@@ -69,7 +69,7 @@ impl AddressRequests {
             record: status_record(actor, &request, Status::Withdrawn, None)?,
         };
         let request = locked.change(change).await?;
-        self.sent(&entered, request).await
+        self.sent_one(&entered, request).await
     }
 
     pub async fn refuse(

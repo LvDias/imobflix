@@ -293,14 +293,21 @@ const OF_ANOTHER: [&str; 5] = [
     "o.unit",
 ];
 
+/// Whether `o`, of the same account, may be the same property as `p`.
+pub(super) fn may_be_the_same() -> String {
+    format!(
+        "(o.registry_number_hash = p.registry_number_hash OR o.zip_code = p.zip_code AND {})",
+        same_address(OF_ANOTHER)
+    )
+}
+
 /// Another property `o` that may be the same as `p`, among the seen ones, whose reach is `${first}`.
 fn repeated(first: usize) -> String {
     format!(
         "FROM properties.properties o WHERE o.workspace_id = p.workspace_id \
-         AND o.deleted_at IS NULL AND o.id <> p.id AND ({}) \
-         AND (o.registry_number_hash = p.registry_number_hash OR o.zip_code = p.zip_code AND {})",
+         AND o.deleted_at IS NULL AND o.id <> p.id AND ({}) AND {}",
         seen_by("o", first),
-        same_address(OF_ANOTHER)
+        may_be_the_same()
     )
 }
 

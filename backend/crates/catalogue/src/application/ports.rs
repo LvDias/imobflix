@@ -284,6 +284,13 @@ pub trait OfferReader: Send + Sync {
         reader: &CatalogueReader,
         offer_id: Uuid,
     ) -> Result<Option<OfferCaptor>, UseCaseError>;
+
+    /// The same for the offers of a page, in one reading. One that the reader does not see is not in the answer.
+    async fn captors_of(
+        &self,
+        reader: &CatalogueReader,
+        offer_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, OfferCaptor>, UseCaseError>;
 }
 
 /// The columns of criterion 25, read from the property at each opening and never stored.

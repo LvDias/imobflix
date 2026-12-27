@@ -220,7 +220,7 @@ const DECIDED: [(&str, &[Decision]); 31] = [
             ("authorization_to_confirm", 1, HELD),
             ("write_audience", 4, HELD),
             ("add_readers", 1, HELD),
-            ("insert_offer", 3, HELD),
+            ("insert_offer", 4, HELD),
             ("confirm_partners", 1, HELD),
             ("has_askers", 2, LISTED),
             ("of_codes", 1, HIDES),

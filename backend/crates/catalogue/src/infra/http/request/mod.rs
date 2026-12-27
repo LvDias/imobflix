@@ -476,7 +476,7 @@ fn version_of(id: SentId, body: SentVersion) -> Result<(Uuid, i64), UseCaseError
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The offer is not for this account now", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: it is reserved, it is the own one, there is one already, 5 wait for the same captor, or 7 days did not pass since a refusal", body = ErrorBody),
+        (status = 409, description = "conflict: this action_id came before with another reason. refused, with the message to show: it is reserved, it is the own one, there is one already, 5 wait for the same captor, or 7 days did not pass since a refusal", body = ErrorBody),
         (status = 422, description = "Invalid field", body = ErrorBody),
         (status = 429, description = "daily_limit_reached: 10 requests in the day of the account", body = ErrorBody),
     )
@@ -596,7 +596,7 @@ async fn withdraw_address_request(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The account does not take part, or is not the captor of this request", body = ErrorBody),
-        (status = 409, description = "It ended or changed meanwhile", body = ErrorBody),
+        (status = 409, description = "conflict: it ended or changed meanwhile. refused, with the message to show: the asker does not take part now", body = ErrorBody),
         (status = 422, description = "Another number of days, or without the mark that the owner agreed", body = ErrorBody),
     )
 )]

@@ -281,14 +281,6 @@ mod tests {
         let both = [of_a, listed(b, "222")];
         assert_eq!(ids(&context, &both).await, [a, b]);
         assert_eq!(ids(&context, &[]).await, [] as [Uuid; 0]);
-        for (list, number, expected) in [
-            (&both[..], "222", Some(b)),
-            (&both[..1], "222", None),
-            (&both[..], "22", None),
-        ] {
-            let found = context.catalogue_broker_by_creci(list, "go", number).await;
-            assert_eq!(found.unwrap().map(|broker| broker.workspace_id), expected);
-        }
     }
 
     /// Each one alone takes the account out at the next question, and undone brings it back.
@@ -374,8 +366,6 @@ mod tests {
             assert_eq!(ids(&context, &list).await, [] as [Uuid; 0], "{close}");
             let told = context.missing_for_the_catalogue(&list[0]).await.unwrap();
             assert_eq!(told, missing.map(|item| vec![item]), "{close}");
-            let searched = context.catalogue_broker_by_creci(&list, "GO", "12345");
-            assert_eq!(searched.await.unwrap(), None, "{close}");
             // The site and the catalogue ask the same of the account and of the profile.
             let public = context.public_broker(a).await.unwrap();
             let on_a_site = public.is_some_and(|broker| broker.missing.is_empty());

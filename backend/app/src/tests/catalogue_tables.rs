@@ -617,8 +617,15 @@ async fn going_back_shows_no_offer_again_and_ends_every_address(pool: PgPool) {
         let now = lines(&restored, offers).await;
         assert_eq!(
             now,
-            ["2 chosen 2 t 1 true 1:audience", "3 everyone 1 f 0 0"]
+            [
+                "1 everyone 5 t 0",
+                "2 chosen 2 t 1 true 1:audience",
+                "3 everyone 1 f 0 0"
+            ]
         );
+        let removed = "SELECT concat_ws(' ', p.deleted_at IS NOT NULL, l.is_chosen, l.is_checked, l.highlight_position) \
+             FROM properties.site_listings l JOIN properties.properties p ON p.id = l.property_id WHERE l.code_number = 1";
+        assert_eq!(lines(&restored, removed).await, ["t f f"]);
         let now = lines(&restored, requests).await;
         assert_eq!(now, ["2 cancelled restore", "3 ended restore"]);
     }
