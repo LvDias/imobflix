@@ -1,6 +1,8 @@
 mod isolation;
 mod journey;
+mod own_copy;
 mod scene;
+mod start;
 
 use std::path::Path;
 

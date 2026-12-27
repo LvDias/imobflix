@@ -78,6 +78,21 @@ impl AddressRequests {
         Ok(known.collect())
     }
 
+    /// For the copy of one's own data: the captors that the list of this account names now, and no other.
+    pub async fn captors_named_to(
+        &self,
+        workspace_id: Uuid,
+        offer_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, Broker>, UseCaseError> {
+        let Some(entered) = self.door.entered(workspace_id).await? else {
+            return Ok(BTreeMap::new());
+        };
+        let captors = self.captors(&entered, offer_ids).await?.into_iter();
+        Ok(captors
+            .map(|(offer_id, (_, broker))| (offer_id, broker))
+            .collect())
+    }
+
     async fn member(&self, actor: &Actor) -> Result<Uuid, UseCaseError> {
         let (workspace_id, user_id) = (actor.workspace_id(), actor.user_id());
         let member_id = self.ports.brokers.member_of(workspace_id, user_id).await?;
@@ -142,6 +157,7 @@ impl AddressRequests {
             return Ok(Some(match now.cause {
                 Some(EpochCause::Address) => EndCause::Address,
                 Some(EpochCause::Audience) => EndCause::Audience,
+                Some(EpochCause::OfferClosed) => EndCause::OfferClosed,
                 Some(EpochCause::AuthorizationOrOwner) | None => EndCause::AuthorizationOrOwner,
             }));
         }

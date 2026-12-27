@@ -16,6 +16,8 @@ pub enum Cause {
     AuthorizationOrOwner,
     Address,
     Audience,
+    /// Removed while our team holds it: the offer keeps its id, and may be shown again.
+    OfferClosed,
 }
 
 impl Cause {
@@ -24,13 +26,19 @@ impl Cause {
             Self::AuthorizationOrOwner => "authorization_or_owner",
             Self::Address => "address",
             Self::Audience => "audience",
+            Self::OfferClosed => "offer_closed",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        [Self::AuthorizationOrOwner, Self::Address, Self::Audience]
-            .into_iter()
-            .find(|cause| cause.as_str() == value)
+        [
+            Self::AuthorizationOrOwner,
+            Self::Address,
+            Self::Audience,
+            Self::OfferClosed,
+        ]
+        .into_iter()
+        .find(|cause| cause.as_str() == value)
     }
 }
 

@@ -12,7 +12,7 @@ use crate::context::CatalogueContext;
 const ENDING_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
-/// It waits first: who starts the API already awaited one round, before it answers.
+/// It waits first: the start of the API has a round of its own.
 pub async fn keep_ending_requests(context: CatalogueContext) {
     loop {
         sleep(ENDING_INTERVAL).await;

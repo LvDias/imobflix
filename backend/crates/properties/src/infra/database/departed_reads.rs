@@ -226,6 +226,7 @@ const DECIDED: [(&str, &[Decision]); 31] = [
             ("of_codes", 1, HIDES),
             ("count_waiting", 2, SITE),
             ("confirm", 1, HELD),
+            ("offers_made_by", 2, REACHES),
             ("open_access", 3, SITE),
             ("access_number", 3, SITE),
         ],

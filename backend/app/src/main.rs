@@ -5,6 +5,7 @@ mod assistant_records;
 mod bodies;
 mod catalogue_own_data;
 mod catalogue_ports;
+mod catalogue_start;
 mod channel_routes;
 mod charge_mailer;
 mod cleanup;
@@ -50,13 +51,12 @@ mod waiting_mailer;
 
 use std::error::Error;
 use std::sync::Arc;
-use std::time::Duration;
 
 use assistant::SpendMailer;
 use auth::AuthContext;
 use customers::{CustomersContext, LostPropertyFilesUseCase, SiteFormLimits};
 use finance::FinanceContext;
-use shared_kernel::{UseCaseError, clock};
+use shared_kernel::clock;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
@@ -79,8 +79,6 @@ use crate::site_lead_mailer::EmailSiteLeadMailer;
 use crate::spend_mailer::EmailSpendMailer;
 use crate::storage::PublicUrlStorage;
 use crate::waiting_mailer::EmailWaitingMailer;
-
-const FIRST_ROUND: Duration = Duration::from_secs(30);
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -349,20 +347,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         (properties.clone(), operator_alert.clone()),
         |(properties, alert)| properties::watch_photo_space(properties, alert),
     );
-    let mut catalogue = catalogue_ports::context(&auth, &properties, config.catalogue);
-    // Before it answers: what ended while the API was down never opens.
-    let first_round = tokio::time::timeout(FIRST_ROUND, catalogue::end_requests(&catalogue));
-    let is_over = match first_round.await {
-        Ok(ended) => ended.inspect_err(|error| tracing::error!(%error, "requests not ended")),
-        Err(_) => Err(UseCaseError::Internal(
-            "the first round took too long".into(),
-        )),
-    };
-    if is_over.is_err() && catalogue.switches.is_enabled {
-        // The rest of the CRM does not wait for it.
-        tracing::error!("the catalogue stays off until the API starts again");
-        catalogue.switches.is_enabled = false;
-    }
+    let catalogue = catalogue_ports::context(&auth, &properties, config.catalogue);
+    let limit = catalogue_start::LIMIT;
+    let catalogue = catalogue_start::after_the_first_round(catalogue, limit, &operator_alert).await;
     routines::start(
         "requests of the catalogue",
         &operator_alert,

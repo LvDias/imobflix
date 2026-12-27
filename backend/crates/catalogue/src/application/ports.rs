@@ -508,6 +508,7 @@ pub enum EpochCause {
     AuthorizationOrOwner,
     Address,
     Audience,
+    OfferClosed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

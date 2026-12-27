@@ -93,6 +93,17 @@ impl OperatorAlert {
             .await
     }
 
+    pub async fn catalogue_stays_off(&self) -> Result<(), UseCaseError> {
+        let subject = "O catálogo entre corretores ficou desligado";
+        let text = "A API começou, mas não conseguiu encerrar antes os endereços que deixaram de valer enquanto ela \
+             estava parada. Por segurança, o catálogo entre corretores fica desligado até a API começar de novo. O \
+             resto do sistema funciona.\n\n\
+             Procure \"requests not ended\" nos registros da API para ver o motivo e, depois do conserto, faça o \
+             Deploy da API outra vez.\n";
+        self.send_once_a_day("app.catalogue_alerts", subject, text.into())
+            .await
+    }
+
     pub async fn send_once_a_day(
         &self,
         limit: &'static str,

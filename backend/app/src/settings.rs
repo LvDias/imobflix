@@ -89,6 +89,11 @@ pub fn log(
         );
     }
     let of_properties = |is_on: bool| on(auth.properties_enabled && is_on);
+    // The line comes before that round, which may leave it off.
+    let catalogue_is = match of_properties(catalogue.is_enabled) {
+        "on" => "after its first round",
+        off => off,
+    };
     tracing::info!(
         sign_up = if auth.sign_up_open { "open" } else { "closed" },
         own_account_inviters = inviters.as_str(),
@@ -106,7 +111,7 @@ pub fn log(
         broker_sites = on(sites.is_enabled),
         broker_sites_accounts = sites.accounts.len(),
         broker_sites_indexed = on(sites.is_enabled && sites.is_indexed),
-        catalogue = of_properties(catalogue.is_enabled),
+        catalogue = catalogue_is,
         catalogue_accounts = catalogue.accounts.len(),
         person_events_kept_days = %auth
             .person_event_retention
