@@ -24,8 +24,14 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 29] = [
+const DECIDED: [(&str, &[Decision]); 31] = [
     (
+        "catalogue_epoch.rs",
+        &[
+            ("raise_replaced", 3, HELD),
+            ("lock_offers", 2, HELD),
+            ("raise_offers", 1, HELD),
+        ],
         "catalogue_gate.rs",
         &[("joined", 5, HIDES), ("SHOWN", 1, HIDES)],
     ),
@@ -199,6 +205,27 @@ const DECIDED: [(&str, &[Decision]); 29] = [
             ("register", 1, HELD),
             ("save", 2, HELD),
             ("list_changes", 2, DESK),
+        ],
+    ),
+    (
+        "postgres_catalogue_desk_repository.rs",
+        &[
+            ("desk", 3, HIDES),
+            ("COLUMNS", 1, HIDES),
+            ("covers", 3, LISTED),
+            ("lock_offer", 1, HELD),
+            ("raise_version", 1, HELD),
+            ("authorization_to_confirm", 1, HELD),
+            ("write_audience", 4, HELD),
+            ("add_readers", 1, HELD),
+            ("insert_offer", 3, HELD),
+            ("confirm_partners", 1, HELD),
+            ("has_askers", 2, LISTED),
+            ("of_codes", 1, HIDES),
+            ("count_waiting", 1, SITE),
+            ("confirm", 1, HELD),
+            ("open_access", 3, SITE),
+            ("access_number", 3, SITE),
         ],
     ),
     (

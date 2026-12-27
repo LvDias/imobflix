@@ -5,6 +5,7 @@ use shared_kernel::{PageRequest, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
+use super::catalogue_epoch::{self, Cause};
 use super::owner_lock::{OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_property_repository::{insert_event, touch};
 use super::postgres_rental_repository::has_landlord_in_force;
@@ -104,6 +105,8 @@ impl OwnerRepository for PostgresOwnerRepository {
         .bind(update.member_id)
         .execute(&mut *tx)
         .await?;
+        let cause = Cause::AuthorizationOrOwner;
+        catalogue_epoch::raise(&mut tx, record.workspace_id, &[record.id], cause).await?;
         let (kind, sections) = (HistoryKind::Updated, [Section::Owners]);
         let author = Some(update.member_id);
         insert_event(&mut tx, kind, None, &sections, record, author).await?;
