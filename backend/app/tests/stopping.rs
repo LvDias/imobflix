@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use sqlx::{ConnectOptions, PgPool};
 
+const CONTINUE: &[u8] = b"HTTP/1.1 100 Continue\r\n\r\n";
 const BODY: &str = r#"{"email":"not an e-mail","password":"x"}"#;
 
 struct Running(Child);
@@ -89,15 +90,24 @@ async fn a_slow_request_is_answered_in_full_and_then_the_process_ends(pool: PgPo
         write!(
             slow,
             "POST /api/sign-in HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost:3000\r\n\
-             Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{first}",
+             Content-Type: application/json\r\nExpect: 100-continue\r\nContent-Length: {}\r\n\r\n{first}",
             BODY.len()
         )
         .unwrap();
-        sleep(Duration::from_millis(300));
+        // The program says so when it starts to read the body: before that, it may not have taken the request yet.
+        slow.set_read_timeout(Some(Duration::from_secs(20)))
+            .unwrap();
+        let mut reading = [0; CONTINUE.len()];
+        slow.read_exact(&mut reading).unwrap();
+        assert_eq!(&reading, CONTINUE);
 
         app.signal(signal);
-        sleep(Duration::from_millis(700));
-        assert!(TcpStream::connect(&addr).is_err(), "it still accepts");
+        let from = Instant::now();
+        while TcpStream::connect(&addr).is_ok() {
+            assert!(from.elapsed() < Duration::from_secs(5), "it still accepts");
+            sleep(Duration::from_millis(20));
+        }
+        sleep(Duration::from_millis(300));
         assert!(app.0.try_wait().unwrap().is_none(), "it did not wait");
         slow.write_all(rest.as_bytes()).unwrap();
 

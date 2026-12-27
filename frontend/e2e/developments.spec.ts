@@ -414,6 +414,159 @@ test("nothing of the developments is lost with the text of the browser at 200%, 
   await expectNothingLost(page);
 });
 
+const manyPlans = Array.from({ length: 100 }, (_, index) => {
+  const id = `0193e0a0-0000-7000-8000-000000001${String(index).padStart(3, "0")}`;
+  const price = { price_cents: 50_000_000 + index, down_payment_cents: 5_000_000, installment_cents: 250_000 };
+  return { ...twoBedrooms, id, name: `Planta ${index + 1}`, price };
+});
+const longList: Schemas["PriceListDetailDto"] = {
+  ...priceList,
+  starts_on: "2026-12-01",
+  ends_on: null,
+  state: "in_force",
+  prices: manyPlans.map(({ id, name, price }) => ({ floor_plan_id: id, floor_plan_name: name, is_floor_plan_removed: false, ...price })),
+};
+
+async function serveMany(page: Page) {
+  await serve(page);
+  const sent: Schemas["SavePriceListBody"][] = [];
+  const at = `**/api/developments/${record.id}`;
+  await page.route(at, (route) => route.fulfill({ json: { data: { ...record, floor_plans: manyPlans, price_list: longList } } }));
+  await page.route(`${at}/price-lists/${longList.id}`, (route) => route.fulfill({ json: { data: longList } }));
+  await page.route(`${at}/price-lists`, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { data: { ...longList, starts_on: "2027-02-01", state: "waiting" } } });
+  });
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  return sent;
+}
+
+for (const width of [320, 360, 1280]) {
+  test(`100 prices are adjusted at once, seen before and after, and saved, ${width}px`, async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const sent = await serveMany(page);
+    await page.getByRole("button", { name: "Nova tabela" }).click();
+    const sheet = page.getByRole("dialog", { name: "Nova tabela" });
+    const line = sheet.getByRole("button", { name: /^Reajustar por percentual/ });
+    await line.click();
+    await sheet.getByRole("button", { name: "Aplicar nos preços" }).click();
+    await expect(sheet.getByText("Use até 4 casas decimais, como 4,82.")).toBeVisible();
+    await sheet.getByLabel("Reajuste (%)").fill("3");
+    const first = sheet.getByRole("checkbox", { name: "Planta 1 Antes: R$ 500.000,00 Depois: R$ 515.000,00", exact: true });
+    await expect(first).toBeChecked();
+    await expectAccessible(page, width);
+    await first.click();
+    await sheet.getByRole("button", { name: "Aplicar nos preços" }).click();
+    await expect(sheet.getByText("Reajuste de 3% aplicado em 99 plantas. Falta salvar a tabela.")).toBeVisible();
+    await expect(line).toBeFocused();
+    await expect(sheet.getByRole("button", { name: "Desfazer reajuste" })).toBeVisible();
+    await expect(sheet.getByText("Mudaram 99 preços.")).toBeVisible();
+    await expectAccessible(page, width);
+    await sheet.getByLabel("Vale a partir de").fill("2027-02-01");
+    await sheet.getByRole("button", { name: "Salvar tabela" }).click();
+    await expect(page.getByText("Tabela salva. Ela entra em 01/02/2027.")).toBeVisible();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].prices.map(({ price_cents }) => price_cents)).toEqual(
+      manyPlans.map(({ price }, index) => (index === 0 ? price.price_cents : Math.floor((price.price_cents * 103 + 50) / 100))),
+    );
+  });
+
+  test(`installments are simulated from an expired list, with its notice, ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await serve(page);
+    const writes: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "GET" && request.url().includes("/api/develop")) writes.push(request.url());
+    });
+    await page.goto(`/imoveis/empreendimentos/${record.id}`);
+    await page.getByRole("button", { name: `Mais ações ${longPlan}` }).click();
+    const opener = page.getByRole("button", { name: `Simular parcelas ${longPlan}` });
+    await opener.click();
+    const sheet = page.getByRole("dialog", { name: `Simular parcelas: ${longPlan}` });
+    await expect(sheet.getByText("Tabela vencida em 30/11/2026. Confirme com a construtora.")).toBeVisible();
+    await expect(sheet.getByText(/^É só uma simulação/)).toBeVisible();
+    await sheet.getByRole("button", { name: "Simular" }).click();
+    await expect(sheet.getByText("Informe de 1 a 600 parcelas.")).toBeVisible();
+    await expectAccessible(page, width);
+    await sheet.getByLabel("Parcela por mês (opcional)").fill("");
+    await sheet.getByLabel("Quantas parcelas").fill("7");
+    await sheet.getByRole("button", { name: "Simular" }).click();
+    await expect(sheet.getByText("6 de R$ 128.571.428,57 e a última de R$ 128.571.428,58")).toBeVisible();
+    await expectAccessible(page, width);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(opener).toBeFocused();
+    expect(writes).toEqual([]);
+  });
+}
+
+test("prices are adjusted and undone, and installments simulated, with the keyboard alone", async ({ page }) => {
+  await serve(page);
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  await page.getByRole("button", { name: "Nova tabela" }).press("Enter");
+  const list = page.getByRole("dialog", { name: "Nova tabela" });
+  const line = list.getByRole("button", { name: /^Reajustar por percentual/ });
+  await line.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(list.getByLabel("Reajuste (%)")).toBeFocused();
+  await page.keyboard.type("-10");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  await expect(list.getByRole("checkbox", { name: "Reajustar também a entrada e a parcela" })).toBeChecked();
+  // "Desmarcar todas", the floor plan, and the button that applies.
+  for (let press = 0; press < 3; press += 1) await page.keyboard.press("Tab");
+  await expect(list.getByRole("button", { name: "Aplicar nos preços" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(line).toBeFocused();
+  await expect(list.getByLabel("Preço").first()).toHaveValue("899.999.999,99");
+  await expect(list.getByLabel("Entrada (opcional)").first()).toHaveValue("89.999.999,99");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(line).toBeFocused();
+  await expect(list.getByLabel("Preço").first()).toHaveValue("999.999.999,99");
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+
+  await page.getByRole("button", { name: `Mais ações ${longPlan}` }).press("Enter");
+  await page.getByRole("button", { name: `Simular parcelas ${longPlan}` }).press("Enter");
+  const simulation = page.getByRole("dialog", { name: `Simular parcelas: ${longPlan}` });
+  await simulation.getByLabel("Quantas parcelas").press("1");
+  await page.keyboard.type("0");
+  await page.keyboard.press("Enter");
+  await expect(simulation.getByText("10 de R$ 9.999.999,99", { exact: true })).toBeVisible();
+  await expect(simulation.getByText("R$ 800.000.000,10", { exact: true })).toBeVisible();
+});
+
+test("the adjustment and the simulation fit with the text of the browser at 200%, at 320px", async ({ page }) => {
+  await largeText(page);
+  await serve(page);
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  await page.getByRole("button", { name: "Nova tabela" }).click();
+  const list = page.getByRole("dialog", { name: "Nova tabela" });
+  await list.getByRole("button", { name: /^Reajustar por percentual/ }).click();
+  await list.getByRole("checkbox", { name: "Reajustar também a entrada e a parcela" }).click();
+  await list.getByLabel("Reajuste (%)").fill("3");
+  await expect(list.getByText("Depois: R$ 1.029.999.999,99")).toBeVisible();
+  await expectNothingLost(page, list.getByRole("button", { name: "Aplicar nos preços" }));
+  await list.getByRole("button", { name: "Aplicar nos preços" }).click();
+  await expectNothingLost(page, list.getByRole("button", { name: "Desfazer reajuste" }));
+  await list.getByRole("button", { name: "Cancelar" }).click();
+  await page.getByRole("button", { name: "Descartar" }).click();
+  await expect(list).toBeHidden();
+
+  await page.getByRole("button", { name: `Mais ações ${longPlan}` }).click();
+  await page.getByRole("button", { name: `Simular parcelas ${longPlan}` }).click();
+  const simulation = page.getByRole("dialog", { name: `Simular parcelas: ${longPlan}` });
+  await simulation.getByLabel("Quantas parcelas").fill("10");
+  await simulation.getByRole("button", { name: "Simular" }).click();
+  await expect(simulation.getByText("10 de R$ 9.999.999,99", { exact: true })).toBeVisible();
+  await expectNothingLost(page, simulation.getByRole("button", { name: "Simular" }));
+});
+
 function spreadsheet() {
   const units = Array.from({ length: 30 }, (_, index) => [String(101 + index), "Tipo A", 500_000 + index, "Maria Compradora"] as (string | number | null)[]);
   const oneWord = "PlantaComNomeSemEspaco".repeat(8);

@@ -265,7 +265,7 @@ What `finance` does with each event is in criteria 78 to 85.
 - Importing card invoices, partial payment of an invoice, refunds on a card (cancel or correct the purchase), suggested categories on import, undoing a whole import, splitting one statement line into two entries.
 - Entries created by themselves from a frequency, and unpaid charges in the cash flow.
 - Read-only access to a book, or access given by someone other than the owner.
-- Bank connection, invoices (nota fiscal), taxes, exporting. Notices by WhatsApp or push.
+- Bank connection, invoices (nota fiscal), taxes. Exporting was left out too, and came later only as the spreadsheet of Lançamentos and of Fluxo de caixa (`screens/phase-3-entries.md`). Notices by WhatsApp or push.
 - Affiliate commission to pay (Phase 4.1). MCP tools, batch registration and its undo (Phase 5).
 
 ## Tasks

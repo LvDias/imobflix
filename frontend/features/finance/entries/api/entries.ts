@@ -48,6 +48,33 @@ export function useEntries(bookId: string, query: EntryQuery, entryId?: string) 
   });
 }
 
+export const downloadLimit = 5_000;
+const downloadPage = 100;
+
+/**
+ * Every entry of the filter. Each page but the last is read twice: equal before and after the last one, they are the list
+ * of that moment, with no entry missing or repeated.
+ */
+export async function readAllEntries(bookId: string, query: EntryQuery, signal: AbortSignal): Promise<Entry[] | "changed" | "too-many"> {
+  const read = (page: number) =>
+    answeredBody(
+      api.GET("/api/finance/books/{book_id}/entries", {
+        params: { path: { book_id: bookId }, query: { ...query, page, per_page: downloadPage } },
+        signal,
+      }),
+    );
+  const first = await read(1);
+  const { total } = first.meta;
+  if (total > downloadLimit) return "too-many";
+  const pages = [first];
+  for (let page = 2; page <= Math.ceil(total / downloadPage); page++) pages.push(await read(page));
+  for (const [index, before] of pages.slice(0, -1).entries()) {
+    if (JSON.stringify(await read(index + 1)) !== JSON.stringify(before)) return "changed";
+  }
+  const entries = pages.flatMap(({ data }) => data);
+  return total > 0 && entries.length === total ? entries : "changed";
+}
+
 export const registerEntry = (bookId: string, body: Schemas["RegisterEntryBody"]) =>
   answered(api.POST("/api/finance/books/{book_id}/entries", { params: { path: { book_id: bookId } }, body }));
 

@@ -38,8 +38,10 @@ import {
   toPriceListTerms,
   type PriceListValues,
 } from "../schemas/price-list";
+import { beforeAdjusting, type Adjusted } from "../schemas/price-adjustment";
 import type { Imported, Way } from "../spreadsheet/prices";
 import { AmountWay, howAmountsAre, ImportSteps, StepTitle, type ImportStep } from "./import-steps";
+import { PriceAdjustment, type AdjustmentState } from "./price-adjustment";
 
 export const correctButtonId = "corrigir-tabela";
 export const nextListButtonId = "ver-proxima-tabela";
@@ -223,6 +225,8 @@ function PriceListForm({
   const isEarly = useEarlyStep(true, !imported);
   const [way, setWay] = useState<Way>(imported?.way ?? "thousands");
   const importedPrices = imported?.byWay[way];
+  const adjustedRef = useRef<Adjusted>({});
+  const [adjustment, setAdjustment] = useState<AdjustmentState>({ left: [], said: "" });
 
   // Over the values of the last list, so that they count as typed. Once: a page shown again runs this again.
   useEffect(() => {
@@ -270,7 +274,9 @@ function PriceListForm({
       throw error;
     }
     const now = toPriceList(development.floor_plans, current, Boolean(listId));
-    const typed = form.getValues();
+    const values = form.getValues();
+    const { prices, planIds: takenBack, isAny } = beforeAdjusting(values.prices, adjustedRef.current);
+    const typed = { ...values, prices };
     // A value of the spreadsheet stays also when it is the one of before, which somebody else may have changed.
     const kept = imported ? { ...typed, prices: onlyPlans(development.floor_plans, typed.prices) } : keepTyped(now, before, typed);
     setRead({
@@ -278,6 +284,14 @@ function PriceListForm({
       source: current,
       version: Math.min(development.catalog_version, current?.catalog_version ?? development.catalog_version),
     });
+    // The percentage was over the prices of before: it has to be applied to the ones of now, on the same floor plans.
+    if (Object.keys(adjustedRef.current).length > 0) {
+      adjustedRef.current = {};
+      setAdjustment({
+        left: development.floor_plans.map((plan) => plan.id).filter((planId) => !takenBack.includes(planId)),
+        said: isAny ? "A tabela mudou e o reajuste foi desfeito. Confira os preços antes de aplicar de novo." : "",
+      });
+    }
     // Before the reset, which forgets the fields until they are drawn again.
     form.setFocus("starts_on");
     form.reset(now);
@@ -343,6 +357,9 @@ function PriceListForm({
         <DayField name="starts_on" label="Vale a partir de" />
         <DayField name="ends_on" label="Vale até (opcional)" help="O último dia ainda vale." />
       </div>
+      {!listId && !imported && planIds.some((planId) => before.prices[planId].price) && (
+        <PriceAdjustment plans={plans} adjustedRef={adjustedRef} state={adjustment} onStateChange={setAdjustment} />
+      )}
       {plans.map((plan) => (
         <PlanPrices
           key={plan.id}
