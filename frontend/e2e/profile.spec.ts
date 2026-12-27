@@ -547,3 +547,127 @@ test.describe("two uploads at the same time", () => {
     });
   }
 });
+
+const checkSince = "2026-12-26T13:00:00Z";
+const withCheck = (check: Partial<NonNullable<Profile["creci_check"]>>, profile = savedProfile): Profile => ({
+  ...profile,
+  creci_check: { state: "not_asked", since: null, reason: null, message: null, missing: [], history: [], ...check },
+});
+const history = ["refused", "card_opened", "asked"].map((event) => ({
+  event,
+  creci_number: "E-123",
+  creci_state: "SP",
+  reason: event === "refused" ? "registration_differs" : null,
+  occurred_at: checkSince,
+}));
+
+test.describe("the check of the CRECI", () => {
+  const heading = (page: Page) => page.getByRole("heading", { level: 3, name: "Conferência do CRECI" });
+
+  test("nothing of it is on the page while it is off", async ({ page }) => {
+    await mockProfile(page, savedProfile);
+    await page.goto("/configuracoes/perfil?etapa=creci");
+    await expect(page.getByText(/Ainda não conferimos com o CRECI\./)).toBeVisible();
+    await expect(page.getByText(/conferência/i)).toHaveCount(0);
+  });
+
+  for (const width of [360, 1280]) {
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`its states, question and history have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+        const api = await mockProfile(page, savedProfile);
+        const states: [Profile, string][] = [
+          [withCheck({ missing: ["creci_number", "creci_state", "creci_type", "creci_status", "creci_card"] }, newProfile), "CRECI ainda não conferido"],
+          [withCheck({ state: "waiting", since: checkSince }), "Conferência pedida em 26/12/2026"],
+          [withCheck({ state: "request_changed", since: checkSince }), "O pedido saiu da fila"],
+          [withCheck({ state: "checked", since: checkSince }), "CRECI conferido em 26/12/2026"],
+          [withCheck({ state: "data_changed", since: checkSince }), "A conferência não vale mais"],
+          [withCheck({ state: "suspended", since: checkSince, reason: "reported" }), "Conferência suspensa em 26/12/2026"],
+          [withCheck({ state: "refused", since: checkSince, reason: "registration_differs", history }), "Não conseguimos conferir"],
+        ];
+        for (const [profile, title] of states) {
+          api.profile = profile;
+          await page.goto("/configuracoes/perfil?etapa=creci");
+          await expect(page.getByText(title, { exact: true })).toBeVisible();
+          await expectAccessible(page, width);
+        }
+        await page.getByRole("button", { name: /^Histórico da conferência/ }).click();
+        await expect(page.getByText("Você pediu a conferência")).toBeVisible();
+        await expectAccessible(page, width);
+        const button = page.getByRole("button", { name: "Pedir de novo" });
+        await expectInReach(button);
+        const box = (await button.boundingBox())!;
+        if (width === 360) expect(box.width).toBeGreaterThan(250);
+        else expect(box.y).toBeLessThan((await heading(page).boundingBox())!.y + 40);
+        await button.click();
+        await expect(page.getByRole("alertdialog", { name: "Pedir a conferência do CRECI?" })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+    }
+
+    test(`by keyboard, from what is missing to the request, at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const api = await mockProfile(page, withCheck({ missing: ["creci_card"] }));
+      const bodies: unknown[] = [];
+      await page.route("**/api/profile/creci-card", (route) => {
+        api.profile = withCheck({});
+        return route.fulfill({ json: { data: api.profile } });
+      });
+      await page.route("**/api/profile/creci-check-requests", (route) => {
+        bodies.push(route.request().postDataJSON());
+        api.profile = withCheck({ state: "waiting", since: checkSince });
+        return route.fulfill({ json: { data: api.profile } });
+      });
+      await page.goto("/configuracoes/perfil?etapa=creci");
+      await page.getByRole("link", { name: "Foto da carteira" }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("button", { name: "Trocar foto" })).toBeFocused();
+      const chooser = page.waitForEvent("filechooser");
+      await page.keyboard.press("Enter");
+      await (await chooser).setFiles({ name: "carteira.png", mimeType: "image/png", buffer: pixel });
+
+      const ask = page.getByRole("button", { name: "Pedir conferência" });
+      await expect(ask).toBeVisible();
+      await ask.focus();
+      await page.keyboard.press("Enter");
+      const question = page.getByRole("alertdialog", { name: "Pedir a conferência do CRECI?" });
+      await expect(question.getByRole("button", { name: "Cancelar" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(ask).toBeFocused();
+      expect(bodies).toEqual([]);
+      await page.keyboard.press("Enter");
+      await question.getByRole("button", { name: "Pedir conferência" }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("Conferência pedida em 26/12/2026")).toBeVisible();
+      await expect(page.getByText("Pedido enviado.")).toBeVisible();
+      await expect(heading(page)).toBeFocused();
+      expect(bodies).toEqual([{ identification_version: 1, creci_version: 2 }]);
+
+      const number = page.getByRole("textbox", { name: "Número do CRECI" });
+      await number.fill("E-999");
+      await number.press("Enter");
+      const loss = page.getByRole("alertdialog", { name: "Mudar os dados do pedido?" });
+      await expect(loss).toBeVisible();
+      await expectAccessible(page, width);
+      await page.keyboard.press("Escape");
+      await expect(loss).toBeHidden();
+      await expect(number).toBeFocused();
+      expect(api.saves).toEqual([]);
+    });
+  }
+
+  test("a lost answer is settled by what the profile says", async ({ page }) => {
+    const api = await mockProfile(page, withCheck({}));
+    await page.route("**/api/profile/creci-check-requests", (route) => {
+      api.profile = withCheck({ state: "waiting", since: checkSince });
+      return route.abort();
+    });
+    await page.goto("/configuracoes/perfil?etapa=creci");
+    await page.getByRole("button", { name: "Pedir conferência" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Pedir conferência" }).click();
+    await expect(page.getByText("Conferência pedida em 26/12/2026")).toBeVisible();
+    await expect(page.getByText(/Não deu para confirmar/)).toHaveCount(0);
+    await expect(heading(page)).toBeFocused();
+  });
+});

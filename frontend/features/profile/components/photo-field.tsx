@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
@@ -14,6 +14,9 @@ import { auditedNote, revealFailure } from "@/components/shared/sensitive-field"
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useRefreshProfile, useRemoveFile, useReveal, useUploadFile, type FileKind } from "../api/use-profile";
+import type { Loss } from "./creci-check";
+import { LossQuestion, type HeldChange } from "./loss-question";
+import { useOnScreen } from "./use-on-screen";
 
 const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxBytes = 10 * 1024 * 1024;
@@ -48,7 +51,7 @@ function lateFailure(error: Error, kind: FileKind, fileName: string) {
   return [`A foto “${fileName}” não foi enviada.`, reason, `Para tentar de novo, abra ${place}.`].filter(Boolean).join(" ");
 }
 
-function lateRemovalFailure(error: Error, kind: FileKind) {
+export function lateRemovalFailure(error: Error, kind: FileKind) {
   const place = placeOf[kind];
   if (isUnconfirmed(error)) return maybeDone(error, `a ${nameOf[kind]} foi removida`, `veja se ela ainda aparece em ${place}, antes de repetir`);
   return `A ${nameOf[kind]} não foi removida. ${failureText(error)} Para tentar de novo, abra ${place}.`;
@@ -68,47 +71,14 @@ function dropLateNotices(done: Write) {
   }
 }
 
-const removalFailure = (error: Error) =>
+export const removalFailure = (error: Error) =>
   isUnconfirmed(error)
     ? maybeDone(error, "a foto foi removida", "veja se ela ainda aparece aqui antes de repetir")
     : failureText(error);
 
-export function PhotoField({
-  kind,
-  name,
-  label,
-  help,
-  saved,
-  children,
-}: {
-  kind: FileKind;
-  name: string;
-  label: string;
-  help?: string;
-  saved: boolean;
-  children: React.ReactNode;
-}) {
-  const id = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const { press, showProblem } = useProblemInSight();
-  const [progress, setProgress] = useState(0);
-  const [refused, setRefused] = useState<string>();
-  const [tries, setTries] = useState(0);
-  const upload = useUploadFile(kind);
-  const removal = useRemoveFile(kind);
-  // Also when Next only hides the page.
-  const isOnScreen = useRef(false);
-  useEffect(() => {
-    isOnScreen.current = true;
-    return () => {
-      isOnScreen.current = false;
-    };
-  }, []);
-  const busy = upload.isPending || removal.isPending;
-  const problem =
-    refused ?? (upload.error ? uploadFailure(upload.error) : removal.error && removalFailure(removal.error));
-
-  async function follow(sending: Promise<unknown>, isUpload: boolean, textOf: (error: Error) => string) {
+export function useFollowedWrite(kind: FileKind) {
+  const isOnScreen = useOnScreen();
+  return async (sending: Promise<unknown>, isUpload: boolean, textOf: (error: Error) => string) => {
     const write = { kind, order: ++writes, isUpload };
     try {
       await sending;
@@ -119,6 +89,45 @@ export function PhotoField({
       lateNotices.set(id, write);
       toast.error(textOf(error), { ...lastingNotice, id });
     }
+  };
+}
+
+export function PhotoField({
+  kind,
+  name,
+  label,
+  help,
+  saved,
+  loss,
+  children,
+}: {
+  kind: FileKind;
+  name: string;
+  label: string;
+  help?: string;
+  saved: boolean;
+  // What another photo, or none, takes away: asked first.
+  loss?: Loss;
+  children: React.ReactNode;
+}) {
+  const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const { press, showProblem } = useProblemInSight();
+  const [progress, setProgress] = useState(0);
+  const [refused, setRefused] = useState<string>();
+  const [tries, setTries] = useState(0);
+  const upload = useUploadFile(kind);
+  const removal = useRemoveFile(kind);
+  const follow = useFollowedWrite(kind);
+  const chooseRef = useRef<HTMLButtonElement>(null);
+  const [held, setHeld] = useState<HeldChange>();
+  const busy = upload.isPending || removal.isPending;
+  const problem =
+    refused ?? (upload.error ? uploadFailure(upload.error) : removal.error && removalFailure(removal.error));
+
+  function askBefore(go: () => void) {
+    if (loss) setHeld({ ...loss, isOpen: true, go });
+    else go();
   }
 
   const send = (file: File) =>
@@ -138,7 +147,7 @@ export function PhotoField({
     setProgress(0);
     upload.reset();
     removal.reset();
-    if (!problem) void send(file);
+    if (!problem) askBefore(() => void send(file));
   }
 
   return (
@@ -160,6 +169,7 @@ export function PhotoField({
       />
       <div className="flex flex-wrap gap-2">
         <Button
+          ref={chooseRef}
           variant="outline"
           type="button"
           name={name}
@@ -186,7 +196,7 @@ export function PhotoField({
               const { form } = event.currentTarget;
               setRefused(undefined);
               upload.reset();
-              void remove(form);
+              askBefore(() => void remove(form));
             }}
           >
             {removal.isPending ? "Removendo…" : "Remover"}
@@ -216,6 +226,7 @@ export function PhotoField({
       <p id={`${id}-help`} className="text-sm text-muted-foreground">
         {help} JPG, PNG ou WebP, até 10 MB.
       </p>
+      <LossQuestion held={held} onHeldChange={setHeld} fallbackFocus={chooseRef} />
     </div>
   );
 }

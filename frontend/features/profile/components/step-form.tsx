@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { get, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
 import { failureText, focusOnMount, isTermsOutdated, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -12,6 +12,8 @@ import { TermsChanged, TermsRefusal } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useSaveStep, type Profile, type StepChange } from "../api/use-profile";
+import { lossOf } from "./creci-check";
+import { LossQuestion, type HeldChange } from "./loss-question";
 import { StepLink, type OpenStep } from "./step-link";
 import { savedStep, steps, type StepKey } from "./steps";
 
@@ -35,6 +37,7 @@ export function StepForm<Values extends FieldValues>({
   step,
   form,
   change,
+  compared = [],
   children,
   profile,
   onDirtyChange,
@@ -45,6 +48,8 @@ export function StepForm<Values extends FieldValues>({
   step: StepKey;
   form: UseFormReturn<Values>;
   change: (values: Values, version: number) => StepChange;
+  // The fields that our team compares in the check of the CRECI.
+  compared?: Path<Values>[];
   children: React.ReactNode;
 }) {
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
@@ -53,7 +58,9 @@ export function StepForm<Values extends FieldValues>({
   const [failure, setFailure] = useState<Error>();
   // The conflict of the next try may come from the one whose answer was lost.
   const [maybeOwn, setMaybeOwn] = useState(false);
-  const { isDirty } = form.formState;
+  const [held, setHeld] = useState<HeldChange>();
+  const formRef = useRef<HTMLFormElement>(null);
+  const { isDirty, dirtyFields } = form.formState;
   const reportDirty = useEffectEvent(onDirtyChange);
 
   // As early as `useLeaveGuard`.
@@ -63,7 +70,7 @@ export function StepForm<Values extends FieldValues>({
   const last = position === steps.length - 1;
   const saveLabel = last ? "Salvar e concluir" : "Salvar e continuar";
 
-  const submit = form.handleSubmit(async (values) => {
+  async function save(values: Values) {
     setFailure(undefined);
     try {
       await mutateAsync(change(values, version));
@@ -78,10 +85,16 @@ export function StepForm<Values extends FieldValues>({
       return;
     }
     onSaved();
+  }
+
+  const submit = form.handleSubmit((values) => {
+    const loss = compared.some((name) => get(dirtyFields, name)) && lossOf(profile.creci_check);
+    if (!loss) return save(values);
+    setHeld({ ...loss, isOpen: true, go: () => void save(values) });
   });
 
   return (
-    <form noValidate method="post" onSubmit={submit}>
+    <form ref={formRef} noValidate method="post" onSubmit={submit}>
       <fieldset disabled={!interactive} className="min-w-0 space-y-8">
         {failure && isTermsOutdated(failure) && <TermsRefusal />}
         {failure && !isTermsOutdated(failure) && (
@@ -117,11 +130,12 @@ export function StepForm<Values extends FieldValues>({
           </Button>
         </div>
       </fieldset>
+      <LossQuestion held={held} onHeldChange={setHeld} fallbackFocus={formRef} />
     </form>
   );
 }
 
-function StaleVersion({ text, onReload }: { text: string; onReload: () => Promise<void> }) {
+export function StaleVersion({ text, onReload }: { text: string; onReload: () => Promise<void> }) {
   const [reloading, setReloading] = useState(false);
   return (
     <>
