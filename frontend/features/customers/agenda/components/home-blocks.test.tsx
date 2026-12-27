@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import Link from "next/link";
@@ -481,6 +481,16 @@ describe("Início", () => {
       home();
       const block = await screen.findByRole("region", { name: "Contatos novos pelo site (1)" });
       expect(within(block).getByRole("listitem")).toHaveTextContent("Vendedora InventadaNegócio de Cliente 0Espera há 1 minuto");
+    });
+
+    it("counts the time again when the same list is read again", async () => {
+      const lead = newLead("0", minute);
+      serveLeads((request) => pageOf(request, [lead]));
+      const { client } = home();
+      expect(await screen.findByText("Espera há 1 minuto")).toBeInTheDocument();
+      vi.setSystemTime(Date.now() + 2 * 60 * minute);
+      await act(() => client.refetchQueries({ queryKey: ["customers", "new-leads"] }));
+      expect(await screen.findByText("Espera há 2 horas")).toBeInTheDocument();
     });
 
     it("is not there with nobody waiting, and is not asked for who does not see customers", async () => {

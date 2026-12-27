@@ -296,8 +296,8 @@ export function TodayBlock() {
   );
 }
 
-function waitingText(since: string) {
-  const minutes = Math.floor((Date.now() - Date.parse(since)) / 60_000);
+function waitingText(since: string, now: number) {
+  const minutes = Math.floor((now - Date.parse(since)) / 60_000);
   if (minutes < 1) return "Espera há menos de 1 minuto";
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
@@ -328,7 +328,8 @@ export function NewLeadsBlock() {
             {deal.waiting_since && (
               <p className="inline-flex items-center gap-1 text-warning">
                 <Hourglass className="size-4 shrink-0" aria-hidden />
-                {waitingText(deal.waiting_since)}
+                {/* The same list read again draws the block again only because of this time. */}
+                {waitingText(deal.waiting_since, leads.dataUpdatedAt)}
               </p>
             )}
           </li>
