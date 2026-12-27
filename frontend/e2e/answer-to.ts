@@ -4,9 +4,9 @@ import type { APIRequestContext } from "@playwright/test";
 export async function answerTo(
   request: APIRequestContext,
   path: string,
-  { asked = path.split("/").at(-1)!, cookie }: { asked?: string; cookie?: string } = {},
+  { asked = path.split("/").at(-1)!, cookie, ...more }: { asked?: string; cookie?: string; RSC?: string } = {},
 ) {
-  const response = await request.get(path, { headers: cookie ? { Cookie: cookie } : {} });
+  const response = await request.get(path, { headers: { ...more, ...(cookie && { Cookie: cookie }) } });
   const headers = Object.entries(response.headers()).filter(([name]) => name !== "date");
   const nonce = /'nonce-([^']+)'/.exec(response.headers()["content-security-policy"])![1];
   const same = (text: string) => text.replaceAll(nonce, "NONCE").replaceAll(asked, "ASKED");
