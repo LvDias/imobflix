@@ -12,6 +12,8 @@ export const templateWords: Record<ReadyLook, string> = {
 };
 
 export const previewBase = "/meu-site/previa";
+// Of an arrangement that is not saved. In another tab nobody knows it, and the same page shows the site as it is.
+export const draftBase = `${previewBase}/rascunho`;
 // Before the id of an own one: "/meu-site/previa/modelo-<id>".
 export const ownWord = "modelo-";
 export const previewOf = (choice: Choice) =>

@@ -1,5 +1,5 @@
 import type { Choice, ReadyLook } from "../templates/api";
-import { ownWord, previewBase, templateWords } from "../templates/words";
+import { draftBase, ownWord, previewBase, templateWords } from "../templates/words";
 
 type PreviewAddress = {
   // Undefined: the template that the site has.
@@ -22,10 +22,11 @@ function choiceOf(word: string): Choice | undefined {
 export function readPreviewAddress(pathname: string): PreviewAddress {
   const [word, ...rest] = pathname.slice(previewBase.length + 1).split("/");
   const choice = choiceOf(word);
-  const inside = choice ? rest : [word, ...rest];
+  const isKnown = choice !== undefined || `${previewBase}/${word}` === draftBase;
+  const inside = isKnown ? rest : [word, ...rest];
   return {
     choice,
-    base: choice ? `${previewBase}/${word}` : previewBase,
+    base: isKnown ? `${previewBase}/${word}` : previewBase,
     path: inside.filter(Boolean).map((part) => `/${part}`).join(""),
   };
 }

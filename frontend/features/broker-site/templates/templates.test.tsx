@@ -96,6 +96,9 @@ describe("the address of the preview", () => {
     ["/meu-site/previa/busca-primeiro", { ready: "direct" }, "/meu-site/previa/busca-primeiro", ""],
     ["/meu-site/previa/bairros/contato", { ready: "districts" }, "/meu-site/previa/bairros", "/contato"],
     [`/meu-site/previa/modelo-${id}/sobre`, { template_id: id }, `/meu-site/previa/modelo-${id}`, "/sobre"],
+    // A link of a draft, opened in another tab.
+    ["/meu-site/previa/rascunho", undefined, "/meu-site/previa/rascunho", ""],
+    ["/meu-site/previa/rascunho/imoveis/casa-im-0042", undefined, "/meu-site/previa/rascunho", "/imoveis/casa-im-0042"],
     ["/meu-site/previa/modelo-1", undefined, "/meu-site/previa", "/modelo-1"],
     ["/meu-site/previa/outro", undefined, "/meu-site/previa", "/outro"],
   ])("reads %s", (pathname, choice, base, path) => {
