@@ -344,6 +344,20 @@ describe("the page after it", () => {
     expect(await screen.findByText(/5 vezes nos últimos 12 meses\. Vai poder mudar de novo em 05\/03\/2027\./)).toBeInTheDocument();
   });
 
+  it("closes the sheet after the last change, and says the limit only when it is opened again", async () => {
+    serveSite({ site: { ...readySite, address_changes_left: 1 } });
+    open();
+    await click(/^Endereço/);
+    await click("Alterar Endereço");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar endereço" }));
+    await userEvent.type(sheet.getByRole("textbox", { name: /Endereço do site/ }), "-2");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("Dados salvos.")).toBeInTheDocument();
+    await click("Alterar Endereço");
+    expect(await screen.findByText(/Você já mudou o endereço 5 vezes/)).toBeInTheDocument();
+  });
+
   it("says the limit of changes when another device took the last one", async () => {
     serveSite();
     const limit = "Você já mudou o endereço 5 vezes nos últimos 12 meses. Vai poder mudar de novo em 05/03/2027.";

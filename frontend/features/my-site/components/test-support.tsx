@@ -138,7 +138,10 @@ export function serveSite({ site: given = readySite, form: givenForm = readyForm
       const body = (await request.json()) as { version: number };
       sent.push({ what, body });
       if (body.version !== site.version) return refuse(409, "Mudou", null, "conflict");
-      site = { ...site, ...change(body as never), version: site.version + 1 };
+      const next = { ...site, ...change(body as never) };
+      if (next.address_changes_left < 0) return refuse(409, "Você já mudou o endereço 5 vezes nos últimos 12 meses.", null, "refused");
+      // As the API: the version only moves when something changed.
+      if (JSON.stringify(next) !== JSON.stringify(site)) site = { ...next, version: site.version + 1 };
       return HttpResponse.json({ data: site });
     });
   server.use(
@@ -148,7 +151,12 @@ export function serveSite({ site: given = readySite, form: givenForm = readyForm
       headline,
       whatsapp: whatsapp?.replace("+", "") ?? null,
     })),
-    save("/address", ({ address }: Schemas["ChangeSiteAddressBody"]) => ({ address, suggested_address: null })),
+    save("/address", ({ address }: Schemas["ChangeSiteAddressBody"]) => ({
+      address,
+      suggested_address: null,
+      // The first choice is not a change.
+      address_changes_left: site.address_changes_left - (site.address && site.address !== address ? 1 : 0),
+    })),
     save("/portrait", ({ is_used }: Schemas["SetSitePortraitBody"]) => ({
       portrait: is_used ? { images: [{ url: "/api/site/preview/portrait/160", width: 160, height: 160 }], is_outdated: false } : null,
     })),

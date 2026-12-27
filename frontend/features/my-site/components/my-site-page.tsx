@@ -219,7 +219,8 @@ function SettingSheet({
 }
 
 function NewAddress({ site, ...place }: FormPlace & { site: MySite }) {
-  const { address_changes_left: left, next_address_change_on: next } = site;
+  // As it was opened: the fifth change is saved before the sheet closes, and does not say that it was refused.
+  const [{ address_changes_left: left, next_address_change_on: next }] = useState(site);
   if (left === 0) {
     return (
       <p className="text-sm">
