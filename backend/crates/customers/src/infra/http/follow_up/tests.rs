@@ -367,7 +367,13 @@ async fn a_repeated_action_answers_the_first_follow_up_and_writes_nothing(pool: 
         send(&app, &broker, "POST", &complete, json!({})).await.0,
         200
     );
-    let done = send(&app, &broker, "POST", "/follow-ups", body(code, "Ligar")).await;
+    let mut done = send(&app, &broker, "POST", "/follow-ups", body(code, "Ligar")).await;
+    // The same follow-up, which says that it was completed meanwhile.
+    let is_completed = done.1["data"]
+        .as_object_mut()
+        .unwrap()
+        .remove("is_completed");
+    assert_eq!(is_completed, Some(json!(true)));
     assert_eq!(done, first);
 
     let removed = Some(Uuid::now_v7());
