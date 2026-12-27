@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import { answerTo } from "../e2e/answer-to";
+import openapi from "../openapi.json" with { type: "json" };
 import { photosOf } from "./files";
 import { changeTeam, openAt, takeMail, webUrl, withCreciReview } from "./stack";
 import { button, call, expect, get, heading, joinTeam, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
@@ -26,17 +27,27 @@ async function expectPhoto(page: Page, name: string) {
   await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBeGreaterThan(0);
 }
 
+/** Every route of the area in the contract, about this person. */
+const routesOfTheArea = (userId: string) =>
+  Object.entries(openapi.paths).flatMap(([template, methods]) =>
+    template.startsWith("/api/platform/")
+      ? Object.keys(methods).map((method) => [method.toUpperCase(), template.replace("/api", "").replace("{user_id}", userId)])
+      : [],
+  );
+
 /** The API and the pages answer as an address that does not exist. */
 async function expectNoArea(request: APIRequestContext, apiUrl: string, siteUrl: string, userId: string) {
-  const answer = async (path: string) => {
-    const response = await request.get(`${apiUrl}${path}`);
+  const answer = async (method: string, path: string) => {
+    const response = await request.fetch(`${apiUrl}${path}`, { method, headers: { Origin: webUrl } });
     const headers = Object.entries(response.headers()).filter(([name]) => name !== "date");
     return { status: response.status(), headers, text: await response.text() };
   };
-  const unknown = await answer("/nada-aqui");
-  expect(unknown.status).toBe(404);
-  for (const path of ["/platform/entry", "/platform/creci-checks", `/platform/creci-checks/${userId}`]) {
-    expect(await answer(path), path).toEqual(unknown);
+  const routes = routesOfTheArea(userId);
+  expect(routes).toHaveLength(10);
+  for (const [method, path] of routes) {
+    const unknown = await answer(method, "/nada-aqui");
+    expect(unknown.status).toBe(404);
+    expect(await answer(method, path), `${method} ${path}`).toEqual(unknown);
   }
   for (const rest of ["", "/creci", `/creci/${userId}`, "/creci/%E0%A4%A"]) {
     const area = await answerTo(request, `${siteUrl}/equipe${rest}`, { asked: "equipe" });

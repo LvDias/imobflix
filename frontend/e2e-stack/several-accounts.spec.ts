@@ -455,7 +455,7 @@ function rentalWrites(path: string, { contacts, "rental-adjustments": adjustment
 
 const floorPlan = { name: "2 quartos", category: "apartment", availability: "available" } satisfies Schemas["AddFloorPlanBody"]["floor_plan"];
 
-/** A development with a floor plan, a price list already corrected, and a ready image in each album. */
+/** A development with a floor plan, a unit, a price list already corrected, and a ready image in each album. */
 async function launch(context: BrowserContext, mark: string) {
   const { id, developer } = await send<Schemas["DevelopmentDto"]>(context, "POST", "/developments", {
     action_id: randomUUID(), name: `Residencial ${mark}`, developer_name: `Construtora ${mark}`,
@@ -472,6 +472,9 @@ async function launch(context: BrowserContext, mark: string) {
   });
   const list = await send<Schemas["PriceListDetailDto"]>(context, "POST", `${one}/price-lists`, { action_id: randomUUID(), ...(await listOf(50_000_000)) });
   await send(context, "PUT", `${one}/price-lists/${list.id}`, await listOf(51_000_000));
+  const unit = await send<Schemas["UnitDto"]>(context, "POST", `${one}/units`, {
+    action_id: randomUUID(), unit: { floor_plan_id: plan.id, number: `Unidade ${mark}` },
+  });
 
   const photos: string[] = [];
   const files = await photosOf(context, "tomato", "teal");
@@ -484,7 +487,7 @@ async function launch(context: BrowserContext, mark: string) {
   }
   return {
     developments: id, developers: developer.id, "floor-plans": plan.id, "price-lists": list.id,
-    "development-photos": photos[0], "floor-plan-photos": photos[1],
+    "development-photos": photos[0], "floor-plan-photos": photos[1], units: unit.id,
   };
 }
 
@@ -493,6 +496,8 @@ function launchWrites(path: string, ids: Account["ids"]) {
   const plan = `${path}/floor-plans/${ids["floor-plans"]}`;
   const list = `${path}/price-lists/${ids["price-lists"]}`;
   const prices = [{ floor_plan_id: ids["floor-plans"], price_cents: 1_000 }];
+  const unit = `${path}/units/${ids.units}`;
+  const ends_at = new Date(Date.now() + 86_400_000).toISOString();
   const writes: [string, string, object?][] = [
     ["PUT", plan, { version: 1, floor_plan: { ...floorPlan, name: "Trocada" } }],
     ["PUT", `${plan}/availability`, { version: 1, availability: "unavailable" }],
@@ -503,6 +508,15 @@ function launchWrites(path: string, ids: Account["ids"]) {
       ["POST", `${photo}/preparation`],
       ["DELETE", photo],
     ]),
+    ["PUT", unit, { version: 1, unit: { floor_plan_id: ids["floor-plans"], number: "Trocada" } }],
+    ["PUT", `${unit}/check`, { version: 1 }],
+    ["POST", `${unit}/reservation`, { version: 1, action_id: randomUUID(), deal_id: ids.deals, ends_at, accepts_missing_registration: true }],
+    ["PUT", `${unit}/reservation`, { version: 1, ends_at }],
+    ["DELETE", `${unit}/reservation?version=1`],
+    ["PUT", `${unit}/sale`, { version: 1 }],
+    ["DELETE", `${unit}/sale?version=1`],
+    ["DELETE", `${unit}?version=1`],
+    ["POST", `${unit}/restoration`, { version: 1 }],
     ["DELETE", `${plan}?version=1`],
   ];
   return writes;
@@ -585,6 +599,9 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
       sites: ["https://site.example"],
       consent_text: `Autorizo a ${mark} a falar comigo sobre imóveis.`,
     }),
+    "contract-templates": await create("/contract-templates", {
+      action_id: randomUUID(), kind: "contract", name: `Modelo ${mark}`, text: `Contrato da ${mark}`,
+    }),
     invitations: await create("/invitations", { email: guest, role: "broker" }),
     members: member.id,
     // An agency cannot register one yet, so only its lists are read: `agency-properties.spec.ts` reads the rest.
@@ -634,19 +651,23 @@ const ofThePerson = /^\/api\/(departures|health|me|marketing-consent|opened-invi
 /** In the contract and not served yet. Whoever serves them takes this out: `/api/site` is of the account, and `/api/public` of nobody. */
 const ofTheSite = /^\/api\/(site|public\/(sites|site-photos|site-portraits))(\/|$)/;
 
+/** Of our team and of no account. It is off here: `creci-check.spec.ts` turns it on and asks for all of it from outside the team. */
+const ofOurTeam = /^\/api\/platform\//;
+
 /** Every reading of an account in the contract, with the records of the given one in the address. */
 function readings({ ids, book, personal }: Account) {
   const [year, month] = today.split("-").map(Number);
   const query = `year=${year}&month=${month}&view=to_review&per_page=100&company_book=${book}&personal_book=${personal}`;
   const missing: string[] = [];
   const found = Object.entries(openapi.paths).flatMap(([template, methods]) => {
-    if (!("get" in methods) || ofThePerson.test(template) || ofTheSite.test(template)) return [];
+    if (!("get" in methods) || [ofThePerson, ofTheSite, ofOurTeam].some((others) => others.test(template))) return [];
     // The entry of the account was not paid with a card, so it has no invoice.
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
     const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts)
       .replace("{authorization_id}", ids.authorizations ?? "{authorization_id}")
       .replace("{rental_id}", ids.rentals ?? "{rental_id}").replace("{floor_plan_id}", ids["floor-plans"] ?? "{floor_plan_id}")
-      .replace("{price_list_id}", ids["price-lists"] ?? "{price_list_id}").replace("{month}", thisMonth).replace("{id}", known ? known[1] : "{id}");
+      .replace("{price_list_id}", ids["price-lists"] ?? "{price_list_id}").replace("{unit_id}", ids.units ?? "{unit_id}")
+      .replace("{month}", thisMonth).replace("{id}", known ? known[1] : "{id}");
     if (path.includes("{")) {
       missing.push(template);
       return [];
@@ -676,7 +697,7 @@ const ofADeparture = ["/api/departure-preview", "/api/departure-preview/customer
 const ofTheChat = ["/api/assistant", "/api/assistant/conversations"];
 
 /** Still closed to the agencies, which already read their properties. */
-const closedToAgencies = /^\/api\/(developers|developments|properties\/rental-month)/;
+const closedToAgencies = /^\/api\/(developers|developments|finance\/rental-fees|properties\/rental-month)/;
 /** What the team of an agency reads of a property. An individual account has no team. */
 const ofTheTeam = "/api/properties/{id}/overview";
 /** What came with a broker who left an agency. None arrives in an agency: `agency-properties.spec.ts` reads one there. */
@@ -768,14 +789,17 @@ function writesWith(other: Account, active: Account): [string, string, object, n
   ];
 }
 
-test("the site of a broker is in the contract and answers as a route that does not exist", async ({ context }) => {
+test("the site of a broker and the area of our team are in the contract and answer as a route that does not exist", async ({ context }) => {
   await signUpOwner(context, "Ana");
   const unknown = await call(context, "GET", "/nope");
   expect(unknown.status).toBe(404);
-  const templates = Object.entries(openapi.paths).flatMap(([template, methods]) => ("get" in methods && ofTheSite.test(template) ? [template] : []));
-  expect(templates).toHaveLength(17);
-  for (const template of templates) {
-    const path = template.replace("/api", "").replace("{width}", "320").replace("{code}", "IM-0042").replace("{address}", "ana-exemplo")
+  const { id } = await me(context);
+  const readingsOf = (kind: RegExp) =>
+    Object.entries(openapi.paths).flatMap(([template, methods]) => ("get" in methods && kind.test(template) ? [template] : []));
+  const [site, team] = [readingsOf(ofTheSite), readingsOf(ofOurTeam)];
+  expect([site.length, team.length]).toEqual([18, 5]);
+  for (const template of [...site, ...team]) {
+    const path = template.replace("/api", "").replace("{user_id}", id).replace("{width}", "320").replace("{code}", "IM-0042").replace("{address}", "ana-exemplo")
       .replace(/\{[^}]*\}/, randomUUID());
     expect(await call(context, "GET", path), template).toEqual(unknown);
   }
@@ -829,6 +853,8 @@ test("nothing of one account shows or changes in another of the same person", as
       ["PATCH", `/labels/${other.ids.labels}`, { name: "Trocada" }],
       ["PATCH", `/stages/${other.ids.stages}`, { name: "Trocada" }],
       ["PATCH", `/lead-forms/${other.ids["lead-forms"]}`, { version: 1, name: "Trocado" }],
+      ["PUT", `/contract-templates/${other.ids["contract-templates"]}`, { version: 1, kind: "contract", name: "Trocado", text: "Trocado" }],
+      ["DELETE", `/contract-templates/${other.ids["contract-templates"]}`],
       ["DELETE", `/invitations/${other.ids.invitations}`],
       ["PATCH", `/members/${other.ids.members}`, { role: "assistant" }],
       ["DELETE", `/finance/books/${other.book}/entries/${other.ids.entries}?version=1`],
@@ -967,9 +993,14 @@ test("nobody changes or opens the authorization, the rental and the development 
   expect(await readRentals()).toEqual(rented);
 
   const launched = `/developments/${other.ids.developments}`;
-  const readLaunch = () => Promise.all([launched, `${launched}/price-lists/${other.ids["price-lists"]}`].map((path) => get(elsewhere, path)));
+  const ofUnit = [`units/${other.ids.units}`, `units/${other.ids.units}/history`];
+  const readLaunch = () =>
+    Promise.all([launched, ...[`price-lists/${other.ids["price-lists"]}`, ...ofUnit].map((part) => `${launched}/${part}`)].map((path) => get(elsewhere, path)));
   const kept = unsigned(await readLaunch());
   for (const development of [other.ids.developments, own.ids.developments]) {
+    for (const part of ofUnit) {
+      expect((await call(context, "GET", `/developments/${development}/${part}`)).status, `GET ${development}/${part}`).toBe(404);
+    }
     for (const [method, address, data] of launchWrites(`/developments/${development}`, other.ids)) {
       expect((await call(context, method, address, data)).status, `${method} ${address}`).toBe(404);
     }

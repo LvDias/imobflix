@@ -211,7 +211,7 @@ test("a deal is linked to a development, changes its floor plan, is unlinked and
     const other = await openDeal(context, davi, { development_id: garden.id, floor_plan_id: garden.three });
     await page.goto(`/clientes/${bia.id}`);
     await section("Dados e privacidade").getByRole("button", { name: "Exportar dados", exact: true }).click();
-    await expect(sheet).toContainText("Os negócios vão com o empreendimento e a planta.");
+    await expect(sheet).toContainText("Os negócios vão com o empreendimento, a planta, a unidade e as reservas deles.");
     const waiting = page.waitForEvent("download");
     await sheet.getByRole("button", { name: "Baixar arquivo" }).click();
     const text = await readFile(await (await waiting).path(), "utf8");
