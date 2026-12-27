@@ -286,6 +286,34 @@ async fn nothing_waits_when_both_arrive_after_the_agency_erased_its_copies(pool:
     assert_eq!(text(&asked.pool, ON_THE_WAY).await, "0");
 }
 
+/// A closed deal keeps the copy of who was referred in one, and of who referred in the other.
+#[sqlx::test(migrations = false)]
+async fn nothing_waits_when_both_arrive_and_the_agency_still_keeps_one_of_them(pool: PgPool) {
+    let (asked, of_bia) = Asked::before_leaving(pool).await;
+    let mine = async |name: &str| register(&asked.router, &of_bia, name, Some("me")).await;
+    let [davi, rosa] = [mine("Davi").await, mine("Rosa").await];
+    let [lia, nina] = [mine("Lia").await, mine("Nina").await];
+    asked.refer(&of_bia, davi, by(rosa)).await;
+    asked.refer(&of_bia, lia, by(nina)).await;
+    for kept in [davi, nina] {
+        closing_questions::sale_of(&asked.router, &of_bia, kept).await;
+    }
+    asked.bia_leaves(&of_bia).await;
+    let closed = "INSERT INTO customers.activities (id, workspace_id, deal_id, kind, amount_cents, occurred_at, \
+         created_at, updated_at) SELECT gen_random_uuid(), workspace_id, deal_id, 'deal_closed', 1, now(), now(), now() \
+         FROM customers.deal_parties";
+    asked.run(closed).await;
+    asked.originals(31).await;
+    assert_eq!(text(&asked.pool, ON_THE_WAY).await, "2");
+    asked.arrive().await;
+    let both = "Davi < Rosa < Vizinha dela, Lia < Nina < Vizinha dela";
+    assert_eq!(text(&asked.pool, THERE).await, both);
+    assert_eq!(text(&asked.pool, ON_THE_WAY).await, "0");
+    let kept = "SELECT string_agg(c.name, ' ' ORDER BY c.name) FROM customers.contacts c \
+         JOIN customers.departure_contacts l ON l.contact_id = c.id WHERE c.anonymized_at IS NULL";
+    assert_eq!(text(&asked.pool, kept).await, "Davi Nina");
+}
+
 async fn is_erased_while_they_wait(pool: PgPool, number: &str) {
     let (asked, _) = two_who_wait(pool).await;
     asked.ask_to_erase(number).await;

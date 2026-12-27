@@ -361,7 +361,7 @@ const ERASED_READS: [(&str, usize, &str); 26] = [
     (
         "departure_package/referrals.rs",
         1,
-        "the agency has no copy left of either customer, and both arrived",
+        "both arrived, and the agency already erased its copy of one of them",
     ),
     (
         "departure_package/request.rs",

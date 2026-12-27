@@ -160,15 +160,15 @@ pub async fn arrive(
     Ok(())
 }
 
-/// After the package was marked as arrived. The row goes with the last original, and here none of the two is left to
-/// take it: the term of the agency erased both before.
+/// After the package was marked as arrived. An original erased after both arrived takes the row. One erased before
+/// could not, and the other may stay for years because of a closed deal, so the row goes here.
 pub async fn end(conn: &mut PgConnection, departed: Departed) -> Result<(), UseCaseError> {
     sqlx::query(
         "DELETE FROM customers.departure_referrals l WHERE l.workspace_id = $1 AND l.departure_id = $2 \
-         AND $3 IN (l.contact_id, l.referrer_id) AND 2 = (SELECT count(*) FROM customers.departure_packages k \
+         AND $3 IN (l.contact_id, l.referrer_id) AND (SELECT count(k.arrived_at) = 2 \
+         AND count(c.anonymized_at) > 0 FROM customers.departure_packages k \
          JOIN customers.contacts c ON c.workspace_id = k.workspace_id AND c.id = k.contact_id \
-         WHERE k.departure_id = l.departure_id AND k.contact_id IN (l.contact_id, l.referrer_id) \
-         AND k.arrived_at IS NOT NULL AND c.anonymized_at IS NOT NULL)",
+         WHERE k.departure_id = l.departure_id AND k.contact_id IN (l.contact_id, l.referrer_id))",
     )
     .bind(departed.workspace_id)
     .bind(departed.departure_id)

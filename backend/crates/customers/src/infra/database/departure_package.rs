@@ -1695,6 +1695,68 @@ mod tests {
         }
     }
 
+    /// Ana, who referred Bia, is erased in the individual account while Bia arrives there.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_erasure_there_and_an_arrival_at_the_same_time_leave_no_referral_on_the_way(
+        pool: PgPool,
+    ) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for erases_first in [true, false] {
+            let left = joined_by_a_referral(&pool).await;
+            let own_id = Uuid::now_v7();
+            let mut conn = pool.acquire().await.unwrap();
+            left.arrive(&mut conn, &left.ana, own_id).await;
+            let ana_there: Uuid =
+                sqlx::query_scalar("SELECT id FROM customers.contacts WHERE workspace_id = $1")
+                    .bind(own_id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(referrals_there(&pool, &left, own_id).await, (0, 1));
+
+            let mut first = pool.begin().await.unwrap();
+            if erases_first {
+                let cause = Cause::Request {
+                    reach: Reach::Everything,
+                    knows_already: &[],
+                };
+                erase(
+                    &mut first,
+                    &*no_properties(),
+                    own_id,
+                    ana_there,
+                    &[],
+                    cause,
+                    clock::now(),
+                )
+                .await
+                .unwrap();
+                let arrive = async {
+                    let mut tx = pool.begin().await.unwrap();
+                    left.arrive(&mut tx, &left.bia, own_id).await;
+                    tx.commit().await.unwrap();
+                };
+                tokio::join!(arrive, commit_when_awaited(&pool, first));
+            } else {
+                left.arrive(&mut first, &left.bia, own_id).await;
+                let repository =
+                    PostgresPrivacyRepository::new(pool.clone(), encryption(), no_properties());
+                let author = actor(own_id, &[]);
+                let audit = |erased: &Erased| contact_anonymized(&author, ana_there, erased);
+                let (scope, name) = (Scope::everything_in(own_id), "Ana Inventada");
+                let shown = ShownToErase::default();
+                let anonymize =
+                    repository.anonymize(scope, ana_there, name, &shown, clock::now(), &audit);
+                let (result, ()) = tokio::join!(anonymize, commit_when_awaited(&pool, first));
+                assert!(matches!(result.unwrap(), AnonymizeResult::Anonymized(_)));
+            }
+            // Bia keeps that somebody referred her when she arrived before the erasure.
+            let expected = if erases_first { (0, 0) } else { (1, 0) };
+            let there = referrals_there(&pool, &left, own_id).await;
+            assert_eq!(there, expected, "erases first: {erases_first}");
+        }
+    }
+
     #[sqlx::test(migrations = "./migrations")]
     async fn who_arrives_after_the_term_has_no_documents_and_knows_the_day(pool: PgPool) {
         shared_kernel::migrate(&pool).await.unwrap();
