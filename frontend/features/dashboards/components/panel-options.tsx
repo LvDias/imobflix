@@ -43,7 +43,7 @@ export function PanelOptions({ onSaved, onRemoved, onLand, ...props }: Props & {
       trigger={
         <Button variant="outline" className="h-11 md:h-9">
           <span>
-            Opções<span className="sr-only"> do painel</span>
+            Opções <span className="sr-only">do painel</span>
           </span>
         </Button>
       }
