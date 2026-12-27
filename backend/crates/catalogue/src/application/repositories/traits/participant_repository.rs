@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
@@ -17,6 +17,12 @@ pub struct Participant {
 #[async_trait]
 pub trait ParticipantRepository: Send + Sync {
     async fn find(&self, workspace_id: Uuid) -> Result<Option<Participant>, UseCaseError>;
+
+    /// The number for partners of each of these. Only for the other side of a released request (criterion 9).
+    async fn whatsapps(
+        &self,
+        workspace_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, String>, UseCaseError>;
 
     /// The ones among these that accepted this version of the rules.
     async fn accepted(

@@ -291,6 +291,13 @@ pub trait OfferReader: Send + Sync {
         reader: &CatalogueReader,
         offer_id: Uuid,
     ) -> Result<Option<OfferCaptor>, UseCaseError>;
+
+    /// The same for the offers of a page, in one reading. One that the reader does not see is not in the answer.
+    async fn captors_of(
+        &self,
+        reader: &CatalogueReader,
+        offer_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, OfferCaptor>, UseCaseError>;
 }
 
 /// The columns of criterion 25, read from the property at each opening and never stored.
@@ -511,8 +518,8 @@ pub struct AccessNumber {
     pub epoch: i64,
     /// Of the last time that it went up.
     pub cause: Option<EpochCause>,
-    /// The authorization confirmed was the one in force on every day since the one asked about. One that takes the place
-    /// by its first day raises no number.
+    /// The authorization confirmed was the one that counted on every day since the one asked about, in force or not. One
+    /// that takes the place by its first day raises no number.
     pub had_authorization: bool,
 }
 

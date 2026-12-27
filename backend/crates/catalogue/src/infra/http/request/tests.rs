@@ -816,6 +816,54 @@ async fn an_old_number_neither_opens_nor_is_released_and_a_new_request_works(poo
     assert_eq!(scene.status(&of_e).await, words("ended", "participation"));
 }
 
+/// Criteria 18 and 29: the same authorization, only expired, shuts the gate, and only another one ends the release.
+#[sqlx::test(migrations = false)]
+async fn a_gate_that_is_only_shut_ends_nothing(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let b = scene.b;
+    let id = scene.released(b).await;
+    let offers = std::mem::take(&mut *scene.catalogue.offers.lock().unwrap());
+    assert_eq!(scene.open(b, &id).await, 404);
+    assert_eq!(scene.round().await, 0);
+    assert_eq!(scene.status(&id).await, live("released"));
+    // The date of the authorization was extended.
+    *scene.catalogue.offers.lock().unwrap() = offers;
+    assert_eq!(scene.open(b, &id).await, 200);
+    scene.authorize(b, false);
+    assert_eq!(scene.open(b, &id).await, 404);
+    let cause = "authorization_or_owner";
+    assert_eq!(scene.status(&id).await, words("ended", cause));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_page_reads_its_captors_once_and_each_row_has_its_own(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let Scene { a, b, .. } = scene;
+    let released = scene.released(b).await;
+    let waiting = scene.ask(b, scene.put_offer(43)).await;
+    let hidden = scene.put_offer(44);
+    let out = scene.ask(b, hidden).await;
+    let audiences = &scene.catalogue.audiences;
+    audiences.lock().unwrap().insert(hidden, Vec::new());
+    let readings = || *scene.catalogue.pages_of_captors.lock().unwrap();
+    let before = readings();
+    let sent = scene.get(b, "requests/sent").await;
+    assert_eq!(readings(), before + 1);
+    let rows = sent["data"].as_array().unwrap().iter();
+    let rows: Vec<_> = rows
+        .map(|row| {
+            let name = &row["captor"]["professional_name"];
+            json!([row["id"], row["code"], name, row["captor_whatsapp"]])
+        })
+        .collect();
+    let expected = [
+        json!([out, "IM-0044", null, null]),
+        json!([waiting, "IM-0043", a.name, null]),
+        json!([released, "IM-0042", a.name, a.whatsapp]),
+    ];
+    assert_eq!(rows, expected);
+}
+
 /// The pool is of the whole API: whoever waits for a lock of the requests leaves a connection for the others.
 #[sqlx::test(migrations = false)]
 async fn who_waits_for_a_lock_never_takes_the_whole_pool(pool: PgPool) {

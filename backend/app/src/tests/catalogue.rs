@@ -183,8 +183,8 @@ fn a_function_that_takes_the_reader_is_found() {
     assert_eq!(taking(text, &["CatalogueReader"]), ["a", "d"]);
 }
 
-/// Criterion 44: every function that may read or write something of another account by the reader that it takes. A new
-/// line is read by security-qa.
+/// Criterion 44: every function that may read or write something of another account by the reader that it takes, or by who
+/// went through the door with it. A new line is read by security-qa.
 #[test]
 fn only_these_functions_take_the_reader() {
     let backend = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
@@ -195,7 +195,7 @@ fn only_these_functions_take_the_reader() {
     let mut found = Vec::new();
     for path in &files {
         let text = std::fs::read_to_string(path).unwrap();
-        let functions = taking(&text, &["CatalogueReader", "CatalogueViewer"]);
+        let functions = taking(&text, &["CatalogueReader", "CatalogueViewer", "Entered"]);
         if !functions.is_empty() {
             let file = path.strip_prefix(backend).unwrap().to_str().unwrap();
             found.push(format!("{file}: {}", functions.join(" ")));
@@ -205,8 +205,11 @@ fn only_these_functions_take_the_reader() {
     assert_eq!(
         found,
         [
-            "crates/catalogue/src/application/fakes.rs: seen places page offer photo captor_of read open",
-            "crates/catalogue/src/application/ports.rs: places page offer photo captor_of read open",
+            "crates/catalogue/src/application/fakes.rs: seen places page offer photo captor_of captors_of read open",
+            "crates/catalogue/src/application/ports.rs: places page offer photo captor_of captors_of read open",
+            "crates/catalogue/src/application/usecases/desk/mod.rs: readers refuse_own with_creci",
+            "crates/catalogue/src/application/usecases/request/mod.rs: captors sent_one sent",
+            "crates/catalogue/src/application/usecases/request/reading.rs: latest",
             "crates/properties/src/application/repositories/traits/catalogue_reader_repository.rs: places page offer stored_photo captor_of address",
             "crates/properties/src/application/usecases/catalogue_reader/mod.rs: photo",
             "crates/properties/src/infra/database/postgres_catalogue_desk_repository.rs: open_access",

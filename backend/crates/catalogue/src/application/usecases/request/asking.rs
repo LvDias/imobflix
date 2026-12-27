@@ -32,7 +32,7 @@ impl AddressRequests {
         // First of all: after a lost answer the offer may be out, or its captor full.
         if let Some(first) = self.requests.by_action(asker, ask.action_id).await? {
             is_the_same(&first, &ask)?;
-            return self.sent(&entered, first).await;
+            return self.sent_one(&entered, first).await;
         }
 
         let offers = &self.ports.offers;
@@ -51,8 +51,8 @@ impl AddressRequests {
         let accesses = &self.ports.accesses;
         let reader_epoch = accesses.open(&entered.reader, ask.offer_id).await?;
         let entered = self.door.enter(actor, ACT).await?;
-        let seen = self.captor(&entered, ask.offer_id).await?;
-        let (offer, captor_broker) = seen.ok_or_else(not_found)?;
+        let mut seen = self.captors(&entered, &[ask.offer_id]).await?;
+        let (offer, captor_broker) = seen.remove(&ask.offer_id).ok_or_else(not_found)?;
         if offer.is_reserved {
             return refused("Imóvel reservado: não recebe pedidos agora.");
         }
@@ -109,7 +109,7 @@ impl AddressRequests {
         match self.requests.ask(new).await? {
             Asked::Stored(request) => {
                 is_the_same(&request, &ask)?;
-                self.sent(&entered, *request).await
+                self.sent_one(&entered, *request).await
             }
             Asked::AlreadyLive => refused("Você já tem um pedido para este imóvel."),
             Asked::OnlyFrom(day) => refused(format!(
