@@ -244,7 +244,7 @@ fn only_these_files_reach_another_account() {
         "catalogue.blocks",
         "properties.catalogue_",
     ];
-    let closed: [(&[&str], &[&str]); 6] = [
+    let closed: [(&[&str], &[&str]); 8] = [
         (
             &tables,
             &[
@@ -289,6 +289,23 @@ fn only_these_files_reach_another_account() {
                 "crates/auth/src/context.rs",
                 "crates/auth/src/infra/database/mod.rs",
                 "crates/auth/src/infra/database/postgres_catalogue_broker_repository.rs",
+            ],
+        ),
+        // Who the gate let through is only known by who calls it.
+        (
+            &["catalogue_gate::"],
+            &[
+                "crates/properties/src/infra/database/postgres_catalogue_desk_repository.rs",
+                "crates/properties/src/infra/database/postgres_catalogue_reader_repository.rs",
+            ],
+        ),
+        // With the place of the file.
+        (
+            &["stored_photo("],
+            &[
+                "crates/properties/src/application/repositories/traits/catalogue_reader_repository.rs",
+                "crates/properties/src/application/usecases/catalogue_reader/mod.rs",
+                "crates/properties/src/infra/database/postgres_catalogue_reader_repository.rs",
             ],
         ),
         // The adapter in `app`, and no other, when it exists.

@@ -533,12 +533,13 @@ async fn nothing_marked_reaches_another_account_but_the_address_released(pool: P
 #[sqlx::test(migrations = false)]
 async fn every_column_was_decided_for_another_account(pool: PgPool) {
     crate::test_support::migrated(&pool).await;
-    let asked = |table: &str| -> BTreeSet<String> {
-        let every = [CARD, DETAILS, ADDRESS].join(", ");
+    let named = |every: &str, table: &str| -> BTreeSet<String> {
         let words = every.split(|one: char| !(one.is_alphanumeric() || "._".contains(one)));
         let of_it = words.filter_map(|word| word.strip_prefix(table)?.strip_prefix('.'));
         of_it.map(String::from).collect()
     };
+    let every = [CARD, DETAILS, ADDRESS, PLACES, CAPTOR, PHOTO].join(", ");
+    let asked = |table: &str| named(&every, table);
     let set = |columns: &str| -> BTreeSet<String> {
         columns.split_whitespace().map(String::from).collect()
     };
@@ -550,7 +551,33 @@ async fn every_column_was_decided_for_another_account(pool: PgPool) {
         assert_eq!(asked("l").contains(&column), is_copied, "{column}");
     }
 
+    // `stored_photo` reads more, for the place of the file: what leaves the server is only its bytes.
+    let of_server = "id workspace_id property_id development_id floor_plan_id file_id action_id sent_by_member_id \
+         batch_id batch_place status caption content_type sha256 size_bytes attempts created_at";
+    let stored = set(&format!("{of_server} version_widths version_heights"));
+    assert_eq!(named(photo_row::COLUMNS, "ph"), stored);
+    let never_of_photo = format!("{of_server} position versions_bytes next_attempt_at updated_at");
+
     for (alias, table, answered, never) in [
+        (
+            "ph",
+            "photos",
+            "version_widths version_heights",
+            never_of_photo.as_str(),
+        ),
+        // The key of the site is one of these, and never the one of the catalogue.
+        (
+            "sp",
+            "site_listing_photos",
+            "caption",
+            "public_key workspace_id property_id photo_id",
+        ),
+        (
+            "op",
+            "catalogue_offer_photos",
+            "offer_id catalogue_key",
+            "workspace_id property_id photo_id",
+        ),
         (
             "l",
             "site_listings",
@@ -649,14 +676,30 @@ async fn thousands_of_offers_make_ten_pages(pool: PgPool) {
     let after = offers.page(&scene.bia, &anything(), 11).await.unwrap();
     assert!(after.items.is_empty());
 
+    let places = offers.places(&scene.bia, Some(&goiania())).await.unwrap();
+    assert_eq!((places.cities.len(), places.districts.len()), (2, 3));
+
     let mut tx = pool.begin().await.unwrap();
     sqlx::query("SET LOCAL enable_seqscan = off")
         .execute(&mut *tx)
         .await
         .unwrap();
-    let place = PLACE.replace("$4", "'GO'").replace("$5", "'Goiânia'");
-    let sql =
-        format!("EXPLAIN (FORMAT JSON) SELECT 1 FROM properties.site_listings l WHERE {place}");
+    let mut sql = page_sql(&anything());
+    // From the last one, so that `$1` never takes the start of `$10`.
+    for number in (6..=11).rev() {
+        sql = sql.replace(&format!("${number}"), "NULL");
+    }
+    let (bia, day) = (scene.bia.workspace_id(), today());
+    for (place, value) in [
+        ("$5", "'Goiânia'".to_string()),
+        ("$4", "'GO'".into()),
+        ("$3", format!("'{day}'::date")),
+        ("$2", format!("ARRAY['{bia}', '{}']::uuid[]", scene.ana)),
+        ("$1", format!("'{bia}'::uuid")),
+    ] {
+        sql = sql.replace(place, &value);
+    }
+    let sql = format!("EXPLAIN (FORMAT JSON) {sql}");
     let plan: Value = sqlx::query_scalar(AssertSqlSafe(sql))
         .fetch_one(&mut *tx)
         .await

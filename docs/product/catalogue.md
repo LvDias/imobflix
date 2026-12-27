@@ -380,7 +380,7 @@ catalogue.blocks                            only read by the API
 | `GET /api/catalogue/places` | cities, and types and districts of one city |
 | `GET /api/catalogue/offers` | one page, with `total` up to 120 and `has_more` |
 | `GET /api/catalogue/offers/{offer_id}` | one offer, `is_mine`, and the own request to it |
-| `GET /api/catalogue/offers/{offer_id}/photos/{catalogue_key}/{width}` | WebP, streamed after the gate |
+| `GET /api/catalogue/offers/{offer_id}/photos/{catalogue_key}/{width}` | WebP, after the gate. Read whole: 1,024 px at most, and 10 at a time (criterion 31) |
 | `GET /api/catalogue/desk` | the own properties: offered, out with the reason, and what may be offered |
 | `GET`/`PUT`/`DELETE /api/catalogue/desk/{property_id}` | texts, photos and audience; offer or change; take out |
 | `POST /api/catalogue/desk/confirm` | after a plain restore, puts back the offers **to all** of the list sent, each with its `version`. One to chosen ones in the list: 422, and nothing changes |
@@ -553,6 +553,7 @@ Beside the rules above, which are criteria too:
 | The missing item `creci_check`, of a CRECI that our team suspended or refused | C, with the check of the CRECI. **Pending:** the same `find` says where |
 | Ending every live request after the restore that keeps the data of now | T2, done in `restore-keep.sql` |
 | Going back to a version from before the catalogue and then forward again: the tables are new and empty, so the lists of blocked accounts and of offers held, kept outside the database, are applied again before the site opens | G |
+| **B2 is not turned on without B1:** only B1 raises the number of a reader when the authorization, an owner, the address or "Quem vê" changes. Without it, an address released before goes on opening after them | F |
 | `WAITING` in `backend/app/src/tests.rs`: it leaves with the consumers of the two events. **B1 is not turned on before that:** an event that nobody consumes stays in the queue, and holds the erasure of the account | F |
 | The two tests that say that every route is 404 prove little. Each part takes its routes out of them and puts in their place the accounts A to E of section 9 | A1, A2 |
 

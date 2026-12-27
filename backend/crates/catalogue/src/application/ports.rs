@@ -285,6 +285,7 @@ pub trait OfferReader: Send + Sync {
         width: u32,
     ) -> Result<Option<Vec<u8>>, UseCaseError>;
 
+    /// Also of an offer of the reader: who asks for the address refuses the own one.
     async fn captor_of(
         &self,
         reader: &CatalogueReader,
