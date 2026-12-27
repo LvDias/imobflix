@@ -2560,7 +2560,12 @@ describe("closed rows", () => {
   });
 
   it.each([[true, 1], [false, 0]])("with the templates of contracts turned on: %s, have %i row of them", async (isOn, rows) => {
-    renderSignedIn(<DealPage id={openDeal.id} />, assistant, "individual", false, false, false, undefined, undefined, isOn);
+    renderSignedIn(
+      <NuqsTestingAdapter hasMemory>
+        <DealPage id={openDeal.id} />
+      </NuqsTestingAdapter>,
+      assistant, "individual", false, false, false, undefined, undefined, isOn,
+    );
     await row("Participantes");
     await userEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
 

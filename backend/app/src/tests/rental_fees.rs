@@ -19,8 +19,9 @@ struct Scene {
     category: Value,
 }
 
-/// A rental of 2.500, with a fee of 250, from 16/01/2026: the first month is 16 of 31 days, so it is worth
-/// 1.290,32 with a fee of 129,03. The answer is its address, in version 2.
+/// A rental of 2.500, with a fee of 10%, from 16/01/2026: the first month is 16 of 31 days, so it is worth
+/// 1.290,32 with a fee of 129,03. A fixed fee would be whole in it (docs/product/rentals-monthly.md, 16).
+/// The answer is its address, in version 2.
 pub(super) async fn rental_with_months(
     router: &Router,
     session: &str,
@@ -39,12 +40,12 @@ pub(super) async fn rental_with_months(
 }
 
 pub(super) fn through_the_broker() -> Value {
-    json!({ "rent_receiver": "broker", "fee_cents": 25_000, "fee_percentage": null, "fee_base": null,
+    json!({ "rent_receiver": "broker", "fee_cents": null, "fee_percentage": "10.00", "fee_base": "rent",
         "transfer_day": 5 })
 }
 
 fn straight_to_the_landlord() -> Value {
-    json!({ "rent_receiver": "landlord", "fee_cents": 25_000, "fee_percentage": null, "fee_base": null,
+    json!({ "rent_receiver": "landlord", "fee_cents": null, "fee_percentage": "10.00", "fee_base": "rent",
         "transfer_day": null })
 }
 

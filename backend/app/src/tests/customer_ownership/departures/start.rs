@@ -54,7 +54,7 @@ fn departing_as(
         pool.clone(),
         auth.clone(),
         customers,
-        assistant_on(),
+        crate::tests::sites::configured(pool, []),
         roomy(),
         limits,
         BodyLimits::default(),

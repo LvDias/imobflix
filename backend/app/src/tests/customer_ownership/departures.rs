@@ -1754,11 +1754,12 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
         });
         create(&router, session, "/api/activities", note).await;
     }
-    let of_bias = proposed(&router, &of_bia, lost_by_bia, "Proposta-Bia").await;
+    // In a deal that Bia lost herself, her proposal would still hold the customer.
+    let of_bias = proposed(&router, &of_bia, lost_by_ana, "Proposta-Bia").await;
     answer(&router, &of_bia, of_bias, "accepted").await;
-    let of_anas = proposed(&router, &of_ana, lost_by_bia, "Proposta-Ana").await;
+    let of_anas = proposed(&router, &of_ana, lost_by_ana, "Proposta-Ana").await;
     answer(&router, &of_ana, of_anas, "refused").await;
-    let of_anas = proposed(&router, &of_ana, lost_by_bia, "Proposta-Ana").await;
+    let of_anas = proposed(&router, &of_ana, lost_by_ana, "Proposta-Ana").await;
     answer(&router, &of_bia, of_anas, "withdrawn").await;
     for (session, deal, reason, text) in [
         (&of_ana, lost_by_ana, "credit_denied", None),
