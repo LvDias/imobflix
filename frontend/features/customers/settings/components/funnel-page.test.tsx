@@ -566,3 +566,48 @@ describe("what the captor of a property sees", () => {
     expect(screen.queryByRole("button", { name: /captador/ })).toBeNull();
   });
 });
+
+describe("the stages of rentals", () => {
+  const rental = (id: string, name: string, kind: Schemas["StageKindDto"] = "open") => ({ ...stage(id, name, kind), funnel: "rent" as const });
+  const rentals = () => within(screen.getByRole("region", { name: "Etapas de locação" }));
+
+  it("are not there in an account without them", async () => {
+    renderSignedIn(<FunnelPage />, everything);
+    await button("Renomear Visita");
+    expect(screen.queryByRole("region", { name: "Etapas de locação" })).not.toBeInTheDocument();
+  });
+
+  it("are changed apart from the ones of sales", async () => {
+    const sent: unknown[] = [];
+    stages = [
+      ...stages,
+      rental("novo-l", "Novo", "new"),
+      rental("visita-l", "Visita"),
+      rental("contrato", "Contrato", "documentation"),
+      rental("alugado", "Alugado", "closed"),
+      rental("perdido-l", "Perdido", "lost"),
+    ];
+    server.use(
+      http.put("*/api/stages/order", async ({ request }) => {
+        sent.push(await request.json());
+        const at = stages.findIndex(({ id }) => id === "visita-l");
+        stages = stages.with(at, stages[at + 1]!).with(at + 1, stages[at]!);
+        return HttpResponse.json({ data: stages });
+      }),
+      http.post("*/api/stages", async ({ request }) => {
+        const body = (await request.json()) as Schemas["StageBody"];
+        sent.push(body);
+        const made = rental("vistoria", body.name!);
+        stages = stages.toSpliced(-2, 0, made);
+        return HttpResponse.json({ data: made }, { status: 201 });
+      }),
+    );
+    renderSignedIn(<FunnelPage />, everything);
+    await userEvent.click(await button("Descer Visita, de locação"));
+    await waitFor(() => expect(sent).toEqual([{ stage_ids: ["contrato", "visita-l"] }]));
+    await userEvent.type(rentals().getByRole("textbox", { name: "Nova etapa de locação" }), "Vistoria{Enter}");
+    await waitFor(() => expect(sent[1]).toEqual({ name: "Vistoria", funnel: "rent" }));
+    expect(await rentals().findByText("Vistoria")).toBeInTheDocument();
+    expect(stageNames()).toEqual(["Novo", "Em contato", "Visita", "Papelada", "Fechado", "Perdido"]);
+  });
+});

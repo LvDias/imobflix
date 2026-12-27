@@ -4,6 +4,7 @@ import { contactAssigned, contactEdited, contactMerged, dealEdited } from "./cha
 
 export const partyRoleLabels = { buyer: "Comprador", co_buyer: "Outro comprador", seller: "Vendedor" };
 export type PartyRole = keyof typeof partyRoleLabels;
+const rentalRoleLabels: typeof partyRoleLabels = { buyer: "Inquilino", co_buyer: "Outro inquilino", seller: "Proprietário" };
 
 export const lossReasonLabels = {
   price: "Preço",
@@ -13,6 +14,12 @@ export const lossReasonLabels = {
   no_answer: "Sem resposta",
   other: "Outro",
 };
+
+type OfFunnel = { funnel?: components["schemas"]["FunnelKindDto"] | null };
+export const isRental = ({ funnel }: OfFunnel) => funnel === "rent";
+export const roleLabelsOf = (deal: OfFunnel) => (isRental(deal) ? rentalRoleLabels : partyRoleLabels);
+export const lossReasonsOf = (deal: OfFunnel): typeof lossReasonLabels =>
+  isRental(deal) ? { ...lossReasonLabels, bought_elsewhere: "Alugou com outra pessoa" } : lossReasonLabels;
 
 type Ownership = components["schemas"]["OwnershipDto"];
 type RequestStatus = components["schemas"]["RequestStatusDto"];
