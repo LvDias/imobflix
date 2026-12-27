@@ -275,7 +275,8 @@ function StateText({ profile, check, isComplete }: { profile: Profile; check: Cr
     case "data_changed":
       return (
         <p>
-          Você mudou os dados que conferimos{onCheckDay(check)}. O que depende da conferência está fora do ar.
+          Você mudou os dados que conferimos{onCheckDay(check)}. O que depende da conferência está fora do ar. Se foi
+          engano, volte aos dados de antes e a conferência volta a valer.
         </p>
       );
     case "refused":

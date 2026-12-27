@@ -107,7 +107,7 @@ describe("what each state says, and what to do next", () => {
       "data changed",
       { state: "data_changed", since },
       "A conferência não vale mais",
-      ["Você mudou os dados que conferimos em 26/12/2026. O que depende da conferência está fora do ar."],
+      ["Você mudou os dados que conferimos em 26/12/2026. O que depende da conferência está fora do ar. Se foi engano, volte aos dados de antes e a conferência volta a valer."],
       again,
     ],
     [
