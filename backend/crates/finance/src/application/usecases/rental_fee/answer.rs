@@ -55,6 +55,7 @@ impl AnswerRentalFeeUseCase {
         actor: &Actor,
         request: AnswerRentalFeeRequest,
     ) -> Result<RentalFeeDetails, UseCaseError> {
+        actor.require_change()?;
         let (before, _) = self.desk.find(actor, request.id).await?;
         if request.answer.is_done(before.record()) {
             return self.desk.read(actor, request.id).await;

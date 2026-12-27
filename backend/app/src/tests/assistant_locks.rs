@@ -995,6 +995,10 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
     }
     let confirm = json!({ "book": company, "category": category(0, "income"), "amount": 12_903,
         "date": "2026-02-05" });
+    // Another amount is a 409 for the owner: the chat is refused before what the review says.
+    let stale = with(&confirm, json!({ "amount": 1 }));
+    let uri = format!("/api/finance{fee}/confirmation");
+    scene.refused("POST", &uri, &stale).await;
     let route = "POST /rental-fees/{id}/confirmation";
     scene
         .only_the_owner(route, &format!("{fee}/confirmation"), confirm)

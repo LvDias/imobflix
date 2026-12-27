@@ -46,6 +46,7 @@ impl ConfirmRentalFeeUseCase {
         actor: &Actor,
         request: ConfirmRentalFeeRequest,
     ) -> Result<ConfirmRentalFeeResponse, UseCaseError> {
+        actor.require_change()?;
         let book = self.desk.book_access.open(actor, request.book_id).await?;
         if book.kind() != BookKind::Business {
             return Err(UseCaseError::validation(
