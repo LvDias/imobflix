@@ -8,7 +8,7 @@ const ACCEPTANCES: &str = "/api/me/terms-acceptances";
 const NOTICES: &str = "/api/me/terms-notices";
 pub(super) const IN_FORCE: &str = "1.0@2026-01-01";
 pub(super) const ANNOUNCED: &str = "1.0@2999-01-01";
-const WEBHOOK_KEY: &str = "0123456789abcdef0123456789abcdef";
+pub(super) const WEBHOOK_KEY: &str = "0123456789abcdef0123456789abcdef";
 
 pub(super) fn auth_asking_for(pool: &PgPool, versions: &str) -> AuthContext {
     auth_sending(pool, versions, Arc::new(InMemoryEmailGateway::default()))
@@ -83,13 +83,25 @@ const OPEN_ROUTES: &str = "\
     PUT /api/marketing-consent\n\
     PUT /api/password";
 
+/// The same, for what opens only with departures on.
+const ROUTES_TO_LEAVE: &str = "\
+    GET /api/departure-preview\n\
+    GET /api/departure-preview/customers\n\
+    GET /api/departure-preview/customers/{id}\n\
+    POST /api/member-departures/start";
+
 #[test]
 fn the_routes_open_before_accepting_are_only_these() {
-    let open = [terms_routes::OPEN, terms_routes::OPEN_TO_ANSWER].concat();
-    let open = open.iter().map(|(method, path)| format!("{method} {path}"));
-    let mut open: Vec<_> = open.collect();
-    open.sort();
-    assert_eq!(open.join("\n"), OPEN_ROUTES);
+    let always = [terms_routes::OPEN, terms_routes::OPEN_TO_ANSWER].concat();
+    for (open, expected) in [
+        (always, OPEN_ROUTES),
+        (terms_routes::OPEN_TO_LEAVE.to_vec(), ROUTES_TO_LEAVE),
+    ] {
+        let open = open.iter().map(|(method, path)| format!("{method} {path}"));
+        let mut open: Vec<_> = open.collect();
+        open.sort();
+        assert_eq!(open.join("\n"), expected);
+    }
 }
 
 fn open_routes() -> Vec<(&'static str, &'static str)> {
@@ -101,11 +113,29 @@ fn open_routes() -> Vec<(&'static str, &'static str)> {
     .concat()
 }
 
-/// Every other route is refused and changes nothing.
+/// Every other route is refused and changes nothing. Departures are off, so the ones to leave are closed too.
 pub(super) async fn assert_the_rest_is_closed(pool: &PgPool, router: &Router, session: &str) {
+    assert_closed_but(pool, router, session, &open_routes()).await;
+}
+
+/// The same with departures on: only the routes to leave are open besides.
+pub(super) async fn assert_the_rest_is_closed_to_who_may_leave(
+    pool: &PgPool,
+    router: &Router,
+    session: &str,
+) {
+    let open = [open_routes(), terms_routes::OPEN_TO_LEAVE.to_vec()].concat();
+    assert_closed_but(pool, router, session, &open).await;
+}
+
+async fn assert_closed_but(
+    pool: &PgPool,
+    router: &Router,
+    session: &str,
+    open: &[(&'static str, &'static str)],
+) {
     let mut routes = operations();
     routes.push(("POST".into(), "/api/webhooks/evolution".into()));
-    let open = open_routes();
     get_as(router, session, "/api/me").await;
     let before = stored(pool).await;
     let mut closed = 0;

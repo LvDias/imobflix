@@ -48,7 +48,10 @@ MUST_HAVE_ROWS = {
     "customers.deal_checklist_items", "customers.activities", "customers.follow_ups", "finance.books", "finance.accounts",
     "finance.categories", "finance.entries", "finance.transfers", "finance.commissions",
 }
-SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled", "developments_enabled", "rental_months_enabled")
+# The answer leaves out the last five while they are off.
+SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled",
+            "rental_fees_enabled", "contract_templates_enabled", "proposals_enabled", "visits_enabled", "site_enabled",
+            "ad_texts_enabled", "property_match_enabled")
 
 
 def use_version(folder, image):
@@ -272,7 +275,7 @@ def deploy_with(people, properties_enabled):
         has_properties = properties_enabled and name == "Ana"
         wanted = {**dict.fromkeys(SWITCHES, False), "properties_enabled": has_properties}
         me = person.ok("GET", "/me")
-        expect({switch: me[switch] for switch in SWITCHES}, wanted, f"for {name}, properties are {'on' if has_properties else 'off'}")
+        expect({switch: me.get(switch, False) for switch in SWITCHES}, wanted, f"for {name}, properties are {'on' if has_properties else 'off'}")
     return json.loads(shell("docker", "inspect", "-f", "{{json .Config.Env}}", container("imobflix-api")))
 
 
@@ -308,6 +311,9 @@ def turn_properties_on_and_off(ana, people, tables):
     expect(opens, [True], "Ana registers a property of Rui, and every version of its photo opens")
     agency = [people[name].call("GET", "/properties")[0] for name in ("Dora", "Caio")]
     expect(agency, [404, 404], "an agency still has no properties")
+    # Each one answers with its own switch on: it is off, and not missing.
+    off = (f"{house}/ad-texts", f"{house}/matching-contacts", f"/contacts/{rui}/property-search", f"/contacts/{rui}/matching-properties")
+    expect([ana.call("GET", page)[0] for page in off], [404] * 4, "the texts of the ad and what a customer looks for are off")
 
     print("\n=== Properties off again", flush=True)
     turn_everything_off()
@@ -374,10 +380,11 @@ def main():
         person.cookies = {cookie: value for cookie, value in person.cookies.items() if cookie.endswith("refresh")}
         expect((len(person.cookies), person.call("POST", "/sessions/refresh")[0]), (1, 204), f"the session of {name} goes on, without the password")
         me = person.ok("GET", "/me")
-        expect({switch: me[switch] for switch in SWITCHES}, dict.fromkeys(SWITCHES, False), f"every switch is off for {name}")
+        expect({switch: me.get(switch, False) for switch in SWITCHES}, dict.fromkeys(SWITCHES, False), f"every switch is off for {name}")
         expect_same_pages(name, person, before[name])
     expect(rehearsal.digest(ana.ok("POST", file)["url"]), content, "the file of the customer still opens, the same")
-    for page in ("/properties", "/properties/side-requests", "/properties/rental-months", "/developments"):
+    for page in ("/properties", "/properties/side-requests", "/properties/rental-months", "/developments", "/finance/rental-fees",
+                 "/contract-templates", "/site/templates", "/platform/entry"):
         expect([person.call("GET", page)[0] for person in people.values()], [404] * 3, f"{page} is off for everybody")
     status, answer = caio.call("POST", "/member-departures/start", {"version": "0", "current_password": caio.password})
     expect((status, answer["error"]["code"], caio.call("GET", "/contacts")[0]), (409, "refused", 200), "nobody leaves an agency")

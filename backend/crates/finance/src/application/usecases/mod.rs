@@ -10,6 +10,7 @@ pub mod invoice;
 pub mod loan;
 pub mod position;
 pub mod reconciliation;
+pub mod rental_fee;
 pub mod report;
 pub mod reserve;
 pub mod statement_import;

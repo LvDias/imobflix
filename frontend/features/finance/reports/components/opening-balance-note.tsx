@@ -18,7 +18,7 @@ export function OpeningBalanceNote({ balance: { source, year } }: { balance: Ope
         href={href("/financeiro/ajustes", { secao: "saldo-inicial" })}
         className="inline-flex min-h-6 items-center text-primary underline underline-offset-4"
       >
-        Alterar<span className="sr-only"> saldo inicial de {year}</span>
+        Alterar{" "}<span className="sr-only">saldo inicial de {year}</span>
       </Link>
     </span>
   );

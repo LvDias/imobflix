@@ -101,6 +101,7 @@ The counts beside the options are of the purpose chosen. There is no free text s
 
 12. **A site answers only when all of this is true, checked at each reading and never copied:**
     - `BROKER_SITES_ENABLED` and `PROPERTIES_ENABLED` are on, and the account is in `BROKER_SITES_WORKSPACES`;
+    - the check of the CRECI lets it, by the table of `creci-review.md`, criterion 33: nobody barred, and with `*` only who is checked;
     - the site is on;
     - the account is individual, not suspended, not closed;
     - the profile of its owner has "Nome profissional" and nothing in `missing_publishing_items`: so the CRECI is "Ativo" and is not of an intern;
@@ -193,7 +194,7 @@ The counts beside the options are of the purpose chosen. There is no free text s
 | Only owner anonymized | out, and the listing is erased **in the same transaction** (ADR 0004) | never |
 | One of several owners anonymized | goes on | the confirmation also lists the texts of the site, to be read by hand |
 | Property left with a broker or arrived from an agency | the listing does not travel | chosen again in the new account |
-| CRECI not active, profile incomplete, account suspended or closed, switch off | the whole site is out | the site comes back as it was |
+| CRECI not active or barred by our team, profile incomplete, account suspended or closed, switch off | the whole site is out | the site comes back as it was |
 
 "At once" is the next request: nothing of an HTML page is stored on the way (criterion 36). A page already open stays on the screen of the visitor.
 
@@ -376,7 +377,7 @@ Panel, with `Actor` and `workspace:write`:
 | Variable | Effect |
 |---|---|
 | `BROKER_SITES_ENABLED` | `true` or `false`. In this version `true` stops the API outside development. Off: no menu, routes of the panel and public ones answer 404. What was stored is still refreshed, erased and restored |
-| `BROKER_SITES_WORKSPACES` | the accounts that may have a site, separated by commas, by id. Never `*`, unlike `ASSISTANT_WORKSPACES`. Empty: none. **An account only enters after our team looked at the CRECI card and at the page of the council** **[Q2]**. The steps go to `docs/ops/` |
+| `BROKER_SITES_WORKSPACES` | the accounts that may have a site, separated by commas, by id. `*` only with the review of the CRECI on, and it is not everybody: `creci-review.md`, criterion 33. Empty: none. **An account only enters after our team looked at the CRECI card and at the page of the council** **[Q2]**. The steps go to `docs/ops/` |
 | `BROKER_SITES_INDEXED` | search engines (W4). Off: `noindex` in every page of every site. It stays off until the legal reading and the final Terms **[Q9]** |
 
 `GET /api/me` gains `site_enabled`, true only when that account may use it.

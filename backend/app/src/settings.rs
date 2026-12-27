@@ -1,7 +1,7 @@
-use auth::AuthConfig;
+use auth::{AuthConfig, CreciReviewAccounts};
 use customers::DepartureSwitches;
 use properties::PhotoSpace;
-use sites::SiteSwitches;
+use sites::{SiteAccounts, SiteSwitches};
 use sqlx::PgPool;
 use time::Duration;
 
@@ -95,6 +95,15 @@ pub fn log(
             "OWN_ACCOUNT_INVITERS is not set: every individual account may invite somebody to create an account of their own"
         );
     }
+    let creci_review = match &auth.creci_review {
+        None => "off".to_string(),
+        Some(CreciReviewAccounts::All) => "all individual accounts".to_string(),
+        Some(CreciReviewAccounts::Only(accounts)) => format!("{} accounts", accounts.len()),
+    };
+    let site_accounts = match &sites.accounts {
+        SiteAccounts::Only(accounts) => accounts.len().to_string(),
+        SiteAccounts::Checked => "checked".to_string(),
+    };
     let of_properties = |is_on: bool| on(auth.properties_enabled && is_on);
     tracing::info!(
         sign_up = if auth.sign_up_open { "open" } else { "closed" },
@@ -102,9 +111,12 @@ pub fn log(
         terms = %auth.terms,
         properties = on(auth.properties_enabled),
         developments = of_properties(auth.developments_enabled),
+        development_units = of_properties(auth.developments_enabled && auth.development_units_enabled),
         rental_months = of_properties(auth.rental_months_enabled),
         ad_texts = of_properties(auth.ad_texts_enabled),
+        rental_fees = of_properties(auth.rental_months_enabled && auth.rental_fees_enabled),
         agency_properties = of_properties(auth.agency_properties_enabled),
+        contract_templates = on(auth.contract_templates_enabled),
         agency_creation = on(auth.agency_creation_enabled),
         departures = on(auth.departures_enabled),
         departure_packages = on(departures.packages),
@@ -113,10 +125,12 @@ pub fn log(
         referrals = on(referrals_enabled),
         visits = on(auth.visits_enabled),
         property_match = of_properties(auth.property_match_enabled),
+        proposals = on(auth.proposals_enabled),
         chat = on(has_chat),
         broker_sites = on(sites.is_enabled),
-        broker_sites_accounts = sites.accounts.len(),
+        broker_sites_accounts = %site_accounts,
         broker_sites_indexed = on(sites.is_enabled && sites.is_indexed),
+        creci_review = creci_review.as_str(),
         person_events_kept_days = %kept_days(auth.person_event_retention),
         owner_notices_kept_days = %kept_days(owner_notice_retention),
         photos_gb_per_account = gigabytes(photos.account_bytes),

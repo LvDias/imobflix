@@ -14,7 +14,7 @@ pub use owner_notice_mailer::{ErasureEmail, OwnerNoticeEmail, OwnerNoticeMailer}
 pub use password_check::PasswordCheck;
 pub use property_directory::{
     FloorPlanLink, ListedPrice, PropertyDirectory, PropertyName, PropertyOffer,
-    RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+    RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty, RegisteredUnit,
 };
 pub use site_lead_mailer::{SiteLeadEmail, SiteLeadMailer};
 pub use waiting_mailer::{

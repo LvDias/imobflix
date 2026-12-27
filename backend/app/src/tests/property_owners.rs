@@ -623,8 +623,13 @@ pub(super) async fn shown_to_go(router: &Router, session: &str, id: &str, name: 
         .flat_map(|line| line["ids"].as_array().unwrap())
         .collect();
     let rental_files: Vec<&Value> = of("erased_rental_files").map(|file| &file["id"]).collect();
+    let units: Vec<&Value> = of("leaving_units").map(|unit| &unit["id"]).collect();
+    let reservations: Vec<&Value> = of("leaving_units")
+        .flat_map(|unit| unit["reservation_ids"].as_array().unwrap())
+        .collect();
     json!({ "name": name, "erased_property_ids": properties,
-        "erased_authorization_ids": authorizations, "erased_rental_file_ids": rental_files })
+        "erased_authorization_ids": authorizations, "erased_rental_file_ids": rental_files,
+        "leaving_unit_ids": units, "leaving_reservation_ids": reservations })
 }
 
 /// As the screen does: what the preview says now is what may go.

@@ -153,6 +153,80 @@ for (const width of [360, 1280]) {
   });
 }
 
+const nothing = { data: [], total: 0 };
+const leavingPreview: components["schemas"]["DeparturePreviewDto"] = {
+  version: "marca",
+  properties: { goes: nothing, held: nothing, stays: nothing, removed: 0, leaves_private_notes: false },
+  goes: { customers: 2, deals: 1 },
+  held: { customers: 0, deals: 0 },
+  stays: { customers: 0, deals: 0 },
+  held_until: null,
+  hold_days: 90,
+  documents_kept_until: null,
+  is_delivery_paused: false,
+  attended_by_colleagues: 0,
+  removed_customers: 0,
+  held_deals: [],
+  held_customers: [],
+  held_customers_total: 0,
+  contestable_deals: [],
+  contestable_total: 0,
+  member: null,
+  ownership_reviews: null,
+};
+
+for (const width of [360, 1280]) {
+  test(`who does not accept leaves the agency at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const id = owner.workspace!.id;
+    const name = "Imobiliária Exemplo de Nome Bem Comprido";
+    const terms = { ...outdated.pending_terms!, owns_an_account: false, active_workspace_id: null };
+    const api = await serve(page, {
+      ...outdated,
+      departures_enabled: true,
+      pending_terms: { ...terms, agencies_to_leave: [{ id, name }] },
+    });
+    const sent: unknown[] = [];
+    await page.route("**/api/active-workspace", (route) => {
+      sent.push(route.request().postDataJSON());
+      api.user = { ...api.user, pending_terms: { ...api.user.pending_terms!, active_workspace_id: id } };
+      return route.fulfill({ json: { data: { id } } });
+    });
+    await page.route("**/api/departure-preview", (route) => route.fulfill({ json: { data: leavingPreview } }));
+    await page.route("**/api/member-departures/start", (route) => {
+      sent.push([route.request().headers()["x-workspace-id"], route.request().postDataJSON()]);
+      api.user = { ...api.user, pending_terms: terms };
+      return route.fulfill({ status: 201, json: { data: { id: "saida" } } });
+    });
+    await page.goto(example);
+    const way = page.getByRole("button", { name: `Ver a saída de ${name}` });
+    await expect(way).toBeVisible();
+    await expectAccessible(page, width);
+    await way.click();
+    await expect(page).toHaveURL("/novos-termos/sair");
+    await expect(page.getByRole("heading", { level: 1, name: `Sair de ${name}` })).toBeVisible();
+    await expect(page.getByText("2 clientes e 1 negócio que você vê")).toBeVisible();
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+    await expectAccessible(page, width);
+
+    await page.getByRole("button", { name: "Sair da imobiliária" }).click();
+    const sheet = page.getByRole("dialog", { name: `Sair de ${name}?` });
+    await sheet.getByLabel("Senha atual").fill("senha-de-teste");
+    await expectAccessible(page, width);
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(`Você saiu de ${name}. A sua saída fica em Segurança.`)).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get("voltar")).toBe("/configuracoes/seguranca/saidas/saida");
+    expect(sent).toEqual([
+      { workspace_id: id },
+      [id, { member_id: null, version: "marca", current_password: "senha-de-teste" }],
+    ]);
+    await page.goto(example);
+    await expect(page.getByRole("button", { name: "Aceitar e continuar" })).toBeVisible();
+    await expect(way).toHaveCount(0);
+  });
+}
+
 type RequestToAnswer = components["schemas"]["RequestToAnswerDto"];
 const asked = { kind: "erasure", recorded_on: "2027-01-10", answer_until: "2099-01-20", is_attached: false } as const;
 const departure = {

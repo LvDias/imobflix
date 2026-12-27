@@ -312,8 +312,8 @@ function AuthorizationItem({
   const hasMore = canEnd || (canChange && canCorrect) || (canWrite && Boolean(file));
   const send = (
     <Button variant="outline" className={button} onClick={(event) => onOpen("sending", event.currentTarget)}>
-      {file ? "Trocar arquivo" : "Enviar arquivo"}
-      <span className="sr-only"> {about}</span>
+      {file ? "Trocar arquivo" : "Enviar arquivo"}{" "}
+      <span className="sr-only">{about}</span>
     </Button>
   );
 
@@ -352,8 +352,8 @@ function AuthorizationItem({
         {/* One place for both: who has just sent the file keeps the focus in it. */}
         {file ? (
           <Button variant="outline" className={button} aria-disabled={opening} onClick={open}>
-            {opening ? "Abrindo…" : "Abrir arquivo"}
-            <span className="sr-only"> {about} (nova aba)</span>
+            {opening ? "Abrindo…" : "Abrir arquivo"}{" "}
+            <span className="sr-only">{about} (nova aba)</span>
           </Button>
         ) : (
           canWrite && send
@@ -366,7 +366,7 @@ function AuthorizationItem({
             aria-controls={moreId}
             onClick={() => setShowsMore(!showsMore)}
           >
-            Mais ações<span className="sr-only"> {about}</span>
+            Mais ações{" "}<span className="sr-only">{about}</span>
           </Button>
         )}
       </div>
@@ -376,13 +376,13 @@ function AuthorizationItem({
           {canWrite && file && send}
           {canChange && canCorrect && (
             <Button variant="outline" className={button} onClick={(event) => onOpen("correcting", event.currentTarget)}>
-              Corrigir<span className="sr-only"> dados {about}</span>
+              Corrigir{" "}<span className="sr-only">dados {about}</span>
             </Button>
           )}
           {canEnd && (
             <Button variant="outline" className={button} onClick={(event) => onOpen("ending", event.currentTarget)}>
-              {ended_on ? "Mudar último dia" : "Encerrar"}
-              <span className="sr-only"> {about}</span>
+              {ended_on ? "Mudar último dia" : "Encerrar"}{" "}
+              <span className="sr-only">{about}</span>
             </Button>
           )}
           <Button
@@ -391,7 +391,7 @@ function AuthorizationItem({
             aria-expanded={showsChanges}
             onClick={() => setShowsChanges(!showsChanges)}
           >
-            Histórico<span className="sr-only"> {about}</span>
+            Histórico{" "}<span className="sr-only">{about}</span>
             <ChevronDown className={showsChanges ? "rotate-180" : undefined} aria-hidden />
           </Button>
         </div>

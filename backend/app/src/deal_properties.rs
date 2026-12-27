@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use customers::{
     DevelopmentCopied, FloorPlanLink, ListedPrice, PropertyDirectory, PropertyLock, PropertyName,
     PropertyOffer, PropertySearch, PropertyUse, RegisteredDevelopment, RegisteredFloorPlan,
-    RegisteredProperty, SearchedCategory,
+    RegisteredProperty, RegisteredUnit, SearchedCategory,
 };
 use properties::{BuildingUse, Category, Purpose, WantedProperty};
 use shared_kernel::{Actor, PageRequest, UseCaseError, clock};
@@ -14,6 +14,7 @@ pub struct PropertiesOfDeals {
     pub is_enabled: bool,
     pub is_open_to_agencies: bool,
     pub has_developments: bool,
+    pub has_units: bool,
 }
 
 fn property_use(building_use: BuildingUse) -> PropertyUse {
@@ -215,6 +216,28 @@ impl PropertyDirectory for PropertiesOfDeals {
             .into_iter()
             .map(|(id, is_removed)| FloorPlanLink { id, is_removed });
         Ok(links.collect())
+    }
+
+    fn has_units(&self) -> bool {
+        self.has_units
+    }
+
+    async fn find_unit(
+        &self,
+        actor: &Actor,
+        development_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<RegisteredUnit>, UseCaseError> {
+        if !self.has_units {
+            return Ok(None);
+        }
+        let mut conn = self.pool.acquire().await?;
+        let found =
+            properties::linked_unit(&mut conn, actor.workspace_id(), development_id, id).await?;
+        Ok(found.map(|unit| RegisteredUnit {
+            floor_plan_id: unit.floor_plan_id,
+            price_cents: unit.price_cents,
+        }))
     }
 }
 

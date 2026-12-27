@@ -5,6 +5,7 @@ mod broker_request_repository;
 mod checklist_repository;
 mod contact_document_repository;
 mod contact_repository;
+mod contract_template_repository;
 mod deal_repository;
 mod departure_notice_repository;
 mod departure_package_repository;
@@ -34,7 +35,7 @@ mod site_lead_repository;
 mod stage_repository;
 mod waiting_term_repository;
 
-pub use activity_repository::{ActivityRepository, TimelineFilter, TimelineItem};
+pub use activity_repository::{ActivityRepository, ProposalAnswer, TimelineFilter, TimelineItem};
 pub use arrival_card_repository::{ArrivalCard, ArrivalCardRepository, ArrivalStep};
 pub use arrival_repository::{ArrivalRepository, ArrivedFile, Arriving, PackedFile};
 pub use broker_request_repository::{
@@ -48,6 +49,7 @@ pub use contact_repository::{
     ContactFilter, ContactMatch, ContactOrigin, ContactRecord, ContactRepository, ContactSummary,
     ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RefusalDetail, RepeatedContact,
 };
+pub use contract_template_repository::{ContractTemplateRepository, ListedTemplate};
 pub use deal_repository::{
     DealAttempt, DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard,
     PropertyCopied, RequestsToErase,
@@ -100,16 +102,17 @@ pub use ownership_request_repository::{
     OwnershipRequestRepository, RequestAudit, RequestStep,
 };
 pub use privacy_repository::{
-    AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasedProperties,
-    ErasureAudit, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
-    ExportedErasureRequest, ExportedFollowUp, ExportedLandlordMonth, ExportedLandlordTerms,
-    ExportedMadeReferral, ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty,
-    ExportedPropertyDocument, ExportedPropertyPhoto, ExportedReferral, ExportedRentAdjustment,
-    ExportedRental, ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer,
-    ExportedTenantMonth, ExportedTenantReceipt, ItemsToErase, KeptPropertyFile, KeptPropertyPhotos,
-    KeptValue, MergeResult, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
-    PrivacyRepository, PropertiesPreview, PropertyAuthorizations, RemovedContact, RentalLink,
-    RestorationPreview, SamePerson, SameWhatsApp, SharedDeal, ShownToErase,
+    AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, DealReservation, DealUnit, Erased,
+    ErasedProperties, ErasureAudit, Exported, ExportedActivity, ExportedAuthorization,
+    ExportedDeal, ExportedErasureRequest, ExportedFollowUp, ExportedLandlordMonth,
+    ExportedLandlordTerms, ExportedMadeReferral, ExportedOwnershipRequest, ExportedPreviousContact,
+    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedReferral,
+    ExportedRentAdjustment, ExportedRental, ExportedRentalFile, ExportedRentalMonth,
+    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, ItemsToErase,
+    KeptPropertyFile, KeptPropertyPhotos, KeptValue, LeftUnits, MergeResult, OwnedProperty,
+    PendingRental, PersonRental, PersonRentalFile, PrivacyRepository, PropertiesPreview,
+    PropertyAuthorizations, RemovedContact, RentalLink, RestorationPreview, SamePerson,
+    SameWhatsApp, SharedDeal, ShownToErase,
 };
 pub use property_arrival_repository::{
     ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, PropertyArrivalRepository,

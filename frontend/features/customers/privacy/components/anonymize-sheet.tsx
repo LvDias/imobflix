@@ -221,7 +221,7 @@ function HoldingRentals({
                 href={`/imoveis/${rental.property_id}`}
                 className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
               >
-                Ver imóvel<span className="sr-only"> {rental.code}</span>
+                Ver imóvel{" "}<span className="sr-only">{rental.code}</span>
               </Link>
             )}
           </li>
@@ -387,7 +387,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, preview.erases_waiting_files && `${id}-properties-waiting`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, preview.rentals_with_money?.length && `${id}-properties-money`, keepsFiles && `${id}-properties-files`, tellsOfFormerOwners && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, preview.erases_waiting_files && `${id}-properties-waiting`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, preview.rentals_with_money?.length && `${id}-properties-money`, preview.leaving_units.length > 0 && `${id}-properties-units`, keepsFiles && `${id}-properties-files`, tellsOfFormerOwners && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

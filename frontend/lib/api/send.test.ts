@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
+import type { components } from "./schema";
 import { sendWithProgress } from "./send";
 
 const upload = () =>
@@ -67,5 +68,49 @@ describe("sendWithProgress", () => {
     controller.abort();
     await failed;
     expect(abort).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the account of the page, with new terms to accept", () => {
+  type CurrentUser = components["schemas"]["CurrentUserDto"];
+  const agency = { id: "imobiliaria", name: "Imobiliária Exemplo" };
+  const other = { id: "outra", name: "Outra Imobiliária" };
+  const closedWith = (agencies_to_leave: { id: string; name: string }[], active_workspace_id: string | null) =>
+    ({
+      id: "ana",
+      workspace: null,
+      pending_terms: { version: "1.1", effective_on: "2027-01-15", outdated: true, active_workspace_id, agencies_to_leave },
+    }) as unknown as CurrentUser;
+  const leave = vi.fn();
+  let confirmPerson: (user: CurrentUser) => void;
+
+  // The module keeps the account that the page was opened with.
+  beforeEach(async () => {
+    vi.resetModules();
+    leave.mockReset();
+    const page = await import("./send");
+    page.watchPage({ leave, stop: vi.fn(), recheck: vi.fn() });
+    confirmPerson = page.confirmPerson;
+  });
+
+  it.each([
+    ["none", [], null],
+    ["another one", [other], other.id],
+  ])("is lost when it is no longer one to leave, with %s active", (_, left, active) => {
+    confirmPerson(closedWith([agency, other], agency.id));
+    expect(leave).not.toHaveBeenCalled();
+    expect(() => confirmPerson(closedWith(left, active))).toThrow();
+    expect(leave).toHaveBeenCalledExactlyOnceWith({
+      lostAccount: { personId: "ana", name: agency.name, choosing: false },
+    });
+  });
+
+  it.each([
+    ["an agency", agency.id],
+    ["an account that is never in the list", "propria"],
+  ])("only changed when another tab opened another one, from %s", (_, active) => {
+    confirmPerson(closedWith([agency, other], active));
+    expect(() => confirmPerson(closedWith([agency, other], other.id))).toThrow();
+    expect(leave).toHaveBeenCalledExactlyOnceWith({ saysLoss: true, path: "/" });
   });
 });

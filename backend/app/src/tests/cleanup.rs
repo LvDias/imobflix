@@ -9,11 +9,12 @@ use crate::property_members::properties_context;
 use crate::routines;
 
 /// From 2023, so no upload is still on its way. One for each cleanup, and nothing points to them.
-const LEFT_BEHIND: [&str; 4] = [
+const LEFT_BEHIND: [&str; 5] = [
     "profiles/01890000-0000-7000-8000-000000000001.jpg",
     "contact-documents/01890000-0000-7000-8000-000000000002.pdf",
     "property-photos/01890000-0000-7000-8000-000000000003/original",
     "property-documents/01890000-0000-7000-8000-000000000004.pdf",
+    "development-files/01890000-0000-7000-8000-000000000005.pdf",
 ];
 
 const A_CUSTOMER: &str = "INSERT INTO customers.contacts (id, workspace_id, version, contact_type, name, whatsapp, \

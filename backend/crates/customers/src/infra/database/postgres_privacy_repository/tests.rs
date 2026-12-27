@@ -73,6 +73,11 @@ const TREATED: &[(&str, &str)] = &[
         "contacts",
         "anonymized_at assignee_member_id birth_date city complement contact_type created_at deleted_at district document document_type email external_reference first_contact_on id legal_basis marital_status merged_into_id name name_key notes owner_member_id ownership ownership_reviewed_as_repeated ownership_reviewed_at profession profiles rg rg_issuer source state street street_number transferred_at updated_at version whatsapp workspace_id zip_code",
     ),
+    // Texts of the account, linked to no customer.
+    (
+        "contract_templates",
+        "action_id created_at deleted_at id kind name text updated_at version workspace_id",
+    ),
     ("deal_assignees", "deal_id position user_id workspace_id"),
     (
         "deal_checklist_items",
@@ -85,7 +90,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "deals",
-        "action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason lost_on position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id",
+        "action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason lost_on position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at unit_id updated_at value_cents version workspace_id",
     ),
     (
         "departure_commissions",
@@ -881,6 +886,7 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
                 kind: RecordKind::Call,
                 text: text.map(Into::into),
                 amount_cents: None,
+                proposal: None,
             },
         };
         let saved =
@@ -1496,6 +1502,7 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
             kind: RecordKind::Note,
             text: Some("Segredo".into()),
             amount_cents: None,
+            proposal: None,
         },
     };
     let comment = Activity::new(workspace_id, comment, clock::now()).unwrap();

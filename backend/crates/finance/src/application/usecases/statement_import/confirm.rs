@@ -78,6 +78,7 @@ impl ConfirmStatementImportUseCase {
         actor: &Actor,
         request: ConfirmStatementImportRequest,
     ) -> Result<ConfirmStatementImportResponse, UseCaseError> {
+        actor.require_change()?;
         let (workspace_id, book_id) = (actor.workspace_id(), request.book_id);
         self.desk.book_access.open(actor, book_id).await?;
         let action = Action::new(actor, "statement_import.confirm", request.id);

@@ -77,6 +77,7 @@ async fn scene(pool: PgPool) -> Scene {
         referrals_enabled: false,
         visits_enabled: false,
         property_match_enabled: false,
+        proposals_enabled: false,
         owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),

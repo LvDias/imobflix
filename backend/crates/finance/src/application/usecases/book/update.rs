@@ -46,6 +46,7 @@ impl UpdateBookUseCase {
         actor: &Actor,
         request: UpdateBookRequest,
     ) -> Result<UpdateBookResponse, UseCaseError> {
+        actor.require_change()?;
         require_owner(actor)?;
         let before = self.book_access.open(actor, request.id).await?;
         let after = before.renamed(request.version, &request.name)?;

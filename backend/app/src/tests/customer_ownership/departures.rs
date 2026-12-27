@@ -1707,7 +1707,7 @@ async fn who_leaves_has_their_pending_invitations_cancelled_and_nobody_elses(poo
 #[sqlx::test(migrations = false)]
 async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
     let app = app_role_pool(&pool).await;
-    let router = router(app.clone());
+    let router = with_proposals(&app);
     let (workspace_id, [ana, bia, _]) = agency(&pool).await;
     let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
     let bia_id = member_of(&pool, &bia).await;
@@ -1754,6 +1754,13 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
         });
         create(&router, session, "/api/activities", note).await;
     }
+    // In a deal that Bia lost herself, her proposal would still hold the customer.
+    let of_bias = proposed(&router, &of_bia, lost_by_ana, "Proposta-Bia").await;
+    answer(&router, &of_bia, of_bias, "accepted").await;
+    let of_anas = proposed(&router, &of_ana, lost_by_ana, "Proposta-Ana").await;
+    answer(&router, &of_ana, of_anas, "refused").await;
+    let of_anas = proposed(&router, &of_ana, lost_by_ana, "Proposta-Ana").await;
+    answer(&router, &of_bia, of_anas, "withdrawn").await;
     for (session, deal, reason, text) in [
         (&of_ana, lost_by_ana, "credit_denied", None),
         (&of_bia, lost_by_bia, "gave_up", None),
@@ -1855,6 +1862,8 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
         "Nota-Bia",
         "gave_up",
         "Motivo-Bia",
+        "Proposta-Bia",
+        r#""valid_until":"2099-01-10","status":"accepted""#,
     ] {
         assert!(whole.contains(goes), "{goes}: {whole}");
     }
@@ -1865,6 +1874,9 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
         "Nota-Mista",
         "credit_denied",
         "Motivo-Ana",
+        "Proposta-Ana",
+        r#""refused""#,
+        r#""withdrawn""#,
         "Cliente apagado",
         "Cliente da imobiliária",
         &ana_id,
@@ -1872,6 +1884,11 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
     ] {
         assert!(!whole.contains(stays), "{stays}: {whole}");
     }
+    // The own proposal and its answer. Of a colleague's, the answer has only its kind and day.
+    let amounts = r#""amount_cents":7654321"#;
+    assert_eq!(whole.matches(amounts).count(), 2, "{whole}");
+    let answers = r#""kind":"proposal_answered""#;
+    assert_eq!(whole.matches(answers).count(), 2, "{whole}");
 
     let files: Vec<(Uuid, Vec<u8>, Option<String>)> =
         sqlx::query_as("SELECT id, details, storage_key FROM customers.departure_package_files")
@@ -1909,7 +1926,7 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(pool: PgPool) {
     let app = app_role_pool(&pool).await;
-    let router = router(app.clone());
+    let router = with_proposals(&app);
     let (agency_id, [ana, bia, _]) = agency(&pool).await;
     let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
     let bia_id = member_of(&pool, &bia).await;
@@ -1939,6 +1956,8 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
         let run = sqlx::query(sql).bind(agency_id).bind(both).bind(partner);
         run.execute(&pool).await.unwrap();
     }
+    let of_bias = proposed(&router, &of_bia, lost, "Proposta-Bia").await;
+    answer(&router, &of_bia, of_bias, "accepted").await;
     let lose = json!({ "reason": "credit_denied", "text": null });
     on_deal(&router, &of_ana, lost, "lose", lose).await;
 
@@ -2059,6 +2078,10 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
         assert_eq!(status, StatusCode::OK, "{uri} {answer}");
         assert!(!answer.to_string().contains("credit_denied"), "{answer}");
     }
+    let uri = format!("/api/deals/{}/timeline?type=proposal", deals[1].0);
+    let (_, brought) = get_as(&router, &of_bia, &uri).await;
+    assert_eq!(brought["data"][0]["text"], "Proposta-Bia", "{brought}");
+    assert_eq!(brought["data"][0]["proposal"]["status"], "accepted");
     let partner_there = arrived[1].0;
     let card = async |id: Uuid| -> Value {
         let (status, answer) =
@@ -2354,6 +2377,29 @@ async fn who_left_is_told_of_every_customer_who_waits_and_again_when_a_held_one_
     assert_ne!(sent[2].id, sent[1].id);
 }
 
+fn with_proposals(app: &PgPool) -> Router {
+    let config = AuthConfig {
+        proposals_enabled: true,
+        ..auth_config()
+    };
+    crate::tests::properties::configured(app, config)
+}
+
+async fn proposed(router: &Router, session: &str, deal: Uuid, text: &str) -> Uuid {
+    let body = json!({
+        "deal_id": deal, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z", "text": text,
+        "amount_cents": 7_654_321, "proposal": { "made_by": "buyer", "valid_until": "2099-01-10" },
+    });
+    create(router, session, "/api/activities", body).await
+}
+
+async fn answer(router: &Router, session: &str, proposal: Uuid, status: &str) {
+    let body = json!({ "action_id": Uuid::now_v7(), "version": 1, "status": status });
+    let uri = format!("/api/activities/{proposal}/answer");
+    let (status, answer) = call(router, session, "POST", &uri, body).await;
+    assert_eq!(status, 200, "{answer}");
+}
+
 /// Bia out of the agency, with a proposal of hers in each deal. Returns the session of the owner.
 async fn leave_holding(
     pool: &PgPool,
@@ -2379,7 +2425,7 @@ async fn leave_holding(
 #[sqlx::test(migrations = false)]
 async fn the_departure_records_the_deals_of_a_commission_and_of_a_contest(pool: PgPool) {
     let app = app_role_pool(&pool).await;
-    let router = router(app.clone());
+    let router = with_proposals(&app);
     let (workspace_id, people) = agency(&pool).await;
     let [ana, bia, caio] = &people;
     let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
@@ -2400,8 +2446,8 @@ async fn the_departure_records_the_deals_of_a_commission_and_of_a_contest(pool: 
     let agencys = register(&router, &of_ana, "Cliente da imobiliária", Some("agency")).await;
     let uri = format!("/api/contacts/{agencys}");
     let give = with_version(&router, &of_ana, &uri, json!({ "assignee_id": bia_id })).await;
-    let (status, answer) = call(&router, &of_ana, "PUT", &format!("{uri}/assignee"), give).await;
-    assert_eq!(status, 200, "{answer}");
+    let (status, given) = call(&router, &of_ana, "PUT", &format!("{uri}/assignee"), give).await;
+    assert_eq!(status, 200, "{given}");
 
     sale(goes, "Casa 1 que vai").await;
     let contestable = sale(goes, "Casa 2 contestável").await;
@@ -2409,6 +2455,7 @@ async fn the_departure_records_the_deals_of_a_commission_and_of_a_contest(pool: 
     let of_caio = sale(goes, "Casa 4 do Caio").await;
     sale(agencys, "Casa 5 da imobiliária").await;
     let waiting = sale(held, "Casa 6 retida").await;
+    let with_a_state = sale(held, "Casa 7 retida").await;
     let [new, documentation] = stages_of(&router, &of_ana).await;
     for (session, stage) in [(&of_bia, documentation), (&of_ana, new)] {
         let place = json!({ "stage_id": stage, "place": "first" });
@@ -2426,7 +2473,10 @@ async fn the_departure_records_the_deals_of_a_commission_and_of_a_contest(pool: 
         "deal_id": waiting, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z", "text": "x",
     });
     create(&router, &of_bia, "/api/activities", proposal).await;
-    for deal in [of_caio, waiting] {
+    // Neither the state nor who gave it changes the hold.
+    let refused = proposed(&router, &of_bia, with_a_state, "x").await;
+    answer(&router, &of_ana, refused, "refused").await;
+    for deal in [of_caio, waiting, with_a_state] {
         hand_to_caio(deal).await;
     }
     leave_holding(&pool, (&router, &app), (workspace_id, &people), &[]).await;
@@ -2438,6 +2488,7 @@ async fn the_departure_records_the_deals_of_a_commission_and_of_a_contest(pool: 
         "Casa 2 t t left_documentation",
         "Casa 5 t t",
         "Casa 6 t f",
+        "Casa 7 t f",
     ];
     assert_eq!(text(&pool, recorded).await, expected.join(", "));
 }

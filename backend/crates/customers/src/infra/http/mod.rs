@@ -5,6 +5,7 @@ mod checklist;
 mod closing;
 mod contact;
 mod contact_document;
+mod contract_template;
 mod deal;
 mod departure;
 mod departure_record;
@@ -54,10 +55,13 @@ impl OpenApi for ApiDoc {
             .merge_from(departure_request::ApiDoc::openapi())
             .merge_from(broker_request::ApiDoc::openapi())
             .merge_from(arrival::ApiDoc::openapi())
+            .merge_from(contract_template::ApiDoc::openapi())
             .merge_from(referral::ApiDoc::openapi())
             .merge_from(property_match::ApiDoc::openapi())
     }
 }
+
+pub use contract_template::router as contract_templates_router;
 
 pub fn router(context: &CustomersContext) -> Router {
     Router::new()

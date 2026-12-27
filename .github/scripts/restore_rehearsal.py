@@ -88,10 +88,12 @@ WHO, FIND, SEE, APPLY, ERASE = "1. Confirm who is asking", "2. Find the person",
 INTERRUPTED = "If it was interrupted"
 HAS_NO_PLACE = "An account is suspended"
 FIND_IT, SEE_IT, SUSPEND = "1. Find the account", "2. See what would change", "3. Suspend"
+TYPED = "read -r E_MAIL"
 ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
 HAS_DEVELOPMENTS = bool(glob.glob(f"{MIGRATIONS}/*_developments.sql"))
+HAS_UNITS = bool(glob.glob(f"{MIGRATIONS}/*_units.sql"))
 HAS_MONTHS = bool(glob.glob(f"{MIGRATIONS}/*_rental_months.sql"))
 PAYMENTS = "FROM properties.rental_month_records"
 
@@ -175,11 +177,11 @@ USED = {
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
     (AFTER, HAS_NO_PLACE): ["SELECT id, suspended_at", "SET suspended_at = NULL", "imobflix_app NOLOGIN", "imobflix_app LOGIN",
                             "SELECT rolcanlogin", "{{.State.Health.Status}}"],
-    (SUSPENSION, FIND_IT): ["FROM auth.users"],
+    (SUSPENSION, FIND_IT): [TYPED, "FROM auth.users"],
     (SUSPENSION, SEE_IT): ["ROLLBACK;"],
     (SUSPENSION, SUSPEND): ["echo APPLIED"],
-    (ACCOUNT, WHO): ["LEFT JOIN auth.person_events"],
-    (ACCOUNT, FIND): ["FROM auth.users"],
+    (ACCOUNT, WHO): [TYPED, "LEFT JOIN auth.person_events"],
+    (ACCOUNT, FIND): [TYPED, "FROM auth.users"],
     (ACCOUNT, SEE): ["ROLLBACK;"],
     (ACCOUNT, APPLY): ["echo APPLIED"],
     (ACCOUNT, INTERRUPTED): ["FROM pg_stat_activity", "FROM auth.account_closures"],
@@ -280,12 +282,15 @@ class Terminal:
         """In a group of its own, so that it can be interrupted whole, as by Ctrl-C."""
         return subprocess.Popen(["bash", "-c", self.written(guide, title, part, **options)], cwd=self.folder, start_new_session=True)
 
-    def run(self, guide, title, part, refused=False, **options):
+    def run(self, guide, title, part, refused=False, typed=None, **options):
+        """`typed` is the e-mail that the person types into the block before this one, in the same terminal."""
         command = self.written(guide, title, part, **options)
+        if typed is not None:
+            command = f"{command_of(guide, title, TYPED)}\n{command}"
         # `-e` alone does not stop at `one && other` when the first one fails.
         script = f"{command}\n[ $? -eq 0 ]\npwd > {WORK}/folder"
         path = REAL_PATH if "curl" in part else os.environ["PATH"]
-        done = subprocess.run(["bash", "-ec", script], cwd=self.folder, text=True, stdout=subprocess.PIPE,
+        done = subprocess.run(["bash", "-ec", script], cwd=self.folder, text=True, input=typed and f"{typed}\n", stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, env={**os.environ, "PATH": path})
         print(done.stdout[-6000:], flush=True)
         if refused and done.returncode:
@@ -419,6 +424,8 @@ def what_leaves(preview):
         "erased_property_ids": [one["id"] for one in preview["properties"] if not one["has_other_owners"]],
         "erased_authorization_ids": [id for one in preview["erased_property_authorizations"] for id in one["ids"]],
         "erased_rental_file_ids": [one["id"] for one in preview["erased_rental_files"]],
+        "leaving_unit_ids": [one["id"] for one in preview.get("leaving_units", [])],
+        "leaving_reservation_ids": [id for one in preview.get("leaving_units", []) for id in one["reservation_ids"]],
     }
 
 
@@ -691,6 +698,25 @@ class Account:
             [plan] = self.ana.ok("GET", self.development)["floor_plans"]
             expect(plan["price"]["price_cents"], wanted, when)
 
+    def reserve(self, contact):
+        """A deal of the customer, with a unit that it reserves."""
+        ana, terms = self.ana, {"floor_plan_id": self.plan, "block": None, "number": "101", "floor": None, "price_cents": None}
+        unit = ana.ok("POST", f"{self.development}/units", {"action_id": key(), "unit": terms})["id"]
+        self.unit = f"{self.development}/units/{unit}"
+        body = {"contact_id": contact, "intent": "buy", "development_id": self.development.split("/")[-1], "floor_plan_id": self.plan}
+        deal = ana.ok("POST", "/deals", body)["id"]
+        version = ana.ok("GET", f"/deals/{deal}")["version"]
+        ana.ok("PATCH", f"/deals/{deal}", {"version": version, "unit_id": unit})
+        body = {"action_id": key(), "version": ana.ok("GET", self.unit)["version"], "deal_id": deal,
+                "ends_at": "2999-01-01T12:00:00-03:00", "accepts_missing_registration": True}
+        ana.ok("POST", f"{self.unit}/reservation", body)
+        self.expect_reservation("reserved", deal, "before the copy")
+
+    def expect_reservation(self, situation, deal, when):
+        if HAS_UNITS:
+            unit = self.ana.ok("GET", self.unit)
+            expect((unit["situation"], unit["reservation"]["deal_id"]), (situation, deal), f"{when}, the reservation is right")
+
     def rental_now(self):
         [rental] = self.ana.ok("GET", f"{self.house}/rentals")
         return rental
@@ -770,6 +796,8 @@ class Account:
         ana.upload(f"/contact-documents?kind=identity&contact_id={self.rui}", f"rg-{mark}.pdf", pdf("rg"))
         ana.upload(f"{self.gone}/documents?kind=registry_record", f"matricula-{mark}.pdf", pdf("matricula"))
         self.authorize(self.gone, self.rui, f"Conta {mark}", f"autorizacao-{mark}.pdf", pdf("autorizacao"))
+        if HAS_UNITS:
+            self.reserve(self.rui)
         self.files_of_rui = bucket() - before
         self.send_photo(f"{self.gone}/photos", 40)
         self.photos_of_rui = bucket() - before - self.files_of_rui
@@ -805,6 +833,7 @@ class Account:
         status, answer = self.anonymize(self.rui, f"Rui {self.mark}")
         expect(status, 204, f"Rui is anonymized {answer or ''}")
         self.expect_no_trace_of_rui("before any restore")
+        self.expect_reservation("deal_ended", None, "before any restore")
         expect_erased(self.photos_of_rui, "before any restore, no photo of Rui is in the storage")
         self.late = self.ana.customer("Nina Inventada")
         if HAS_DEVELOPMENTS:
@@ -1376,9 +1405,11 @@ class Closed(Account):
 
     def leave(self):
         print("\n=== Ana closes her account and is erased", flush=True)
-        asking = self.terminal.run(ACCOUNT, WHO, "LEFT JOIN auth.person_events", instead={"pessoa@example.com": self.ana.email})
+        asking = self.terminal.run(ACCOUNT, WHO, "LEFT JOIN auth.person_events", typed=self.ana.email)
         expect_that(self.ana.phone in asking, "the guide shows the phone of the login of Ana")
-        found = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
+        found = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", typed=self.ana.email)
+        nobody = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", typed=f"o'neil$(touch {WORK}/ran)`touch {WORK}/ran`@example.com")
+        expect_that("(0 rows)" in nobody and not os.path.exists(f"{WORK}/ran"), "an address with a quote and commands is only text")
         # From here on, the list of closed accounts: outside the database.
         [self.person] = re.findall(ID, found)
         self.asked_at = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat(timespec="seconds")
@@ -1474,7 +1505,7 @@ class Suspended(Closed):
         self.terminal.folder = f"{WORK}/suspend-account"
         os.mkdir(self.terminal.folder, 0o700)
         shutil.copy(f"{ROOT}/docs/ops/suspend-account.sql", self.terminal.folder)
-        found = self.terminal.run(SUSPENSION, FIND_IT, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
+        found = self.terminal.run(SUSPENSION, FIND_IT, "FROM auth.users", typed=self.ana.email)
         [self.account] = re.findall(ID, found)
         expect(self.account, self.of_ana, "the guide finds the account of Ana, and not the one of Caio where she takes part")
         self.whole, self.of_his_own = self.what_ana_opens(), self.what_caio_opens()
@@ -1662,6 +1693,7 @@ def go_back_after_changes(terminal, account, agency, copy):
     expect_that(account.ana.ok("GET", account.gone)["anonymized_at"], f"{when}, the property of Rui stays empty")
     account.expect_files(when)
     account.expect_price(45_000_000, f"{when}, the newest price is in force")
+    account.expect_reservation("deal_ended", None, when)
     expect(account.rental_now()["state"], "ended", f"{when}, the rental stays ended")
     account.expect_months([(0, 0), (150_000, 90_000)], when)
     status, answer = account.anonymize(account.olga, "Olga Inventada")
@@ -1820,6 +1852,7 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
     status, answer = account.anonymize(account.rui, f"Rui {account.mark}")
     expect(status, 204, f"Rui is anonymized again {answer or ''}")
     account.expect_no_trace_of_rui("after step 8")
+    account.expect_reservation("deal_ended", None, "after step 8")
     photos = f"SELECT count(*) FROM properties.photos WHERE property_id = '{account.gone.split('/')[-1]}'"
     expect(psql(photos), "0", "after step 8, no photo of Rui is in the database")
     print(f"NOT PROVED: {len(account.photos_of_rui & bucket())} files of photos of Rui wait for the hourly routine of the API", flush=True)
@@ -2122,8 +2155,8 @@ def main():
         print("every command of the guides was found")
         return
     [commit, scenes] = sys.argv[1:]
-    prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED",
-             "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED"])
+    prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "DEVELOPMENT_UNITS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED",
+             "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED", "CONTRACT_TEMPLATES_ENABLED"])
     terminal = Terminal()
     deploy()
     if scenes == "account":

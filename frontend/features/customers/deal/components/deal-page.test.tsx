@@ -344,7 +344,7 @@ describe("the open card", () => {
     server.use(
       http.get("*/api/erasure-requests", () => list([])),
       http.get("*/api/contacts/:id/anonymize", () =>
-        HttpResponse.json({ data: { contest_until: "2027-01-03", rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } }),
+        HttpResponse.json({ data: { contest_until: "2027-01-03", rentals: [], erased_rental_files: [], leaving_units: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } }),
       ),
       http.get("*/api/contact-documents", () =>
         HttpResponse.json({ data: [{ ...file, id: "arquivo", file_name: "contrato.pdf", contact_id: bia.contact_id }] }),
@@ -2557,6 +2557,20 @@ describe("closed rows", () => {
 
     expect(screen.queryByRole("region", { name: "Arquivos" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Arquivos" })).not.toBeInTheDocument();
+  });
+
+  it.each([[true, 1], [false, 0]])("with the templates of contracts turned on: %s, have %i row of them", async (isOn, rows) => {
+    renderSignedIn(
+      <NuqsTestingAdapter hasMemory>
+        <DealPage id={openDeal.id} />
+      </NuqsTestingAdapter>,
+      assistant, "individual", false, false, false, undefined, undefined, isOn,
+    );
+    await row("Participantes");
+    await userEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
+
+    expect(screen.queryAllByRole("button", { name: "Preencher um modelo" })).toHaveLength(rows);
+    expect(screen.queryAllByRole("option", { name: "Contratos e autorizações" })).toHaveLength(rows);
   });
 
   it("say nothing of the linked property to who does not see properties", async () => {

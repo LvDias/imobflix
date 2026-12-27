@@ -1,16 +1,16 @@
-use std::collections::BTreeSet;
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::Arc;
 
 use auth::{
-    AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget, TermsSchedule,
+    AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, CreciReviewAccounts, Email, PhoneCodeBudget,
+    TermsSchedule,
 };
 use axum::http::Uri;
 use customers::DepartureSwitches;
 use shared_kernel::S3Config;
-use sites::SiteSwitches;
+use sites::{SiteAccounts, SiteSwitches};
 use time::Duration;
 use uuid::Uuid;
 
@@ -111,17 +111,26 @@ impl Config {
                 )?,
                 properties_enabled: switch("PROPERTIES_ENABLED")?,
                 developments_enabled: switch("DEVELOPMENTS_ENABLED")?,
+                development_units_enabled: switch("DEVELOPMENT_UNITS_ENABLED")?,
                 rental_months_enabled: switch("RENTAL_MONTHS_ENABLED")?,
                 ad_texts_enabled: switch("AD_TEXTS_ENABLED")?,
+                rental_fees_enabled: switch("RENTAL_FEES_ENABLED")?,
                 agency_properties_enabled: agency_properties_enabled(
                     development,
                     env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
                 )?,
+                contract_templates_enabled: switch("CONTRACT_TEMPLATES_ENABLED")?,
                 visits_enabled: switch("VISITS_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
+                proposals_enabled: switch("PROPOSALS_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
+                )?,
+                creci_review: creci_review(
+                    development,
+                    env::var("CRECI_REVIEW_ENABLED").ok().as_deref(),
+                    &env::var("CRECI_REVIEW_WORKSPACES").unwrap_or_default(),
                 )?,
             },
             gateways,
@@ -363,7 +372,10 @@ fn site_switches(
     read: impl Fn(&str) -> Option<String>,
 ) -> Result<SiteSwitches, String> {
     let switch = |name| is_on(name, read(name).as_deref());
-    let accounts = site_accounts(&read("BROKER_SITES_WORKSPACES").unwrap_or_default())?;
+    let accounts = site_accounts(
+        &read("BROKER_SITES_WORKSPACES").unwrap_or_default(),
+        switch("CRECI_REVIEW_ENABLED")?,
+    )?;
     let is_indexed = switch("BROKER_SITES_INDEXED")?;
     let is_enabled = switch("BROKER_SITES_ENABLED")?;
     // The screens and the address of the visitor behind the server of the pages come in another version.
@@ -380,14 +392,55 @@ fn site_switches(
     })
 }
 
-/// Never every account, as `ASSISTANT_WORKSPACES` lets: each one enters after its CRECI was checked.
-fn site_accounts(value: &str) -> Result<BTreeSet<Uuid>, String> {
-    if value.trim().is_empty() {
-        return Ok(BTreeSet::new());
+/// `*` is every account whose CRECI our team checked, so without the review it would be nobody: refused.
+fn site_accounts(value: &str, has_review: bool) -> Result<SiteAccounts, String> {
+    match value.trim() {
+        "" => return Ok(SiteAccounts::default()),
+        "*" if has_review => return Ok(SiteAccounts::Checked),
+        "*" => {
+            return Err(
+                "BROKER_SITES_WORKSPACES must be a list of account ids while CRECI_REVIEW_ENABLED is off"
+                    .to_string(),
+            );
+        }
+        _ => {}
     }
     let ids = value.split(',').map(|id| Uuid::parse_str(id.trim()));
     ids.collect::<Result<_, _>>()
+        .map(SiteAccounts::Only)
         .map_err(|_| "BROKER_SITES_WORKSPACES must be empty or a list of account ids".to_string())
+}
+
+/// Refused in production until somebody else read the security of its code. The accounts are read also with the
+/// switch off, as the ones of the sites.
+fn creci_review(
+    development: bool,
+    enabled: Option<&str>,
+    accounts: &str,
+) -> Result<Option<CreciReviewAccounts>, String> {
+    let is_enabled = is_on("CRECI_REVIEW_ENABLED", enabled)?;
+    if is_enabled && !development {
+        return Err(
+            "CRECI_REVIEW_ENABLED: this version only accepts it when APP_ENV=development"
+                .to_string(),
+        );
+    }
+    let accounts = match accounts.trim() {
+        "" => None,
+        "*" => Some(CreciReviewAccounts::All),
+        ids => {
+            let ids = ids.split(',').map(|id| Uuid::parse_str(id.trim()));
+            let ids = ids.collect::<Result<_, _>>().map_err(|_| {
+                "CRECI_REVIEW_WORKSPACES must be * or a list of account ids".to_string()
+            })?;
+            Some(CreciReviewAccounts::Only(ids))
+        }
+    };
+    match (is_enabled, accounts) {
+        (false, _) => Ok(None),
+        (true, None) => Err("CRECI_REVIEW_ENABLED needs CRECI_REVIEW_WORKSPACES".to_string()),
+        (true, accounts) => Ok(accounts),
+    }
 }
 
 fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
@@ -786,15 +839,16 @@ mod tests {
                 _ => None,
             })
         };
+        let only = |ids: &[Uuid]| SiteAccounts::Only(ids.iter().copied().collect());
         let accounts = |value| read("false", value).map(|switches| switches.accounts);
 
         for nobody in [None, Some(""), Some("  ")] {
-            assert_eq!(accounts(nobody), Ok(BTreeSet::new()), "{nobody:?}");
+            assert_eq!(accounts(nobody), Ok(only(&[])), "{nobody:?}");
         }
         let list = format!("{one}");
-        assert_eq!(accounts(Some(&list)), Ok(BTreeSet::from([one])));
+        assert_eq!(accounts(Some(&list)), Ok(only(&[one])));
         let list = format!(" {one} ,{other} ");
-        assert_eq!(accounts(Some(&list)), Ok(BTreeSet::from([one, other])));
+        assert_eq!(accounts(Some(&list)), Ok(only(&[one, other])));
 
         for wrong in [
             "*".to_string(),
@@ -818,6 +872,31 @@ mod tests {
     }
 
     #[test]
+    fn every_checked_account_has_a_site_only_with_the_review_on() {
+        let read = |review: Option<&str>, accounts: &str| {
+            site_switches(true, |name| match name {
+                "CRECI_REVIEW_ENABLED" => review.map(String::from),
+                "BROKER_SITES_WORKSPACES" => Some(accounts.to_string()),
+                _ => None,
+            })
+            .map(|switches| switches.accounts)
+        };
+        assert_eq!(read(Some("true"), " * "), Ok(SiteAccounts::Checked));
+        let one = Uuid::from_u128(1);
+        for review in [None, Some("false"), Some("true")] {
+            let only = SiteAccounts::Only([one].into());
+            assert_eq!(read(review, &one.to_string()), Ok(only), "{review:?}");
+            assert_eq!(read(review, ""), Ok(SiteAccounts::default()));
+            assert!(read(review, &format!("*,{one}")).is_err());
+        }
+        for off in [None, Some(""), Some("false")] {
+            let error = read(off, "*").unwrap_err();
+            assert!(error.contains("CRECI_REVIEW_ENABLED is off"), "{error}");
+        }
+        assert!(read(Some("yes"), "").is_err());
+    }
+
+    #[test]
     fn the_site_is_off_and_only_turned_on_in_development() {
         let read = |name: &'static str, value: &str| {
             site_switches(false, |asked| (asked == name).then(|| value.to_string()))
@@ -834,6 +913,44 @@ mod tests {
         for name in ["BROKER_SITES_ENABLED", "BROKER_SITES_INDEXED"] {
             let error = read(name, "yes").unwrap_err();
             assert_eq!(error, format!("{name} must be true or false"));
+        }
+    }
+
+    #[test]
+    fn the_creci_review_is_off_and_only_turned_on_in_development_with_its_accounts() {
+        let on = Some("true");
+        let [one, other] = [Uuid::from_u128(1), Uuid::from_u128(2)];
+        let list = format!(" {one} ,{other} ");
+        for off in [None, Some(""), Some("false")] {
+            for accounts in ["", "*", &list] {
+                assert_eq!(creci_review(false, off, accounts), Ok(None), "{off:?}");
+            }
+        }
+        let all = Ok(Some(CreciReviewAccounts::All));
+        assert_eq!(creci_review(true, on, "*"), all);
+        let only = Ok(Some(CreciReviewAccounts::Only([one, other].into())));
+        assert_eq!(creci_review(true, on, &list), only);
+
+        for (enabled, accounts, says) in [
+            (on, "", "needs CRECI_REVIEW_WORKSPACES"),
+            (on, " ", "needs CRECI_REVIEW_WORKSPACES"),
+            (Some("1"), "*", "CRECI_REVIEW_ENABLED must be true or false"),
+            (on, "conta", "CRECI_REVIEW_WORKSPACES must be"),
+            (None, "conta", "CRECI_REVIEW_WORKSPACES must be"),
+            (None, "*,conta", "CRECI_REVIEW_WORKSPACES must be"),
+            (None, ",", "CRECI_REVIEW_WORKSPACES must be"),
+        ] {
+            let error = creci_review(true, enabled, accounts).unwrap_err();
+            assert!(error.contains(says) && !error.contains("conta"), "{error}");
+        }
+        let refused = creci_review(false, on, "*").unwrap_err();
+        assert!(refused.contains("APP_ENV=development"), "{refused}");
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("CRECI_REVIEW_ENABLED: ${CRECI_REVIEW_ENABLED:-false}\n"));
+            assert!(compose.contains("CRECI_REVIEW_WORKSPACES: ${CRECI_REVIEW_WORKSPACES:-}\n"));
         }
     }
 
@@ -869,6 +986,17 @@ mod tests {
         }
         let example = include_str!("../../../.env.example");
         assert!(example.contains("\nPROPERTY_MATCH_ENABLED=false\n"));
+    }
+
+    #[test]
+    fn the_proposals_with_a_state_are_off_until_somebody_turns_them_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("PROPOSALS_ENABLED: ${PROPOSALS_ENABLED:-false}"));
+        }
+        assert!(include_str!("../../../.env.example").contains("\nPROPOSALS_ENABLED=false\n"));
     }
 
     #[test]
@@ -943,8 +1071,11 @@ mod tests {
             "DEPARTURES_ENABLED",
             "PROPERTIES_ENABLED",
             "DEVELOPMENTS_ENABLED",
+            "DEVELOPMENT_UNITS_ENABLED",
             "RENTAL_MONTHS_ENABLED",
             "AD_TEXTS_ENABLED",
+            "RENTAL_FEES_ENABLED",
+            "CONTRACT_TEMPLATES_ENABLED",
         ] {
             assert!(keys.contains(&name), "{name}");
         }

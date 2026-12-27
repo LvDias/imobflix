@@ -11,6 +11,7 @@ use super::postgres_rental_repository::{
     self, RentalRow, lock_property, lock_property_of_a_mistake, save_charges,
 };
 use super::property_row::stored;
+use super::rental_fees;
 use super::seen_by::{bind_seen, seen as seen_by};
 use crate::application::repositories::traits::{
     MonthControlUpdate, MonthHistoryContent, MonthHistoryLine, MonthUpdate, RentalLedger,
@@ -921,6 +922,7 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
                 insert_event(&mut tx, &update, None, now).await?;
             }
         }
+        rental_fees::publish(&mut tx, &update).await?;
         outbox::publish(&mut tx, &update.audit).await?;
         tx.commit().await?;
         Ok(None)

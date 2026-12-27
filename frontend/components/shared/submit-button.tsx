@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 
 export function SubmitButton({
+  ref,
   form,
   destructive = false,
   pending,
@@ -12,6 +13,7 @@ export function SubmitButton({
   justOpened = false,
   children,
 }: {
+  ref?: React.Ref<HTMLButtonElement>;
   form?: string;
   destructive?: boolean;
   pending: boolean;
@@ -24,6 +26,7 @@ export function SubmitButton({
 }) {
   return (
     <Button
+      ref={ref}
       type="submit"
       form={form}
       variant={destructive ? "destructive" : "default"}

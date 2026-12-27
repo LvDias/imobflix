@@ -19,7 +19,7 @@ describe("audit format", () => {
   });
 
   it("tells a file that was opened from one seen small, and from a number that was shown", () => {
-    for (const entity of ["contact_document", "property_document", "property_rental_file"]) {
+    for (const entity of ["contact_document", "property_document", "property_rental_file", "development_file"]) {
       expect(actionLabel("revealed", null, entity)).toBe("Abriu");
       expect(actionLabel("previewed", null, entity)).toBe("Viu a prévia");
     }
@@ -48,12 +48,13 @@ describe("audit format", () => {
   it("labels the departure of a person", () => expect(entityLabel("departure")).toBe("Saída da imobiliária"));
 
   it("labels the records of developments", () => {
-    expect(["development", "developer", "floor_plan", "price_list", "development_photo"].map(entityLabel)).toEqual([
+    expect(["development", "developer", "floor_plan", "price_list", "development_photo", "development_file"].map(entityLabel)).toEqual([
       "Empreendimento",
       "Construtora",
       "Planta",
       "Tabela de preços",
       "Imagem de empreendimento",
+      "Arquivo de empreendimento",
     ]);
   });
 

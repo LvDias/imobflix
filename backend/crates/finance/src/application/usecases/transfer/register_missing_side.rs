@@ -34,6 +34,7 @@ impl RegisterMissingSideUseCase {
         actor: &Actor,
         request: RegisterMissingSideRequest,
     ) -> Result<RegisterMissingSideResponse, UseCaseError> {
+        actor.require_change()?;
         let access = &self.desk.book_access;
         access.open(actor, request.entry.book_id).await?;
         access.open(actor, request.side.book_id).await?;

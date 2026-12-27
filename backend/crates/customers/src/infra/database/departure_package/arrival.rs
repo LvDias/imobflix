@@ -747,6 +747,7 @@ async fn note(
             kind: RecordKind::Note,
             text: Some(text),
             amount_cents: None,
+            proposal: None,
         },
     };
     activities::insert(

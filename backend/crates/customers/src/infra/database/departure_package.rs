@@ -17,7 +17,9 @@ use super::postgres_departure_repository::{has_someone_left_out, people_of};
 use super::property_searches::{self, SearchColumns};
 use super::{data_facts, stored};
 use crate::application::repositories::traits::{Departed, FileCopy};
-use crate::enterprise::entities::{Activity, DataBlock, EntryAtDeparture, EntryFate};
+use crate::enterprise::entities::{
+    Activity, ActivityContent, DataBlock, EntryAtDeparture, EntryFate, HistoryChange,
+};
 
 /// What goes of a customer besides the blocks and the files, which have rows of their own: erasing
 /// one of them is a DELETE, and never opens the rest.
@@ -526,13 +528,30 @@ async fn history(
     .bind(deal_id)
     .fetch_all(conn)
     .await?;
+    let activities = rows
+        .into_iter()
+        .map(Activity::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    let own_proposals: HashSet<Uuid> = activities
+        .iter()
+        .filter(|activity| {
+            activity.proposal().is_some() && activity.data().author_id == Some(broker)
+        })
+        .map(Activity::id)
+        .collect();
     let mut entries = Vec::new();
-    for row in rows {
-        let activity = Activity::try_from(row)?;
+    for activity in &activities {
         let data = activity.data();
         let at_departure = EntryAtDeparture {
             was_written_by_the_broker: data.author_id == Some(broker),
             has_someone_left_out,
+            answers_own_proposal: matches!(
+                data.content,
+                ActivityContent::History {
+                    change: HistoryChange::ProposalAnswered { proposal_id: Some(id), .. },
+                    ..
+                } if own_proposals.contains(&id)
+            ),
         };
         let fate = at_departure.fate(&data.content, |id| listed.contains(&id));
         if fate != EntryFate::Stays {

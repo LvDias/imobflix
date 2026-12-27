@@ -86,6 +86,14 @@ pub struct RegisteredFloorPlan {
     pub price: Option<ListedPrice>,
 }
 
+/// Of the units, only what linking one asks: the deal does not copy its number (ADR 0004).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegisteredUnit {
+    pub floor_plan_id: Uuid,
+    /// Its own, which wins over the one of the floor plan.
+    pub price_cents: Option<i64>,
+}
+
 /// In the last price list that started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ListedPrice {
@@ -178,4 +186,15 @@ pub trait PropertyDirectory: Send + Sync {
         actor: &Actor,
         ids: &[Uuid],
     ) -> Result<Vec<FloorPlanLink>, UseCaseError>;
+
+    /// False while units are turned off.
+    fn has_units(&self) -> bool;
+
+    /// None when it was removed, is of another development or account, or units are turned off.
+    async fn find_unit(
+        &self,
+        actor: &Actor,
+        development_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<RegisteredUnit>, UseCaseError>;
 }

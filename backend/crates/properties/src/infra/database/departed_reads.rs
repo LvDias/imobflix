@@ -24,7 +24,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 29] = [
+const DECIDED: [(&str, &[Decision]); 30] = [
     (
         "matches.rs",
         &[("property_offer", 1, HIDES), ("found", 1, HIDES)],
@@ -398,6 +398,18 @@ const DECIDED: [(&str, &[Decision]); 29] = [
     (
         "property_row.rs",
         &[("columns", 2, "of a property that the query already chose")],
+    ),
+    (
+        "rental_fees.rs",
+        &[
+            (
+                "rental_fees",
+                5,
+                "for the finance of an individual account, which no broker leaves",
+            ),
+            ("publish", 2, HELD),
+            ("publish_new", 2, HELD),
+        ],
     ),
     (
         "site_listing_copy.rs",

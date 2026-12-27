@@ -16,6 +16,8 @@ pub struct EntryAtDeparture {
     pub was_written_by_the_broker: bool,
     /// The deal also has someone who does not go.
     pub has_someone_left_out: bool,
+    /// Of an answer: the broker also registered the proposal.
+    pub answers_own_proposal: bool,
 }
 
 impl EntryAtDeparture {
@@ -50,6 +52,13 @@ impl EntryAtDeparture {
                     EntryFate::OnlyKindAndDate
                 }
             }
+            HistoryChange::ProposalAnswered { .. } if self.was_written_by_the_broker => {
+                if self.answers_own_proposal {
+                    EntryFate::Goes
+                } else {
+                    EntryFate::OnlyKindAndDate
+                }
+            }
             // Someone left out, a colleague, or a matter of the agency.
             HistoryChange::PartyAdded { .. }
             | HistoryChange::PartyRemoved { .. }
@@ -66,7 +75,8 @@ impl EntryAtDeparture {
             | HistoryChange::ContactAssigned { .. }
             | HistoryChange::DealEdited { .. }
             | HistoryChange::ReferralChanged { .. }
-            | HistoryChange::ReferralRemoved { .. } => EntryFate::Stays,
+            | HistoryChange::ReferralRemoved { .. }
+            | HistoryChange::ProposalAnswered { .. } => EntryFate::Stays,
         }
     }
 }
@@ -75,7 +85,9 @@ impl EntryAtDeparture {
 mod tests {
     use super::*;
     use crate::enterprise::entities::ActivityTarget;
-    use crate::enterprise::value_objects::{LossReason, Ownership, PartyRole, RecordKind};
+    use crate::enterprise::value_objects::{
+        LossReason, Ownership, PartyRole, ProposalStatus, RecordKind,
+    };
 
     const MINE: Uuid = Uuid::from_u128(1);
     const OTHER: Uuid = Uuid::from_u128(2);
@@ -84,6 +96,7 @@ mod tests {
         EntryAtDeparture {
             was_written_by_the_broker: by_the_broker,
             has_someone_left_out: left_out,
+            answers_own_proposal: false,
         }
         .fate(content, |id| id == MINE)
     }
@@ -103,6 +116,7 @@ mod tests {
             kind: RecordKind::Proposal,
             text: Some("segredo".into()),
             amount_cents: Some(1),
+            proposal: None,
         };
         let lost = history(HistoryChange::DealLost {
             reason: Some(LossReason::Other),
@@ -116,6 +130,24 @@ mod tests {
         ] {
             assert_eq!(fate(&proposal, by_the_broker, left_out), record);
             assert_eq!(fate(&lost, by_the_broker, left_out), loss);
+            let answer = history(HistoryChange::ProposalAnswered {
+                proposal_id: Some(MINE),
+                status: Some(ProposalStatus::Accepted),
+                amount_cents: Some(1),
+            });
+            for (answers_own_proposal, whole) in [(true, Goes), (false, OnlyKindAndDate)] {
+                let at_departure = EntryAtDeparture {
+                    was_written_by_the_broker: by_the_broker,
+                    has_someone_left_out: left_out,
+                    answers_own_proposal,
+                };
+                let answered = if by_the_broker {
+                    whole
+                } else {
+                    EntryFate::Stays
+                };
+                assert_eq!(at_departure.fate(&answer, |_| true), answered);
+            }
         }
     }
 

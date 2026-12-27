@@ -112,7 +112,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
   const held = rows.filter((row) => row.held).length;
   const othersAreTicked = held < countOf("novas");
   // Only the switch of the account: nothing here looks at any rental.
-  const hasRentalMonths = useCurrentUser().data?.rental_months_enabled === true;
+  const { data: user } = useCurrentUser();
+  const hasRentalMonths = user?.rental_months_enabled === true;
 
   const hasCommissions = book.kind === "business";
 
@@ -224,8 +225,10 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                 <li>É um movimento entre contas do mesmo livro? Deixe de fora.</li>
                 {hasRentalMonths && (
                   <li>
-                    Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do
-                    aluguel, ela não tem linha própria no extrato: lance à mão.
+                    Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.{" "}
+                    {user?.rental_fees_enabled
+                      ? "Confirme a taxa em Taxas de aluguel."
+                      : "Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão."}
                   </li>
                 )}
               </ul>

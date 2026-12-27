@@ -34,8 +34,17 @@ function versionsSince(asked: string, accepted?: string) {
 }
 
 // From other features. `conversations`: how to read and erase the own ones. `requests`: what customers asked for and waits
-// for this person, also when the texts cannot be read, because it has a term.
-export function TermsPage({ conversations, requests }: { conversations?: React.ReactNode; requests?: React.ReactNode }) {
+// for this person, also when the texts cannot be read, because it has a term. `leaving`: the agencies to leave without
+// accepting.
+export function TermsPage({
+  conversations,
+  leaving,
+  requests,
+}: {
+  conversations?: React.ReactNode;
+  leaving?: React.ReactNode;
+  requests?: React.ReactNode;
+}) {
   const { data: user } = useCurrentUser();
   const pending = user?.pending_terms;
   const notice = user?.terms_notice;
@@ -85,7 +94,11 @@ export function TermsPage({ conversations, requests }: { conversations?: React.R
         <>
           <Changes versions={versions} />
           {pending && <AcceptForm terms={pending} />}
-          {pending?.outdated && <Refusal isOwner={pending.owns_an_account}>{conversations}</Refusal>}
+          {pending?.outdated && (
+            <Refusal isOwner={pending.owns_an_account} leaving={leaving}>
+              {conversations}
+            </Refusal>
+          )}
         </>
       )}
     </div>
@@ -126,8 +139,8 @@ function TextLink({ href, children }: { href: string; children: string }) {
       rel="noopener noreferrer"
       className="inline-flex min-h-11 items-center self-start text-sm text-primary underline"
     >
-      {children}
-      <span className="sr-only"> (abre em nova aba)</span>
+      {children}{" "}
+      <span className="sr-only">(abre em nova aba)</span>
     </a>
   );
 }
@@ -189,7 +202,15 @@ function AcceptForm({ terms: { version } }: { terms: PendingTerms }) {
   );
 }
 
-function Refusal({ isOwner, children }: { isOwner: boolean; children: React.ReactNode }) {
+function Refusal({
+  isOwner,
+  leaving,
+  children,
+}: {
+  isOwner: boolean;
+  leaving: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <section className="space-y-3 border-t pt-6">
       <h2 className="text-base font-semibold">Se você não quiser aceitar</h2>
@@ -203,6 +224,7 @@ function Refusal({ isOwner, children }: { isOwner: boolean; children: React.Reac
           Quer excluir a conta? <SupportContact />
         </p>
       )}
+      {leaving}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col items-start md:flex-row md:gap-6">
           {children}

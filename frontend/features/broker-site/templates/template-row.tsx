@@ -66,9 +66,9 @@ function Row({ site }: { site: MySite }) {
                     <span className="flex flex-wrap gap-x-4">
                       {templateId && (
                         <Link href={isDeleted ? saveAsTemplate : editTemplate(templateId)} className={linkClass}>
-                          Escolher outra
+                          Escolher outra{" "}
                           <span className="sr-only">
-                            {kind === "opening_photo_left" ? " imagem da abertura" : " imagem da página Contato"}
+                            {kind === "opening_photo_left" ? "imagem da abertura" : "imagem da página Contato"}
                           </span>
                         </Link>
                       )}

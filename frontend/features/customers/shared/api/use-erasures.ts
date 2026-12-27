@@ -87,13 +87,15 @@ export function useErasureItems(id: string, enabled = true) {
   });
 }
 
-type Shown = Pick<Schemas["AnonymizationPreviewDto"], "properties" | "erased_property_authorizations" | "erased_rental_files">;
+type Shown = Pick<Schemas["AnonymizationPreviewDto"], "properties" | "erased_property_authorizations" | "erased_rental_files" | "leaving_units">;
 
 // The API refuses to erase what is not in these lists. `shown` is what is on the screen.
 export const erasedIds = (shown: Shown) => ({
   erased_property_ids: shown.properties.filter(({ has_other_owners }) => !has_other_owners).map(({ id }) => id),
   erased_authorization_ids: shown.erased_property_authorizations.flatMap(({ ids }) => ids),
   erased_rental_file_ids: shown.erased_rental_files.map(({ id }) => id),
+  leaving_unit_ids: shown.leaving_units.map(({ id }) => id),
+  leaving_reservation_ids: shown.leaving_units.flatMap(({ reservation_ids }) => reservation_ids),
 });
 
 // A list is its field repeated, once for each id.

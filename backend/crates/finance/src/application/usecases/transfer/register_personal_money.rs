@@ -39,6 +39,7 @@ impl RegisterPersonalMoneyUseCase {
         actor: &Actor,
         request: RegisterPersonalMoneyRequest,
     ) -> Result<RegisterPersonalMoneyResponse, UseCaseError> {
+        actor.require_change()?;
         let access = &self.desk.book_access;
         let company = access.open(actor, request.book_id).await?;
         let personal = match request.sender {

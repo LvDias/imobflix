@@ -47,6 +47,7 @@ impl RegisterBudgetUseCase {
         actor: &Actor,
         request: RegisterBudgetRequest,
     ) -> Result<RegisterBudgetResponse, UseCaseError> {
+        actor.require_change()?;
         let book = self.book_access.open(actor, request.book_id).await?;
         let workspace_id = actor.workspace_id();
         let catalog = self

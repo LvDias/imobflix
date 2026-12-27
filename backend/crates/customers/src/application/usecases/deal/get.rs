@@ -26,6 +26,8 @@ pub struct DealView {
     /// The name of the captor of the linked property who does not see the deal, and follows its stage.
     pub followed_by: Option<String>,
     pub linked_development: Option<RegisteredDevelopment>,
+    /// Only with `linked_development`, and while units are turned on.
+    pub linked_unit_id: Option<Uuid>,
     pub shows_fee: bool,
     pub shows_contract: bool,
     pub is_in_agency: bool,
@@ -91,6 +93,9 @@ impl GetDealUseCase {
         let (properties, link) = (self.properties.as_ref(), &detail.deal.data().property);
         let linked_property = linked_property(properties, actor, link.id).await?;
         let linked_development = linked_development(properties, actor, link).await?;
+        let linked_unit_id = link
+            .unit_id
+            .filter(|_| linked_development.is_some() && properties.has_units());
         let is_in_agency = actor.agency_member_id().is_some();
         let is_link_unavailable = is_in_agency && link.id.is_some() && linked_property.is_none();
 
@@ -115,6 +120,7 @@ impl GetDealUseCase {
                 followed_by,
                 linked_property,
                 linked_development,
+                linked_unit_id,
                 shows_fee,
                 is_in_agency,
                 shows_contract: actor.require("customer:document").is_ok(),

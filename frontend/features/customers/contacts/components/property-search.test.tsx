@@ -50,6 +50,9 @@ function open({ isOn = true, permissions = ["customer:read", "customer:write", "
     false,
     false,
     undefined,
+    undefined,
+    false,
+    false,
     isOn || undefined,
   );
 }

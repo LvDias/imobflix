@@ -71,6 +71,7 @@ async fn app_with(
         referrals_enabled: false,
         visits_enabled,
         property_match_enabled: false,
+        proposals_enabled: false,
         owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),
@@ -439,6 +440,7 @@ async fn the_database_refuses_a_second_completion_and_its_activity(pool: PgPool)
                 kind: RecordKind::Call,
                 text: None,
                 amount_cents: None,
+                proposal: None,
             },
         };
         Activity::new(workspace_id, data, now).unwrap()

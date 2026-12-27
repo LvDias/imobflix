@@ -107,6 +107,14 @@ options! {
         Proposal = "proposal",
         Note = "note",
     }
+    ProposalSide { Buyer = "buyer", Owner = "owner" }
+    ProposalStatus {
+        Open = "open",
+        Accepted = "accepted",
+        Refused = "refused",
+        Withdrawn = "withdrawn",
+        Countered = "countered",
+    }
     LabelColor {
         Gray = "gray",
         Red = "red",
@@ -116,6 +124,10 @@ options! {
         Blue = "blue",
         Purple = "purple",
         Pink = "pink",
+    }
+    TemplateKind {
+        Contract = "contract",
+        Authorization = "authorization",
     }
     LossReason {
         Price = "price",

@@ -11,6 +11,8 @@ SELECT id('a', 1), id('v', n), 'contact', id('c', 5), '2026-01-01T12:00Z' FROM g
 INSERT INTO assistant.model_calls (id, workspace_id, user_id, answer_id, model, business_day, reserved_micros, started_at)
 VALUES (id('mc', 1), id('a', 1), id('u', 3), id('an', 1), 'm', '2026-01-01', 100, '2026-01-01T12:00Z');
 INSERT INTO assistant.spend_warnings VALUES ('2025-12-01', '2025-12-30T12:00Z');
+INSERT INTO customers.contract_templates
+SELECT id('ct', n), id('a', 1), 'old', 'contract', 'old', 1, id('ca', n), '2026-01-01T12:00Z', '2026-01-01T12:00Z', NULL FROM generate_series(1, 2) n;
 INSERT INTO dashboards.dashboards
 SELECT id('db', n), id('a', 1), id('m', 3), 'old', '[]', 1, '2026-01-01T12:00Z', '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
 
@@ -66,6 +68,18 @@ INSERT INTO properties.price_list_prices (workspace_id, development_id, price_li
 SELECT id('a', 1), id('dv', 1), id('pl', n), id('fp', 1), 100 FROM generate_series(1, 2) n;
 INSERT INTO properties.development_history (id, workspace_id, development_id, kind, changed_by_member_id, changed_at)
 VALUES (id('dh', 1), id('a', 1), id('dv', 1), 'registered', id('m', 3), '2026-01-01T12:00Z');
+-- File 1 of the development is removed later.
+INSERT INTO properties.development_files
+SELECT id('df', n), id('a', 1), id('dv', 1), 'book', 'old', 'development-files/' || n, 'application/pdf', 10, id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
+-- Deal 2 has unit 1 and deal 3 has unit 2, both reserved.
+INSERT INTO properties.units (id, workspace_id, development_id, floor_plan_id, action_id, added_by_member_id, number, checked_on, created_at)
+SELECT id('un', n), id('a', 1), id('dv', 1), id('fp', 1), id('uo', n), id('m', 3), '10' || n, '2026-01-01', now() FROM generate_series(1, 2) n;
+INSERT INTO properties.unit_reservations (id, workspace_id, unit_id, deal_id, action_id, reserved_by_member_id, created_at, ends_at)
+SELECT id('ur', n), id('a', 1), id('un', n), id('d', n + 1), id('up', n), id('m', 3), now(), '2999-01-01T12:00Z' FROM generate_series(1, 2) n;
+INSERT INTO properties.unit_history (id, workspace_id, unit_id, kind, changed_by_member_id, changed_at)
+SELECT id('uh', n), id('a', 1), id('un', n), 'added', id('m', 3), now() FROM generate_series(1, 2) n;
+UPDATE customers.deals d SET development_id = id('dv', 1), floor_plan_id = id('fp', 1), unit_id = id('un', n)
+  FROM generate_series(1, 2) n WHERE d.id = id('d', n + 1);
 -- Images 11 and 12 are of the development, 13 and 14 of floor plans 1 and 2. 11 and 14 are erased later.
 INSERT INTO properties.photos (id, workspace_id, development_id, floor_plan_id, file_id, action_id, sent_by_member_id, batch_id, batch_place, position, status,
     content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)

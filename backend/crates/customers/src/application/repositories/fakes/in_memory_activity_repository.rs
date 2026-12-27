@@ -5,9 +5,11 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::attempt::Attempt;
-use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
+use crate::application::repositories::traits::{
+    ActivityRepository, ProposalAnswer, TimelineFilter, TimelineItem,
+};
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget};
+use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget, HistoryChange};
 
 #[derive(Default)]
 pub struct InMemoryActivityRepository {
@@ -87,8 +89,10 @@ impl ActivityRepository for InMemoryActivityRepository {
         let items: Vec<TimelineItem> = items
             .into_iter()
             .filter(|item| {
-                filter.is_none_or(|filter| {
-                    (filter == TimelineFilter::Records) == is_record(&item.activity)
+                filter.is_none_or(|filter| match filter {
+                    TimelineFilter::Records => is_record(&item.activity),
+                    TimelineFilter::History => !is_record(&item.activity),
+                    TimelineFilter::Proposals => item.activity.proposal().is_some(),
                 })
             })
             .collect();
@@ -141,6 +145,43 @@ impl ActivityRepository for InMemoryActivityRepository {
         self.items.lock().unwrap()[position].activity = after.clone();
         self.events.lock().unwrap().push(event.clone());
         Ok(())
+    }
+
+    async fn has_answered(
+        &self,
+        _: Scope,
+        attempt: Attempt,
+        proposal_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        let attempts = self.attempts.lock().unwrap();
+        Ok(self.activities().iter().any(|activity| {
+            attempts.contains(&(attempt, activity.id()))
+                && matches!(
+                    activity.data().content,
+                    ActivityContent::History {
+                        change: HistoryChange::ProposalAnswered { proposal_id: Some(id), .. },
+                        ..
+                    } if id == proposal_id
+                )
+        }))
+    }
+
+    async fn answer(
+        &self,
+        scope: Scope,
+        answer: ProposalAnswer<'_>,
+        attempt: Option<Attempt>,
+        events: &[OutboxEvent],
+    ) -> Result<bool, UseCaseError> {
+        self.insert(scope, answer.entry, attempt, &events[0])
+            .await?;
+        let position = self.position(answer.before)?;
+        self.items.lock().unwrap()[position].activity = answer.after.clone();
+        self.events
+            .lock()
+            .unwrap()
+            .extend(events[1..].iter().cloned());
+        Ok(true)
     }
 
     async fn remove(

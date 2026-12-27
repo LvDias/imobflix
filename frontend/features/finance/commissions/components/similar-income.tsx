@@ -9,16 +9,23 @@ import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { shownDate } from "../../shared/periods";
 import type { SimilarIncome } from "../api/commissions";
 
+const ofCommission = {
+  waits: "A comissão ainda não foi confirmada. Se for o mesmo dinheiro, ele contaria duas vezes.",
+  same: "É esta comissão",
+};
+
 // Two equal incomes may both be real, so only the person knows. Nothing was saved when this shows.
 export function SimilarIncomeQuestion({
   income: { amount, count, date, description, status },
   book,
+  texts = ofCommission,
   isSame,
   onSame,
   onOther,
 }: {
   income: SimilarIncome;
   book: Book;
+  texts?: typeof ofCommission;
   isSame: boolean;
   onSame: (isSame: boolean) => void;
   onOther: () => void;
@@ -63,7 +70,7 @@ export function SimilarIncomeQuestion({
             )}
           </ol>
         ) : (
-          <p>A comissão ainda não foi confirmada. Se for o mesmo dinheiro, ele contaria duas vezes.</p>
+          <p>{texts.waits}</p>
         )}
       </div>
       {isSame && (
@@ -81,7 +88,7 @@ export function SimilarIncomeQuestion({
       )}
       <div className="flex flex-col gap-2">
         <Button type="button" variant="outline" className="h-11 w-full" onClick={() => onSame(!isSame)}>
-          {isSame ? "Voltar à pergunta" : "É esta comissão"}
+          {isSame ? "Voltar à pergunta" : texts.same}
         </Button>
         {!isSame && (
           <Button type="button" variant="outline" className="h-11 w-full" onClick={onOther}>

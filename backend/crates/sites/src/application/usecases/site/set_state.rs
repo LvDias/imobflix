@@ -106,5 +106,6 @@ fn name_of(item: MissingItem) -> &'static str {
         MissingItem::Photo => "foto no perfil",
         MissingItem::Address => "endereço no perfil",
         MissingItem::ServiceArea => "área de atuação no perfil",
+        MissingItem::CreciCheck => "conferência do CRECI pela nossa equipe",
     }
 }

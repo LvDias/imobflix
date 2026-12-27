@@ -58,12 +58,15 @@ export function uploadFailure(error: Error) {
 export function DocumentUpload<Kind extends string>({
   kinds,
   savedCount,
+  place = "aqui",
   upload,
   onRefused,
   children,
 }: {
   kinds: Record<Kind, string>;
   savedCount: number;
+  // Where the 50 are, when the API says it with other words.
+  place?: string;
   upload: UploadDocument<Kind>;
   // Before it leaves the device: `upload` is not called.
   onRefused?: () => void;
@@ -94,7 +97,7 @@ export function DocumentUpload<Kind extends string>({
   });
   const full = savedCount >= maxDocuments;
   const problem = full
-    ? "Já são 50 arquivos aqui. Remova algum antes de enviar outro."
+    ? `Já são 50 arquivos ${place}. Remova algum antes de enviar outro.`
     : (refused ?? (error && uploadFailure(error)));
 
   useRowNote(isPending ? fileOnItsWay : refused ? fileNotSent : error && fileNote(error), true);

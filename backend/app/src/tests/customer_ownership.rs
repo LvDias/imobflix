@@ -642,6 +642,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             none.clone(),
         ),
         (
+            "POST",
+            "/api/activities/{id}/answer",
+            at("/api/activities/{id}/answer", activity),
+            versioned(json!({ "action_id": Uuid::now_v7(), "status": "accepted" })),
+        ),
+        (
             "GET",
             "/api/contact-documents",
             format!("/api/contact-documents?contact_id={contact}"),
@@ -721,7 +727,12 @@ const SEARCHES: [(&str, &str, &str); 17] = [
 ];
 
 // Routes that carry nothing about one customer.
-const ABOUT_NO_CUSTOMER: [&str; 12] = [
+const ABOUT_NO_CUSTOMER: [&str; 17] = [
+    "GET /api/contract-templates",
+    "POST /api/contract-templates",
+    "GET /api/contract-templates/{id}",
+    "PUT /api/contract-templates/{id}",
+    "DELETE /api/contract-templates/{id}",
     "POST /api/owner-notices/seen",
     "POST /api/contacts",
     "POST /api/labels",
@@ -792,6 +803,7 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
     // Without properties in the agency, what a customer looks for would answer 404 to everybody.
     let config = AuthConfig {
         agency_properties_enabled: true,
+        proposals_enabled: true,
         ..auth_config()
     };
     let router = properties::configured(&app, config);

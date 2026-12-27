@@ -1,6 +1,6 @@
 //! The sites with what is really behind them: the properties and the profile, in the role of the API.
 
-use ::sites::SiteSwitches;
+use ::sites::{SiteAccounts, SiteSwitches};
 use customers::{SiteLeadEmail, SiteLeadMailer};
 use shared_kernel::{Storage, UseCaseError};
 
@@ -27,6 +27,16 @@ fn router_with(
         properties_enabled: has_properties,
         ..auth_config()
     };
+    router_of(pool, storage, config, SiteAccounts::Only([account].into()))
+}
+
+fn router_of(
+    pool: &PgPool,
+    storage: &Arc<InMemoryStorage>,
+    config: AuthConfig,
+    accounts: SiteAccounts,
+) -> Router {
+    let has_properties = config.properties_enabled;
     let auth = AuthContext::new(
         pool.clone(),
         config,
@@ -38,7 +48,7 @@ fn router_with(
     customers.storage = storage.clone();
     let switches = SiteSwitches {
         is_enabled: true,
-        accounts: [account].into(),
+        accounts,
         is_indexed: false,
     };
     let sites = site_ports::context(
@@ -493,7 +503,7 @@ async fn a_request_of_a_visitor_is_a_deal_of_the_broker_and_an_email_without_the
         web_url: "https://app.example.com".into(),
         switches: accounts.map(|accounts| SiteSwitches {
             is_enabled: true,
-            accounts: accounts.into_iter().collect(),
+            accounts: SiteAccounts::Only(accounts.into_iter().collect()),
             is_indexed: false,
         }),
     };
@@ -618,6 +628,9 @@ async fn a_closed_site_costs_what_costs_one_that_never_existed(pool: PgPool) {
         assert_eq!(cost(router, &image(photo)).await, no_image, "{why}: photo");
     };
     closed(&other_list, "out of the list").await;
+    for sql in [ASKED, APPROVED] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
     for (close, open) in [
         (
             "UPDATE sites.sites SET is_on = false, turned_on_at = NULL",
@@ -631,6 +644,8 @@ async fn a_closed_site_costs_what_costs_one_that_never_existed(pool: PgPool) {
             "UPDATE auth.broker_profiles SET creci_status = 'suspended'",
             "UPDATE auth.broker_profiles SET creci_status = 'active'",
         ),
+        (SUSPENDED, APPROVED),
+        (ANOTHER_NUMBER, SAME_NUMBER),
         (
             "UPDATE auth.broker_profiles SET cities = '{}'",
             "UPDATE auth.broker_profiles SET cities = '{Goiânia}'",
@@ -646,6 +661,118 @@ async fn a_closed_site_costs_what_costs_one_that_never_existed(pool: PgPool) {
         assert_eq!(status_of(&visited, SITE).await, 200, "{open}");
     }
     one.close().await;
+    app.close().await;
+}
+
+const ASKED: &str = "INSERT INTO auth.creci_checks (user_id, full_name, professional_name, document_type, document, \
+     creci_number, creci_state, creci_type, card_workspace_id, card_key, asked_at, version, created_at, updated_at) \
+     SELECT user_id, full_name, professional_name, document_type, document, creci_number, creci_state, creci_type, \
+     photo_workspace_id, 'card', now(), 1, now(), now() FROM auth.broker_profiles";
+/// Late to be repeated, and it counts all the same.
+const APPROVED: &str = "UPDATE auth.creci_checks SET asked_at = NULL, card_workspace_id = NULL, card_key = NULL, \
+     decision = 'approved', source = 'council_search', reason = NULL, decided_at = now(), \
+     decided_by_user_id = gen_random_uuid(), check_again_on = '2020-01-01', barred_at = NULL";
+const BAD_PHOTO: &str = "UPDATE auth.creci_checks SET asked_at = NULL, card_workspace_id = NULL, card_key = NULL, \
+     decision = 'refused', source = NULL, reason = 'card_unreadable', check_again_on = NULL, decided_at = now(), \
+     decided_by_user_id = gen_random_uuid()";
+const NOT_FOUND: &str = "UPDATE auth.creci_checks SET decision = 'refused', source = NULL, reason = 'not_found', \
+     check_again_on = NULL, barred_at = now()";
+const SUSPENDED: &str = "UPDATE auth.creci_checks SET decision = 'suspended', source = NULL, reason = 'reported', \
+     check_again_on = NULL, barred_at = now()";
+/// As the server does it after an approval that no longer holds, or while barred.
+const ASKED_AGAIN: &str = "UPDATE auth.creci_checks c SET asked_at = now(), card_workspace_id = p.photo_workspace_id, \
+     card_key = 'card', creci_number = p.creci_number, barred_at = coalesce(c.barred_at, now()) \
+     FROM auth.broker_profiles p WHERE p.user_id = c.user_id";
+const ANOTHER_NUMBER: &str = "UPDATE auth.broker_profiles SET creci_number = '54321'";
+const SAME_NUMBER: &str = "UPDATE auth.broker_profiles SET creci_number = '12345'";
+
+/// The table of criterion 33 of `creci-review.md`: the list or `*`, with the review off and on.
+#[sqlx::test(migrations = false)]
+async fn a_site_is_on_the_air_while_the_check_of_the_creci_lets_it(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    complete_profile(&pool, &ana).await;
+    let storage = Arc::new(InMemoryStorage::default());
+    let router = |is_on: bool, accounts: SiteAccounts| {
+        let config = AuthConfig {
+            properties_enabled: true,
+            creci_review: is_on.then_some(auth::CreciReviewAccounts::All),
+            ..auth_config()
+        };
+        router_of(&app, &storage, config, accounts)
+    };
+    let only = |account: Uuid| SiteAccounts::Only([account].into());
+    let by_hand = [false, true].map(|is_on| router(is_on, only(ana.workspace_id)));
+    let every_checked = router(true, SiteAccounts::Checked);
+    let of_others = [false, true].map(|is_on| router(is_on, only(Uuid::now_v7())));
+    let without_review = &by_hand[0];
+    let session = ana.sign_in(without_review).await;
+    open_site(without_review, &session).await;
+    let never = get_as(without_review, "", NEVER).await;
+    assert_eq!(never.0, 404);
+
+    let leads = format!("{SITE}/leads");
+    // Who is in a list written by hand, and who is let in by `*`.
+    for (change, in_the_list, checked) in [
+        // Nobody ever asked: with the review off the site is as before the check existed.
+        ("SELECT 1", true, false),
+        (ASKED, true, false),
+        (BAD_PHOTO, true, false),
+        (NOT_FOUND, false, false),
+        (ASKED_AGAIN, false, false),
+        (BAD_PHOTO, false, false),
+        (APPROVED, true, true),
+        (ANOTHER_NUMBER, false, false),
+        (SAME_NUMBER, true, true),
+        (ANOTHER_NUMBER, false, false),
+        (ASKED_AGAIN, false, false),
+        (APPROVED, true, true),
+        (SUSPENDED, false, false),
+        (SAME_NUMBER, false, false),
+        (ASKED_AGAIN, false, false),
+        (BAD_PHOTO, false, false),
+        (APPROVED, true, true),
+    ] {
+        sqlx::query(change).execute(&pool).await.unwrap();
+        for (router, is_open) in [
+            (&by_hand[0], in_the_list),
+            (&by_hand[1], in_the_list),
+            (&every_checked, checked),
+            (&of_others[0], false),
+            (&of_others[1], false),
+        ] {
+            let answer = get_as(router, "", SITE).await;
+            if is_open {
+                assert_eq!(answer.0, 200, "{change}");
+            } else {
+                assert_eq!(answer, never, "{change}");
+                let lead = visit(router, [192, 0, 2, 3], "POST", &leads).await;
+                assert_eq!(lead.0, 404, "{change}");
+            }
+        }
+        // The panel opens all the same, and says what is missing without the reason of our team.
+        for (router, is_open) in [(without_review, in_the_list), (&every_checked, checked)] {
+            let (status, mine) = get_as(router, &session, "/api/site").await;
+            assert_eq!(status, 200, "{change}");
+            let expected = match is_open {
+                true => json!(["on", []]),
+                false => json!(["closed", ["creci_check"]]),
+            };
+            let shown = json!([mine["data"]["state"], mine["data"]["missing"]]);
+            assert_eq!(shown, expected, "{change}");
+        }
+    }
+
+    // A check that cannot be read closes the site: it is not the same as nobody being barred.
+    sqlx::query("ALTER TABLE auth.creci_checks RENAME TO unread")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for router in [&by_hand[0], &by_hand[1], &every_checked] {
+        let failed = get_as(router, "", SITE).await;
+        assert_eq!(failed.0, 500);
+        assert_eq!(failed, get_as(router, "", NEVER).await);
+    }
     app.close().await;
 }
 

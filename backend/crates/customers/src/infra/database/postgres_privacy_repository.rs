@@ -3,17 +3,19 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use shared_kernel::{Encryption, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
+use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
+use super::activities::ProposalDetails;
 use super::contacts::{LEFT_BEHIND, STILL_STORED, Strength};
 use super::departure::refuse_held;
 use super::departure_package::request::kept_by_rental;
 use super::departure_requests::asked_before_arriving;
 use super::erasure::{
     Cause, Closings, ONLY_PERSON, Reach, came_from, deals_of, erase, last_closing, lock_deals,
-    refuse_open_erasure, rented,
+    refuse_open_erasure, rented, units_to_leave,
 };
 use super::membership;
 use super::owned_properties::{OwnedProperties, refuse_named_by_another_captor};
@@ -80,6 +82,7 @@ struct ActivityRow {
     occurred_at: OffsetDateTime,
     body: Option<String>,
     amount_cents: Option<i64>,
+    proposal: Option<Json<ProposalDetails>>,
     is_removed: bool,
 }
 
@@ -428,6 +431,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 item: ExportedDeal {
                     deal,
                     developer: None,
+                    units: Vec::new(),
                     stage,
                     is_only_person,
                     checklist,
@@ -450,10 +454,34 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             }
         }
 
+        let deal_ids: Vec<Uuid> = exported_deals
+            .iter()
+            .map(|one| one.item.deal.id())
+            .collect();
+        let unit_of = |one: &ExportedDeal| one.deal.data().property.unit_id;
+        let unit_ids: Vec<Uuid> = exported_deals
+            .iter()
+            .filter_map(|one| unit_of(&one.item))
+            .collect();
+        let units = self
+            .properties
+            .units_of(&mut tx, workspace_id, &deal_ids, &unit_ids)
+            .await?;
+        for one in &mut exported_deals {
+            let (id, linked) = (one.item.deal.id(), unit_of(&one.item));
+            let of_deal = units.iter().filter_map(|unit| {
+                let mut unit = unit.clone();
+                unit.reservations.retain(|kept| kept.deal_id == id);
+                (linked == Some(unit.id) || !unit.reservations.is_empty()).then_some(unit)
+            });
+            one.item.units = of_deal.collect();
+        }
+
         let sees = sees_deal_of("t", 4);
         let body = referrals::exported_body(5);
         let activities: Vec<ActivityRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT t.kind, t.deal_id, t.occurred_at, {body} AS body, t.amount_cents, \
+             CASE WHEN t.kind = 'proposal' THEN t.details -> 'proposal' END AS proposal, \
              t.deleted_at IS NOT NULL OR NOT {LIVE} AS is_removed FROM customers.activities t \
              WHERE t.workspace_id = $1 AND (t.contact_id = $2 OR t.deal_id = ANY ($3)) \
              AND {sees} ORDER BY t.occurred_at, t.id"
@@ -552,6 +580,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                         occurred_at: row.occurred_at,
                         text: row.body,
                         amount_cents: row.amount_cents,
+                        proposal: row.proposal.and_then(|proposal| proposal.0.read()),
                     },
                     is_removed: row.is_removed,
                 })
@@ -835,6 +864,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let mut preview = properties
             .preview(&mut conn, workspace_id, id, &left_as)
             .await?;
+        preview.leaving_units = units_to_leave(&mut conn, properties, workspace_id, id).await?;
         for departed in came_from {
             let kept = kept_by_rental(&mut conn, properties, departed, clock::now()).await?;
             preview.kept_on_the_way = preview.kept_on_the_way.max(kept);
@@ -1018,7 +1048,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
-        Ok(AnonymizeResult::Anonymized(erased))
+        Ok(AnonymizeResult::Anonymized(Box::new(erased)))
     }
 }
 

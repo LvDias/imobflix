@@ -2,6 +2,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use shared_kernel::UseCaseError;
 use utoipa::ToSchema;
 
+use super::creci_check::CreciCheckDto;
+use crate::application::usecases::creci_check::get::CreciCheckView;
 use crate::application::usecases::profile::ProfileView;
 use crate::application::usecases::profile::update_step::StepChange;
 use crate::enterprise::entities::{Contact, Creci, Presentation, Profile, ServiceArea, SocialLink};
@@ -24,6 +26,8 @@ struct ProfileDto {
     steps: Vec<StepDto>,
     #[schema(example = json!(["document", "creci", "photo", "address", "service_area"]))]
     missing_publishing_items: Vec<&'static str>,
+    #[schema(required)]
+    creci_check: Option<CreciCheckDto>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -185,8 +189,8 @@ impl From<&Profile> for PrivateProfileDto {
     }
 }
 
-impl From<ProfileView> for ProfileResponse {
-    fn from(view: ProfileView) -> Self {
+impl ProfileResponse {
+    pub fn new(view: ProfileView, creci_check: Option<CreciCheckView>) -> Self {
         let profile = view.profile;
         Self {
             data: ProfileDto {
@@ -205,6 +209,7 @@ impl From<ProfileView> for ProfileResponse {
                     .map(|item| item.as_str())
                     .collect(),
                 public: PublicProfileDto::new(&profile, view.photo_url),
+                creci_check: creci_check.map(Into::into),
             },
         }
     }

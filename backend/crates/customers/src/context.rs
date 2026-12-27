@@ -32,6 +32,8 @@ pub struct CustomersContext {
     pub visits_enabled: bool,
     /// `PROPERTY_MATCH_ENABLED`: docs/product/property-match.md.
     pub property_match_enabled: bool,
+    /// `PROPOSALS_ENABLED`: off, a proposal with a state is shown as the line it is, and none is registered or answered.
+    pub proposals_enabled: bool,
     /// None: no notice to who brought a customer is erased by time.
     pub owner_notice_retention: Option<Duration>,
 }

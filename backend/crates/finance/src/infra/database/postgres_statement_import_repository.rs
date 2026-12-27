@@ -139,7 +139,7 @@ async fn read_history(
          AND (account_id = $3 OR account_id IS NULL) AND entry_date BETWEEN $7 AND $8 \
          AND (entry_date BETWEEN $4 AND $5 \
          OR (origin IN ('commission', 'commission_share') AND status = 'pending') \
-         OR (origin IN ('charge', 'loan') AND entry_date BETWEEN $9 AND $10)) \
+         OR origin = 'rental_fee' OR (origin IN ('charge', 'loan') AND entry_date BETWEEN $9 AND $10)) \
          AND amount_cents = ANY ($6) AND status <> 'cancelled' AND card_id IS NULL \
          AND deleted_at IS NULL ORDER BY id"
     ))

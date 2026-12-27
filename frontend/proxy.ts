@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { findSite, missingPage } from "@/lib/broker-site/base";
 import { pausePage } from "@/lib/broker-site/pause-page";
 import { resolveSite, type SiteAnswer } from "@/lib/broker-site/resolve";
+import { accessCookie, isOfTheTeam, isTeamAddress, outsiderHeader } from "@/lib/team-area";
 
 export async function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
@@ -28,6 +29,13 @@ export async function proxy(request: NextRequest) {
   headers.delete("x-site-page");
   if (request.nextUrl.pathname.startsWith(`${missingPage}/`)) {
     headers.set("x-site-page", request.nextUrl.pathname.slice(missingPage.length));
+  }
+  headers.delete(outsiderHeader);
+  if (
+    isTeamAddress(request.nextUrl.pathname) &&
+    !(await isOfTheTeam(request.cookies.get(accessCookie)?.value, request.headers.get("x-forwarded-for")))
+  ) {
+    headers.set(outsiderHeader, "1");
   }
   const response = (answer && siteResponse(answer, request, headers)) ?? NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);

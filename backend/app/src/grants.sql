@@ -36,6 +36,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
 
 GRANT SELECT, INSERT, DELETE ON auth.person_events TO imobflix_app;
 
+GRANT SELECT ON auth.platform_members TO imobflix_app;
+GRANT SELECT, INSERT ON auth.platform_entries, auth.creci_check_events, auth.creci_case_views TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE ON auth.creci_checks TO imobflix_app;
+
 GRANT SELECT ON billing.plans TO imobflix_app;
 GRANT SELECT, INSERT ON billing.subscriptions, billing.usage_records TO imobflix_app;
 
@@ -47,6 +51,7 @@ GRANT SELECT, INSERT, UPDATE ON
     customers.activities,
     customers.follow_ups,
     customers.labels,
+    customers.contract_templates,
     customers.deal_checklist_items,
     customers.contact_documents,
     customers.lead_forms,
@@ -120,6 +125,7 @@ GRANT SELECT, INSERT, UPDATE ON
     finance.invoice_moves,
     finance.opening_balances,
     finance.recurring_charges,
+    finance.rental_fees,
     finance.charge_payments,
     finance.charge_emails,
     finance.card_debts,
@@ -162,6 +168,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON properties.photos, properties.authorizat
 GRANT SELECT, INSERT, DELETE ON
     properties.owners,
     properties.documents,
+    properties.development_files,
     properties.authorization_signers,
     properties.authorization_events
     TO imobflix_app;
@@ -186,6 +193,8 @@ GRANT SELECT, INSERT, UPDATE (reviewed_at, missing_files) ON properties.arrivals
 GRANT SELECT, INSERT, UPDATE (ended_at) ON properties.departure_losses TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON properties.developments, properties.floor_plans TO imobflix_app;
 GRANT SELECT, INSERT ON properties.price_list_changes, properties.development_history TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE ON properties.units, properties.unit_reservations TO imobflix_app;
+GRANT SELECT, INSERT ON properties.unit_history TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON properties.rental_controls TO imobflix_app;
 GRANT SELECT, INSERT ON properties.rental_earlier_amounts TO imobflix_app;
 -- A DELETE only for a rental registered by mistake: they do not go with it by themselves.

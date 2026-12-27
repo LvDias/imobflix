@@ -97,7 +97,7 @@ export function ListPage({ site, links, filters, page: { data, meta, facets, pur
                     prefetch={false}
                     className="flex min-h-11 items-center gap-2 border-2 border-(--site-accent) px-3"
                   >
-                    <span className="sr-only">Tirar o filtro </span>
+                    <span className="sr-only">Tirar o filtro</span>{" "}
                     {label}
                     <X className="size-4 shrink-0" aria-hidden />
                   </Link>

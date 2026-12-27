@@ -1,6 +1,6 @@
 # The month of a rental: P4c
 
-**Status, 2026-12-25: the first slice, P4c1, is approved to build by the product owner. P4c2 and P4c3 are only rules, for now.** It details P4c of `properties.md` and follows the rules of P4a there, criteria 64 and 83 to 88: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P4c2 and P4c3 come before their code. The product owner answered the three questions on 2026-12-25 ("Decisions", at the end). Track: Full (migrations, isolation, money of third parties, and later a second module).
+**Status: P4c1 is approved to build by the product owner since 2026-12-25. P4c2 is approved to build since 2026-12-27, switched off until he approves it (`RENTAL_FEES_ENABLED`). P4c3 is only rules, for now.** It details P4c of `properties.md` and follows the rules of P4a there, criteria 64 and 83 to 88: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P4c2 and P4c3 come before their code. The product owner answered the three questions on 2026-12-25 ("Decisions", at the end). Track: Full (migrations, isolation, money of third parties, and later a second module).
 
 Goal: the broker who manages rentals knows, on any day, who did not pay, what has to be passed on to each owner, and what the fee of the month is.
 
@@ -8,7 +8,7 @@ Goal: the broker who manages rentals knows, on any day, who did not pay, what ha
 
 **The amounts were read by the finance check on 2026-12-25.** They follow the decisions at the end.
 
-Screens and their texts: `screens/rentals-monthly.md`.
+Screens and their texts: `screens/rentals-monthly.md`, and `screens/phase-3-rental-fees.md` for P4c2.
 
 Marks, as in `properties.md`: **[L]** decided by the product owner. **[R]** our recommendation. **[M]** left to the Maestro, reversible. **[confirmar]** legal or accounting reading. **†** a text of the screen that waits for review. "P 64" is criterion 64 of `properties.md`.
 
@@ -155,6 +155,65 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
     - The one who sees the review follows Financeiro (`finance:access` and the book), and it shows the property only by its code.
     - A fee already typed by hand: "Já está no Financeiro" † closes the review without an entry.
 
+### How 27 is built
+
+27.1. **`RENTAL_FEES_ENABLED`** [M]: missing or empty is off, and a value that is not `true` or `false` stops the API at startup. It only counts with `RENTAL_MONTHS_ENABLED`, and only in an individual account. Off: the routes answer 404, there is no menu item, the texts of P4c1 stay as they are, and no record goes to a review.
+
+27.2. **What was recorded with it off never enters by itself.** The screens told the person to type that fee by hand, so bringing it now would count it twice. A review that already exists goes on following its month, also while the switch is off, or an amount would be wrong in silence.
+
+27.3. **What each record is worth is asked, never stored in the event nor in a review not answered.** One function of `properties` answers, by the ids of the records: the kind (administration or brokerage), the code of the property, the month of use, the day and the cents. **It has no field for the rent, the condominium, the IPTU, the late charges nor the transfer,** so none of them can reach Financeiro by mistake. A removed record is worth 0.
+
+27.4. **The fee of a receipt** is what 16 gives over everything received until it, in the order in which the receipts were recorded, less what it gives until the receipt before it. So the reviews of a month always add up to the fee earned of 16, to the cent, and a new receipt never moves the one of an older one. Money returned to the tenant leaves first the newest receipts recorded before it.
+
+| Month: rent 1.290,32, fee of 10%, 129,03 | Worth |
+|---|---|
+| Receipt of 500,00 | 50,00 |
+| Receipt of 790,32 | 79,03 |
+| **The rent becomes 1.000,00, the fee 100,00, and 290,32 are returned** | 50,00 and 50,00 |
+| **The first receipt is removed** (the rent is again 1.290,32, nothing returned) | 0 and 79,03 |
+
+Of 1.290,32 received, 129,03 enter the finance and 1.161,29 never do.
+
+27.5. **The five states of a review.**
+
+| State | When | What the person may do |
+|---|---|---|
+| A revisar † | the record is worth something and nobody answered | "Confirmar", "Já está no Financeiro", "Descartar" |
+| (not shown) | worth 0 before any answer: a removed record, or a month without a fee. If it is worth something again, it comes back to A revisar | nothing |
+| Confirmada † | in the book, or said to be already there. It keeps the amount of that answer | see the entry. Without one in the book (said to be already there, or removed there), "Restaurar" |
+| Pendência † | confirmed, and the record is worth another amount now | correct the entry by hand, then "Marcar como resolvida" |
+| Descartada † | by the person | "Restaurar" |
+
+27.6. **Pendência** says both amounts and the difference: "Você confirmou R$ 50,00 e agora a taxa é R$ 0,00. Diferença: − R$ 50,00." † Nothing changes in the entry. "Marcar como resolvida" takes the amount of now as the confirmed one, so that the next change is measured from there. If the record goes back to the confirmed amount, the pending issue closes by itself.
+
+27.7. **The same month never enters twice:**
+- one review for each record, by a unique key in the database, and one live entry for each review, by another one;
+- the event says only that something changed, and who receives it asks for the state of now: repeated, late or out of order, it gives the same;
+- confirming carries the amount that the person saw. If it is another one by now, nothing is saved (409);
+- **while another fee or brokerage of the same rental is confirmed with an amount that is not the one of now, no other of that rental is confirmed** (409, "Antes, resolva a pendência desta locação" †, or, when that one is in a book the person does not open, "Esta taxa não pode ser confirmada agora. Fale com o titular da conta." †). It is the receipt removed and recorded again, which is another record: without this the same month would have two entries;
+- the book already has an income with the same amount, up to 10 days from the day chosen, or 60 for the brokerage, which may also be the commission of a deal: nothing is saved until the person says that it is other money (409, as a commission does). The entry of a removed record of the same rental counts here too, once its pending issue was marked as resolved: "Marcar como resolvida" does not look at the book, and the entry may still be there;
+- **when that removed record is of the same month and kind, its entry is always asked about,** also with another amount, on another day or in another book, and before any other income. In a book that the person does not open, the neutral refusal of above;
+- two people answering at once: one answer stays, and the other gets the state of now or 409.
+
+27.8. **The entry** is one income, settled on the day chosen (the one of the record is suggested, never after today), in a company book, with the category and, if they want, the account. Text: "Taxa de administração, IM-0042, janeiro de 2027" † or "Comissão da locação, IM-0042, janeiro de 2027" †. The month is the one of use. It is changed and removed in the book as any other. Its origin is of its own, `rental_fee`.
+
+27.9. **Who sees it.** `finance:access`, and the book once it is confirmed, as a commission. The answer has the code of the property, the month, the kind, the day and the amount of the fee, and never a customer, an address, a rent, or a link to the rental. Whoever sees the rental without the finance sees nothing of the review, not even that it exists. Recording a receipt answers the same with the switch on or off.
+
+27.10. **The texts of the slice, only with the switch on.** In the control (26), first way: "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. A sua taxa e a comissão da locação vão para Financeiro, em Taxas de aluguel, e só entram no livro quando você confirmar." † Second way: "Quando você registrar a sua taxa ou a comissão da locação, ela vai para Financeiro, em Taxas de aluguel, e só entra no livro quando você confirmar." † In "Registrar taxa", with the administration fee: "Vai para Financeiro, em Taxas de aluguel, para você confirmar." † With the brokerage, there and in a deduction: "Vai para Financeiro, em Taxas de aluguel. Se você fechou esta locação em Negócios, a comissão já está em Comissões: confirme só uma das duas." † In the form of the rental, under "Comissão da locação (opcional)": "Com o controle dos aluguéis, ela vai para Financeiro, em Taxas de aluguel, quando você registrar que recebeu." † After a fee or a transfer the notice says nothing more of Financeiro. In the import, "Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão." goes out, and "Confirme a taxa em Taxas de aluguel." † enters.
+
+27.11. **Erasing, leaving and closing.** A review has ids, states, a date and cents: no person. Anonymizing changes nothing in it, and an entry keeps only the code and the month. Joining customers changes nothing. A rental or a property that is removed had its records removed first (31, 34), so its reviews are already closed or pending; what can no longer be read is worth 0 and is shown without a code. An agency has no months of rentals, so nothing of this leaves with a broker who goes, nor arrives with a property. Closing the account erases the table with the rest of the finance (`erase-account.sql`). The export of a customer never has a review.
+
+27.12. **Coming back from a backup.** [decided for the condition of `security-qa`]
+- *Complete return:* the months stay as today and the finance goes back, so only one side comes back. **Every review that existed today is asked for again by its event:** the script puts `rental.fee_recorded` in the queue for each one, and for the events that were still waiting. A review that the backup has keeps its answer, and is compared with the record of today: equal, nothing; different, Pendência. One that the backup does not have waits in A revisar again, because its entry was lost with it. So never an entry twice, and never a fee lost in silence.
+- The version of the backup may not have this table: the events wait in the queue, and the reviews come when a version that has it is on.
+- *Simple return:* everything goes back together, the entry, the review and the receipt. What was recorded after the backup is recorded again, and enters once.
+
+27.13. **Audit:** each answer of a person, with the state, the book and the amount, as a commission. What the event changes has no author and is in the audit of the month. Out of the chat, for reading and for writing.
+
+27.14. **Tests:** the sum of the reviews is the earned fee in every sequence of receipts, returns, removals and amounts, and never above the fee; the same event 3 times and in any order; 20 confirmations at once make one entry; a confirmation against a change of the month, 20 times; the receipt removed and recorded again; each role; another account; the switch; both returns.
+
+**How each condition of `security-qa` is met:** ids only in the event, 27.3; the exception to 1 and the fixed notice of the import, 27.9 and 27.10; the return of one side, 27.12; a key for the brokerage, the id of its own deduction, 27.7.
+
 ## P4c3. Late charges, statement and receipt
 
 28. **Calculated late charges:** two optional fields of the control, "Multa por atraso (%)" † and "Juros ao mês (%)" †, without a suggested number. Penalty: once, over what is still missing after the due date or, on a weekend, after the Monday of 5. Interest: simple, by day, a month being 30 days, over what was missing until each receipt, always counted from the due date, also on a weekend, or from the receipt before it, **rounded once in each receipt.** Never over each other. None of them when it is paid until the Monday of 5. It is **a calculation, not a charge:** the person may change or give it up. No monetary correction. **[confirmar]**
@@ -246,7 +305,9 @@ In no fixed order: dividing the transfer among landlords by percentage (it must 
 
 Charging in advance (4); weekend and holiday (5); the part of a month by its days (6); temporada out (3); late charges, their limits and who keeps them (16, 28); keeping the money of third parties, and whether it asks for a separate account; the receipt (29); the hold of months, debts and transfers (30); what the guarantor may ask for (32); tax withheld, invoice of the fee and Dimob.
 
-## Decisions of the product owner, 2026-12-25
+## Decisions of the product owner
+
+On 2026-12-27: P4c2 may be built, and comes switched off until he approves it. On 2026-12-25:
 
 1. **Condominium and IPTU are chosen in each rental,** without a suggested answer. When they come with the rent and the broker pays the bill, it leaves the transfer (9, 17).
 2. **With a part paid, the fee is in proportion to what was paid. The penalty and the interest go whole to the owner,** without a fee (16).

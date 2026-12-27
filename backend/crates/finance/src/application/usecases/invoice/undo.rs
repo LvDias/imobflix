@@ -27,6 +27,7 @@ impl UndoPaymentUseCase {
         actor: &Actor,
         request: UndoPaymentRequest,
     ) -> Result<UndoPaymentResponse, UseCaseError> {
+        actor.require_change()?;
         let catalog = self.desk.catalog(actor, request.book_id).await?;
         let card = card_of(&catalog, request.card_id)?;
         let data = self

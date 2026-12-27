@@ -28,7 +28,7 @@ pub use application::usecases::site_listing::{
     ListingRowView, SiteListingUseCases, TemporaryImages,
 };
 pub use context::PropertiesContext;
-pub use enterprise::entities::{MonthSums, Photo, PhotoRecord, RentalMonth};
+pub use enterprise::entities::{DealStanding, MonthSums, Photo, PhotoRecord, RentalMonth};
 pub use enterprise::value_objects::{
     AreaUnit, BuildingUse, Category, FollowedStage, Guarantee, PhotoVersion, PriceKind,
     PropertyHold, Purpose, PurposeHold, TaxPeriod,
@@ -55,13 +55,16 @@ pub use infra::database::ownership::{
     waiting_leave, would_waiting_leave,
 };
 pub use infra::database::{
-    DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, NamedCustomer,
-    OwnerLock, PropertyOffer, WantedProperty, deal_copy, developer_names, development_copy,
-    hold_development, hold_property, hold_property_owners, linked_floor_plans, named_properties,
-    overviewed_properties, property_offer, property_owners, refuse_own_properties,
-    wanted_properties,
+    DealCopy, DealReservation, DealUnit, DevelopmentCopy, FloorPlanCopy, HeldCustomer, LeftUnits,
+    LinkedUnit, ListedPrice, MemberLock, NamedCustomer, OwnerLock, PropertyOffer, RentalFee,
+    RentalFeeKind, ReservedDeals, WantedProperty, deal_copy, developer_names, development_copy,
+    hold_development, hold_property, hold_property_owners, leave_units, linked_floor_plans,
+    linked_unit, named_properties, overviewed_properties, property_offer, property_owners,
+    refuse_own_properties, rental_fees, units_of_deals, wanted_properties,
 };
-pub use infra::http::{ApiDoc, ad_texts_router, developments_router, rental_months_router, router};
+pub use infra::http::{
+    ApiDoc, ad_texts_router, developments_router, rental_months_router, router, units_router,
+};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
 
 /// How many properties, for the dashboards. `pool` has the time limit and the connections of who asks.

@@ -426,12 +426,14 @@ struct LinkedDevelopmentDto {
     is_removed: bool,
     /// Null while it was not chosen.
     floor_plan: Option<LinkedFloorPlanDto>,
+    /// Its number and situation are in getUnit, and the text of the deal never has them. Null while units are turned off.
+    unit_id: Option<Uuid>,
     /// Only in an open deal with a floor plan that has a price.
     current_price: Option<LinkedDevelopmentPriceDto>,
 }
 
 impl LinkedDevelopmentDto {
-    fn new(development: RegisteredDevelopment, is_open: bool) -> Self {
+    fn new(development: RegisteredDevelopment, unit_id: Option<Uuid>, is_open: bool) -> Self {
         let is_offered =
             |plan: &&RegisteredFloorPlan| is_open && !development.is_removed && !plan.is_removed;
         let plan = development.floor_plan.as_ref();
@@ -450,6 +452,7 @@ impl LinkedDevelopmentDto {
                 name: plan.name,
                 is_removed: plan.is_removed,
             }),
+            unit_id,
             id: development.id,
             name: development.name,
             developer_name: development.developer_name,
@@ -541,6 +544,7 @@ impl From<DealView> for DealDto {
             is_link_unavailable,
             followed_by,
             linked_development,
+            linked_unit_id,
             shows_fee,
             shows_contract,
             is_in_agency,
@@ -568,8 +572,9 @@ impl From<DealView> for DealDto {
                 LinkedPropertyDto::new(property, &data.parties, captor_follows)
             }),
             is_link_unavailable,
-            linked_development: linked_development
-                .map(|development| LinkedDevelopmentDto::new(development, data.ending.is_none())),
+            linked_development: linked_development.map(|development| {
+                LinkedDevelopmentDto::new(development, linked_unit_id, data.ending.is_none())
+            }),
             property_title: data.property.title,
             development: data.property.development,
             floor_plan: data.property.floor_plan,
@@ -826,7 +831,7 @@ pub struct DealPartyBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id and floor_plan_id are refused even when null, and nothing changes: leave both out"
+    description = "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id, floor_plan_id and unit_id are refused even when null, and nothing changes: leave them out. unit_id is one of the units of that floor plan: it leaves with the floor plan, its own price fills an empty value, its number is never copied, and it is refused while units are turned off"
 )]
 pub struct UpdateDealBody {
     pub version: i64,
@@ -839,6 +844,9 @@ pub struct UpdateDealBody {
     #[serde(default, deserialize_with = "sent")]
     #[schema(value_type = Option<Uuid>)]
     floor_plan_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "sent")]
+    #[schema(value_type = Option<Uuid>)]
+    unit_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "sent")]
     #[schema(value_type = Option<String>)]
     property_title: Option<Option<String>>,
@@ -889,6 +897,7 @@ impl TryFrom<UpdateDealBody> for DealChanges {
             property_id: body.property_id,
             development_id: body.development_id,
             floor_plan_id: body.floor_plan_id,
+            unit_id: body.unit_id,
             property_title: body.property_title,
             development: body.development,
             floor_plan: body.floor_plan,

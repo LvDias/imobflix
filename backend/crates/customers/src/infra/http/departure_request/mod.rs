@@ -94,7 +94,7 @@ async fn search_departed_customers(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
         (status = 404, description = "Not a customer who left in this departure, or one who already asked to be erased", body = ErrorBody),
-        (status = 409, description = "conflict: the properties, authorizations or files of a rental that would leave are not all in the lists; nothing was recorded, and the page reads getErasureItems again", body = ErrorBody),
+        (status = 409, description = "conflict: the properties, authorizations, files of a rental, units or reservations that would leave are not all in the lists; nothing was recorded, and the page reads getErasureItems again", body = ErrorBody),
         (status = 422, description = "Field note or current_password", body = ErrorBody),
         (status = 429, description = "Too many wrong passwords, or more than 30 requests in a day, with Retry-After", body = ErrorBody),
     )
@@ -117,6 +117,8 @@ async fn record_customer_request(
             property_ids: body.erased_property_ids,
             authorization_ids: body.erased_authorization_ids,
             rental_file_ids: body.erased_rental_file_ids,
+            unit_ids: body.leaving_unit_ids,
+            reservation_ids: body.leaving_reservation_ids,
         },
         current_password: body.current_password,
         ip_subject: client_ip.limit_subject(),
