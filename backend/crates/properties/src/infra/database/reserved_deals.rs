@@ -26,6 +26,14 @@ pub trait ReservedDeals: Send + Sync {
         reserved: &[(Uuid, Uuid)],
     ) -> Result<Vec<(Uuid, DealStanding)>, UseCaseError>;
 
+    /// An open deal has this unit, with or without a reservation. Only reads.
+    async fn has_open(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        unit_id: Uuid,
+    ) -> Result<bool, UseCaseError>;
+
     async fn seen(
         &self,
         conn: &mut PgConnection,

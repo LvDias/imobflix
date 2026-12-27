@@ -133,7 +133,7 @@ pub fn router(context: &PropertiesContext) -> Router {
     operation_id = "listUnits",
     params(("id" = Uuid, Path), ListUnitsQuery),
     responses(
-        (status = 200, description = "By block and number. The removed ones only with removed=true", body = UnitListResponse),
+        (status = 200, description = "The ones with a reservation first, by its end, and then by block and number. The removed ones only with removed=true", body = UnitListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read, no workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, units are turned off, or the account is an agency", body = ErrorBody),
@@ -218,7 +218,7 @@ async fn get_unit(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write, no workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, units are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: someone else changed the unit first", body = ErrorBody),
+        (status = 409, description = "conflict: someone else changed the unit first; refused: another floor plan, while an open deal has the unit", body = ErrorBody),
         (status = 422, description = "The name of the field: missing, too long, a floor plan that is not of this development, or a block and number that another unit has", body = ErrorBody),
     )
 )]
@@ -334,7 +334,7 @@ async fn check_unit(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:write, no workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, units are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: someone else changed the unit first; refused, with the message to show: it is reserved, it was sold, the deal is not open with this unit, or the deal still has a reservation of another unit", body = ErrorBody),
+        (status = 409, description = "conflict: someone else changed the unit first; refused, with the message to show: it is reserved, it was sold, the deal of its reservation was closed, the deal is not open with this unit, or the deal still has a reservation of another unit", body = ErrorBody),
         (status = 422, description = "ends_at that is not in the future, or accepts_missing_registration when the development has no registration", body = ErrorBody),
     )
 )]
@@ -389,7 +389,7 @@ async fn renew_unit_reservation(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:write, no workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, units are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: someone else changed the unit first; refused: there is no reservation", body = ErrorBody),
+        (status = 409, description = "conflict: someone else changed the unit first; refused: there is no reservation, or the person does not see its deal", body = ErrorBody),
         (status = 422, description = "Without version", body = ErrorBody),
     )
 )]

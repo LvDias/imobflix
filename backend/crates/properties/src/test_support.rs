@@ -142,6 +142,16 @@ impl ReservedDeals for DealsOfUnits {
         Ok(standings.collect())
     }
 
+    async fn has_open(
+        &self,
+        _: &mut sqlx::PgConnection,
+        _: Uuid,
+        unit_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        let open = self.open.lock().unwrap();
+        Ok(open.iter().any(|(_, unit)| *unit == unit_id))
+    }
+
     async fn seen(
         &self,
         _: &mut sqlx::PgConnection,

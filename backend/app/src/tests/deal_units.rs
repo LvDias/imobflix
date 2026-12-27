@@ -376,6 +376,39 @@ async fn a_unit_sold_by_a_closed_deal_is_reserved_for_nobody_else_until_it_is_an
     app.close().await;
 }
 
+#[sqlx::test(migrations = false)]
+async fn the_floor_plan_of_a_unit_stays_while_an_open_deal_has_the_unit(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    let unit = launch.unit("101").await;
+    let deal = launch.deal(1, "Ana Cliente").await;
+    launch.link(&deal, &unit).await;
+    let plans = format!("/api/developments/{}/floor-plans", launch.development);
+    let other = json!({ "action_id": Uuid::now_v7(), "floor_plan": { "name": "3 quartos",
+        "category": "apartment", "bedrooms": 3, "availability": "available" } });
+    let other = id(&launch.sent("POST", &plans, other).await);
+    let body = |version: i64, plan: &str| {
+        json!({ "version": version,
+            "unit": { "floor_plan_id": plan, "block": "A", "number": "102" } })
+    };
+
+    let refused = call(&router, &launch.session, "PUT", &unit, body(1, &other)).await;
+    assert_eq!(
+        (refused.0, &refused.1["error"]["code"]),
+        (409, &json!("refused"))
+    );
+    assert!(!refused.1.to_string().contains(last(&deal)));
+    launch.sent("PUT", &unit, body(1, &launch.plan)).await;
+
+    let version = launch.version(&deal).await;
+    let lost = json!({ "version": version, "reason": "price" });
+    launch.sent("POST", &format!("{deal}/lose"), lost).await;
+    let changed = launch.sent("PUT", &unit, body(2, &other)).await;
+    assert_eq!(changed["floor_plan_id"], json!(other));
+    app.close().await;
+}
+
 /// No role of an individual account is like this one today, so the actor is made here and the ports are the real ones.
 #[sqlx::test(migrations = false)]
 async fn who_does_not_see_the_deal_does_not_release_its_unit(pool: PgPool) {

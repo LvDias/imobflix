@@ -36,6 +36,15 @@ impl properties::ReservedDeals for DealsOfUnits {
         Ok(deals.collect())
     }
 
+    async fn has_open(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        unit_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        customers::has_open_deal(conn, workspace_id, unit_id).await
+    }
+
     async fn seen(
         &self,
         conn: &mut PgConnection,

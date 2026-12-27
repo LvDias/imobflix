@@ -21012,7 +21012,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description By block and number. The removed ones only with removed=true */
+            /** @description The ones with a reservation first, by its end, and then by block and number. The removed ones only with removed=true */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -21223,7 +21223,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else changed the unit first */
+            /** @description conflict: someone else changed the unit first; refused: another floor plan, while an open deal has the unit */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -21571,7 +21571,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else changed the unit first; refused, with the message to show: it is reserved, it was sold, the deal is not open with this unit, or the deal still has a reservation of another unit */
+            /** @description conflict: someone else changed the unit first; refused, with the message to show: it is reserved, it was sold, the deal of its reservation was closed, the deal is not open with this unit, or the deal still has a reservation of another unit */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -21641,7 +21641,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else changed the unit first; refused: there is no reservation */
+            /** @description conflict: someone else changed the unit first; refused: there is no reservation, or the person does not see its deal */
             409: {
                 headers: {
                     [name: string]: unknown;

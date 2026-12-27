@@ -475,6 +475,16 @@ impl UnitRepository for PostgresUnitRepository {
         if held.is_some() && deal_of(after) != held {
             return Err(UseCaseError::Conflict("reservation".into()));
         }
+        // shortcut: a deal that takes the unit at this same instant is not seen, since linking holds no unit; hold it
+        // there when somebody finds a unit in a deal of another floor plan.
+        if before.data.floor_plan_id != after.data.floor_plan_id
+            && self.deals.has_open(&mut tx, workspace_id, after.id).await?
+        {
+            return Err(UseCaseError::Refused(
+                "Um negócio aberto está com esta unidade. Tire a unidade do negócio antes de trocar a planta."
+                    .into(),
+            ));
+        }
         if matches!(change.action, UnitAction::Change(_) | UnitAction::Restore) {
             check_place(&mut tx, after).await?;
         }
