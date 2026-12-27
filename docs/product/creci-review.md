@@ -326,7 +326,7 @@ Beside the rules above, which are criteria too:
 | HTTP | criteria 43 to 49; limits; exact names of each JSON; `no-store` |
 | `app` | grants, erasure, restore, copy of the data, switches, Terms, channels |
 | Playwright | each state of the four screens, with a simulated API |
-| e2e-stack | the journey of 42 with the real storage |
+| e2e-stack | the journey of 42 with the real storage, and the site that closes and comes back with the check (part H) |
 
 Only invented people and numbers. No test calls the page of a council.
 

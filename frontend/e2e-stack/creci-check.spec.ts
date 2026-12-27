@@ -2,8 +2,8 @@ import { randomInt } from "node:crypto";
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import { answerTo } from "../e2e/answer-to";
 import { photosOf } from "./files";
-import { authenticator, changeTeam, openAt, takeMail, webUrl, withCreciReview } from "./stack";
-import { button, call, expect, get, heading, newPerson, send, shownAccount, signUp, signUpOwner, test, type Schemas } from "./test";
+import { changeTeam, openAt, takeMail, webUrl, withCreciReview } from "./stack";
+import { button, call, expect, get, heading, joinTeam, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
 // Two servers start, and the application gives another code only every 30 seconds.
 test.describe.configure({ timeout: 360_000 });
@@ -11,17 +11,6 @@ test.describe.configure({ timeout: 360_000 });
 const stepPath = "/configuracoes/perfil?etapa=creci";
 const fullName = "Ana Inventada";
 const written = "Falta a frente da carteira nesta foto.";
-
-/** Somebody with two steps, whom the script of the guide adds to the team. */
-async function joinTeam(context: BrowserContext) {
-  const bruno = newPerson("Bruno");
-  await signUp(context, bruno);
-  const { secret } = await send<Schemas["TwoFactorSetupDto"]>(context, "POST", "/two-factor", { current_password: bruno.password });
-  const nextCode = authenticator(secret);
-  await send(context, "POST", "/two-factor/confirm", { code: await nextCode() });
-  changeTeam("add", bruno.email);
-  return { ...bruno, nextCode };
-}
 
 /** Everything that a request needs, but the photo of the card. */
 async function fillProfile(context: BrowserContext, cpf: string, number: string, photo: Buffer) {

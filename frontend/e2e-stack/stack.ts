@@ -186,6 +186,14 @@ export const withSite = (workspaceId: string, work: (urls: ServerUrls) => Promis
 export const withCreciReview = (workspaceId: string, work: (urls: ServerUrls) => Promise<void>) =>
   withServers(["-e", "CRECI_REVIEW_ENABLED=true", "-e", `CRECI_REVIEW_WORKSPACES=${workspaceId}`], work);
 
+/** The two together, with the sites of every broker of the stack whom the team checked. Only this account asks for the check. */
+export const withCheckedSites = (workspaceId: string, work: (urls: ServerUrls) => Promise<void>) =>
+  withServers(
+    ["-e", "BROKER_SITES_ENABLED=true", "-e", "BROKER_SITES_WORKSPACES=*", "-e", "CRECI_REVIEW_ENABLED=true",
+      "-e", `CRECI_REVIEW_WORKSPACES=${workspaceId}`],
+    work,
+  );
+
 /**
  * As behind Caddy, this browser sees one address, and it is that of the product: the API refuses what a page of any other
  * sends.
