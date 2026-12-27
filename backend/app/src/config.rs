@@ -926,26 +926,26 @@ mod tests {
         let creci = |value| Creci::parse(value).unwrap();
         assert_eq!(read(""), Ok(BTreeMap::new()));
         assert_eq!(read("  "), Ok(BTreeMap::new()));
-        let two = format!(" {one}:GO-00000 ,{other}:SP-11111-J ");
-        let expected = BTreeMap::from([(one, creci("GO-00000")), (other, creci("SP-11111-J"))]);
+        let two = format!(" {one}:GO-00001 ,{other}:SP-11111-J ");
+        let expected = BTreeMap::from([(one, creci("GO-00001")), (other, creci("SP-11111-J"))]);
         assert_eq!(read(&two), Ok(expected));
 
         for wrong in [
             "*".to_string(),
-            format!("*,{one}:GO-00000"),
-            "*:GO-00000".to_string(),
+            format!("*,{one}:GO-00001"),
+            "*:GO-00001".to_string(),
             one.to_string(),
             format!("{one}:"),
-            format!("{one}:00000"),
+            format!("{one}:00001"),
             format!("{one}:GO"),
-            format!("{one}:GO-00000,"),
-            format!("{one}:GO-00000,{one}:GO-00000"),
-            format!("{one}:GO-00000,{one}:GO-11111"),
-            format!("{one}:GO-00000,{other}:go-00.000"),
+            format!("{one}:GO-00001,"),
+            format!("{one}:GO-00001,{one}:GO-00001"),
+            format!("{one}:GO-00001,{one}:GO-11111"),
+            format!("{one}:GO-00001,{other}:go-0.001"),
         ] {
             let error = read(&wrong).unwrap_err();
             assert!(error.starts_with("CATALOGUE_WORKSPACES must"), "{error}");
-            assert!(!error.contains(&one.to_string()) && !error.contains("00000"));
+            assert!(!error.contains(&one.to_string()) && !error.contains("00001"));
         }
     }
 

@@ -1,44 +1,67 @@
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-/// Compared without spaces, dots and case, so that two ways of typing a number are one.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+/// Two of the same state are one with the same letters and digits, whatever the case and the zeros on the left: the rule
+/// of the check of the CRECI, in `auth`. `number` stays as it was typed, to be shown.
+#[derive(Debug, Clone)]
 pub struct Creci {
     state: String,
     number: String,
+    compared: String,
 }
 
 impl Creci {
-    /// `None` without two letters of the state or without a digit in the number.
+    /// `None` without two letters of the state, or without a digit other than the zeros on the left.
     pub fn new(state: &str, number: &str) -> Option<Self> {
-        let clean = |text: &str| -> String {
-            let kept = text
-                .chars()
-                .filter(|one| !one.is_whitespace() && *one != '.');
-            kept.collect::<String>().to_uppercase()
-        };
-        let (state, number) = (clean(state), clean(number));
+        let state = state.trim().to_uppercase();
+        let kept: String = number.chars().filter(|one| one.is_alphanumeric()).collect();
+        let compared = kept.trim_start_matches('0').to_uppercase();
         let is_state = state.len() == 2 && state.chars().all(|one| one.is_ascii_uppercase());
-        let is_number = number.chars().any(|one| one.is_ascii_digit())
-            && number
-                .chars()
-                .all(|one| one.is_ascii_alphanumeric() || one == '-');
-        (is_state && is_number).then_some(Self { state, number })
+        let is_number = compared.chars().any(|one| one.is_ascii_digit());
+        (is_state && is_number).then(|| Self {
+            state,
+            number: number.trim().into(),
+            compared,
+        })
     }
 
-    /// As in `CATALOGUE_WORKSPACES`: `GO-00000`.
+    /// As in `CATALOGUE_WORKSPACES`: `GO-12345`. Any other sign in it is a typing mistake.
     pub fn parse(value: &str) -> Option<Self> {
         let (state, number) = value.split_once('-')?;
-        Self::new(state, number)
+        let is_known =
+            |one: char| one.is_ascii_alphanumeric() || one.is_whitespace() || "-.".contains(one);
+        Self::new(state, number).filter(|_| number.chars().all(is_known))
     }
 
     pub fn state(&self) -> &str {
         &self.state
     }
 
+    /// As it was typed.
     pub fn number(&self) -> &str {
         &self.number
+    }
+}
+
+impl PartialEq for Creci {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Creci {}
+
+impl PartialOrd for Creci {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Creci {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (&self.state, &self.compared).cmp(&(&other.state, &other.compared))
     }
 }
 
@@ -100,9 +123,17 @@ mod tests {
     fn a_creci_is_the_same_however_it_is_typed() {
         let creci = Creci::parse("GO-12345").unwrap();
         assert_eq!((creci.state(), creci.number()), ("GO", "12345"));
-        for (state, number) in [("go", "12.345"), (" GO ", "12 345"), ("Go", "12345 ")] {
-            assert_eq!(Creci::new(state, number).as_ref(), Some(&creci));
+        for (state, number) in [
+            ("go", "12.345"),
+            (" GO ", "12 345"),
+            ("Go", "012345 "),
+            ("GO", "12-345"),
+        ] {
+            let same = Creci::new(state, number).unwrap();
+            assert_eq!(same, creci);
+            assert_eq!(same.number(), number.trim());
         }
+        assert_eq!(Creci::parse("GO-12345-j"), Creci::new("GO", "12345J"));
         assert_ne!(Creci::parse("SP-12345").unwrap(), creci);
         assert_ne!(Creci::parse("GO-12345-J").unwrap(), creci);
         for wrong in [
@@ -110,6 +141,7 @@ mod tests {
             "GO",
             "GO-",
             "GO-J",
+            "GO-00000",
             "-12345",
             "GOI-12345",
             "GO-12*",
