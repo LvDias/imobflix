@@ -7,7 +7,7 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${port}`, ...devices["Desktop Chrome"] },
   webServer: {
     command: `pnpm dev --port ${port}`,
-    env: { E2E_FIXTURES: "1" },
+    env: { E2E_FIXTURES: "1", API_INTERNAL_URL: `http://localhost:${port}/api-de-exemplo` },
     url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

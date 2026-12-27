@@ -186,7 +186,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "lead_forms",
-        "consent_version created_at id intent is_active name public_key sites updated_at version workspace_id",
+        "consent_version created_at id intent is_active is_broker_site name public_key sites updated_at version workspace_id",
     ),
     (
         "lead_submissions",
@@ -215,6 +215,10 @@ const TREATED: &[(&str, &str)] = &[
     (
         "referrals",
         "contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
+    ),
+    (
+        "site_lead_notices",
+        "last_sent_at waiting_since workspace_id",
     ),
     (
         "stages",

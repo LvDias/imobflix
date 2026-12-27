@@ -923,7 +923,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; property_id is the one of a registered property, and development_id of a development, refused without property:read or while developments are turned off */
+        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; new_leads=true keeps only the open deals of who wrote through a form in the last days and nobody acted on since; property_id is the one of a registered property, and development_id of a development, refused without property:read or while developments are turned off */
         get: operations["listDeals"];
         put?: never;
         post: operations["createDeal"];
@@ -4760,6 +4760,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/site-photos/{public_key}/{width}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublicSitePhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/site-portraits/{portrait_key}/{width}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublicSitePortrait"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/sites/{address}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublicSite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/sites/{address}/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description At most 16 KB */
+        post: operations["sendPublicSiteLead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/sites/{address}/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPublicSiteListings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/sites/{address}/listings/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublicSiteListing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/sites/{address}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["resolvePublicSitePath"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/sites/{address}/sitemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublicSiteMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions": {
         parameters: {
             query?: never;
@@ -4931,6 +5060,294 @@ export interface paths {
         put?: never;
         post: operations["confirmSignUpChannel"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSite"];
+        put: operations["updateSite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeSiteAddress"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/address-availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSiteAddressAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSiteForm"];
+        put: operations["updateSiteForm"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/highlights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setSiteHighlights"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMySiteListings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/listings/{property_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMySiteListing"];
+        put: operations["saveMySiteListing"];
+        post?: never;
+        delete: operations["takeOffMySiteListing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeSiteLook"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/look/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undoSiteLook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/portrait": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setSitePortrait"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewSite"];
+        put?: never;
+        post: operations["previewSiteDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/preview/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewSiteListings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/preview/listings/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewSiteListing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/preview/photos/{public_key}/{width}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewSitePhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/preview/portrait/{width}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewSitePortrait"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setSiteState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSiteTemplates"];
+        put?: never;
+        post: operations["createSiteTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site/templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateSiteTemplate"];
+        post?: never;
+        delete: operations["deleteSiteTemplate"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5860,6 +6277,22 @@ export interface components {
             /** Format: int64 */
             rental_version: number;
         };
+        ChangeSiteAddressBody: {
+            address: string;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description One of ready and template_id */
+        ChangeSiteLookBody: {
+            ready?: components["schemas"]["SiteReadyLookDto"] | null;
+            /**
+             * Format: uuid
+             * @description An own one, which also has its colour.
+             */
+            template_id?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
         ChangedDataDto: {
             block: components["schemas"]["DataBlockDto"];
             /** Format: date-time */
@@ -6031,6 +6464,11 @@ export interface components {
         };
         /** @enum {string} */
         ChosenOwnershipDto: "me" | "agency";
+        ChosenSitePhotoBody: {
+            caption?: string | null;
+            /** Format: uuid */
+            photo_id: string;
+        };
         /** @description What was agreed, replacing what the deal had. Anything empty comes back in the list of what is missing */
         CloseDealBody: {
             /** Format: date */
@@ -6686,6 +7124,7 @@ export interface components {
             properties_enabled: boolean;
             property_match_enabled?: boolean;
             rental_months_enabled: boolean;
+            site_enabled?: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
             visits_enabled?: boolean;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
@@ -7004,6 +7443,13 @@ export interface components {
             value_cents?: number | null;
             /** Format: int64 */
             version: number;
+            /** @description Only in listDeals with new_leads: who wrote at waiting_since, who may not be the main customer of the deal. */
+            waiting_name?: string | null;
+            /**
+             * Format: date-time
+             * @description Only in listDeals with new_leads: when the person wrote, the first time that nobody acted on.
+             */
+            waiting_since?: string | null;
         };
         /** @description Of what `meta.total` counts, in all the pages. The lost ones are the rest. */
         DealCountsDto: {
@@ -9027,6 +9473,156 @@ export interface components {
         MyFollowedDealListResponse: {
             data: components["schemas"]["MyFollowedDealDto"][];
         };
+        MySiteDto: {
+            accent: components["schemas"]["SiteAccentDto"];
+            /** @example ana-exemplo */
+            address?: string | null;
+            /**
+             * Format: int32
+             * @description In the last 365 days, up to 5.
+             */
+            address_changes_left: number;
+            has_active_form: boolean;
+            /** @description Whether undoSiteLook has where to go back to. */
+            has_previous_look: boolean;
+            headline?: string | null;
+            is_indexed: boolean;
+            /** @description The one that was saved cannot be read: look is the first template in its place, and choosing another one writes over it. */
+            is_look_unreadable: boolean;
+            listings: components["schemas"]["MySiteListingCountsDto"];
+            look: components["schemas"]["SiteTemplateLookDto"];
+            /** @example Vitrine */
+            look_name: string;
+            /** @description What of the look does not appear now. Empty: everything appears. */
+            look_notices: components["schemas"]["SiteLookNoticeDto"][];
+            /** @description What holds the profile. The site needs also an address and a way to be reached: WhatsApp or the form. */
+            missing: components["schemas"]["SiteMissingItemDto"][];
+            /**
+             * Format: date
+             * @description Only with none left.
+             */
+            next_address_change_on?: string | null;
+            off_reason?: components["schemas"]["SiteOffReasonDto"] | null;
+            own_template_state: components["schemas"]["SiteOwnTemplateStateDto"] | null;
+            portrait?: components["schemas"]["MySitePortraitDto"] | null;
+            state: components["schemas"]["SiteStateDto"];
+            /** @description From the professional name, and free now. Null when there is an address, or nothing to suggest. */
+            suggested_address?: string | null;
+            /** Format: date-time */
+            turned_on_at?: string | null;
+            /**
+             * Format: int64
+             * @description The same for the look, the address, the state and the portrait. 0: nothing was saved yet.
+             */
+            version: number;
+            /** @example 5562999990000 */
+            whatsapp?: string | null;
+        };
+        /** @description chosen: the ones the broker put there. shown: the ones among them that the public may see now. One for sale and for rent counts in both */
+        MySiteListingCountsDto: {
+            /** Format: int32 */
+            chosen: number;
+            /** Format: int32 */
+            shown: number;
+            /** Format: int32 */
+            shown_for_rent: number;
+            /** Format: int32 */
+            shown_for_sale: number;
+            /**
+             * Format: int32
+             * @description Among with_hold, the ones out until their texts are checked again. They are the first of listMySiteListings.
+             */
+            waiting_check: number;
+            /**
+             * Format: int32
+             * @description Chosen and out in some purpose, or in all of them: as many as has_hold finds.
+             */
+            with_hold: number;
+        };
+        MySiteListingDto: components["schemas"]["MySiteListingRowDto"] & {
+            automatic_title: string;
+            /** @description In the order of the property. */
+            photos: components["schemas"]["MySiteListingPhotoDto"][];
+            property_description?: string | null;
+            /** @description The one of the site, or of the property while it was never chosen. */
+            site_description?: string | null;
+            /** @description Null: automatic_title is shown. */
+            site_title?: string | null;
+            /** @description Of the texts and the place of the property that were read here. Saving sends it back. */
+            source_hash: string;
+        };
+        MySiteListingPageResponse: {
+            data: components["schemas"]["MySiteListingRowDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        MySiteListingPhotoDto: {
+            /** @description The one of the site, or of the property while it was never chosen. */
+            caption?: string | null;
+            /** @description The addresses last 10 minutes. Empty while it is being prepared, or when it failed. */
+            images: components["schemas"]["SiteImageDto"][];
+            is_chosen: boolean;
+            /** Format: uuid */
+            photo_id: string;
+        };
+        MySiteListingPurposeDto: {
+            /**
+             * Format: date
+             * @description The last day of the authorization that counts for it. With authorization_over, the day it was over.
+             */
+            authorization_ends_on?: string | null;
+            /** @description Empty: open. The first one is the one to show. */
+            holds: components["schemas"]["SitePurposeHoldDto"][];
+            /**
+             * Format: int64
+             * @description The sale price, or the rent of a month.
+             */
+            price_cents?: number | null;
+            purpose: components["schemas"]["SitePurposeDto"];
+        };
+        MySiteListingResponse: {
+            data: components["schemas"]["MySiteListingDto"];
+        };
+        /** @description is_shown: the public sees it when the site is on. It needs no hold of the property and at least one purpose without any. purposes has only the ones of the property */
+        MySiteListingRowDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** @description Empty without a photo. The addresses last 10 minutes. */
+            cover: components["schemas"]["SiteImageDto"][];
+            /** @description The text of the property changed after the one of the site was checked. */
+            has_changed_text: boolean;
+            /** Format: int32 */
+            highlight_position?: number | null;
+            holds: components["schemas"]["SitePropertyHoldDto"][];
+            is_chosen: boolean;
+            is_reserved: boolean;
+            is_shown: boolean;
+            /**
+             * Format: int32
+             * @description Photos of the property that nobody chose nor left out.
+             */
+            new_photos: number;
+            /** Format: uuid */
+            property_id: string;
+            purposes: components["schemas"]["MySiteListingPurposeDto"][];
+            title: string;
+            /**
+             * Format: int64
+             * @description 0: it was never chosen.
+             */
+            version: number;
+        };
+        MySiteListingRowResponse: {
+            data: components["schemas"]["MySiteListingRowDto"];
+        };
+        MySitePortraitDto: {
+            /** @description WebP, without metadata. */
+            images: components["schemas"]["SiteImageDto"][];
+            /** @description The profile has another photo now, and the site still shows this one. */
+            is_outdated: boolean;
+        };
+        MySiteResponse: {
+            data: components["schemas"]["MySiteDto"];
+        };
         /** @description In cents, without a sign: loans and card_debts are what is owed. net_worth may be negative */
         NetWorthDto: {
             /** Format: int64 */
@@ -9417,6 +10013,10 @@ export interface components {
             agreed_penalty_cents: number;
             /** Format: date */
             ended_on: string;
+        };
+        PreviewSiteDraftBody: {
+            accent: components["schemas"]["SiteAccentDto"];
+            look: components["schemas"]["SiteArrangementDto"];
         };
         PreviousContactDto: {
             email?: string | null;
@@ -9819,6 +10419,7 @@ export interface components {
             rooms?: number | null;
             /** Format: int64 */
             sale_price_cents?: number | null;
+            site?: components["schemas"]["PropertySiteDto"] | null;
             state: string;
             status: components["schemas"]["PropertyStatusDto"];
             street?: string | null;
@@ -10660,6 +11261,12 @@ export interface components {
         };
         /** @enum {string} */
         PropertySideRequestStatusDto: "open" | "accepted" | "refused" | "cancelled";
+        /** @description The property is on the site of the broker. A change of city or district takes it out until its texts are checked again: is_checked is then false. checkers: the names of who may check it, for a person with can_check false */
+        PropertySiteDto: {
+            can_check: boolean;
+            checkers: string[];
+            is_checked: boolean;
+        };
         /** @enum {string} */
         PropertyStatusDto: "available" | "reserved" | "sold" | "rented" | "off_market";
         PropertySummaryDto: {
@@ -11526,6 +12133,22 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description All of it: the photos that are not here stay out. A null title shows the automatic one. is_checked: the person read the texts and the photos, and there is no name, phone or address of the owner */
+        SaveMySiteListingBody: {
+            accepts_findings?: boolean;
+            description: string | null;
+            is_checked: boolean;
+            /** @description It only comes back as it was: the photos that came after the last check go on being new. */
+            keeps_new_photos?: boolean;
+            photos: components["schemas"]["ChosenSitePhotoBody"][];
+            /** @description The photos that were shown to be chosen, also the ones left out. Any other one is told as new when it is ready. */
+            seen_photo_ids?: string[];
+            /** @description The one that was read with the texts. The property changed after it: conflict. */
+            source_hash: string;
+            title: string | null;
+            /** Format: int64 */
+            version: number;
+        };
         /** @description Saved whole or not at all. action_id is made once per form: a repetition by the same person answers the first list. catalog_version is the one of the development on the screen. A floor plan left out has no price. At least one price is required */
         SavePriceListBody: {
             /** Format: uuid */
@@ -11560,6 +12183,12 @@ export interface components {
              * @description Of the referral on the screen. Null when there was none.
              */
             version?: number | null;
+        };
+        SaveSiteTemplateBody: {
+            accent: components["schemas"]["SiteAccentDto"];
+            look: components["schemas"]["SiteArrangementDto"];
+            /** @description Only for the account: no page of the site has it. */
+            name: string;
         };
         SavedDealDto: {
             /** Format: uuid */
@@ -11638,6 +12267,23 @@ export interface components {
             entry_id: string;
             /** Format: int64 */
             expected_amount: number;
+        };
+        /** @description submission_id is new for each filled form and the same when the page tries again. property_code says what the person was looking at, and the server finds the rest: one that left the site is not an error. property_purpose left out is the one that is open, and sale with both open. page_url is dropped of its query. website is the trap field: a person never sees it, so it must arrive empty */
+        SendSiteLeadBody: {
+            consent?: boolean | null;
+            /** Format: int32 */
+            consent_version?: number | null;
+            email?: string | null;
+            message?: string | null;
+            name?: string | null;
+            page_url?: string | null;
+            /** @example IM-0042 */
+            property_code?: string | null;
+            property_purpose?: components["schemas"]["SitePurposeDto"] | null;
+            /** Format: uuid */
+            submission_id: string;
+            website?: string | null;
+            whatsapp?: string | null;
         };
         ServiceAreaBody: {
             cities?: string[];
@@ -11720,6 +12366,21 @@ export interface components {
             months: number;
             /** Format: int32 */
             version?: number | null;
+        };
+        SetSiteHighlightsBody: {
+            /** @description All of them, in order. */
+            property_ids: string[];
+        };
+        SetSitePortraitBody: {
+            /** @description True again takes the photo that the profile has now. */
+            is_used: boolean;
+            /** Format: int64 */
+            version: number;
+        };
+        SetSiteStateBody: {
+            is_on: boolean;
+            /** Format: int64 */
+            version: number;
         };
         SettleCommissionPartnerBody: {
             /**
@@ -11843,6 +12504,137 @@ export interface components {
         SimilarKindDto: "awaited_commission" | "awaited_share" | "invoice" | "charge" | "loan" | "other";
         /** @enum {string} */
         SimpleStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
+        /**
+         * @description The colours that already have enough contrast with the text on them. A new site starts with `black`.
+         * @enum {string}
+         */
+        SiteAccentDto: "black" | "gray" | "red" | "orange" | "mustard" | "green" | "blue" | "purple" | "pink";
+        SiteAddressAvailabilityDto: {
+            is_available: boolean;
+        };
+        SiteAddressAvailabilityResponse: {
+            data: components["schemas"]["SiteAddressAvailabilityDto"];
+        };
+        /** @enum {string} */
+        SiteAreaUnitDto: "square_meter" | "hectare";
+        /** @description All of it. A block appears once, and contact always: highlights go up to 3 or 6. A photo has to be on the site now */
+        SiteArrangementDto: {
+            contact_page: components["schemas"]["SiteTemplateContactPageDto"];
+            home: components["schemas"]["SiteTemplateBlockDto"][];
+            opening: components["schemas"]["SiteTemplateOpeningDto"];
+        };
+        SiteCategoryCountDto: {
+            category: components["schemas"]["SiteCategoryDto"];
+            /** Format: int64 */
+            count: number;
+        };
+        /** @enum {string} */
+        SiteCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
+        SiteContactPageDto: {
+            picture: components["schemas"]["SiteLookPictureDto"] | null;
+        };
+        /** @description What the public page and the preview have alike. */
+        SiteContentDto: {
+            accent: components["schemas"]["SiteAccentDto"];
+            cities: string[];
+            form?: components["schemas"]["SiteFormDto"] | null;
+            headline?: string | null;
+            /** @description As many as the look shows. */
+            highlights: components["schemas"]["SiteHighlightsDto"];
+            languages: string[];
+            look: components["schemas"]["SiteLookDto"];
+            neighborhoods: string[];
+            /** @description WebP copies made for the site. Empty: the initials are shown. */
+            portrait: components["schemas"]["SiteImageDto"][];
+            presentation?: string | null;
+            /** @description Only the ones that have something now. One for sale and for rent counts in both. */
+            purposes: components["schemas"]["SitePurposeCountDto"][];
+            specialties: string[];
+            /**
+             * Format: int64
+             * @description The properties on the site now. One for sale and for rent counts once.
+             */
+            total: number;
+            /**
+             * @description Typed for the site, never the one of the login. With the country code and only digits.
+             * @example 5562999990000
+             */
+            whatsapp?: string | null;
+        };
+        SiteCreciDto: {
+            /** @description A company has the letter J after the number, and no title of a person. */
+            is_company: boolean;
+            /** @example 00000 */
+            number: string;
+            /** @example GO */
+            state: string;
+        };
+        SiteDto: components["schemas"]["SiteContentDto"] & {
+            /**
+             * @description The one of now, also when an old one was asked.
+             * @example ana-exemplo
+             */
+            address: string;
+            creci: components["schemas"]["SiteCreciDto"];
+            name: string;
+        };
+        /** @description What the visitor reads before sending. consent_version goes back with it */
+        SiteFormDto: {
+            consent_text: string;
+            /** Format: int32 */
+            consent_version: number;
+            notice?: string | null;
+            policy_name?: string | null;
+            policy_url?: string | null;
+        };
+        SiteFormSettingsDto: {
+            consent_text?: string | null;
+            /** Format: int32 */
+            consent_version?: number | null;
+            is_active: boolean;
+            notice?: string | null;
+            policy_url?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        SiteFormSettingsResponse: {
+            data: components["schemas"]["SiteFormSettingsDto"];
+        };
+        /** @enum {string} */
+        SiteGuaranteeDto: "deposit" | "guarantor" | "rent_insurance" | "capitalization_bond" | "investment_fund_shares";
+        SiteHighlightsDto: {
+            /** @description False: nobody chose them, and they are the last ones published. */
+            are_chosen: boolean;
+            listings: components["schemas"]["SiteListingCardDto"][];
+        };
+        /** @enum {string} */
+        SiteHighlightsSizeDto: "first_large" | "equal" | "list";
+        /** @description The highlights without any property say that new ones come soon. */
+        SiteHomeBlockDto: {
+            /** @enum {string} */
+            block: "search";
+        } | {
+            /** @enum {string} */
+            block: "highlights";
+            size: components["schemas"]["SiteHighlightsSizeDto"];
+        } | {
+            /** @enum {string} */
+            block: "about";
+        } | {
+            /** @enum {string} */
+            block: "areas";
+        } | {
+            /** @enum {string} */
+            block: "contact";
+        };
+        SiteImageDto: {
+            /** Format: int32 */
+            height: number;
+            /** @description WebP, in the same host. */
+            url: string;
+            /** Format: int32 */
+            width: number;
+        };
         /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text */
         SiteLeadBody: {
             campaign?: string | null;
@@ -11868,8 +12660,331 @@ export interface components {
             website?: string | null;
             whatsapp?: string | null;
         };
+        SiteLeadReceivedDto: {
+            received: boolean;
+        };
+        SiteLeadReceivedResponse: {
+            data: components["schemas"]["SiteLeadReceivedDto"];
+        };
         SiteLeadResponse: {
             data: components["schemas"]["ReceivedDto"];
+        };
+        /** @description sale and rent have only what is open now, and one of them is always there. Null does not say why. A null field was not informed */
+        SiteListingCardDto: {
+            area_unit: components["schemas"]["SiteAreaUnitDto"];
+            /** Format: int32 */
+            bathrooms?: number | null;
+            /** Format: int32 */
+            bedrooms?: number | null;
+            category: components["schemas"]["SiteCategoryDto"];
+            city: string;
+            /** @example IM-0042 */
+            code: string;
+            cover: components["schemas"]["SitePhotoDto"];
+            district: string;
+            is_reserved: boolean;
+            /** Format: int32 */
+            parking_spaces?: number | null;
+            /** @example 82.5 */
+            private_area?: string | null;
+            rent: components["schemas"]["SiteRentDto"] | null;
+            sale: components["schemas"]["SiteSaleDto"] | null;
+            /**
+             * @description The last part of the address of its page. It ends with the code, and only the code finds it.
+             * @example apartamento-de-3-quartos-setor-exemplo-im-0042
+             */
+            slug: string;
+            state: string;
+            /** Format: int32 */
+            suites?: number | null;
+            title: string;
+            /** @example 82.5 */
+            total_area?: string | null;
+        };
+        SiteListingDto: components["schemas"]["SiteListingCardDto"] & {
+            /** Format: int32 */
+            built_in?: number | null;
+            /** Format: date-time */
+            changed_at: string;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            description?: string | null;
+            /** Format: int32 */
+            floors?: number | null;
+            furnished?: boolean | null;
+            /** @description The cover is the first. */
+            photos: components["schemas"]["SitePhotoDto"][];
+            private_bathroom?: boolean | null;
+            property_tax?: components["schemas"]["SitePropertyTaxDto"] | null;
+            /** Format: date-time */
+            published_at: string;
+            /** Format: int32 */
+            rooms?: number | null;
+            /** @description Up to 3 of the same district, with a purpose in common. */
+            similar: components["schemas"]["SiteListingCardDto"][];
+        };
+        /** @description Counted in the whole purpose of the page, not in what the filters left */
+        SiteListingFacetsDto: {
+            categories: components["schemas"]["SiteCategoryCountDto"][];
+            cities: components["schemas"]["SitePlaceCountDto"][];
+            districts: components["schemas"]["SitePlaceCountDto"][];
+        };
+        SiteListingPageResponse: {
+            data: components["schemas"]["SiteListingCardDto"][];
+            facets: components["schemas"]["SiteListingFacetsDto"];
+            meta: components["schemas"]["PageMeta"];
+            /** @description The one of the page. Sale and rent are never together. */
+            purpose: components["schemas"]["SitePurposeDto"];
+            /** @description The ones that the site has, each with its count. */
+            purposes: components["schemas"]["SitePurposeCountDto"][];
+        };
+        SiteListingResponse: {
+            data: components["schemas"]["SiteListingDto"];
+        };
+        /** @description How to arrange the pages, with only what there is to show now. The opening comes first, and home has the other blocks in their order */
+        SiteLookDto: {
+            contact_page: components["schemas"]["SiteContactPageDto"];
+            home: components["schemas"]["SiteHomeBlockDto"][];
+            opening: components["schemas"]["SiteOpeningDto"];
+        };
+        SiteLookListingDto: {
+            /** @example apartamento-de-3-quartos-setor-exemplo-im-0042 */
+            slug: string;
+            title: string;
+        };
+        SiteLookNoticeDto: {
+            /**
+             * @description The property of a photo that left. Null when it was removed, or when it went back to the site after leaving it.
+             * @example IM-0042
+             */
+            code: string | null;
+            kind: components["schemas"]["SiteLookNoticeKindDto"];
+        };
+        /**
+         * @description Why something of the template does not appear now. `opening_photo_left` and `contact_photo_left`: the property is out of the site. `opening_in_highlights`: the home would have the same picture twice. `few_listings`: fewer than 4, so without the search. `small_first_photo`: narrower than 1,024 px, so not large.
+         * @enum {string}
+         */
+        SiteLookNoticeKindDto: "no_portrait" | "opening_photo_left" | "contact_photo_left" | "opening_in_highlights" | "no_listings" | "few_listings" | "small_first_photo" | "no_presentation" | "no_areas";
+        /** @description One of the two. An own one may have been deleted since then. */
+        SiteLookOriginDto: {
+            ready: components["schemas"]["SiteReadyLookDto"] | null;
+            /** Format: uuid */
+            template_id: string | null;
+        };
+        SiteLookPictureDto: {
+            /** @description From the smallest to the largest, never empty. */
+            images: components["schemas"]["SiteImageDto"][];
+            listing: components["schemas"]["SiteLookListingDto"] | null;
+        };
+        SiteMapDto: {
+            listings: components["schemas"]["SiteMapEntryDto"][];
+            purposes: components["schemas"]["SitePurposeCountDto"][];
+        };
+        SiteMapEntryDto: {
+            /** Format: date-time */
+            changed_at: string;
+            /** @example casa-setor-exemplo-im-0042 */
+            slug: string;
+        };
+        SiteMapResponse: {
+            data: components["schemas"]["SiteMapDto"];
+        };
+        /** @enum {string} */
+        SiteMissingItemDto: "professional_name" | "document" | "creci" | "photo" | "address" | "service_area";
+        /**
+         * @description broker: turned off in the panel. restore: a restore of the backup turned it off, for the broker to check it
+         * @enum {string}
+         */
+        SiteOffReasonDto: "broker" | "restore";
+        SiteOpeningDto: {
+            picture: components["schemas"]["SiteLookPictureDto"] | null;
+            size: components["schemas"]["SiteOpeningSizeDto"];
+        };
+        /** @enum {string} */
+        SiteOpeningSizeDto: "large" | "small";
+        SiteOwnTemplateDto: {
+            /** @description It goes to the site with the template. A ready one has none, and leaves the one that the site has. */
+            accent: components["schemas"]["SiteAccentDto"];
+            /** Format: uuid */
+            id: string;
+            look: components["schemas"]["SiteTemplateLookDto"];
+            name: string;
+            /** Format: int64 */
+            version: number;
+        };
+        SiteOwnTemplateResponse: {
+            data: components["schemas"]["SiteOwnTemplateDto"];
+        };
+        /**
+         * @description Of the own template that the site has a copy of. `changed`: it has something else since then, and the site stays as it was.
+         * @enum {string}
+         */
+        SiteOwnTemplateStateDto: "current" | "changed" | "deleted";
+        SitePhotoDto: {
+            caption?: string | null;
+            /** @description From the smallest to the largest, never empty. */
+            images: components["schemas"]["SiteImageDto"][];
+        };
+        /** @description `portrait`: the photo of the broker. `first_highlight`: the cover of the first highlight. `photo`: one of a property that is on the site, by the key that its address in the preview has. */
+        SitePictureSourceDto: {
+            /** @enum {string} */
+            source: "portrait";
+        } | {
+            /** @enum {string} */
+            source: "first_highlight";
+        } | {
+            /** Format: uuid */
+            key: string;
+            /** @enum {string} */
+            source: "photo";
+        };
+        SitePlaceCountDto: {
+            /** Format: int64 */
+            count: number;
+            name: string;
+        };
+        /**
+         * @description The broker may see it before the profile is complete and before choosing an address, so what the public always has
+         *     may still be missing here.
+         */
+        SitePreviewDto: components["schemas"]["SiteContentDto"] & {
+            /** @example ana-exemplo */
+            address?: string | null;
+            creci?: components["schemas"]["SiteCreciDto"] | null;
+            name?: string | null;
+        };
+        SitePreviewResponse: {
+            data: components["schemas"]["SitePreviewDto"];
+        };
+        /**
+         * @description Why the property is out in every purpose. `not_checked`: nobody checked the texts and photos of the site.
+         * @enum {string}
+         */
+        SitePropertyHoldDto: "sold" | "rented" | "off_market" | "no_photo" | "not_checked";
+        SitePropertyTaxDto: {
+            /** Format: int64 */
+            amount_cents: number;
+            period: components["schemas"]["SiteTaxPeriodDto"];
+        };
+        SitePurposeCountDto: {
+            /** Format: int64 */
+            count: number;
+            purpose: components["schemas"]["SitePurposeDto"];
+        };
+        /** @enum {string} */
+        SitePurposeDto: "sale" | "rent";
+        /**
+         * @description Why one purpose is out. The other one may go on.
+         * @enum {string}
+         */
+        SitePurposeHoldDto: "no_price" | "no_authorization" | "authorization_for_other_purpose" | "authorization_not_started" | "authorization_over" | "authorization_without_file";
+        /**
+         * @description The templates of the product. A new site starts with `showcase`.
+         * @enum {string}
+         */
+        SiteReadyLookDto: "showcase" | "portrait" | "direct" | "districts";
+        SiteRentDto: {
+            /**
+             * Format: date
+             * @description Null: not informed. A day that passed comes as it is.
+             */
+            available_from?: string | null;
+            /** @description The ones accepted. A contract takes only one of them. Empty: not informed. */
+            guarantees: components["schemas"]["SiteGuaranteeDto"][];
+            /**
+             * Format: int64
+             * @description Of a month, without condominium fee and property tax.
+             */
+            rent_cents: number;
+        };
+        SiteResolutionDto: {
+            is_indexed: boolean;
+            outcome: components["schemas"]["SiteResolutionOutcomeDto"];
+            /**
+             * @description The whole path, with the address of the site. Null when nothing was found.
+             * @example /corretor/ana-exemplo/imoveis/casa-setor-exemplo-im-0042
+             */
+            path?: string | null;
+        };
+        /**
+         * @description `moved`: another path is the one of now, and `path` has it.
+         * @enum {string}
+         */
+        SiteResolutionOutcomeDto: "found" | "moved" | "not_found";
+        SiteResolutionResponse: {
+            data: components["schemas"]["SiteResolutionDto"];
+        };
+        SiteResponse: {
+            data: components["schemas"]["SiteDto"];
+        };
+        SiteSaleDto: {
+            accepts_exchange: boolean;
+            accepts_financing: boolean;
+            /** Format: int64 */
+            price_cents: number;
+        };
+        /**
+         * @description `closed`: the broker turned it on, and something of the profile holds it now. `missing` says what.
+         * @enum {string}
+         */
+        SiteStateDto: "off" | "on" | "closed";
+        /** @enum {string} */
+        SiteTaxPeriodDto: "monthly" | "yearly";
+        SiteTemplateBlockDto: {
+            /** @enum {string} */
+            block: "search";
+        } | {
+            /** @enum {string} */
+            block: "highlights";
+            size: components["schemas"]["SiteHighlightsSizeDto"];
+            /** Format: int32 */
+            up_to: number;
+        } | {
+            /** @enum {string} */
+            block: "about";
+        } | {
+            /** @enum {string} */
+            block: "areas";
+        } | {
+            /** @enum {string} */
+            block: "contact";
+        };
+        SiteTemplateContactPageDto: {
+            picture: components["schemas"]["SitePictureSourceDto"] | null;
+        };
+        SiteTemplateDto: {
+            look: components["schemas"]["SiteTemplateLookDto"];
+            /** @example Vitrine */
+            name: string;
+        };
+        /** @description The blocks as they were chosen, also the ones without anything to show now. from says which template it is a copy of */
+        SiteTemplateLookDto: {
+            contact_page: components["schemas"]["SiteTemplateContactPageDto"];
+            from: components["schemas"]["SiteLookOriginDto"];
+            home: components["schemas"]["SiteTemplateBlockDto"][];
+            opening: components["schemas"]["SiteTemplateOpeningDto"];
+        };
+        SiteTemplateOpeningDto: {
+            picture: components["schemas"]["SitePictureSourceDto"] | null;
+            size: components["schemas"]["SiteOpeningSizeDto"];
+        };
+        SiteTemplatesDto: {
+            /** @description The ones that the account made, up to 20, by name. */
+            own: components["schemas"]["SiteOwnTemplateDto"][];
+            /** @description The ones of the product, the same for everybody. */
+            ready: components["schemas"]["SiteTemplateDto"][];
+            /** @description The ones of the account that this version of the product cannot read. They count for the 20, and can only be deleted. */
+            unreadable: components["schemas"]["SiteUnreadableTemplateDto"][];
+        };
+        SiteTemplatesResponse: {
+            data: components["schemas"]["SiteTemplatesDto"];
+        };
+        SiteUnreadableTemplateDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            version: number;
         };
         SocialLinkDto: {
             address?: string;
@@ -12220,6 +13335,10 @@ export interface components {
             type?: string;
             value?: string;
         };
+        UndoSiteLookBody: {
+            /** Format: int64 */
+            version: number;
+        };
         UpdateAccountBody: {
             bank?: string | null;
             last_digits?: string | null;
@@ -12550,6 +13669,30 @@ export interface components {
         UpdatePropertyPhotoBody: {
             /** @description Null or empty leaves the photo without a caption. */
             caption: string | null;
+        };
+        /** @description All of them: null clears */
+        UpdateSiteBody: {
+            accent: components["schemas"]["SiteAccentDto"];
+            headline: string | null;
+            /** Format: int64 */
+            version: number;
+            /** @description Any phone with its country code. It appears to anybody. */
+            whatsapp: string | null;
+        };
+        /** @description All of them: null clears */
+        UpdateSiteFormBody: {
+            consent_text: string;
+            is_active: boolean;
+            policy_url: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        UpdateSiteTemplateBody: {
+            accent: components["schemas"]["SiteAccentDto"];
+            look: components["schemas"]["SiteArrangementDto"];
+            name: string;
+            /** Format: int64 */
+            version: number;
         };
         UpdateStageBody: {
             /** @description Without it, or null, it stays as it is, and then simple_stage has to come. */
@@ -17059,7 +18202,8 @@ export interface operations {
                 development_id?: string;
                 stage_id?: string;
                 stopped?: boolean;
-                sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped" | "open_first";
+                new_leads?: boolean;
+                sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped" | "open_first" | "longest_waiting";
             };
             header?: never;
             path?: never;
@@ -17067,7 +18211,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before */
+            /** @description OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before; longest_waiting is for new_leads */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -28302,7 +29446,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -36458,6 +37602,386 @@ export interface operations {
             };
         };
     };
+    getPublicSitePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_key: string;
+                width: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Without metadata. It may be kept for one hour */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": number[];
+                };
+            };
+            /** @description The site or the property is not shown now, or the photo does not have this width */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many photos from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many photos being read now */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPublicSitePortrait: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portrait_key: string;
+                width: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Without metadata. It may be kept for one hour */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": number[];
+                };
+            };
+            /** @description The site is not shown now, or there is no such width */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many photos from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many photos being read now */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPublicSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What every page of the site needs, and the home */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteResponse"];
+                };
+            };
+            /** @description It does not exist, is off or may not be shown now: always the same answer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many pages from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sendPublicSiteLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendSiteLeadBody"];
+            };
+        };
+        responses: {
+            /** @description The same answer for a new person, a known one and a repetition */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteLeadReceivedResponse"];
+                };
+            };
+            /** @description From a page of another site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As in getPublicSite, or the form is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or without consent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many requests from this address or to this site */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPublicSiteListings: {
+        parameters: {
+            query?: {
+                /** @description Left out: sale when the site has something for sale, and rent otherwise. */
+                purpose?: "sale" | "rent";
+                category?: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
+                city?: string;
+                district?: string;
+                /** @description Of the sale price or of the rent of a month, by the purpose. */
+                min_price_cents?: number;
+                max_price_cents?: number;
+                min_bedrooms?: number;
+                min_parking_spaces?: number;
+                sort?: "newest" | "price_asc" | "price_desc" | "area_desc";
+                page?: number;
+            };
+            header?: never;
+            path: {
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 12 in each page, of one purpose. A page above the last one comes empty */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteListingPageResponse"];
+                };
+            };
+            /** @description As in getPublicSite */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many pages from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPublicSiteListing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                address: string;
+                /** @example IM-0042 */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteListingResponse"];
+                };
+            };
+            /** @description As in getPublicSite, or the property is not on this site now */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many pages from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resolvePublicSitePath: {
+        parameters: {
+            query?: {
+                /** @description What comes after the address of the site, as `/imoveis/casa-im-0042`. Empty: the home. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the server of the pages answers before one starts: also for a site that may not be shown, with not_found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteResolutionResponse"];
+                };
+            };
+            /** @description Too many pages from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPublicSiteMap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every property that is on the site now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteMapResponse"];
+                };
+            };
+            /** @description As in getPublicSite, or the site is not for search engines */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many pages from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listSessions: {
         parameters: {
             query?: {
@@ -37084,6 +38608,1542 @@ export interface operations {
                 };
             };
             /** @description On code: code_invalid, code_expired or code_blocked. On phone: the number belongs to another login */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Also before the first save, with version 0 and what is suggested */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSiteBody"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or it would leave a site that is on without WhatsApp and without the form */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    changeSiteAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeSiteAddressBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. The old one leads to it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first. refused, with the message to show: the address was just taken, or it was changed 5 times in 365 days */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Out of the rule of an address */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getSiteAddressAvailability: {
+        parameters: {
+            query: {
+                address: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The same answer for one that is taken, reserved or was of somebody */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteAddressAvailabilityResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Out of the rule of an address */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getSiteForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Also before the first save, with version 0 and without a text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteFormSettingsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateSiteForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSiteFormBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. A change of the text makes a new consent_version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteFormSettingsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or it would leave a site that is on without WhatsApp and without the form */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setSiteHighlights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSiteHighlightsBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. The last one wins */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 6, a repeated one, or one that was not chosen */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listMySiteListings: {
+        parameters: {
+            query?: {
+                /** @description False: the ones that may still be chosen. Left out: true. */
+                is_chosen?: boolean;
+                /** @description Only the ones that nothing but the check of the texts holds. */
+                only_ready?: boolean;
+                /**
+                 * @description Only the ones with something out: the property, or one of its purposes while the other one goes on. Each has the
+                 *     reason in its holds. Only among the chosen ones.
+                 */
+                has_hold?: boolean;
+                /** @description In the title and the code. */
+                search?: string;
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ones that wait for a check first, then the ones on the site and the ones that are out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteListingPageResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getMySiteListing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                property_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What to check before it goes to the site, also for one that was never chosen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteListingResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the property is not of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    saveMySiteListing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                property_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveMySiteListingBody"];
+            };
+        };
+        responses: {
+            /** @description Chosen, or changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteListingRowResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the property is not of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first, or the property changed after it was read. refused, with the message to show: the site already has 200 properties */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field; on is_checked, nobody said that the texts were checked; on accepts_findings, a text looks like it has a phone, a document, an e-mail, the address or a price, with what was found in the message */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    takeOffMySiteListing: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                property_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Out of the site. The texts stay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteListingRowResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the property is not of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    changeSiteLook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeSiteLookBody"];
+            };
+        };
+        responses: {
+            /** @description Saved: the site has a copy of the template, and its texts and properties are the same. An own one also brings its colour. On the air it changes at the next request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the template is not of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a template */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoSiteLook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoSiteLookBody"];
+            };
+        };
+        responses: {
+            /** @description Saved: the look and the colour of before the last change of template. Again, it goes back to the other */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first. refused, with the message to show: there is none before */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a version, or a field that does not exist */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setSitePortrait: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSitePortraitBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, with copies without metadata of the photo that the profile has now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The profile has no photo, or it cannot be read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewSite: {
+        parameters: {
+            query?: {
+                /** @description Without it and without template_id: the template that the site has. */
+                ready?: "showcase" | "portrait" | "direct" | "districts";
+                /** @description An own one, with its colour. */
+                template_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the public would get with the site on, also while it is off or closed. address, name and creci are null while they are missing. With ready or template_id, in that template, and nothing is saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SitePreviewResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the template is not of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a template */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewSiteDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewSiteDraftBody"];
+            };
+        };
+        responses: {
+            /** @description As in previewSite, in an arrangement that is still being made. Nothing is saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SitePreviewResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description On look: a repeated block, or without contact */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewSiteListings: {
+        parameters: {
+            query?: {
+                /** @description Left out: sale when the site has something for sale, and rent otherwise. */
+                purpose?: "sale" | "rent";
+                category?: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
+                city?: string;
+                district?: string;
+                /** @description Of the sale price or of the rent of a month, by the purpose. */
+                min_price_cents?: number;
+                max_price_cents?: number;
+                min_bedrooms?: number;
+                min_parking_spaces?: number;
+                sort?: "newest" | "price_asc" | "price_desc" | "area_desc";
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As in listPublicSiteListings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteListingPageResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewSiteListing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example IM-0042 */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description As in getPublicSiteListing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteListingResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the property would not be on it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewSitePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_key: string;
+                width: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Without metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": number[];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Of another account, out of the site, or without this width */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewSitePortrait: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                width: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Without metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": number[];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The site does not use the photo, or there is no such width */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setSiteState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSiteStateBody"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySiteResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first. refused, with the message to show: something is missing to turn it on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listSiteTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteTemplatesResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    createSiteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSiteTemplateBody"];
+            };
+        };
+        responses: {
+            /** @description Created. The site is the same until changeSiteLook */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteOwnTemplateResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: the account already has 20 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description On name: empty, too long or of another template of the account. On opening_picture and contact_picture: the photo is not on the site of the account. On look: a repeated block, or without contact */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateSiteTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSiteTemplateBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. A site that uses it stays as it is until changeSiteLook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteOwnTemplateResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the template is not of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As in createSiteTemplate */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteSiteTemplate: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted, for good. A site that uses it stays as it is */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The account may not have a site, or the template is not of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
             422: {
                 headers: {
                     [name: string]: unknown;

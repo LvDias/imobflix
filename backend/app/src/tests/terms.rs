@@ -39,7 +39,7 @@ pub(super) fn router_asking_for(pool: &PgPool, versions: &str) -> Router {
         pool.clone(),
         auth,
         customers,
-        assistant_on(),
+        sites::configured(pool, []),
         roomy(),
         UploadLimits::default(),
         BodyLimits::default(),

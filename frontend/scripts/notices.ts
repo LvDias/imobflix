@@ -39,10 +39,11 @@ const insidePdf: Record<string, Omit<Notice, "text"> & { file: string }> = {
   qcms: { name: "pdf.js.qcms", license: "MIT", file: "node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_QCMS" },
 };
 
-// Pieces that came without their text, or that are not packages: the font, the components copied from shadcn/ui, and what
+// Pieces that came without their text, or that are not packages: the fonts, the components copied from shadcn/ui, and what
 // `next` and `qrcode.react` have inside.
 const byHand = [
   { name: "core-js", license: "MIT", file: "core-js.txt" },
+  { name: "Federo", license: "OFL-1.1", file: "../../app/(site)/fonts/OFL.txt" },
   { name: "Geist", license: "OFL-1.1", file: "geist.txt" },
   { name: "Node.js (url.format)", license: "MIT", file: "node.txt" },
   { name: "object-assign", license: "MIT", file: "object-assign.txt" },

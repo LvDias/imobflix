@@ -24,6 +24,42 @@ impl PostgresLeadFormRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    async fn store_new(
+        &self,
+        scope: Scope,
+        form: &LeadForm,
+        is_broker_site: bool,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let data = form.data();
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
+        let inserted = sqlx::query(
+            "INSERT INTO customers.lead_forms (id, workspace_id, version, public_key, consent_version, name, \
+             intent, sites, is_active, is_broker_site, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), now()) \
+             ON CONFLICT (workspace_id) WHERE is_broker_site DO NOTHING",
+        )
+        .bind(form.id())
+        .bind(form.workspace_id())
+        .bind(form.version())
+        .bind(form.key())
+        .bind(form.consent_version())
+        .bind(&data.name)
+        .bind(data.intent.as_str())
+        .bind(origins(form))
+        .bind(data.is_active)
+        .bind(is_broker_site)
+        .execute(&mut *tx)
+        .await?;
+        if inserted.rows_affected() == 0 {
+            return Err(UseCaseError::Conflict("lead_form".into()));
+        }
+        insert_consent(&mut tx, form).await?;
+        outbox::publish(&mut tx, event).await?;
+        tx.commit().await?;
+        Ok(())
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -109,7 +145,8 @@ impl LeadFormRepository for PostgresLeadFormRepository {
         workspace_id: Uuid,
         id: Uuid,
     ) -> Result<Option<LeadForm>, UseCaseError> {
-        let sql = format!("{SELECT} WHERE f.workspace_id = $1 AND f.id = $2");
+        let sql =
+            format!("{SELECT} WHERE f.workspace_id = $1 AND f.id = $2 AND NOT f.is_broker_site");
         sqlx::query_as::<_, LeadFormRow>(sqlx::AssertSqlSafe(sql))
             .bind(workspace_id)
             .bind(id)
@@ -120,9 +157,22 @@ impl LeadFormRepository for PostgresLeadFormRepository {
     }
 
     async fn find_by_key(&self, key: Uuid) -> Result<Option<LeadForm>, UseCaseError> {
-        let sql = format!("{SELECT} WHERE f.public_key = $1");
+        let sql = format!("{SELECT} WHERE f.public_key = $1 AND NOT f.is_broker_site");
         sqlx::query_as::<_, LeadFormRow>(sqlx::AssertSqlSafe(sql))
             .bind(key)
+            .fetch_optional(&self.pool)
+            .await?
+            .map(TryInto::try_into)
+            .transpose()
+    }
+
+    async fn find_of_broker_site(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Option<LeadForm>, UseCaseError> {
+        let sql = format!("{SELECT} WHERE f.workspace_id = $1 AND f.is_broker_site");
+        sqlx::query_as::<_, LeadFormRow>(sqlx::AssertSqlSafe(sql))
+            .bind(workspace_id)
             .fetch_optional(&self.pool)
             .await?
             .map(TryInto::try_into)
@@ -135,7 +185,7 @@ impl LeadFormRepository for PostgresLeadFormRepository {
         page: PageRequest,
     ) -> Result<(Vec<ListedLeadForm>, u64), UseCaseError> {
         let total: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM customers.lead_forms WHERE workspace_id = $1")
+            sqlx::query_scalar("SELECT count(*) FROM customers.lead_forms WHERE workspace_id = $1 AND NOT is_broker_site")
                 .bind(workspace_id)
                 .fetch_one(&self.pool)
                 .await?;
@@ -144,7 +194,7 @@ impl LeadFormRepository for PostgresLeadFormRepository {
              WHERE s.form_id = form.id AND s.workspace_id = form.workspace_id \
              AND s.accepted_at > now() - interval '30 days' \
              AND s.consent_version IS DISTINCT FROM form.consent_version) AS has_old_code \
-             FROM ({SELECT} WHERE f.workspace_id = $1 \
+             FROM ({SELECT} WHERE f.workspace_id = $1 AND NOT f.is_broker_site \
              ORDER BY f.created_at DESC, f.id DESC LIMIT $2 OFFSET $3) AS form \
              ORDER BY form.created_at DESC, form.id DESC"
         );
@@ -166,28 +216,16 @@ impl LeadFormRepository for PostgresLeadFormRepository {
         form: &LeadForm,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let data = form.data();
-        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
-        sqlx::query(
-            "INSERT INTO customers.lead_forms (id, workspace_id, version, public_key, consent_version, name, \
-             intent, sites, is_active, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), now())",
-        )
-        .bind(form.id())
-        .bind(form.workspace_id())
-        .bind(form.version())
-        .bind(form.key())
-        .bind(form.consent_version())
-        .bind(&data.name)
-        .bind(data.intent.as_str())
-        .bind(origins(form))
-        .bind(data.is_active)
-        .execute(&mut *tx)
-        .await?;
-        insert_consent(&mut tx, form).await?;
-        outbox::publish(&mut tx, event).await?;
-        tx.commit().await?;
-        Ok(())
+        self.store_new(scope, form, false, event).await
+    }
+
+    async fn insert_of_broker_site(
+        &self,
+        scope: Scope,
+        form: &LeadForm,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        self.store_new(scope, form, true, event).await
     }
 
     async fn update(

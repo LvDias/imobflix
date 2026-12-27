@@ -9,6 +9,7 @@ mod password_recovery;
 mod person_event;
 mod profile;
 mod profile_steps;
+mod public_broker;
 mod rule_acceptance;
 mod session;
 mod sign_up;
@@ -35,6 +36,7 @@ pub use profile::{Profile, ProfileData, Registration, StoredFile};
 pub use profile_steps::{
     BankDetails, Contact, Creci, Identification, Presentation, ServiceArea, SocialLink, StepData,
 };
+pub use public_broker::{MissingBrokerItem, PublicBroker, PublicCreci};
 pub use rule_acceptance::{RULE_TEXT_VERSION, RuleAcceptance};
 pub use session::{RefreshTokenState, Session};
 pub use sign_up::{SignUp, SignUpData, TERMS_VERSION};

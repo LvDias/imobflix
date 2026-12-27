@@ -71,7 +71,7 @@ customers.follow_ups: action action_id action_user_id assignee_id completed_at c
 customers.hold_facts: activity_id deal_id ended_at ended_by_member_id id member_id reason recorded_at workspace_id
 customers.labels: color created_at deleted_at id name name_key updated_at workspace_id
 customers.lead_form_consents: created_at form_id notice policy_name policy_url text version workspace_id
-customers.lead_forms: consent_version created_at id intent is_active name public_key sites updated_at version workspace_id
+customers.lead_forms: consent_version created_at id intent is_active is_broker_site name public_key sites updated_at version workspace_id
 customers.lead_submissions: accepted_at consent_version form_id lead_id page_url submission_id workspace_id
 customers.leads: campaign contact_id created_at deal_id deleted_at desired_installment_cents down_payment_cents external_reference id intent message property_of_interest received_at source updated_at utm_campaign utm_content utm_medium utm_source utm_term version workspace_id
 customers.owner_notice_emails: attempts day id member_id next_attempt_at sent_at workspace_id
@@ -79,6 +79,7 @@ customers.owner_notices: actor_member_id contact_id deal_id emailed_on fields id
 customers.ownership_requests: answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id
 customers.property_searches: bedrooms_from categories city city_key contact_id district_keys districts has_other_author is_filled price_from_cents price_to_cents purpose recorded_by_user_id state updated_at version workspace_id
 customers.referrals: contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id
+customers.site_lead_notices: last_sent_at waiting_since workspace_id
 customers.stages: created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id
 dashboards.dashboards: cards created_at id member_id name updated_at version workspace_id
 finance.accounts: bank book_id created_at deleted_at id last_digits name updated_at version workspace_id
@@ -143,3 +144,9 @@ properties.rental_months: condominium_fee_cents contract_condominium_fee_cents c
 properties.rental_parties: contact_id rental_id role workspace_id
 properties.rentals: action_id adjustment_index agreed_penalty_cents anonymized_parties brokerage_cents condominium_fee_cents created_at due_day ended_on ending_reason ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on id is_renewal_dismissed kind next_adjustment_on penalty_cents property_id property_tax_cents registered_by_member_id rent_cents rent_receiver starts_on term_started_on transfer_day version workspace_id
 properties.side_requests: answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id
+properties.site_listing_photos: caption photo_id property_id public_key workspace_id
+properties.site_listings: accepts_exchange accepts_financing available_from bathrooms bedrooms built_in category changed_at checked_at checked_by_member_id city code_number condominium_fee_cents description district floors furnished guarantees highlight_position is_checked is_chosen parking_spaces private_area private_bathroom property_id property_tax_cents property_tax_period published_at rent_cents rooms sale_price_cents seen_photo_ids source_text_hash state suites title total_area version workspace_id
+sites.addresses: address created_at is_current site_id workspace_id
+sites.retired_addresses: address_hash retired_at
+sites.sites: accent address_changes created_at headline id is_on look off_reason portrait_key portrait_sizes portrait_source previous_look turned_on_at updated_at user_id version whatsapp workspace_id
+sites.templates: created_at id look name updated_at version workspace_id

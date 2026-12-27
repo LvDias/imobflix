@@ -1,0 +1,139 @@
+[
+  {
+    "name": "Vitrine",
+    "look": {
+      "from": {
+        "ready": "showcase",
+        "template_id": null
+      },
+      "opening": {
+        "size": "large",
+        "picture": {
+          "source": "portrait"
+        }
+      },
+      "home": [
+        {
+          "block": "search"
+        },
+        {
+          "block": "highlights",
+          "size": "first_large",
+          "up_to": 6
+        },
+        {
+          "block": "areas"
+        },
+        {
+          "block": "contact"
+        }
+      ],
+      "contact_page": {
+        "picture": {
+          "source": "first_highlight"
+        }
+      }
+    }
+  },
+  {
+    "name": "Apresentação",
+    "look": {
+      "from": {
+        "ready": "portrait",
+        "template_id": null
+      },
+      "opening": {
+        "size": "large",
+        "picture": {
+          "source": "portrait"
+        }
+      },
+      "home": [
+        {
+          "block": "about"
+        },
+        {
+          "block": "highlights",
+          "size": "equal",
+          "up_to": 3
+        },
+        {
+          "block": "areas"
+        },
+        {
+          "block": "contact"
+        }
+      ],
+      "contact_page": {
+        "picture": {
+          "source": "portrait"
+        }
+      }
+    }
+  },
+  {
+    "name": "Busca primeiro",
+    "look": {
+      "from": {
+        "ready": "direct",
+        "template_id": null
+      },
+      "opening": {
+        "size": "small",
+        "picture": null
+      },
+      "home": [
+        {
+          "block": "search"
+        },
+        {
+          "block": "highlights",
+          "size": "equal",
+          "up_to": 6
+        },
+        {
+          "block": "contact"
+        }
+      ],
+      "contact_page": {
+        "picture": null
+      }
+    }
+  },
+  {
+    "name": "Bairros",
+    "look": {
+      "from": {
+        "ready": "districts",
+        "template_id": null
+      },
+      "opening": {
+        "size": "small",
+        "picture": {
+          "source": "portrait"
+        }
+      },
+      "home": [
+        {
+          "block": "areas"
+        },
+        {
+          "block": "search"
+        },
+        {
+          "block": "highlights",
+          "size": "list",
+          "up_to": 6
+        },
+        {
+          "block": "contact"
+        }
+      ],
+      "contact_page": {
+        "picture": {
+          "source": "first_highlight"
+        }
+      }
+    }
+  }
+]

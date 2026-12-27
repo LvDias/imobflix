@@ -79,6 +79,18 @@ impl PhotoVersion {
             .collect()
     }
 
+    /// One for each width, never larger than the photo.
+    pub fn at_widths(widths: &[u32], (width, height): (u32, u32)) -> Vec<Self> {
+        let sized = |target: &u32| {
+            let target = (*target).min(width).max(1);
+            Self {
+                width: target,
+                height: scaled(height, target, width),
+            }
+        };
+        widths.iter().map(sized).collect()
+    }
+
     fn within(max_pixels: u64, target: u32, (width, height): (u32, u32)) -> Self {
         let whole = Self {
             width: target,

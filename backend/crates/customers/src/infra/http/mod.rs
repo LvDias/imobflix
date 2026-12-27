@@ -26,6 +26,7 @@ mod stage;
 use axum::Router;
 use utoipa::OpenApi;
 
+pub use self::lead_form::public::receive_site_lead_use_case;
 use crate::context::CustomersContext;
 
 pub struct ApiDoc;

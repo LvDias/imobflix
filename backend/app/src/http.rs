@@ -4,7 +4,7 @@ use assistant::{AssistantConfig, AssistantContext};
 use auth::AuthContext;
 use axum::body::Bytes;
 use axum::extract::{MatchedPath, Request, State};
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -14,6 +14,7 @@ use finance::FinanceContext;
 use properties::PhotoSpace;
 use serde::Serialize;
 use shared_kernel::{ErrorBody, UseCaseError};
+use sites::SitesContext;
 use sqlx::PgPool;
 use tracing::Instrument;
 use utoipa::{OpenApi, ToSchema};
@@ -30,6 +31,7 @@ use crate::departure_route;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
 use crate::property_members::properties_context;
+use crate::site_limits::{self, SiteLimits};
 use crate::terms_routes;
 use crate::uploads::{self, UploadLimits};
 
@@ -45,21 +47,42 @@ use crate::uploads::{self, UploadLimits};
         (path = "/api", api = billing::ApiDoc),
         (path = "/api", api = customers::ApiDoc),
         (path = "/api", api = finance::ApiDoc),
-        (path = "/api", api = properties::ApiDoc)
+        (path = "/api", api = properties::ApiDoc),
+        (path = "/api", api = sites::ApiDoc)
     )
 )]
 pub struct ApiDoc;
+
+/// What only exists when the operation configured it.
+#[derive(Default)]
+pub struct Configured {
+    pub chat: Option<Chat>,
+    pub sites: Option<SitesContext>,
+}
+
+impl From<Option<Chat>> for Configured {
+    fn from(chat: Option<Chat>) -> Self {
+        Self { chat, sites: None }
+    }
+}
 
 pub fn router(
     pool: PgPool,
     auth: AuthContext,
     customers: CustomersContext,
-    chat: Option<Chat>,
+    configured: impl Into<Configured>,
     photo_space: PhotoSpace,
     upload_limits: UploadLimits,
     body_limits: BodyLimits,
 ) -> Router {
-    let api = closed_api(pool, &auth, customers, chat, photo_space, upload_limits);
+    let api = closed_api(
+        pool,
+        &auth,
+        customers,
+        configured,
+        photo_space,
+        upload_limits,
+    );
     let router = Router::new()
         .nest("/api", auth::protect(terms_routes::close(api), &auth))
         .fallback(async || UseCaseError::NotFound("route"))
@@ -69,7 +92,7 @@ pub fn router(
             auth,
             auth::resolve_client_ip,
         ))
-        .layer(middleware::map_response(no_store))
+        .layer(middleware::from_fn(no_store))
         .layer(middleware::from_fn(name_the_route))
 }
 
@@ -77,14 +100,15 @@ pub fn closed_api(
     pool: PgPool,
     auth: &AuthContext,
     customers: CustomersContext,
-    chat: Option<Chat>,
+    configured: impl Into<Configured>,
     photo_space: PhotoSpace,
     upload_limits: UploadLimits,
 ) -> Router {
     let close = |api| channel_routes::close(api, channel_routes::OPEN);
+    let Configured { chat, sites } = configured.into();
     let config = chat.as_ref().map(|chat| chat.config.clone());
     let disk = photo_space.disk.clone();
-    let api = routes(pool.clone(), auth, customers, config, photo_space);
+    let api = routes(pool.clone(), auth, customers, config, sites, photo_space);
     let api = close(uploads::limit(
         api,
         upload_limits,
@@ -123,11 +147,12 @@ pub fn routes_without_the_lock(
     pool: PgPool,
     auth: &AuthContext,
     customers: CustomersContext,
-    chat: Option<Chat>,
+    configured: impl Into<Configured>,
     photo_space: PhotoSpace,
 ) -> Router {
+    let Configured { chat, sites } = configured.into();
     let config = chat.as_ref().map(|chat| chat.config.clone());
-    let api = routes(pool.clone(), auth, customers, config, photo_space);
+    let api = routes(pool.clone(), auth, customers, config, sites, photo_space);
     api.clone().merge(asking(pool, auth, chat, api))
 }
 
@@ -159,6 +184,7 @@ fn routes(
     auth: &AuthContext,
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
+    sites: Option<SitesContext>,
     photo_space: PhotoSpace,
 ) -> Router {
     let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
@@ -178,13 +204,23 @@ fn routes(
         true => properties::rental_months_router(&properties_context),
         false => Router::new(),
     };
+    // Off, no route of it exists, and its answers are the ones of any unknown address. A site is made of the properties.
+    let sites = sites.filter(|sites| sites.switches.is_enabled && auth.properties_enabled());
+    let site_accounts = sites.iter().flat_map(|sites| &sites.switches.accounts);
+    let auth_with_sites = auth
+        .clone()
+        .with_site_accounts(site_accounts.copied().collect());
+    let sites = match sites {
+        Some(sites) => site_limits::limit(sites::router(&sites), SiteLimits::default()),
+        None => Router::new(),
+    };
     Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
         .with_state(pool.clone())
         .merge(assistant::router(assistant))
         .merge(audit::router(pool.clone()))
-        .merge(auth::router(auth.clone().with_own_dashboards(Arc::new(
+        .merge(auth::router(auth_with_sites.with_own_dashboards(Arc::new(
             AuthDashboardMembers(pool.clone()),
         ))))
         .merge(dashboards::router(dashboard_members::context(&pool)))
@@ -199,6 +235,7 @@ fn routes(
         .merge(properties)
         .merge(developments)
         .merge(rental_months)
+        .merge(sites)
 }
 
 /// Each line that a request writes in the log says its route. Only the model of it: the address may have an
@@ -211,10 +248,17 @@ pub async fn name_the_route(request: Request, next: Next) -> Response {
     next.run(request).instrument(span).await
 }
 
-async fn no_store(mut response: Response) -> Response {
+/// Every answer but a photo of a public site that was found.
+async fn no_store(request: Request, next: Next) -> Response {
+    let is_site_photo = site_limits::is_photo(&request);
+    let mut response = next.run(request).await;
+    let kept = match is_site_photo && response.status() == StatusCode::OK {
+        true => "public, max-age=3600",
+        false => "no-store",
+    };
     response
         .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static(kept));
     response
 }
 

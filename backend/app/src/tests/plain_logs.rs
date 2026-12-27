@@ -1,6 +1,7 @@
 use std::io;
 use std::sync::LazyLock;
 
+use ::sites::SiteSwitches;
 use shared_kernel::{AUDIT_RECORDED, PROPERTY_CAPTOR_TOLD};
 use tracing::Dispatch;
 use tracing::instrument::WithSubscriber;
@@ -28,7 +29,7 @@ impl io::Write for LogBuffer {
 }
 
 /// What production writes, and one line more at the end of each request.
-async fn logs_of<T>(work: impl Future<Output = T>) -> (T, String) {
+pub(super) async fn logs_of<T>(work: impl Future<Output = T>) -> (T, String) {
     LazyLock::force(&SECOND_DISPATCH);
     let buffer = LogBuffer::default();
     let writer = buffer.clone();
@@ -168,6 +169,11 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
 #[tokio::test]
 async fn the_start_says_what_counts_and_nothing_secret() {
     let line = async |auth: AuthConfig, departures, has_referrals, has_chat| {
+        let sites = SiteSwitches {
+            is_enabled: has_chat,
+            accounts: [Uuid::now_v7()].into(),
+            is_indexed: true,
+        };
         let (_, logs) = logs_of(async {
             settings::log(
                 &auth,
@@ -176,6 +182,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 None,
                 &roomy(),
                 has_chat,
+                &sites,
                 &settings::Server::default(),
             )
         })
@@ -260,6 +267,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"property_match="off""#,
                 "owner_notices_kept_days=all",
                 r#"chat="off""#,
+                r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off""#,
             ],
         ),
         (
@@ -276,6 +284,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"property_match="on""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",
+                r#"broker_sites="on" broker_sites_accounts=1 broker_sites_indexed="on""#,
                 "owner_notices_kept_days=all",
             ],
         ),
@@ -338,6 +347,7 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_came(pool: 
                 None,
                 &roomy(),
                 false,
+                &SiteSwitches::default(),
                 &server,
             )
         })

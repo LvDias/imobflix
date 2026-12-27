@@ -5,6 +5,7 @@ mod member_directory;
 mod owner_notice_mailer;
 mod password_check;
 mod property_directory;
+mod site_lead_mailer;
 mod waiting_mailer;
 
 pub use limits::{Limit, Limits, SiteFormLimits};
@@ -15,6 +16,7 @@ pub use property_directory::{
     FloorPlanLink, ListedPrice, PropertyDirectory, PropertyName, PropertyOffer,
     RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
 };
+pub use site_lead_mailer::{SiteLeadEmail, SiteLeadMailer};
 pub use waiting_mailer::{
     LossEmail, LostBy, RequestEmail, StuckBy, StuckProperty, WaitingEmail, WaitingMailer,
 };

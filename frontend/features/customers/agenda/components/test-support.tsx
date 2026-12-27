@@ -46,6 +46,13 @@ export const stoppedDeal = (id: string, days: number): Schemas["DealCardDto"] =>
   version: 1,
 });
 
+export const newLead = (id: string, waited: number): Schemas["DealCardDto"] => ({
+  ...stoppedDeal(id, 0),
+  stopped_days: null,
+  waiting_name: `Cliente ${id}`,
+  waiting_since: new Date(Date.now() - waited).toISOString(),
+});
+
 function isWhen(row: Schemas["FollowUpDto"], when: string | null) {
   if (!when) return true;
   if (when === "next") return row.due_on > businessDate();

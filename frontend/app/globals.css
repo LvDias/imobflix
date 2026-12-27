@@ -1,11 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *):not(.site, .site *));
 /* A phone whose browser has text about twice as large. In rem the screen gets narrow: 320 px are 20rem with the usual text, 10rem at 200%. */
 @custom-variant large-text (@media (width < 20rem));
 
-:root {
+/* The site of a broker is always light, inside a dark page too (`features/broker-site/site.css`). */
+:root,
+.site {
   --radius: 0.75rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.17 0 0);
@@ -191,6 +193,13 @@
   }
   .line-clamp-2 {
     -webkit-line-clamp: none;
+  }
+}
+
+/* Hides during the delay of the animation, which reduced motion keeps: below, it only shortens the duration. */
+@keyframes hidden-at-first {
+  from {
+    visibility: hidden;
   }
 }
 

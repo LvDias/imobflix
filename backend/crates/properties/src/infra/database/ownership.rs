@@ -56,6 +56,7 @@ use super::postgres_property_repository::insert_event;
 use super::postgres_registry_number_repository::context;
 use super::postgres_side_request_repository::cancel_open;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders};
+use super::site_listing_copy;
 use crate::application::repositories::traits::StoredProperty;
 use crate::enterprise::entities::{Photo, property_code};
 use crate::enterprise::value_objects::{HistoryKind, Status};
@@ -495,6 +496,7 @@ async fn empty(
         erased.push(record.id);
     }
     cancel_open(conn, workspace_id, &erased, None).await?;
+    site_listing_copy::erase(conn, workspace_id, &erased).await?;
     Ok(erased)
 }
 

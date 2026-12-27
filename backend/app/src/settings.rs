@@ -1,6 +1,7 @@
 use auth::AuthConfig;
 use customers::DepartureSwitches;
 use properties::PhotoSpace;
+use sites::SiteSwitches;
 use sqlx::PgPool;
 use time::Duration;
 
@@ -65,6 +66,10 @@ fn open_files(limits: &str) -> Option<String> {
 
 /// What counts after the defaults and what each switch depends on: a misspelled name never reaches the API, and only
 /// shows here. Field by field: never a key, a password, an address or an e-mail.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each switch comes from the part that reads it"
+)]
 pub fn log(
     auth: &AuthConfig,
     departures: DepartureSwitches,
@@ -72,6 +77,7 @@ pub fn log(
     owner_notice_retention: Option<Duration>,
     photos: &PhotoSpace,
     has_chat: bool,
+    sites: &SiteSwitches,
     server: &Server,
 ) {
     let database = server.database.as_ref();
@@ -107,6 +113,9 @@ pub fn log(
         visits = on(auth.visits_enabled),
         property_match = of_properties(auth.property_match_enabled),
         chat = on(has_chat),
+        broker_sites = on(sites.is_enabled),
+        broker_sites_accounts = sites.accounts.len(),
+        broker_sites_indexed = on(sites.is_enabled && sites.is_indexed),
         person_events_kept_days = %kept_days(auth.person_event_retention),
         owner_notices_kept_days = %kept_days(owner_notice_retention),
         photos_gb_per_account = gigabytes(photos.account_bytes),

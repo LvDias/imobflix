@@ -52,9 +52,20 @@ const deals = Array.from({ length: 7 }, (_, index) => ({
   version: 1,
 }));
 
+// At noon of the day of serve: the first waits for more than two days, and the last wrote now.
+const newLeads = [51 * 60, 26 * 60, 200, 45, 1, 0].map((minutes, index) => ({
+  ...deals[0],
+  id: `novo-${index}`,
+  customer: { contact_id: `novo-${index}`, name: `Visitante Inventado de Nome Bastante Comprido ${index}` },
+  property_title: index === 1 ? null : `Apartamento Exemplo ${index}`,
+  stopped_days: null,
+  waiting_name: `Visitante Inventado de Nome Bastante Comprido ${index}`,
+  waiting_since: new Date(Date.UTC(2026, 11, 22, 15) - minutes * 60_000).toISOString(),
+}));
+
 type Failure = "no answer" | "refused";
 
-async function serve(page: Page, { contacts = 1, late = 0, reach = true, failures = [] as Failure[], more = [] as Schemas["FollowUpDto"][] } = {}) {
+async function serve(page: Page, { contacts = 1, late = 0, reach = true, failures = [] as Failure[], more = [] as Schemas["FollowUpDto"][], leads = [] as typeof newLeads } = {}) {
   await page.clock.setFixedTime(new Date(`${day()}T15:00:00Z`));
   const created: Record<string, unknown>[] = [];
   let followUps = [
@@ -88,6 +99,9 @@ async function serve(page: Page, { contacts = 1, late = 0, reach = true, failure
       return route.fulfill({ json: list(url, members) });
     }
     if (path === "stages") return route.fulfill({ json: { data: [stage] } });
+    if (path === "deals" && url.searchParams.has("new_leads")) {
+      return route.fulfill({ json: { ...list(url, leads), counts: dealCounts(leads) } });
+    }
     if (path === "deals") return route.fulfill({ json: { ...list(url, deals), counts: dealCounts(deals) } });
     if (path === "contacts") return route.fulfill({ json: list(url, Array(url.searchParams.has("arrival") ? 0 : contacts).fill({})) });
     if (path === "contacts/birthdays") return route.fulfill({ json: list(url, birthdays) });
@@ -126,9 +140,15 @@ async function serve(page: Page, { contacts = 1, late = 0, reach = true, failure
   return { created };
 }
 
-async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+async function open(
+  page: Page,
+  path: string,
+  width: number,
+  colorScheme: "light" | "dark" = "light",
+  reducedMotion: "reduce" | "no-preference" = "reduce",
+) {
   await page.setViewportSize({ width, height: 800 });
-  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.emulateMedia({ colorScheme, reducedMotion });
   await page.goto(path);
 }
 
@@ -376,6 +396,76 @@ for (const width of [360, 1280]) {
     });
   }
 }
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`who wrote through the site is above the day, at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page, { leads: newLeads });
+      await open(page, "/", width, colorScheme);
+      const block = region(page, "Contatos novos pelo site (6)");
+      await expect(block.getByRole("listitem")).toHaveCount(5);
+      await expect(block.getByRole("listitem").first()).toContainText("Espera há 2 dias");
+      const today = region(page, "Para hoje (2)");
+      await expect(today).toBeVisible();
+      expect((await block.boundingBox())!.y).toBeLessThan((await today.boundingBox())!.y);
+      await expectAccessible(page, width);
+      await block.getByRole("button", { name: "Mostrar mais" }).press("Enter");
+      await expect(block.getByRole("listitem").nth(5)).toBeFocused();
+      await expect(block.getByRole("listitem").nth(5)).toContainText("Espera há menos de 1 minuto");
+      await page.keyboard.press("Tab");
+      await expect(block.getByRole("link", { name: "Apartamento Exemplo 5" })).toBeFocused();
+    });
+  }
+}
+
+for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  test(`the day waits for a quick answer about who wrote through the site, with motion ${reducedMotion}`, async ({ page }) => {
+    await serve(page, { leads: newLeads });
+    await page.route(/\/api\/deals\?.*new_leads/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return route.fallback();
+    });
+    // In every frame: whether the day was ever seen without the block that would push it.
+    await page.addInitScript(() => {
+      const look = () => {
+        const titles = [...document.querySelectorAll("section h2")];
+        const today = titles.find((title) => title.textContent?.startsWith("Para hoje"));
+        const isAlone = !titles.some((title) => title.textContent?.startsWith("Contatos novos"));
+        if (today && isAlone && getComputedStyle(today).visibility === "visible") document.documentElement.dataset.seenAlone = "";
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await open(page, "/", 360, "light", reducedMotion);
+    await expect(region(page, "Contatos novos pelo site (6)")).toBeVisible();
+    await expect(region(page, "Para hoje (2)")).toBeVisible();
+    await expect(page.locator("html")).not.toHaveAttribute("data-seen-alone");
+  });
+
+  test(`the day shows without an answer about who wrote through the site, with motion ${reducedMotion}`, async ({ page }) => {
+    await serve(page, { leads: newLeads });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(/\/api\/deals\?.*new_leads/, async (route) => {
+      await held;
+      return route.fallback();
+    });
+    await open(page, "/", 360, "light", reducedMotion);
+    await expect(region(page, "Para hoje (2)")).toBeVisible();
+    const leads = region(page, "Contatos novos pelo site (6)");
+    await expect(leads).toHaveCount(0);
+    answer();
+    await expect(leads).toBeVisible();
+  });
+}
+
+test("who wrote through the site fits at 320px with the text at 200%", async ({ page }) => {
+  await largeText(page);
+  await serve(page, { leads: newLeads });
+  await open(page, "/", 320);
+  await expect(region(page, "Contatos novos pelo site (6)")).toBeVisible();
+  await expectNothingLost(page);
+});
 
 for (const width of [320, 1280]) {
   test(`a quiet day has the next follow-up, and leaves no empty column at ${width}px`, async ({ page }) => {

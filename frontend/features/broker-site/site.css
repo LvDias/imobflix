@@ -1,0 +1,66 @@
+/* Always light, also for who uses the phone in dark mode: the tokens come from `:root, .site` of globals.css. */
+.site {
+  --site-accent: var(--primary);
+  --site-display-font: var(--font-federo), var(--font-geist), sans-serif;
+  --radius: 2px;
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+  color-scheme: light;
+  overflow-wrap: break-word;
+}
+
+/* It has one weight, and the browser must not make another. */
+.site :is(h1, h2, .site-display) {
+  font-family: var(--site-display-font);
+  font-weight: 400;
+  font-synthesis: none;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.site h1 {
+  font-size: min(13vw, clamp(2.125rem, 1.6rem + 2.4vw, 3.25rem));
+}
+.site h2 {
+  font-size: min(12vw, clamp(1.625rem, 1.3rem + 1.4vw, 2.25rem));
+}
+
+/*
+ * An amount in one line, which gets smaller only when it does not fit, and never below its size with the usual text.
+ * --usual follows the text of the phone, --least does not, and --wide is the width of the amount in em (`amount.tsx`).
+ */
+.site-amount {
+  container-type: inline-size;
+  width: 100%;
+}
+.site-amount > span {
+  font-family: var(--site-display-font);
+  font-weight: 400;
+  font-synthesis: none;
+  font-size: max(var(--least), min(var(--usual), 100cqi / var(--wide)));
+  line-height: 1.12;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.site-steps {
+  --step: clamp(1.25rem, 3.4vw, 3rem);
+  clip-path: polygon(
+    calc(3 * var(--step)) 0, 100% 0, 100% 100%, 0 100%, 0 calc(3 * var(--step)), var(--step) calc(3 * var(--step)),
+    var(--step) calc(2 * var(--step)), calc(2 * var(--step)) calc(2 * var(--step)), calc(2 * var(--step)) var(--step),
+    calc(3 * var(--step)) var(--step)
+  );
+}
+
+/* On a wide screen the filters are always on sight. A browser that cannot do it keeps the button that opens them. */
+@supports selector(::details-content) {
+  @media (width >= 64rem) {
+    .site-filters > summary {
+      display: none;
+    }
+    .site-filters::details-content {
+      content-visibility: visible;
+      block-size: auto;
+    }
+  }
+}

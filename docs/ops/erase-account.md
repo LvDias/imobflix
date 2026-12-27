@@ -88,6 +88,22 @@ Before the data is erased, confirm who is asking again, with the e-mail and a ca
    ```
 
 2. With more than 2,000 customers, first create the four indexes of "A large account", below. See the preview of step 3, with `-v step=erase` in place of `-v step=close` and `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`. It shows how many rows leave each table, and how many `profile files of other people in the folder, which stay`: the photo or the CRECI card that somebody else sent while they had this account open is theirs, and still in use. The later of the two days, the one of the list and the one of the database, is the one that counts, so with `now` it always refuses. If the preview refuses, remove the four indexes now.
+
+   **`the account has a site: run erase-site first`** is the only refusal that this command settles, and it erases the site for good: run it only when every other point is settled and item 3 comes right after it. In `bash`, with the containers of `imobflix-api`, which may be stopped, and of `imobflix-migrate`, which has ended (`docker ps -a`).
+
+   **First see that the version on the air knows the command.** This must answer `YES`. Without it, do not run the next one, which would start one more API: ask for help.
+
+   ```
+   docker cp <api container>:/usr/local/bin/app - | grep -qa erase-site && echo YES
+   ```
+
+   Then run it. It shows no password:
+
+   ```
+   docker run --rm --network <project>_default --env-file <(docker inspect <api container> <migrate container> --format '{{range .Config.Env}}{{println .}}{{end}}') $(docker inspect <api container> --format '{{.Image}}') erase-site <account>
+   ```
+
+   It ends with `the site is erased`. **If it does not end by itself in a few minutes, press Ctrl-C** and see that `docker ps` shows no container beside the ones of before; stop the one that it shows. Then do not go on: ask for help. With `nothing changed`, nothing was. With `run it again`, do so. Then see this preview again. **From here on nobody can use the addresses of the site, even if the person changes their mind:** what stays of each one is a code that does not show it.
 3. Run step 4 with the same two values. **It worked if it ends with `APPLIED`** and with a day in `erased_at`. Without `APPLIED`, do not conclude anything: look, as in "If it was interrupted", above. Do not interrupt it: the database goes on by itself, and may still apply it. Item 2 and this one take the same time each, and during this one "Who waits", above, holds: choose an hour with little use. If the four indexes were created, remove them now, **also when this failed or was interrupted.**
 4. Write `erase` in the list as the last step. The line stays there for as long as a copy from before this day exists.
 5. Two days later, run the command of item 1 and the preview of item 2 again. The cleanup of the files goes by the day each one was sent, and runs by itself. **Only when the count is exactly the number of `profile files of other people` tell the person that it is finished:** almost always both are `0`. `No such file or directory` with `0` is right only if item 1 found the folder. With any other number, ask for help. **Delete nothing by hand:** what is left may be the photo of somebody else.
@@ -146,7 +162,7 @@ Before the site opens, for each person of the list, repeat the last step written
 
 - `close`: step 4, with `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`, so that the wait does not start again;
 - `reopen`: step 4 with `step=reopen`;
-- `erase`: first as in `close`, and then again with `step=erase` and the same `asked_at`. **After any restore, also the complete one:** the database says that it was erased, and the copy brought the data back. If the copy also brought back something that holds the data, in the table of "What may hold the data", the account is closed already: the site may open, and `erase` runs again as soon as that is settled. Then the files, as in item 5 of "Erase". With the site closed nobody waits for it, so the four indexes of "A large account" are optional here: without them it only takes longer. If they were created, remove them before the site opens.
+- `erase`: first as in `close`, and then again with `step=erase` and the same `asked_at`. **After any restore, also the complete one:** the database says that it was erased, and the copy brought the data back. If the copy also brought back something that holds the data, in the table of "What may hold the data", the account is closed already: the site may open, and `erase` runs again as soon as that is settled. Then the files, as in item 5 of "Erase". The site of the broker came back with the copy too: run `erase-site` again before the `erase`, as in item 2 of "Erase". With the site closed nobody waits for it, so the four indexes of "A large account" are optional here: without them it only takes longer. If they were created, remove them before the site opens.
 
 After the plain restore of `backup.md`, step 4 already took everybody out of the account. A `reopen` made after that restore gives it back only to its owner, and the others are invited again.
 

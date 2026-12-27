@@ -83,6 +83,8 @@
 		@static path /_next/static/*
 		header @static ?Content-Security-Policy "default-src 'none'; script-src 'self'; frame-ancestors 'none'"
 		reverse_proxy imobflix-web:3000 {
+			# The site repeats it to the API, which counts the visits of each address. The default would end in EasyPanel's.
+			header_up X-Forwarded-For {client_ip}
 			transport http {
 				# The site only stops when every connection is closed, and it never closes one that Caddy opened
 				# and did not use: Docker would wait and then kill it.

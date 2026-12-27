@@ -29,6 +29,7 @@ mod property_copy_repository;
 mod property_search_repository;
 mod referral_repository;
 mod request_to_answer_repository;
+mod site_lead_notice_repository;
 mod site_lead_repository;
 mod stage_repository;
 mod waiting_term_repository;
@@ -127,6 +128,7 @@ pub use referral_repository::{
 pub use request_to_answer_repository::{
     AskedOf, AskedOfWhoLeft, RequestToAnswer, RequestToAnswerRepository,
 };
+pub use site_lead_notice_repository::SiteLeadNoticeRepository;
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,
 };

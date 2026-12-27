@@ -139,7 +139,7 @@ fn find(album: AlbumView, id: Uuid) -> Result<PhotoView, UseCaseError> {
         .ok_or(UseCaseError::NotFound("photo"))
 }
 
-async fn addresses(
+pub(super) async fn addresses(
     storage: &dyn Storage,
     photo: &Photo,
 ) -> Result<Vec<(PhotoVersion, String)>, UseCaseError> {

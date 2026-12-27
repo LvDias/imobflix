@@ -1,7 +1,7 @@
-REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties FROM imobflix_app;
-REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties FROM imobflix_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites FROM imobflix_app;
+REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites FROM imobflix_app;
 
-GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties TO imobflix_app;
+GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, dashboards, properties, sites TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE (processed_at, attempts, next_attempt_at, last_error, failed_at)
     ON kernel.outbox TO imobflix_app;
@@ -50,7 +50,8 @@ GRANT SELECT, INSERT, UPDATE ON
     customers.deal_checklist_items,
     customers.contact_documents,
     customers.lead_forms,
-    customers.lead_submissions
+    customers.lead_submissions,
+    customers.site_lead_notices
     TO imobflix_app;
 GRANT SELECT, INSERT ON customers.lead_form_consents TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (ended_at, ended_by_member_id) ON customers.hold_facts TO imobflix_app;
@@ -191,3 +192,10 @@ GRANT SELECT, INSERT ON properties.rental_earlier_amounts TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON properties.rental_months TO imobflix_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (removed_at, removed_by_member_id, contact_id) ON properties.rental_month_records TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON properties.rental_month_events TO imobflix_app;
+-- Also with the site off: each change of a property refreshes its copy.
+GRANT SELECT, INSERT, UPDATE, DELETE ON properties.site_listings, properties.site_listing_photos TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE ON sites.sites TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (is_current) ON sites.addresses TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON sites.templates TO imobflix_app;
+-- Written only by who erases an account.
+GRANT SELECT ON sites.retired_addresses TO imobflix_app;

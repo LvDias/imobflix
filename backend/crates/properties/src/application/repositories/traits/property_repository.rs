@@ -15,6 +15,8 @@ use crate::enterprise::value_objects::{
 pub struct StoredProperty {
     pub property: Property,
     pub has_price_history: bool,
+    /// Whether the texts that the site of the broker shows were checked. `None`: it is not one of the site.
+    pub is_checked_for_site: Option<bool>,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }

@@ -11,7 +11,7 @@ const DEPLOY: &str = include_str!("../../../../docs/ops/deploy.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
      FROM information_schema.columns \
-     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'dashboards', 'properties') \
+     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'dashboards', 'properties', 'sites') \
      AND table_name NOT LIKE '\\_%' \
      GROUP BY table_schema, table_name ORDER BY (table_schema || '.' || table_name) COLLATE \"C\"";
 
@@ -422,6 +422,114 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(left, 1);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn going_back_puts_nothing_again_on_a_site_and_frees_no_address(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+        run(database, include_str!("restore/sites_backup.sql")).await;
+    }
+    run(&pool, include_str!("restore/modules_after.sql")).await;
+    run(&pool, include_str!("restore/sites_after.sql")).await;
+    let lines = async |sql: &'static str| -> Vec<String> {
+        sqlx::query_scalar(sql).fetch_all(&restored).await.unwrap()
+    };
+    let sites = "SELECT concat_ws(' ', s.is_on, s.off_reason, s.headline, a.address, a.is_current) FROM sites.sites s \
+                 JOIN sites.addresses a ON a.site_id = s.id ORDER BY a.created_at";
+
+    // Without the current database, nobody knows which one was turned off.
+    run(&restored, close_what_nobody_can_check()).await;
+    assert_eq!(lines(sites).await, ["f restore endereco-um t"]);
+    let looks = "SELECT look::text FROM sites.sites WHERE look IS NOT NULL UNION ALL SELECT name FROM sites.templates";
+    assert_eq!(lines(looks).await, ["Antigo"]);
+    run(
+        &restored,
+        "UPDATE sites.sites SET is_on = true, turned_on_at = now(), off_reason = NULL, version = 1",
+    )
+    .await;
+
+    // Every run of the guide is a new `psql`, and here the connection may be the same.
+    let keep = format!(
+        "{}; DISCARD TEMP",
+        KEEP.replace("imobflix_before", &current)
+    );
+    let lists = run(&restored, &keep).await;
+
+    let lost = lists.iter().filter(|row| {
+        row.try_get::<String, _>("lost")
+            .is_ok_and(|lost| lost == "site that was lost, whose addresses are to be reserved")
+    });
+    assert_eq!(lost.count(), 1);
+    assert_eq!(
+        lines(sites).await,
+        ["f broker new endereco-um f", "f broker new endereco-dois t"]
+    );
+    assert_eq!(lines(looks).await, [r#"{"format": 1}"#, "Novo"]);
+    let retired = "SELECT encode(address_hash, 'hex') FROM sites.retired_addresses ORDER BY 1";
+    assert_eq!(lines(retired).await, ["01", "02"]);
+
+    // As the guide: every address of before, and only the ones of the lost account are reserved.
+    let before: Vec<String> = sqlx::query_scalar("SELECT address FROM sites.addresses")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(before.len(), 3);
+    let reserve = async |addresses: String| {
+        crate::erase_site::reserve(&addresses, &restored, &super::sites::encryption()).await
+    };
+    for wrong in ["", "endereco-nove\nSem_Dono"] {
+        let refused = reserve(wrong.into()).await.unwrap_err();
+        assert!(refused.starts_with("nothing changed"), "{refused}");
+    }
+    assert_eq!(lines(retired).await, ["01", "02"]);
+    for expected in ["RESERVED: 1 ", "RESERVED: 0 "] {
+        let said = reserve(before.join("\n")).await.unwrap();
+        assert!(said.starts_with(expected), "{said}");
+    }
+    assert_eq!(lines(retired).await.len(), 3);
+    assert_eq!(lines(sites).await.len(), 2);
+    // 3 shows the price of the backup, as the property, and its broker checks it again. So does 2, whose state changed.
+    let listings = "SELECT concat_ws(' ', code_number, title, is_chosen, is_checked, sale_price_cents, district, \
+                    highlight_position, (SELECT count(*) FROM properties.site_listing_photos f \
+                    WHERE f.property_id = l.property_id)) FROM properties.site_listings l ORDER BY code_number";
+    assert_eq!(
+        lines(listings).await,
+        ["2 new f f 100 Bairro 1", "3 new t f 100 Bairro 1 0"]
+    );
+
+    // What is on now goes on: nothing of it was lost, and the broker has nothing to check.
+    run(
+        &pool,
+        "UPDATE sites.sites SET is_on = true, turned_on_at = now(), off_reason = NULL",
+    )
+    .await;
+    run(&restored, &keep).await;
+    assert_eq!(
+        lines(sites).await,
+        ["t new endereco-um f", "t new endereco-dois t"]
+    );
+
+    // The address on a card would be of anybody.
+    run(&restored, "DROP SCHEMA sites CASCADE").await;
+    for clean in ["SELECT 1", "DELETE FROM sites.addresses"] {
+        run(&pool, clean).await;
+        let refused = super::account_closure::run(&restored, keep.clone()).await;
+        let refused = refused.unwrap_err();
+        assert!(refused.contains("has the address of a site"), "{refused}");
+    }
+    run(&pool, "DELETE FROM sites.retired_addresses").await;
+    run(&restored, &keep).await;
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

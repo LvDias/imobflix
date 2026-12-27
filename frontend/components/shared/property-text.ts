@@ -13,6 +13,26 @@ export const propertyStatuses: Record<Schemas["PropertyStatusDto"], Status> = {
   off_market: { label: "Fora do mercado", icon: CircleOff, tone: "muted" },
 };
 
+export const categoryLabels: Record<Schemas["PropertyCategoryDto"], string> = {
+  apartment: "Apartamento",
+  studio: "Studio",
+  flat: "Flat",
+  loft: "Loft",
+  penthouse: "Cobertura",
+  house: "Casa",
+  townhouse: "Sobrado",
+  condominium_house: "Casa em condomínio",
+  office: "Sala",
+  store: "Loja",
+  floor_slab: "Laje",
+  commercial_point: "Ponto comercial",
+  lot: "Lote",
+  land: "Terreno",
+  smallholding: "Chácara",
+  country_place: "Sítio",
+  farm: "Fazenda",
+};
+
 export const guaranteeLabels: Record<Schemas["PropertyGuaranteeDto"], string> = {
   deposit: "Caução",
   guarantor: "Fiador",
