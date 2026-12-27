@@ -169,7 +169,7 @@ function DraftForm({ draft: current, onSaved, onReload }: { draft: ListingDraft;
         {photos.length === 0 && <p className="text-sm">Este imóvel ainda não tem foto.</p>}
         {photos.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            Tire fotos com pessoas, placas, documentos ou o número do imóvel. {photoLate}
+            Tire fotos com pessoas, placas, documentos ou o número do imóvel. Abra a foto para ver no tamanho do site. {photoLate}
           </p>
         )}
         {new_photos > 0 && (
@@ -187,9 +187,24 @@ function DraftForm({ draft: current, onSaved, onReload }: { draft: ListingDraft;
           {photos.map(({ images, photo_id }, index) => (
             <li key={photo_id} className="min-w-0 space-y-2 rounded-lg border p-3 text-sm">
               {images[0] ? (
-                // The browser asks the storage directly: the image cache of Next would keep a copy.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={images[0].url} alt={`Foto ${index + 1} de ${photos.length}`} loading="lazy" className="aspect-4/3 w-full rounded-md bg-muted object-contain" />
+                <a
+                  href={images.at(-1)?.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  {/* The browser asks the storage directly: the image cache of Next would keep a copy. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={images[0].url}
+                    srcSet={images.map(({ url, width }) => `${url} ${width}w`).join(", ")}
+                    sizes="(min-width: 640px) 24rem, 100vw"
+                    alt={`Foto ${index + 1} de ${photos.length}`}
+                    loading="lazy"
+                    className="aspect-4/3 w-full rounded-md bg-muted object-contain"
+                  />
+                  <span className="sr-only"> (abre em outra aba)</span>
+                </a>
               ) : (
                 <p>A foto {index + 1} ainda está sendo preparada, ou não deu para preparar.</p>
               )}

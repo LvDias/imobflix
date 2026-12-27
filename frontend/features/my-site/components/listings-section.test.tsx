@@ -265,6 +265,15 @@ it("shows, before the check, everything of the property that the site shows", as
   expect(await valueOf("Banheiro privativo")).toBe("Sim");
 });
 
+it("opens each photo in the size that the public sees", async () => {
+  const sizes = [320, 1920].map((width) => ({ url: `https://arquivos.exemplo/foto-${width}`, width, height: width }));
+  given = draft({ photos: draft().photos.map((photo) => ({ ...photo, images: sizes })) });
+  open({ chosen: [listing()], checking: listing().property_id });
+  const photo = await screen.findByRole("link", { name: /^Foto 1 de 2/ });
+  expect(photo).toHaveAttribute("href", "https://arquivos.exemplo/foto-1920");
+  expect(photo).toHaveAttribute("target", "_blank");
+});
+
 describe("a property on the site", () => {
   it("is taken off, with the way back while its text is the checked one", async () => {
     open({ chosen: [listing(), house] });
