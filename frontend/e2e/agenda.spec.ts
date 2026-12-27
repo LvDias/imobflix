@@ -666,7 +666,7 @@ test("a follow-up with an hour is told with one sound on another page, leads to 
   await page.route(/\/api\/members\?/, (route) =>
     route.fulfill({ json: { data: [], meta: { page: 1, per_page: 100, total: 0 } } }),
   );
-  await open(page, "/agenda?ver=follow-ups", 360);
+  await open(page, "/configuracoes/avisos", 360);
   await page.getByRole("button", { name: "Ativar avisos com som" }).click();
   await expect(page.getByText("O som tocou agora.")).toBeVisible();
   await expectAccessible(page, 360);

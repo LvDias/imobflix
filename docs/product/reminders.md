@@ -20,7 +20,7 @@ No variable: it is off on every device until the person turns it on there.
 10. The browser may refuse the sound: the screen says so when the person turns it on or tests it, and the notice shows all the same.
 11. The notice is announced by screen readers, never takes the focus, stays until it is closed or is too late, and leads to the agenda.
 
-**Limits.** The tab has to stay open: a phone that locks, or a browser that puts the tab to sleep, holds the notice until the person comes back. A hidden tab may be up to a minute late. After a reload, most browsers only let the page sound once the person touches it. A follow-up registered for less than 10 minutes ahead is told right away. The list has up to 100 follow-ups with an hour in a day.
+**Limits.** The tab has to stay open: a phone that locks, or a browser that puts the tab to sleep, holds the notice until the person comes back. A hidden tab may be up to a minute late. After a reload, most browsers only let the page sound once the person touches it. A follow-up registered for less than 10 minutes ahead is told right away. The list has up to 100 follow-ups with an hour in a day. Only today is read: one at 00:05 has no notice at 23:55, and is told up to 5 minutes after midnight.
 
 ## Part 2: with Imobflix closed
 

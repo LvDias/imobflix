@@ -127,7 +127,8 @@ function Agenda({
             </div>
           }
         />
-        <SoundReminders onlyUntilChosen />
+        {/* Not above the lists: on a phone it would push the first thing to do out of the first screen. */}
+        {showsCalendar && <SoundReminders onlyUntilChosen />}
         <nav aria-label="Agenda" className="flex border-b large-text:flex-wrap">
           <ViewLink href={{ pathname: "/agenda", query: ofPerson }} active={showsCalendar}>
             Calendário

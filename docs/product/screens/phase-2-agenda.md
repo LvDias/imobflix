@@ -74,16 +74,6 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 **In the follow-up form,** "Nenhum cliente encontrado." is followed by "Cadastre em Clientes antes." with a link to `/clientes?novo=1` that opens in a new tab, and says so in its accessible name, so that nothing typed is lost. While the deals of the customer load, "Negócio (opcional)" shows "Carregando…", is not the answer "Nenhum", and saving waits for them. If they fail, the message below the field says so and saving without a deal is allowed.
 
-## Reminders
-
-`../reminders.md`. Every text here is new and waits for Luan †.
-
-- **Card "Avisos com som"** †, below the title of the Agenda, only until the person answers on this device: "Com o Imobflix aberto, um aviso com som aparece 10 minutos antes e na hora de cada follow-up seu que tem horário." †, "Ativar avisos com som" † and "Agora não" †. "Agora não" takes the card away and gives the focus to the title.
-- **Turned on,** the same card says "Ligados neste aparelho. Deixe o Imobflix aberto. Depois de abrir ou recarregar a página, toque nela uma vez: sem isso, o navegador mostra o aviso sem o som." †, with "Testar o som" † and "Desligar avisos" †. In the Agenda it goes with the next visit to the page.
-- **Always there:** Configurações → "Avisos da agenda" † (`/configuracoes/avisos`, icon `Bell`, "Um aviso com som antes e na hora de cada follow-up." †), for who has `customer:read`.
-- **Result of the press,** in a polite message: "O som tocou agora. Se você não ouviu, confira o volume do aparelho e se esta aba está sem som." †; refused, "O navegador não deixou tocar o som. Os avisos aparecem na tela mesmo assim. Libere o som deste site nas configurações do navegador e teste de novo." †; not kept, "Este navegador não guardou a sua escolha." †
-- **The notice** is the toast of the house, in any page: "Daqui a pouco, às 14:30" † and then, in its place, "Marcado para 14:30" †, with the action and the name of the customer below, "Ver na agenda" † and "Fechar". It stays until it is closed, until the follow-up is completed, moved or erased, or until 30 minutes after the hour. It never takes the focus.
-
 ### Calendar
 
 Every text here is new and waits for Luan †. It only reads what the lists already show, so it has no switch.
@@ -98,6 +88,16 @@ Every text here is new and waits for Luan †. It only reads what the lists alre
 8. **Out of this delivery:** dragging to change the date (it is changed in "Editar"), a duration, events that are not of a customer, repetition, and sending to other calendars.
 9. **States.** The grid stays while it loads, with "Carregando…" beside the title. Failure: the message above the grid and "Tentar novamente". After each change of period, who hears the page gets the title and "5 compromissos.".
 10. **API:** `from` and `to` in `GET /api/follow-ups` and `GET /api/contacts/birthdays`, both or none, at most 42 days, or 422. With them the follow-ups bring the completed ones too, with `is_completed`. Who sees what does not change. One whose text went with the erasure of its customer never comes.
+
+## Reminders
+
+`../reminders.md`. Every text here is new and waits for Luan †.
+
+- **Card "Avisos com som"** †, below the title of the Agenda and only in "Calendário", until the person answers on this device: "Com o Imobflix aberto, um aviso com som aparece 10 minutos antes e na hora de cada follow-up seu que tem horário." †, "Ativar avisos com som" † and "Agora não" †. "Agora não" takes the card away and gives the focus to the title.
+- **Turned on,** the same card says "Ligados neste aparelho. Deixe o Imobflix aberto. Depois de abrir ou recarregar a página, toque nela uma vez: sem isso, o navegador mostra o aviso sem o som." †, with "Testar o som" † and "Desligar avisos" †. In the Agenda it goes with the next visit to the page.
+- **Always there:** Configurações → "Avisos da agenda" † (`/configuracoes/avisos`, icon `Bell`, "Um aviso com som antes e na hora de cada follow-up." †), for who has `customer:read`.
+- **Result of the press,** in a polite message: "O som tocou agora. Se você não ouviu, confira o volume do aparelho e se esta aba está sem som." †; refused, "O navegador não deixou tocar o som. Os avisos aparecem na tela mesmo assim. Libere o som deste site nas configurações do navegador e teste de novo." †; not kept, "Este navegador não guardou a sua escolha." †
+- **The notice** is the toast of the house, in any page: "Daqui a pouco, às 14:30" † and then, in its place, "Marcado para 14:30" †, with the action and the name of the customer below, "Ver na agenda" † and "Fechar". It stays until it is closed, until the follow-up is completed, moved or erased, or until 30 minutes after the hour. It never takes the focus.
 
 ## Início (`/`)
 
