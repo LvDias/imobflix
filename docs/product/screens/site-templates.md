@@ -52,7 +52,7 @@ After saving: "Modelo salvo.", "Usar no meu site" and "Agora não".
 
 ## After a restore
 
-In the block of the state, with the site off: "O Imobflix voltou a uma cópia de segurança de 09/01/2027. O modelo pode ser o daquele dia. Veja a prévia antes de ligar." The day only when we have it.
+The block of the state says it for the whole site (`my-site.md`, section 2): "O site foi desligado porque o Imobflix voltou para uma cópia de segurança. Confira os dados e os imóveis antes de ligar de novo." There is no sentence only for the template, and no day: it is not stored.
 
 ## States
 
