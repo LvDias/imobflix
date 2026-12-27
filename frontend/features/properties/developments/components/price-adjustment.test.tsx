@@ -163,25 +163,82 @@ it("says what is missing, and does not adjust the same prices with a second pres
   expect(form.getByRole("checkbox", { name: /^2 quartos com suíte\s+Antes: R\$ 613\.880,00/ })).toBeChecked();
 });
 
-it("keeps the adjusted prices after a conflict, without the undo", async () => {
+it("takes the adjustment back after a conflict, over what somebody else saved, and keeps what was typed", async () => {
   server.use(http.post(`${at}/price-lists`, () => refuse(409, "Conflito", null, "conflict"), { once: true }));
+  const five: FloorPlan = { ...three, id: "0193e0a0-0000-7000-8000-0000000000a5", name: "5 quartos", bedrooms: 5 };
+  saved = { ...saved, floor_plans: [twoBedrooms, three, four, five] };
+  source = { ...january, prices: [...january.prices, priceOf(five, 90_000_000)] };
   const form = await openForm();
   await userEvent.type(form.getByLabelText("Vale a partir de"), "2027-02-01");
   await userEvent.click(line(form));
   await userEvent.type(form.getByLabelText("Reajuste (%)"), "3");
+  await userEvent.click(form.getByRole("checkbox", { name: "Reajustar também a entrada e a parcela" }));
+  await userEvent.click(form.getByRole("checkbox", { name: /^5 quartos/ }));
   await press(form, "Aplicar nos preços");
+  const typed = field(form, /^3 quartos/, "Preço");
+  await userEvent.clear(typed);
+  await userEvent.type(typed, "700000");
+  await press(form, "Salvar tabela");
+  const reload = await form.findByRole("button", { name: "Recarregar" });
+  saved = { ...saved, catalog_version: 8 };
+  source = {
+    ...source,
+    catalog_version: 8,
+    prices: [
+      { ...priceOf(twoBedrooms, 61_388_000), down_payment_cents: 7_000_000, installment_cents: 300_000 },
+      priceOf(three, 82_400_000),
+      priceOf(five, 90_000_000),
+    ],
+  };
+  await userEvent.click(reload);
+  expect(await form.findByText("A tabela mudou. Aplique o reajuste de novo.")).toBeInTheDocument();
+  expect(form.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument();
+  const of = (label: string) => field(form, /^2 quartos com suíte/, label);
+  expect(of("Preço")).toHaveValue("613.880,00");
+  expect(of("Preço")).not.toHaveAccessibleDescription();
+  expect(of("Entrada (opcional)")).toHaveValue("70.000,00");
+  expect(of("Parcela por mês (opcional)")).toHaveValue("3.000,00");
+  expect(field(form, /^3 quartos/, "Preço")).toHaveValue("700.000,00");
+  expect(field(form, /^3 quartos/, "Entrada (opcional)")).toHaveValue("60.000,00");
+
+  await userEvent.click(line(form));
+  expect(form.getByRole("checkbox", { name: /^2 quartos com suíte/ })).toBeChecked();
+  expect(form.getByRole("checkbox", { name: /^3 quartos/ })).not.toBeChecked();
+  expect(form.getByRole("checkbox", { name: /^5 quartos/ })).not.toBeChecked();
+  await press(form, "Aplicar nos preços");
+  expect(of("Preço")).toHaveValue("632.296,40");
+  await press(form, "Salvar tabela");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0].catalog_version).toBe(8);
+});
+
+it("undoes only the last of two percentages, and takes both back after a conflict", async () => {
+  server.use(http.post(`${at}/price-lists`, () => refuse(409, "Conflito", null, "conflict"), { once: true }));
+  const form = await openForm();
+  await userEvent.type(form.getByLabelText("Vale a partir de"), "2027-02-01");
+  const price = field(form, /^2 quartos com suíte/, "Preço");
+  const apply = async (percentage: string) => {
+    await userEvent.click(line(form));
+    await userEvent.clear(form.getByLabelText("Reajuste (%)"));
+    await userEvent.type(form.getByLabelText("Reajuste (%)"), percentage);
+    const all = form.queryByRole("button", { name: "Marcar todas" });
+    if (all) await userEvent.click(all);
+    await press(form, "Aplicar nos preços");
+  };
+  await apply("3");
+  await apply("10");
+  expect(price).toHaveValue("675.268,00");
+  await press(form, "Desfazer reajuste");
+  expect(price).toHaveValue("613.880,00");
+  await apply("10");
   await press(form, "Salvar tabela");
   const reload = await form.findByRole("button", { name: "Recarregar" });
   saved = { ...saved, catalog_version: 8 };
   source = { ...january, catalog_version: 8, prices: [priceOf(twoBedrooms, 60_000_000), priceOf(three, 80_000_000)] };
   await userEvent.click(reload);
-  await waitFor(() => expect(form.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument());
-  const price = field(form, /^2 quartos com suíte/, "Preço");
-  expect(price).toHaveValue("613.880,00");
-  expect(price).toHaveAccessibleDescription("Antes: R$ 600.000,00");
-  await press(form, "Salvar tabela");
-  await waitFor(() => expect(sent).toHaveLength(1));
-  expect(sent[0].catalog_version).toBe(8);
+  expect(await form.findByText("A tabela mudou. Aplique o reajuste de novo.")).toBeInTheDocument();
+  expect(field(form, /^2 quartos com suíte/, "Preço")).toHaveValue("600.000,00");
+  expect(field(form, /^3 quartos/, "Preço")).toHaveValue("800.000,00");
 });
 
 it("keeps the adjusted prices in the form after a lost answer", async () => {

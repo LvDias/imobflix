@@ -143,7 +143,7 @@ Only the screen: no migration, no new route and no new field in the API.
 54. **Which floor plans:** all the ones with a price start chosen, and the person takes out or puts back any of them. One without a price never gets one. Only the price changes, unless the person also asks for the down payment and the installment. [M]
 55. **Before and after of each chosen floor plan, side by side, before applying.** "Before" is what is in the form now, so a second percentage counts over the first. After applying, no floor plan stays chosen, so that a second press does not adjust twice.
 56. **Applying only fills the form. Nothing is stored before "Salvar tabela",** which is the route of 13 with its version (409), its rules and what it says after a lost answer. The first day is still typed. Every price can still be corrected by hand.
-57. **"Desfazer reajuste" †** gives back the values from before the last one applied, except where the person typed another value since. After "Recarregar" of a conflict the adjusted values stay, as typed ones do, and this undo is gone. Once saved, the earlier list is still there, as in 14.
+57. **"Desfazer reajuste" †** gives back the values from before the last one applied, except where the person typed another value since. **After "Recarregar" of a conflict every adjustment is taken back,** because its base may have changed: each adjusted price, down payment and installment takes the value of now, and what was typed by hand, before or after adjusting, stays. The screen says "A tabela mudou. Aplique o reajuste de novo." †, with the percentage still there and only the floor plans that were taken back ticked, so nothing is adjusted twice. Once saved, the earlier list is still there, as in 14.
 
 ### Simulating
 

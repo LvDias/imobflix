@@ -13,23 +13,45 @@ import { FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { counted } from "../../shared/format";
 import type { FloorPlan } from "../api/use-developments";
-import { adjustedPrice, adjustmentChanges, adjustmentProblem, type FieldChange } from "../schemas/price-adjustment";
+import {
+  adjustedPrice,
+  adjustmentChanges,
+  adjustmentProblem,
+  withChanges,
+  type Adjusted,
+  type FieldChange,
+} from "../schemas/price-adjustment";
 import { priceFields, type PriceListValues } from "../schemas/price-list";
 
 const pathOf = ({ planId, field }: Pick<FieldChange, "planId" | "field">) => `prices.${planId}.${field}` as const;
 const withPrice = (plans: FloorPlan[], prices: PriceListValues["prices"]) =>
   plans.filter(({ id }) => parseMoney(prices[id]?.price ?? ""));
 
-export function PriceAdjustment({ plans }: { plans: FloorPlan[] }) {
+// Kept by the form, which takes the adjustments back when it reads the list again.
+export type AdjustmentState = {
+  // The floor plans that are not ticked.
+  left: string[];
+  said: string;
+  last?: { changes: FieldChange[]; left: string[]; adjusted: Adjusted };
+};
+
+export function PriceAdjustment({
+  plans,
+  adjustedRef,
+  state: { left, said, last },
+  onStateChange,
+}: {
+  plans: FloorPlan[];
+  adjustedRef: React.RefObject<Adjusted>;
+  state: AdjustmentState;
+  onStateChange: (state: AdjustmentState) => void;
+}) {
   const { formState, getValues, setValue, trigger } = useFormContext<PriceListValues>();
   const { isSubmitted, isSubmitting } = formState;
   const [isOpen, setIsOpen] = useState(false);
   const [percentage, setPercentage] = useState("");
   const [withTerms, setWithTerms] = useState(false);
-  const [left, setLeft] = useState<string[]>([]);
   const [showsProblems, setShowsProblems] = useState(false);
-  const [last, setLast] = useState<{ changes: FieldChange[]; left: string[] }>();
-  const [said, setSaid] = useState("");
   const lineRef = useRef<HTMLButtonElement>(null);
   const percentageRef = useRef<HTMLInputElement>(null);
   const allRef = useRef<HTMLButtonElement>(null);
@@ -52,13 +74,14 @@ export function PriceAdjustment({ plans }: { plans: FloorPlan[] }) {
     }
     const changes = adjustmentChanges(prices, chosen.map(({ id }) => id), share, withTerms);
     write(changes.map(({ to, ...place }) => ({ ...place, value: to })));
-    setLast({ changes, left });
-    // Another percentage starts with none, so that a second press does not adjust the same prices twice.
-    setLeft(plans.map(({ id }) => id));
+    onStateChange({
+      // Another percentage starts with none, so that a second press does not adjust the same prices twice.
+      left: plans.map(({ id }) => id),
+      said: `Reajuste de ${share < 0 ? "-" : ""}${formatPercentage(Math.abs(share))}% aplicado em ${counted(chosen.length, "planta", "plantas")}. Falta salvar a tabela.`,
+      last: { changes, left, adjusted: adjustedRef.current },
+    });
+    adjustedRef.current = withChanges(adjustedRef.current, changes);
     setShowsProblems(false);
-    setSaid(
-      `Reajuste de ${share < 0 ? "-" : ""}${formatPercentage(Math.abs(share))}% aplicado em ${counted(chosen.length, "planta", "plantas")}. Falta salvar a tabela.`,
-    );
     setIsOpen(false);
     lineRef.current?.focus();
   }
@@ -67,9 +90,8 @@ export function PriceAdjustment({ plans }: { plans: FloorPlan[] }) {
     if (isSubmitting || !last) return;
     const untouched = last.changes.filter((change) => getValues(pathOf(change)) === change.to);
     write(untouched.map(({ from, ...place }) => ({ ...place, value: from })));
-    setLeft(last.left);
-    setLast(undefined);
-    setSaid("Reajuste desfeito.");
+    adjustedRef.current = last.adjusted;
+    onStateChange({ left: last.left, said: "Reajuste desfeito." });
     lineRef.current?.focus();
   }
 
@@ -110,7 +132,7 @@ export function PriceAdjustment({ plans }: { plans: FloorPlan[] }) {
             <Lines
               plans={plans}
               left={left}
-              onLeftChange={setLeft}
+              onLeftChange={(next) => onStateChange({ left: next, said, last })}
               share={problem ? undefined : parseAdjustment(percentage)}
               withTerms={withTerms}
               showsProblem={showsProblems}
