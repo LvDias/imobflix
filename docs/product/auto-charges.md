@@ -65,4 +65,5 @@ Two columns in `finance.recurring_charges`: `enters_on_due`, false in every row,
 ## Known limits
 
 - An expense registered by hand with another amount, or while the routine is saving, is not recognized: the month has two, and "Pago até" takes out the one that entered.
+- When the import of an equal expense is undone (`undo-import.md`), that expense is cancelled and no longer keeps the month from entering, by 8 and 9. A "Pago até" moved because of it stays.
 - Two charges of the same amount and one expense typed by hand: neither enters in that month.

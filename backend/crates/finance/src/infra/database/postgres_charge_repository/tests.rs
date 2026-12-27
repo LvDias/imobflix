@@ -547,6 +547,8 @@ async fn the_charges_of_the_fictional_year_match_its_table(pool: PgPool) {
             paid_until: Some(day(row[5])),
             ended_on: None,
             external_reference: None,
+            enters_on_due: false,
+            enters_from: None,
         };
         let charge = RecurringCharge::new(year.owner.workspace_id(), book_id, data).unwrap();
         let action = Action::new(&year.owner, "charge.register", Uuid::now_v7());

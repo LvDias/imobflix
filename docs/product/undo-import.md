@@ -60,4 +60,5 @@ Undoing a part of an import; undoing what was undone (the same file is imported 
 - An entry changed after the import stops the whole undoing for ever, even for one word of its note.
 - The cancelled entries still keep their account, category and book from being removed, as any cancelled entry does.
 - After the undoing, a repeated request of the first confirmation, from a tab that never got its answer, still says that the extract was imported.
+- A charge that enters by itself (`auto-charges.md`) and that waited because the bill was imported may enter after the undoing, while its due date is of the last 7 days. The same file then brings that line as "Parece repetida", and not as Nova. If the person had moved "Pago até" because of the import, the undoing does not move it back.
 - Undoing 5.000 entries writes them one by one while the book waits: not measured.

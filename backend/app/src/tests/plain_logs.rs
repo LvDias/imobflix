@@ -264,6 +264,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
     };
     let with_both = AuthConfig {
         proposals_enabled: true,
+        contract_extra_fields_enabled: true,
         proposals_on_home_enabled: true,
         authorization_fee_hint_enabled: true,
         ..config()
@@ -284,6 +285,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"transfer_shares="off""#,
                 r#"agency_properties="off""#,
                 r#"contract_templates="off""#,
+                r#"contract_extra_fields="off""#,
                 r#"departure_packages="off""#,
                 r#"referrals="on""#,
                 r#" visits="off""#,
@@ -316,6 +318,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"rental_fees="on""#,
                 r#"transfer_shares="on""#,
                 r#"contract_templates="on""#,
+                r#"contract_extra_fields="on""#,
                 r#"departure_packages="on""#,
                 r#"referrals="off""#,
                 r#" visits="on""#,
