@@ -298,7 +298,7 @@ async fn a_chosen_photo_leaves_the_site_with_its_property() {
     let mut sent = body("Com foto");
     sent["look"]["opening"]["picture"] = picture(key);
     sent["look"]["contact_page"]["picture"] = picture(key);
-    let template = made(&scene, sent).await;
+    let template = made(&scene, sent.clone()).await;
     let copied = used(&scene, 1, &template).await;
     assert_eq!(copied["look_notices"], json!([]));
     let pictures = async || {
@@ -325,6 +325,14 @@ async fn a_chosen_photo_leaves_the_site_with_its_property() {
             notice("contact_photo_left", Some("IM-0005")),
         ])
     );
+    // It may come back, so the template goes on being changed with it. A new one does not begin with it.
+    sent["name"] = json!("Outro nome");
+    let again = scene.as_ana("POST", TEMPLATES, sent.clone()).await;
+    assert_eq!(again.error().2.as_deref(), Some("opening_picture"));
+    sent["version"] = json!(1);
+    let renamed = scene.as_ana("PUT", &path_of(&template), sent).await;
+    assert_eq!(renamed.data()["name"], "Outro nome");
+
     held.lock().unwrap().clear();
     assert_eq!(
         mine(&scene).await["look_notices"],

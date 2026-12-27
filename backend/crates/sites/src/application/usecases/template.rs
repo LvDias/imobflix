@@ -43,7 +43,7 @@ impl MyTemplatesUseCase {
     ) -> Result<Template, UseCaseError> {
         self.door.open(actor).await?;
         let SaveTemplateRequest { name, look, accent } = request;
-        self.require_photos_of_the_site(actor, &look).await?;
+        self.require_photos_of_the_site(actor, &look, &[]).await?;
         let content = (look, accent);
         let template = Template::new(actor.workspace_id(), &name, content, clock::now())?;
         let event = template_changed(actor, TemplateStep::Created(&template))?;
@@ -61,7 +61,9 @@ impl MyTemplatesUseCase {
         let before = self.find(actor, id).await?;
         before.require_version(version)?;
         let SaveTemplateRequest { name, look, accent } = request;
-        self.require_photos_of_the_site(actor, &look).await?;
+        // One that it already has may be out only for now, as with an authorization that ended.
+        let kept = before.look.photo_keys();
+        self.require_photos_of_the_site(actor, &look, &kept).await?;
         let content = (look, accent);
         let after = before.clone().changed(&name, content, clock::now())?;
         if after.has_same_content(&before) {
@@ -93,8 +95,10 @@ impl MyTemplatesUseCase {
         &self,
         actor: &Actor,
         look: &Look,
+        kept: &[Uuid],
     ) -> Result<(), UseCaseError> {
-        let keys = look.photo_keys();
+        let mut keys = look.photo_keys();
+        keys.retain(|key| !kept.contains(key));
         if keys.is_empty() {
             return Ok(());
         }
@@ -107,6 +111,9 @@ impl MyTemplatesUseCase {
             let Some(Picture::Photo { key }) = picture else {
                 continue;
             };
+            if !keys.contains(&key) {
+                continue;
+            }
             let mut shown = photos.iter().filter(|photo| photo.shown.is_some());
             if !shown.any(|photo| photo.public_key == key) {
                 return Err(UseCaseError::validation(
