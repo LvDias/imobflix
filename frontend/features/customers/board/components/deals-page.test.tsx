@@ -133,6 +133,17 @@ describe("DealsPage", () => {
     expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute("href", "/agenda");
   });
 
+  it.each([
+    ["who may change them", ["customer:read", "customer:write", "workspace:write"], 1],
+    ["nobody else", ["customer:read", "customer:write"], 0],
+  ])("leads to the stages of the account for %s", async (_, permissions, links) => {
+    open("", { permissions });
+    await screen.findByRole("link", { name: "Cliente a" });
+    const found = screen.queryAllByRole("link", { name: "Editar etapas" });
+    expect(found).toHaveLength(links);
+    for (const link of found) expect(link).toHaveAttribute("href", "/configuracoes/funil#etapas");
+  });
+
   it.each(["", "?ver=lista"])("says after the next action that its time has passed today, and not that it is late, at %o", async (address) => {
     vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
     onTestFinished(() => void vi.useRealTimers());
