@@ -11483,7 +11483,6 @@ export interface components {
             /** @description The side it would go to. */
             belongs_to: components["schemas"]["PropertyBelongsToDto"];
         };
-        /** @description With the kind own_account there is nothing to accept, and workspace_name, workspace_kind, role and rule do not come. rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         /** @description customer_name is the one on the card of the deal */
         OpenProposalDto: {
             /** Format: int64 */
@@ -11498,6 +11497,7 @@ export interface components {
             data: components["schemas"]["OpenProposalDto"][];
             meta: components["schemas"]["PageMeta"];
         };
+        /** @description With the kind own_account there is nothing to accept, and workspace_name, workspace_kind, role and rule do not come. rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         OpenedInvitationDto: {
             /** Format: uuid */
             id: string;
