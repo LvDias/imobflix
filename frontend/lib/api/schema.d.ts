@@ -8530,6 +8530,8 @@ export interface components {
             code: string;
             /** Format: uuid */
             id: string;
+            /** @description Only when true: it waits to leave with its broker, and nothing new takes it. */
+            is_leaving?: boolean;
             is_removed: boolean;
             /** @description The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any. */
             lacks_owner_in_deal?: boolean | null;

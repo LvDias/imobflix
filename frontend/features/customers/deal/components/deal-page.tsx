@@ -238,7 +238,7 @@ function OpenDeal({
       fixed={{ contact: main && { id: main.contact_id, name: main.name }, deal: { id, property_title } }}
       visitAt={{
         action: cutPlace(property_title ?? ""),
-        visit: linked && !linked.is_removed ? { property_id: linked.id, property_code: linked.code } : {},
+        visit: linked && !linked.is_removed && !linked.is_leaving ? { property_id: linked.id, property_code: linked.code } : {},
       }}
       PropertySearch={property?.Search}
     >

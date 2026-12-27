@@ -103,6 +103,7 @@ async fn a_property_that_waits_to_leave_is_linked_to_no_other_deal(pool: PgPool)
         property.to_string(),
         "{seen}"
     );
+    assert_eq!(seen["data"]["linked_property"]["is_leaving"], true);
 
     // The one who read it just before it started to leave.
     let mut conn = pool.acquire().await.unwrap();

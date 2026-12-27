@@ -45530,6 +45530,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "is_leaving": {
+            "type": "boolean",
+            "description": "Only when true: it waits to leave with its broker, and nothing new takes it."
+          },
           "is_removed": {
             "type": "boolean"
           },

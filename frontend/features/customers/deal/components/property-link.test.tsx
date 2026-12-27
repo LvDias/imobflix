@@ -538,4 +538,11 @@ describe("a visit of the deal", () => {
     expect(await schedule()).toHaveValue("ã".repeat(191));
     expect(screen.getByText("Imóvel cadastrado: IM-0042")).toBeInTheDocument();
   });
+
+  it("does not take the link of a property that is leaving with its broker", async () => {
+    deal = { ...deal, linked_property: { ...linked, is_leaving: true } };
+    expect(await schedule()).toHaveValue("Apartamento Exemplo");
+    expect(screen.queryByText("Imóvel cadastrado: IM-0042")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Escolher um imóvel cadastrado" })).toBeInTheDocument();
+  });
 });

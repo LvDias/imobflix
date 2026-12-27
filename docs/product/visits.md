@@ -21,7 +21,7 @@ Reminder messages, to the broker or to the customer; external calendar; route, m
 ### Scheduling
 
 1. "Marcar visita" is in the Agenda, in the customer and in the deal. It asks: customer, property or place, day, hour, person in charge, deal (optional) and note (optional, up to 500 characters).
-2. **The place** is a property of the account, chosen in a search, or a typed text. Without access to properties, only the text. In a deal, it starts with the property the deal already says. A property only for rent can be chosen too.
+2. **The place** is a property of the account, chosen in a search, or a typed text. Without access to properties, only the text. In a deal, it starts with the property the deal already says, with its title cut to 191 characters; one that is leaving with its broker comes only as text. A property only for rent can be chosen too.
 3. The hour is required [R]: a visit without one is a plain follow-up. It is the hour of São Paulo, as every day and hour of the product. A past day is accepted, as in a follow-up.
 4. A property that is not of the account, that the person does not see, or that was removed, erased or is leaving with a broker is refused with 422, always with the same answer.
 5. The title of the property is **copied** to the visit. Changing or removing the property changes no visit; the link goes when the property is removed or cannot be seen, and the text stays.
