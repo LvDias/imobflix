@@ -71,6 +71,7 @@ pub struct AuthConfig {
     pub property_visits_enabled: bool,
     pub owner_search_enabled: bool,
     pub account_balances_enabled: bool,
+    pub undo_import_enabled: bool,
     pub property_match_enabled: bool,
     pub proposals_enabled: bool,
     pub proposals_on_home_enabled: bool,
@@ -227,6 +228,10 @@ impl AuthContext {
 
     pub fn account_balances_enabled(&self) -> bool {
         self.config.account_balances_enabled
+    }
+
+    pub fn undo_import_enabled(&self) -> bool {
+        self.config.undo_import_enabled
     }
 
     pub fn property_match_enabled(&self) -> bool {

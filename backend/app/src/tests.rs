@@ -103,6 +103,7 @@ mod stuck_queue;
 mod suspended_accounts;
 mod terms;
 mod transfer_shares;
+mod undo_import;
 mod uploads;
 
 const PASSWORD: &str = "senhalonga1!";
@@ -385,6 +386,7 @@ fn auth_config() -> AuthConfig {
         property_visits_enabled: true,
         owner_search_enabled: true,
         account_balances_enabled: true,
+        undo_import_enabled: true,
         property_match_enabled: true,
         proposals_enabled: false,
         proposals_on_home_enabled: false,

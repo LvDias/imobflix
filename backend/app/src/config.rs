@@ -130,6 +130,7 @@ impl Config {
                 property_visits_enabled: switch("PROPERTY_VISITS_ENABLED")?,
                 owner_search_enabled: switch("OWNER_SEARCH_ENABLED")?,
                 account_balances_enabled: switch("ACCOUNT_BALANCES_ENABLED")?,
+                undo_import_enabled: switch("UNDO_IMPORT_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
                 proposals_on_home_enabled: switch("PROPOSALS_ON_HOME_ENABLED")?,
@@ -1217,6 +1218,17 @@ mod tests {
         }
         let example = include_str!("../../../.env.example");
         assert!(example.contains("\nACCOUNT_BALANCES_ENABLED=false\n"));
+    }
+
+    #[test]
+    fn undoing_an_import_is_off_until_somebody_turns_it_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("UNDO_IMPORT_ENABLED: ${UNDO_IMPORT_ENABLED:-false}"));
+        }
+        assert!(include_str!("../../../.env.example").contains("\nUNDO_IMPORT_ENABLED=false\n"));
     }
 
     #[test]

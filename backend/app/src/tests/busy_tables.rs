@@ -113,6 +113,16 @@ async fn the_balances_of_the_accounts_give_up_on_a_busy_table(pool: PgPool) {
     gives_up_on(&pool, "finance", migrator, version, tables, created).await;
 }
 
+/// The table of its entries needs them, and the one of the imports was already created when it stops.
+#[sqlx::test(migrations = false)]
+async fn the_imports_kept_to_undo_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = finance_migrator();
+    let version = 20270101110000;
+    let created = "confirmed_imports";
+    let tables = "finance.entries";
+    gives_up_on(&pool, "finance", migrator, version, tables, created).await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn the_review_of_the_fees_of_the_rentals_gives_up_on_a_busy_table(pool: PgPool) {
     let version = 20261231150000;

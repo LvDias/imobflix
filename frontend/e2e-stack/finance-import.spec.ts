@@ -683,3 +683,28 @@ test("an imported income that is the commission is cancelled, the commission tak
     await incomeOfOctober("10.000,00");
   });
 });
+
+test("an import is undone whole, and its file enters again", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  await send(context, "POST", `/finance/books/${company.id}/accounts`, { name: "Conta Exemplo" });
+  const statuses = async () =>
+    (await get<Schemas["EntryDto"][]>(context, `/finance/books/${company.id}/entries?year=2026&per_page=100`)).map(({ status }) => status).sort();
+  const file = ofx([["12", "-80.00", "A4", "Anuncio em portal"]]);
+  const importFile = async () => {
+    await choose(page, "outubro.ofx", file);
+    await category(page, "Anuncio em portal").selectOption("Marketing");
+    await button(page, "Importar 1 lançamento").click();
+    await expect(heading(page, "Importação concluída", 2)).toBeVisible();
+    await button(page, "Importar outro arquivo").click();
+  };
+  await page.goto(place("/importar", company));
+  await importFile();
+  await page.getByRole("button", { name: /^Desfazer importação de Conta Exemplo/ }).click();
+  await dialog(page, "Desfazer importação").getByRole("button", { name: "Desfazer importação" }).click();
+  await expect(page.getByText("Importação desfeita.")).toBeVisible();
+  await expect(page.getByText(/^Desfeita em/)).toBeVisible();
+  expect(await statuses()).toEqual(["cancelled"]);
+  await importFile();
+  expect(await statuses()).toEqual(["cancelled", "settled"]);
+});

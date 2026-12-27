@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { TermsChanged } from "@/components/shared/terms-watch";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCurrentUser } from "@/lib/session";
 import type { Book } from "../../shared/api/use-books";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { FinancePage } from "../../shared/components/finance-page";
 import { ColumnsStep } from "./columns-step";
+import { ConfirmedImports } from "./confirmed-imports";
 import { FileStep } from "./file-step";
 import { PreviewStep } from "./preview-step";
 import { ResultStep } from "./result-step";
@@ -35,6 +37,7 @@ function Import({ book, onStarted }: { book: Book; onStarted: (started: boolean)
   const shown = useRef(flow.step);
   const [exit, setExit] = useState<string>();
   const { step } = flow;
+  const { data: user } = useCurrentUser();
 
   useLeaveGuard(flow.dirty, setExit);
   useEffect(() => {
@@ -51,6 +54,7 @@ function Import({ book, onStarted }: { book: Book; onStarted: (started: boolean)
         {(catalog) => (
           <>
             {step === "file" && <FileStep book={book} accounts={catalog.accounts} flow={flow} headingRef={headingRef} />}
+            {step === "file" && user?.undo_import_enabled && <ConfirmedImports bookId={book.id} />}
             {step === "columns" && <ColumnsStep book={book} flow={flow} headingRef={headingRef} />}
             {step === "preview" && flow.id && (
               <PreviewStep
