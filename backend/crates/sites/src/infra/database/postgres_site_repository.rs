@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::stored_look::{read_look, read_previous, store_look, store_previous};
 use crate::application::repositories::traits::SiteRepository;
 use crate::enterprise::entities::{OffReason, Portrait, PortraitSize, Site};
-use crate::enterprise::value_objects::{Accent, Look, SiteAddress, WhatsApp};
+use crate::enterprise::value_objects::{Accent, SiteAddress, WhatsApp};
 
 const SELECT: &str = "SELECT s.*, (SELECT c.address FROM sites.addresses c \
      WHERE c.site_id = s.id AND c.is_current) AS address FROM sites.sites s";
@@ -57,12 +57,8 @@ impl TryFrom<SiteRow> for Site {
         });
         let portrait = row.portrait_key.zip(row.portrait_source);
         // A page never fails because of it, and only another choice of the broker writes over it.
-        let look = row.look.map(|stored| {
-            read_look(stored.0).unwrap_or_else(|| {
-                tracing::warn!(site_id = %row.id, "the look of a site cannot be read, and it shows the first ready one");
-                Look::default()
-            })
-        });
+        let look = row.look.map(|stored| read_look(stored.0));
+        let previous_look = row.previous_look.map(|stored| read_previous(stored.0));
         Ok(Self {
             id: row.id,
             workspace_id: row.workspace_id,
@@ -73,8 +69,10 @@ impl TryFrom<SiteRow> for Site {
             address_changes: row.address_changes,
             headline: row.headline,
             accent,
-            look: look.unwrap_or_default(),
-            previous_look: row.previous_look.and_then(|stored| read_previous(stored.0)),
+            is_look_unreadable: matches!(look, Some(None)),
+            look: look.flatten().unwrap_or_default(),
+            is_previous_look_unreadable: matches!(previous_look, Some(None)),
+            previous_look: previous_look.flatten(),
             whatsapp: row.whatsapp.map(WhatsApp::restore),
             portrait: portrait.map(|(key, source)| Portrait {
                 key,
@@ -105,8 +103,8 @@ impl PostgresSiteRepository {
     }
 }
 
-/// Everything of an account that is erased, also the templates that it made. Of its addresses only a hash stays, so that an old link never opens the
-/// site of somebody else. The files are of `erase_portraits`.
+/// Everything of an account that is erased, also the templates that it made. Of its addresses only a hash stays, so that
+/// an old link never opens the site of somebody else. The files are of `erase_portraits`.
 pub async fn erase_site(
     conn: &mut PgConnection,
     encryption: &Encryption,

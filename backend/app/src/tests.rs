@@ -781,6 +781,7 @@ fn openapi_documents_every_route() {
         "/api/contact-documents",
         "/api/contact-documents/{id}",
         "/api/contact-documents/{id}/reveals",
+        "/api/contact-documents/{id}/previews",
         "/api/contacts/{id}/labels",
         "/api/deals/{id}/labels",
         "/api/deals/{id}/checklist",

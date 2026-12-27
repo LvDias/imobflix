@@ -28,6 +28,14 @@ async function expectOrderOfHeadings(page: Page) {
   expect(levels.every((level, index) => index === 0 || level <= levels[index - 1] + 1)).toBe(true);
 }
 
+// It is hidden from axe, and always light: on the page of the dark theme its dark ink could not be seen.
+async function expectDrawings(page: Page, count: number) {
+  const drawings = page.locator(".site[aria-hidden]");
+  await expect(drawings).toHaveCount(count);
+  const backgrounds = await drawings.evaluateAll((all) => all.map((each) => getComputedStyle(each).backgroundColor));
+  expect(backgrounds).not.toContain("rgba(0, 0, 0, 0)");
+}
+
 // The page of a site that does not exist also has a title, and would pass the rest.
 async function openSite(page: Page, address: string) {
   await page.goto(address);
@@ -100,6 +108,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.goto(choice);
       await expect(thumbnail(page, "Vitrine")).toBeVisible();
       await expectAccessible(page, width);
+      await expectDrawings(page, 4);
       const [first, second] = await page.locator("main li a").evaluateAll((all) => all.map((each) => each.getBoundingClientRect().top));
       expect(first).toBe(second);
       await thumbnail(page, "Bairros").click();
@@ -371,6 +380,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await openOwnSite(context, { has_previous_look: true, look_notices: everyNotice });
       await openRowWithEveryNotice(page);
+      await expectDrawings(page, 1);
       await expectAccessible(page, width);
     });
   }

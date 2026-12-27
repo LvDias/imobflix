@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { nothingYet } from "@/components/shared/record-rows";
-import { useFiles } from "@/features/customers/shared/api/use-files";
+import { filePreview, useFiles } from "@/features/customers/shared/api/use-files";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { DocumentUpload, documentKindLabels } from "@/features/customers/shared/components/document-upload";
 import { FileList } from "@/features/customers/shared/components/file-list";
@@ -31,6 +31,7 @@ export function FilesBlock({
           <>
             <FileList
               files={files}
+              previewOf={filePreview}
               headingRef={headingRef}
               onRemove={remove}
               onGone={reload}

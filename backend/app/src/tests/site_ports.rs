@@ -4,6 +4,7 @@ use ::sites::SiteSwitches;
 use customers::{SiteLeadEmail, SiteLeadMailer};
 use shared_kernel::{Storage, UseCaseError};
 
+use super::plain_logs::logs_of;
 use super::properties::body as property_body;
 use super::property_owners::{contact, set_owners, takes_the_role};
 use super::sites::{any_body, arrangement, visit};
@@ -296,6 +297,78 @@ async fn without_the_properties_there_is_no_site_and_with_them_again_it_is_as_it
     assert_eq!(get_as(&on, "", SITE).await, nobody);
     let (_, site) = get_as(&on, &session, "/api/site").await;
     assert_eq!(site["data"]["turned_on_at"], Value::Null, "{site}");
+    app.close().await;
+}
+
+/// The public look of the site, read again from the database.
+async fn shown_look(router: &Router) -> Value {
+    let (status, page) = get_as(router, "", SITE).await;
+    assert_eq!(status, 200, "{page}");
+    page["data"]["look"].clone()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_template_is_chosen_seen_by_everyone_and_undone(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    complete_profile(&pool, &ana).await;
+    let storage = Arc::new(InMemoryStorage::default());
+    let router = router_with(&app, &storage, true, ana.workspace_id);
+    let session = ana.sign_in(&router).await;
+    open_site(&router, &session).await;
+    publish(&pool, (&router, &storage), &session, &ana).await;
+    let before = shown_look(&router).await;
+    assert_eq!(before["opening"]["size"], "large");
+
+    let (_, mine) = get_as(&router, &session, "/api/site").await;
+    let body = json!({ "version": mine["data"]["version"], "ready": "direct" });
+    let (status, chosen) = call(&router, &session, "PUT", "/api/site/look", body).await;
+    assert_eq!(status, 200, "{chosen}");
+    let direct = shown_look(&router).await;
+    assert_eq!(direct["opening"]["size"], "small");
+    let (_, mine) = get_as(&router, &session, "/api/site").await;
+    assert_eq!(mine["data"], chosen["data"]);
+
+    let undo = "/api/site/look/undo";
+    let body = json!({ "version": chosen["data"]["version"] });
+    let (status, undone) = call(&router, &session, "POST", undo, body).await;
+    assert_eq!(status, 200, "{undone}");
+    assert_eq!(shown_look(&router).await, before);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_look_that_cannot_be_read_is_told_to_the_account_and_not_logged_by_a_visit(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    complete_profile(&pool, &ana).await;
+    let storage = Arc::new(InMemoryStorage::default());
+    let router = router_with(&app, &storage, true, ana.workspace_id);
+    let session = ana.sign_in(&router).await;
+    open_site(&router, &session).await;
+    let later = json!({ "format": 2, "from": "inventado" });
+    let before = json!({ "format": 2, "from": "inventado", "accent": "black" });
+    let line = "a stored look of a site cannot be read";
+    for (look, previous) in [(None, Some(&before)), (Some(&later), None)] {
+        let write = "UPDATE sites.sites SET look = $1, previous_look = $2";
+        let write = sqlx::query(write).bind(look).bind(previous);
+        write.execute(&pool).await.unwrap();
+        let (seen, logs) = logs_of(shown_look(&router)).await;
+        assert_eq!(seen["opening"]["size"], "large");
+        assert!(!logs.contains(line), "{logs}");
+        let ((status, mine), logs) = logs_of(get_as(&router, &session, "/api/site")).await;
+        assert_eq!(status, 200, "{mine}");
+        assert_eq!(logs.matches(line).count(), 1, "{logs}");
+        assert!(!logs.contains("inventado"), "{logs}");
+        assert_eq!(mine["data"]["is_look_unreadable"], look.is_some());
+    }
+    let (_, mine) = get_as(&router, &session, "/api/site").await;
+    let body = json!({ "version": mine["data"]["version"], "ready": "direct" });
+    let (status, chosen) = call(&router, &session, "PUT", "/api/site/look", body).await;
+    assert_eq!(status, 200, "{chosen}");
+    assert_eq!(chosen["data"]["is_look_unreadable"], false);
+    let (_, mine) = get_as(&router, &session, "/api/site").await;
+    assert_eq!(mine["data"], chosen["data"]);
     app.close().await;
 }
 

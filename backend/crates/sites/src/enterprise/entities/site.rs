@@ -78,7 +78,10 @@ pub struct Site {
     pub headline: Option<String>,
     pub accent: Accent,
     pub look: Look,
+    /// The one that was saved is of a later version of the product, or broken: `look` is the first ready one in its place.
+    pub is_look_unreadable: bool,
     pub previous_look: Option<PreviousLook>,
+    pub is_previous_look_unreadable: bool,
     pub whatsapp: Option<WhatsApp>,
     pub portrait: Option<Portrait>,
     pub turned_on_at: Option<OffsetDateTime>,
@@ -101,7 +104,9 @@ impl Site {
             headline: None,
             accent: Accent::default(),
             look: Look::default(),
+            is_look_unreadable: false,
             previous_look: None,
+            is_previous_look_unreadable: false,
             whatsapp: None,
             portrait: None,
             turned_on_at: None,
@@ -173,7 +178,9 @@ impl Site {
                 look: self.look,
                 accent: self.accent,
             }),
+            is_previous_look_unreadable: false,
             look: to.look,
+            is_look_unreadable: false,
             accent: to.accent,
             ..self
         }

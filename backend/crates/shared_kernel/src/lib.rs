@@ -7,6 +7,7 @@ pub mod clock;
 pub mod document;
 pub mod encryption;
 pub mod error;
+pub mod file_preview;
 pub mod outbox;
 pub mod pagination;
 pub mod pasted_text;
@@ -21,13 +22,14 @@ pub use client_ip::ClientIp;
 pub use document::{Document, DocumentType};
 pub use encryption::Encryption;
 pub use error::{ErrorBody, ErrorDetail, UseCaseError};
+pub use file_preview::FilePreview;
 pub use outbox::{
     AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, PROPERTY_CAPTOR_TOLD,
     WORKSPACE_CREATED,
 };
 pub use pagination::{PageMeta, PageRequest};
 pub use pasted_text::{pasted_line, without_invisible};
-pub use storage::{InMemoryStorage, S3Config, S3Storage, Storage};
+pub use storage::{InMemoryStorage, OpenedFile, S3Config, S3Storage, Storage};
 pub use uploaded_file::{
     FileType, HEIC_REFUSED, MAX_FILE_BYTES, UploadedFile, file_name_of_headers, is_heic,
 };

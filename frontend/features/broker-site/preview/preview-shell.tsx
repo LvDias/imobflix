@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, isStale } from "@/components/shared/failure-text";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
-import { sayDoubt } from "@/components/shared/lasting-notice";
+import { inDoubt } from "@/components/shared/in-doubt";
+import { isStillInDoubt, sayDoubt } from "@/components/shared/lasting-notice";
 import { changeNotSaved } from "@/components/shared/messages";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -53,9 +54,10 @@ function UseTemplate({ ready, barRef, onDone }: { ready: ReadyLook; barRef: Reac
       if (isShown.current) onDone();
     } catch (failure) {
       if (!(failure instanceof Error)) throw failure;
+      if (isUnconfirmed(failure)) inDoubt.add(doubt);
       // Here the bar says it.
       if (isShown.current) return;
-      if (isUnconfirmed(failure)) sayDoubt(doubt, maybeChanged);
+      if (isUnconfirmed(failure) || isStillInDoubt(failure, doubt)) sayDoubt(doubt, maybeChanged);
       else toast.error(isStale(failure) ? changeNotSaved : failureText(failure));
     }
   };
@@ -85,6 +87,8 @@ function UseTemplate({ ready, barRef, onDone }: { ready: ReadyLook; barRef: Reac
         <div className="order-last basis-full">
           <SaveFailure
             error={error}
+            // The try without an answer may be what changed it.
+            staleText={isStillInDoubt(error, doubt) ? maybeChanged : undefined}
             unconfirmed={maybeChanged}
             keepsTyped="O modelo que você está vendo continua escolhido."
             onReload={async () => {

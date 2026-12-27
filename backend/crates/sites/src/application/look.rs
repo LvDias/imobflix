@@ -389,6 +389,39 @@ mod tests {
     }
 
     #[test]
+    fn each_reason_is_said_once_whatever_the_order_of_the_blocks() {
+        let mut look = Look::default();
+        look.home = vec![
+            HomeBlock::Search,
+            HomeBlock::Areas,
+            HomeBlock::Highlights {
+                size: HighlightsSize::Equal,
+                up_to: 3,
+            },
+            HomeBlock::Contact,
+        ];
+        let site = Site {
+            look,
+            portrait: Some(portrait()),
+            ..Site::not_saved(Uuid::nil(), Uuid::nil(), OffsetDateTime::UNIX_EPOCH)
+        };
+        let mut nowhere = broker();
+        nowhere.cities.clear();
+        nowhere.neighborhoods.clear();
+        let counts = ShownCounts {
+            total: 0,
+            purposes: Vec::new(),
+        };
+        let mut none = Highlights {
+            are_chosen: false,
+            items: Vec::new(),
+        };
+        let shown = arrange(&site, &nowhere, &counts, &mut none, &[]);
+        let kinds: Vec<_> = shown.notices.iter().map(|notice| notice.kind).collect();
+        assert_eq!(kinds, [LookNoticeKind::NoListings, LookNoticeKind::NoAreas]);
+    }
+
+    #[test]
     fn the_opening_and_the_contact_have_each_its_own_order() {
         let with_highlights = ReadyLook::Showcase.look();
         let mut without = with_highlights.clone();

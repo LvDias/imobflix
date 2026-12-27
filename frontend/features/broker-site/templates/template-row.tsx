@@ -5,7 +5,7 @@ import { ClosedSection } from "@/components/shared/folded-section";
 import { Button } from "@/components/ui/button";
 import { useUndoLook, type MySite } from "./api";
 import { TemplateDrawing } from "./template-drawing";
-import { noticeTexts } from "./words";
+import { noticeTexts, sayUnreadable } from "./words";
 
 // The row "Modelo" of "Meu site".
 export function TemplateRow({ site }: { site: MySite }) {
@@ -17,6 +17,7 @@ export function TemplateRow({ site }: { site: MySite }) {
         <TemplateDrawing look={site.look} accent={site.accent} className="w-32" />
         <div className="min-w-0 flex-[1_1_14rem] space-y-3">
           <p className="font-semibold">{site.look_name}</p>
+          {site.is_look_unreadable && <p className="text-sm">{sayUnreadable(site.look_name)}</p>}
           {notices.length > 0 && (
             <ul className="space-y-2 text-sm">
               {notices.map(({ kind, text, link }) => (

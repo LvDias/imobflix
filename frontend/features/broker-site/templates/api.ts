@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { failureText, isStale } from "@/components/shared/failure-text";
-import { dropDoubt, giveFocusBack, lastingNotice, sayDoubt } from "@/components/shared/lasting-notice";
+import { dropDoubt, giveFocusBack, isStillInDoubt, lastingNotice, sayDoubt } from "@/components/shared/lasting-notice";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { changeNotSaved } from "@/components/shared/messages";
 import { api, ApiError } from "@/lib/api/client";
@@ -78,7 +78,7 @@ async function undo(client: QueryClient, version: number) {
     await save(client, api.POST("/api/site/look/undo", { body: { version } }));
   } catch (error) {
     if (!(error instanceof Error)) throw error;
-    if (isUnconfirmed(error)) sayDoubt(doubt, maybeChanged);
+    if (isUnconfirmed(error) || isStillInDoubt(error, doubt)) sayDoubt(doubt, maybeChanged);
     else toast.error(isStale(error) ? changeNotSaved : failureText(error));
   } finally {
     isUndoing = false;

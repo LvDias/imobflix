@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { mySiteQuery, templatesQuery, type MySite, type ReadyLook, type Template } from "./api";
 import { TemplateDrawing } from "./template-drawing";
-import { previewOf, sayDrawing } from "./words";
+import { previewOf, sayDrawing, sayUnreadable } from "./words";
 
 const grid = "grid grid-cols-2 gap-x-4 gap-y-6 large-text:grid-cols-1 lg:grid-cols-4";
 
@@ -82,6 +82,7 @@ export function TemplatesPage() {
           <h2 id="modelos-prontos" className="text-lg font-semibold">
             Prontos
           </h2>
+          {site.data?.is_look_unreadable && <p className="text-sm">{sayUnreadable(site.data.look_name)}</p>}
           {site.data && templates.data ? (
             <ul className={grid}>
               {templates.data.map((template) => (

@@ -1936,6 +1936,87 @@
         }
       }
     },
+    "/api/contact-documents/{id}/previews": {
+      "post": {
+        "tags": [
+          "contact document"
+        ],
+        "operationId": "previewContactDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file itself, for the page to draw it small; writes an audit record of its own before the first byte",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without customer:document, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 300 previews in an hour, counted apart from the openings, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contact-documents/{id}/reveals": {
       "post": {
         "tags": [
@@ -25607,6 +25688,96 @@
         }
       }
     },
+    "/api/properties/{id}/documents/{document_id}/previews": {
+      "post": {
+        "tags": [
+          "property document"
+        ],
+        "operationId": "previewPropertyDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file itself, for the page to draw it small; writes an audit record of its own before the first byte",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or customer:document, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 300 previews in an hour, counted with the ones of customers' files and apart from the openings, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/{id}/documents/{document_id}/reveals": {
       "post": {
         "tags": [
@@ -28370,6 +28541,105 @@
           },
           "409": {
             "description": "conflict: in an agency, the captor changed meanwhile. refused, with the message to show: what the person may do in the agency changed meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/rentals/{rental_id}/files/{file_id}/previews": {
+      "post": {
+        "tags": [
+          "property rental"
+        ],
+        "operationId": "previewPropertyRentalFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "rental_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file itself, for the page to draw it small; writes an audit record of its own before the first byte",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or customer:document, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 300 previews in an hour, counted with the ones of customers' files and apart from the openings, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -32801,6 +33071,16 @@
           },
           "409": {
             "description": "conflict: someone else saved it first. refused, with the message to show: there is none before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a version, or a field that does not exist",
             "content": {
               "application/json": {
                 "schema": {
@@ -48118,6 +48398,7 @@
           "accent",
           "look",
           "look_name",
+          "is_look_unreadable",
           "has_previous_look",
           "look_notices",
           "has_active_form",
@@ -48156,6 +48437,10 @@
           },
           "is_indexed": {
             "type": "boolean"
+          },
+          "is_look_unreadable": {
+            "type": "boolean",
+            "description": "The one that was saved cannot be read: look is the first template in its place, and choosing another one writes over it."
           },
           "listings": {
             "$ref": "#/components/schemas/MySiteListingCountsDto"

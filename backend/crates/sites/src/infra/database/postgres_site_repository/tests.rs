@@ -327,7 +327,11 @@ async fn a_look_that_cannot_be_read_shows_the_first_one_and_stays_as_it_was(pool
         change(&mut look);
         look
     };
-    let mut site = first;
+    let mut site = Site {
+        is_look_unreadable: true,
+        is_previous_look_unreadable: true,
+        ..first
+    };
     for unreadable in [
         with(|look| look["format"] = 2.into()),
         with(|look| look["home"][0]["block"] = "video".into()),

@@ -18,6 +18,7 @@ const siteOf = (changes: Partial<MySite>): MySite => ({
   whatsapp: "+5562999990000",
   look: templates[0].look,
   look_name: templates[0].name,
+  is_look_unreadable: false,
   has_previous_look: false,
   look_notices: [],
   has_active_form: true,
@@ -36,7 +37,7 @@ export async function openOwnSite(context: BrowserContext, changes: Partial<MySi
   const sent: { path: string; body: unknown }[] = [];
   const save = (next: Partial<MySite>) => {
     const before = site;
-    site = { ...site, ...next, version: site.version + 1, has_previous_look: true };
+    site = { ...site, ...next, version: site.version + 1, is_look_unreadable: false, has_previous_look: true };
     previous = before;
   };
   const conflict = { status: 409, json: { error: { code: "conflict", message: "Mudou" } } };

@@ -67,7 +67,7 @@ export function RentalFiles({
   const titleRef = useRef<HTMLButtonElement>(null);
   const [choice, setChoice] = useState<boolean>();
   const isAsked = !hasEnded || choice !== undefined;
-  const { query, upload, gone, remove, addressOf } = useRentalFiles(propertyId, rentalId, isAsked);
+  const { query, upload, gone, remove, addressOf, previewOf } = useRentalFiles(propertyId, rentalId, isAsked);
   const [refusal, setRefusal] = useState<string>();
   const [sending, setSending] = useState<string>();
   const hasNoContract = query.data?.data.every(({ kind }) => kind !== "contract");
@@ -120,6 +120,7 @@ export function RentalFiles({
                 files={files}
                 kinds={kinds}
                 addressOf={addressOf}
+                previewOf={previewOf}
                 headingRef={titleRef}
                 onRemove={can_remove ? remove : undefined}
                 onGone={gone}

@@ -113,7 +113,7 @@ sites.templates                 the own ones
 `from` is only for the screen: the ready one, or the `id` and `version` of the own one.
 
 14. **Closed lists.** Every value is an `enum` and an unknown field is refused (422). `key` is a UUID of a photo **chosen for the site of the same account**, checked when saving and passed through the rules of what is public at each reading. A key of another account is the same 422 of one that does not exist.
-15. **`format` goes up only when an old arrangement could be read wrong.** The API reads every old one. One that it does not know or cannot read, after going back to a previous version, shows as `showcase`, writes a line in the log without the content, and **is not overwritten**. A page never fails because of an arrangement.
+15. **`format` goes up only when an old arrangement could be read wrong.** The API reads every old one. One that it does not know or cannot read, after going back to a previous version, shows as `showcase`, writes a line in the log without the content when its account opens "Meu site", and **is not overwritten** until the broker, told by the screen that it could not be read, changes the template. A page never fails because of an arrangement.
 16. **Permissions of the API:** nothing new in `sites.sites`. In `sites.templates`, none until M2; then `SELECT, INSERT, UPDATE, DELETE`.
 
 ### Contract

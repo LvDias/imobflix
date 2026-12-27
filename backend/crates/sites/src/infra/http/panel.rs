@@ -277,6 +277,8 @@ pub struct MySiteDto {
     look_name: String,
     /// Null with a ready template.
     own_template_state: Option<SiteOwnTemplateStateDto>,
+    /// The one that was saved cannot be read: look is the first template in its place, and choosing another one writes over it.
+    is_look_unreadable: bool,
     /// Whether undoSiteLook has where to go back to.
     has_previous_look: bool,
     /// What of the look does not appear now. Empty: everything appears.
@@ -315,6 +317,7 @@ impl From<MySite> for MySiteDto {
             look: (&site.look).into(),
             look_name: mine.look_name,
             own_template_state: mine.copy_state.map(Into::into),
+            is_look_unreadable: site.is_look_unreadable,
             has_previous_look: site.previous_look.is_some(),
             look_notices: mine.look_notices.into_iter().map(Into::into).collect(),
             whatsapp: site.whatsapp.map(|whatsapp| whatsapp.digits().to_string()),
@@ -736,6 +739,7 @@ async fn change_site_look(
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The account may not have a site", body = ErrorBody),
         (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: there is none before", body = ErrorBody),
+        (status = 422, description = "Not a version, or a field that does not exist", body = ErrorBody),
     )
 )]
 async fn undo_site_look(

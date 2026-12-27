@@ -208,4 +208,8 @@ impl RevealLimit for InMemoryRevealLimit {
     async fn reserve_opening(&self, actor: &Actor) -> Result<(), UseCaseError> {
         self.reserve(actor).await
     }
+
+    async fn reserve_preview(&self, actor: &Actor) -> Result<(), UseCaseError> {
+        self.reserve(actor).await
+    }
 }

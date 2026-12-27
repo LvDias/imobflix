@@ -1,4 +1,5 @@
 import type { components } from "@/lib/api/schema";
+import { templates } from "./site-templates-looks";
 
 type Schemas = components["schemas"];
 type Card = Schemas["SiteListingCardDto"];
@@ -139,28 +140,19 @@ const base: Omit<Site, "address" | "look"> = {
 
 const firstCover = { images: listings[0].cover.images, listing: { title: listings[0].title, slug: listings[0].slug } };
 const ownPhoto = { images: base.portrait, listing: null };
-const looks = {
-  showcase: {
-    opening: { size: "large", picture: ownPhoto },
-    home: [{ block: "search" }, { block: "highlights", size: "first_large" }, { block: "areas" }, { block: "contact" }],
-    contact_page: { picture: firstCover },
-  },
-  portrait: {
-    opening: { size: "large", picture: ownPhoto },
-    home: [{ block: "about" }, { block: "highlights", size: "equal" }, { block: "areas" }, { block: "contact" }],
-    contact_page: { picture: ownPhoto },
-  },
-  direct: {
-    opening: { size: "small", picture: null },
-    home: [{ block: "search" }, { block: "highlights", size: "equal" }, { block: "contact" }],
-    contact_page: { picture: null },
-  },
-  districts: {
-    opening: { size: "small", picture: ownPhoto },
-    home: [{ block: "areas" }, { block: "search" }, { block: "highlights", size: "list" }, { block: "contact" }],
-    contact_page: { picture: firstCover },
-  },
-} satisfies Record<string, Site["look"]>;
+const pictures = { portrait: ownPhoto, first_highlight: firstCover };
+const seen = (picture: Schemas["SitePictureSourceDto"] | null) => picture && pictures[picture.source];
+// As the API answers when nothing of the template is missing.
+const looks = Object.fromEntries(
+  templates.map(({ look }): [string, Site["look"]] => [
+    look.from.ready,
+    {
+      opening: { size: look.opening.size, picture: seen(look.opening.picture) },
+      home: look.home.map((part) => (part.block === "highlights" ? { block: part.block, size: part.size } : part)),
+      contact_page: { picture: seen(look.contact_page.picture) },
+    },
+  ]),
+);
 
 const sites: Record<string, { listings: Listing[]; site?: Partial<Site> }> = {
   "ana-exemplo": { listings },
@@ -235,7 +227,7 @@ export function answerOf({ pathname, searchParams }: URL): { status: number; bod
     const data: Schemas["SiteResolutionDto"] = { outcome: isFound ? "found" : "not_found", is_indexed: false, path: null };
     return { status: 200, body: { data } };
   }
-  const { highlights, look, ...rest } = { ...base, look: looks.showcase as Site["look"], ...site };
+  const { highlights, look, ...rest } = { ...base, look: looks.showcase, ...site };
   const data: Site = {
     look,
     ...rest,
