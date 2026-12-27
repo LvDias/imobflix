@@ -2791,6 +2791,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/confirmed-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConfirmedImports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/confirmed-imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getConfirmedImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/confirmed-imports/{id}/undoing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undoStatementImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/entries": {
         parameters: {
             query?: never;
@@ -8091,6 +8139,31 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        ConfirmedImportDetailsDto: components["schemas"]["ConfirmedImportDto"] & {
+            items: components["schemas"]["ImportedEntryDto"][];
+        };
+        ConfirmedImportDetailsResponse: {
+            data: components["schemas"]["ConfirmedImportDetailsDto"];
+        };
+        /** @description entries is how many the import created, and settled_entries how many it only settled. undone_at is null while it was not undone */
+        ConfirmedImportDto: {
+            account: components["schemas"]["EntryReferenceDto"];
+            /** Format: date-time */
+            confirmed_at: string;
+            entries: number;
+            /** Format: uuid */
+            id: string;
+            settled_entries: number;
+            /** Format: date-time */
+            undone_at?: string | null;
+        };
+        ConfirmedImportListResponse: {
+            data: components["schemas"]["ConfirmedImportDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        ConfirmedImportResponse: {
+            data: components["schemas"]["ConfirmedImportDto"];
+        };
         /** @description entries is how many were created, settled_entries how many that were Aguardando were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed */
         ConfirmedStatementDto: {
             entries: number;
@@ -8792,6 +8865,7 @@ export interface components {
             rental_months_enabled: boolean;
             site_enabled?: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
+            undo_import_enabled?: boolean;
             visits_enabled?: boolean;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
             workspaces?: components["schemas"]["OwnWorkspaceDto"][];
@@ -10538,6 +10612,19 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description The entry as it is now. amount is in cents, always positive: brings_money_in says if the money came in. goes_back_to is null for an entry that the import created, which is cancelled. blocked_by says why the import cannot be undone, and is null when this entry does not stop it */
+        ImportedEntryDto: {
+            /** Format: int64 */
+            amount: number;
+            blocked_by?: components["schemas"]["UndoObstacleDto"] | null;
+            brings_money_in: boolean;
+            /** Format: date */
+            date: string;
+            description: string;
+            goes_back_to?: components["schemas"]["PreviousEntryDto"] | null;
+            /** Format: uuid */
+            id: string;
+        };
         /** @description role comes only with the kind member */
         InvitationDto: {
             email: string;
@@ -11795,6 +11882,14 @@ export interface components {
             email?: string | null;
             name?: string | null;
             whatsapp?: string | null;
+        };
+        /** @description What the entry goes back to, with Aguardando. account is the name, null when it had none */
+        PreviousEntryDto: {
+            account?: string | null;
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
         };
         /** @description What a correction changed: the price of a floor plan, or the days of the list. With floor_plan_name, from is null when the price was informed and to when it was taken out. With from_days and to_days, the other three are null. changed_by is null when the person left the account */
         PriceListChangeDto: {
@@ -15558,6 +15653,8 @@ export interface components {
             type?: string;
             value?: string;
         };
+        /** @enum {string} */
+        UndoObstacleDto: "removed" | "in_transfer" | "changed" | "commission_changed";
         UndoSiteLookBody: {
             /** Format: int64 */
             version: number;
@@ -30840,6 +30937,176 @@ export interface operations {
             };
         };
     };
+    listConfirmedImports: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statement imports that were confirmed, newest first. The ones from before they were kept are not here, and cannot be undone. The routes of confirmed-imports exist only with undo_import_enabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedImportListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getConfirmedImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What undoing it would do now to each of its entries, at most 5.000, not paginated. items is empty once it was undone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedImportDetailsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an import that was kept, or in a book this person cannot open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoStatementImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What it created is cancelled, what it only settled waits again as it was, and the same file can be imported again. Repeating it changes nothing and gives the same answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedImportResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an import that was kept, or in a book this person cannot open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was undone. refused: an entry changed since the import; read it again, and blocked_by says which ones and why. conflict: an entry changed at this moment */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listEntries: {
         parameters: {
             query?: {
@@ -35487,7 +35754,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; undo_import_enabled comes only when true: the import of a bank statement can be undone; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;

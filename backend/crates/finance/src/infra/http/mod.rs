@@ -6,6 +6,7 @@ mod card_debt;
 mod catalog;
 mod charge;
 mod commission;
+mod confirmed_import;
 pub mod dto;
 mod entry;
 pub mod entry_dto;
@@ -46,6 +47,7 @@ impl OpenApi for ApiDoc {
         doc.merge(catalog::ApiDoc::openapi());
         doc.merge(charge::ApiDoc::openapi());
         doc.merge(commission::ApiDoc::openapi());
+        doc.merge(confirmed_import::ApiDoc::openapi());
         doc.merge(entry::ApiDoc::openapi());
         doc.merge(invoice::ApiDoc::openapi());
         doc.merge(asset::ApiDoc::openapi());
@@ -70,6 +72,7 @@ pub fn router(context: FinanceContext) -> Router {
             .merge(catalog::router(&context))
             .merge(charge::router(&context))
             .merge(commission::router(&context))
+            .merge(confirmed_import::router(&context))
             .merge(entry::router(&context))
             .merge(invoice::router(&context))
             .merge(asset::router(&context))

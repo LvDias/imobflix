@@ -132,6 +132,7 @@ pub fn log(
         referrals = on(referrals_enabled),
         visits = on(auth.visits_enabled),
         account_balances = on(auth.account_balances_enabled),
+        undo_import = on(auth.undo_import_enabled),
         property_match = of_properties(auth.property_match_enabled),
         proposals = on(auth.proposals_enabled),
         chat = on(has_chat),

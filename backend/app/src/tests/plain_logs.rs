@@ -221,6 +221,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         contract_templates_enabled: false,
         agency_properties_enabled: true,
         account_balances_enabled: false,
+        undo_import_enabled: false,
         creci_review: None,
         ..config()
     };
@@ -282,6 +283,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"referrals="on""#,
                 r#"visits="off""#,
                 r#"account_balances="off""#,
+                r#"undo_import="off""#,
                 r#"property_match="off""#,
                 r#"proposals="off""#,
                 "owner_notices_kept_days=all",
@@ -306,6 +308,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"referrals="off""#,
                 r#"visits="on""#,
                 r#"account_balances="on""#,
+                r#"undo_import="on""#,
                 r#"property_match="on""#,
                 r#"proposals="on""#,
                 r#"chat="on""#,

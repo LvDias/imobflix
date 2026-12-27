@@ -1029,6 +1029,12 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
     scene
         .only_the_owner(route, &uri, json!({ "lines": [line] }))
         .await;
+    let uri = format!(
+        "{of_company}/confirmed-imports/{}/undoing",
+        id(&sent["data"]["import"])
+    );
+    let route = "POST /books/{book_id}/confirmed-imports/{id}/undoing";
+    scene.only_the_owner(route, &uri, json!({})).await;
 
     let deals = [(); 2].map(|()| (new_id(), new_id()));
     let deliver = async |event_type: &str, (deal_id, closing_id): (Uuid, Uuid)| {

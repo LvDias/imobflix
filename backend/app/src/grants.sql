@@ -144,9 +144,11 @@ GRANT SELECT, INSERT, DELETE ON
     finance.statement_imports,
     finance.imported_lines
     TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (undone_at) ON finance.confirmed_imports TO imobflix_app;
 GRANT DELETE ON finance.charge_emails TO imobflix_app;
 GRANT SELECT, INSERT ON
     finance.card_previous_days,
+    finance.confirmed_import_entries,
     finance.actions
     TO imobflix_app;
 

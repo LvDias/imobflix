@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::enterprise::entities::UndoObstacle;
 use crate::enterprise::value_objects::{
     BookKind, BudgetStatus, CommissionIssue, CommissionStatus, EntryGroup, EntryStatus, Frequency,
     LineSituation, MissingTarget, OpeningSource, OriginKind, PaymentMethod, RentalFeeKind,
@@ -168,6 +169,16 @@ option_dto!(
         AlreadyImported,
         Similar,
         Error
+    }
+);
+
+option_dto!(
+    UndoObstacleDto,
+    UndoObstacle {
+        Removed,
+        InTransfer,
+        Changed,
+        CommissionChanged
     }
 );
 

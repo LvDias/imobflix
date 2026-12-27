@@ -78,6 +78,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         contract_templates_enabled: false,
         visits_enabled: false,
         account_balances_enabled: false,
+        undo_import_enabled: false,
         property_match_enabled: false,
         proposals_enabled: false,
         person_event_retention: None,

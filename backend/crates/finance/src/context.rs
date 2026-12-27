@@ -37,6 +37,8 @@ pub struct FinanceContext {
     personal_in_chat: Option<Arc<dyn PersonalBooksInChat>>,
     /// `ACCOUNT_BALANCES_ENABLED`: off, the routes of the balance of an account do not exist.
     pub(crate) account_balances_enabled: bool,
+    /// `UNDO_IMPORT_ENABLED`: off, the routes that undo an import do not exist. What they need is recorded all the same.
+    pub(crate) undo_import_enabled: bool,
 }
 
 impl FinanceContext {
@@ -47,12 +49,20 @@ impl FinanceContext {
             deals: None,
             personal_in_chat: None,
             account_balances_enabled: false,
+            undo_import_enabled: false,
         }
     }
 
     pub fn with_account_balances(self, account_balances_enabled: bool) -> Self {
         Self {
             account_balances_enabled,
+            ..self
+        }
+    }
+
+    pub fn with_undo_import(self, undo_import_enabled: bool) -> Self {
+        Self {
+            undo_import_enabled,
             ..self
         }
     }

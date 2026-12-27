@@ -42,6 +42,7 @@ DO $$ DECLARE
         'properties.properties',
         'finance.account_balances', 'finance.account_moves', 'finance.actions', 'finance.assets', 'finance.book_access', 'finance.budget_amounts', 'finance.card_debts',
         'finance.card_previous_days', 'finance.charge_emails', 'finance.charge_payments', 'finance.commissions',
+        'finance.confirmed_import_entries', 'finance.confirmed_imports',
         'finance.imported_lines', 'finance.invoice_moves', 'finance.loan_payments', 'finance.opening_balances',
         'finance.reserve_goals', 'finance.statement_imports', 'finance.budgets', 'finance.entries', 'finance.loans',
         'finance.recurring_charges', 'finance.rental_fees', 'finance.invoice_payments', 'finance.subcategories', 'finance.transfers',

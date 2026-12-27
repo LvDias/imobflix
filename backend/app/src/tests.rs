@@ -101,6 +101,7 @@ mod sites;
 mod stuck_queue;
 mod suspended_accounts;
 mod terms;
+mod undo_import;
 mod uploads;
 
 const PASSWORD: &str = "senhalonga1!";
@@ -378,6 +379,7 @@ fn auth_config() -> AuthConfig {
         contract_templates_enabled: true,
         visits_enabled: false,
         account_balances_enabled: true,
+        undo_import_enabled: true,
         property_match_enabled: true,
         proposals_enabled: false,
         person_event_retention: None,
