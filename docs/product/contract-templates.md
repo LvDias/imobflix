@@ -48,7 +48,7 @@ First slice. Screen texts marked † were not read by the owner yet; legal doubt
 19. **A customer that this person may not see in full** (`access: "deal"` in an agency, or a customer that the API refuses) gives only what the deal already shows, the name and the WhatsApp. The rest shows `________ [sem acesso: RG de Caio]` †, and no reveal is offered or asked. The same for who has no `customer:document`, in CPF and RG.
 20. **What a person typed is only text.** Names and values are never read as HTML, nor searched for fields: a customer called `{valor}` comes out as `{valor}`, and one called `<b>Ana</b>` with its signs. A name between braces that is not a field stays as it was typed, also `{}` and one broken over two lines, and the sheet names it: "Este campo não existe e sai como no modelo: {xpto}" †.
 21. **Printing.** Only the filled text goes to paper, black on white, over as many pages as it needs, on a phone and on a computer, also with the sheet open and in the dark theme. Where a browser does not print, copying works.
-22. If the data of a customer cannot be read, the sheet says so with "Tentar novamente", and copying and printing wait: what failed is not shown as missing.
+22. If the data of a customer cannot be read, the sheet says so with "Tentar novamente", and copying and printing wait: what failed is not shown as missing. If the chosen template was removed meanwhile, the list is read again without it.
 
 ### Life of the data
 

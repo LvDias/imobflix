@@ -186,3 +186,16 @@ it("hides the numbers again when another template is chosen", async () => {
   expect(await sheet.findByText("________ [não mostrado: RG de Bia Inventada]")).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent("1234567");
 });
+
+it("reads the list again when the chosen template was removed meanwhile", async () => {
+  templates = [template, { ...template, id: "outro", name: "Locação" }];
+  server.use(http.get("*/api/contract-templates/modelo", () => refuse(404, "not_found")));
+  const sheet = await open();
+  await sheet.findByRole("option", { name: "Compra e venda (Contrato)" });
+  templates = templates.slice(1);
+  await userEvent.selectOptions(sheet.getByLabelText("Modelo"), "Compra e venda (Contrato)");
+  await waitFor(() => expect(sheet.queryByRole("option", { name: "Compra e venda (Contrato)" })).not.toBeInTheDocument());
+  expect(sheet.getByLabelText("Modelo")).toHaveValue("");
+  expect(sheet.getByRole("option", { name: "Locação (Contrato)" })).toBeInTheDocument();
+  expect(sheet.queryByText("Não foi possível carregar o modelo.")).not.toBeInTheDocument();
+});

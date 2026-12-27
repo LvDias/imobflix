@@ -1,10 +1,10 @@
 "use client";
 
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { businessDate } from "@/components/shared/business-date";
 import { CopyButton } from "@/components/shared/copy-button";
 import { FormField } from "@/components/shared/form-field";
@@ -15,6 +15,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { contactKey, readContact } from "@/features/customers/shared/api/contact-record";
 import {
   templateKindLabels,
+  templatesKey,
   useContractTemplate,
   useContractTemplates,
   type ListedTemplate,
@@ -70,7 +71,14 @@ function ChosenTemplate({ deal, templates }: { deal: Deal; templates: ListedTemp
   const [chosen, setChosen] = useState("");
   const [revealed, setRevealed] = useState<Readonly<Record<string, string | undefined>>>({});
   const id = templates.some((template) => template.id === chosen) ? chosen : "";
+  const queryClient = useQueryClient();
   const template = useContractTemplate(id);
+  const isGone = refusalOf(template.error) === "gone";
+
+  // Removed meanwhile: the list read again no longer offers it.
+  useEffect(() => {
+    if (isGone) void queryClient.invalidateQueries({ queryKey: templatesKey, exact: true });
+  }, [isGone, queryClient]);
 
   function choose({ target }: React.ChangeEvent<HTMLSelectElement>) {
     setChosen(target.value);
