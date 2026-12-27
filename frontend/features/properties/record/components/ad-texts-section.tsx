@@ -4,16 +4,23 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import { z } from "zod";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EditButton } from "@/components/shared/edit-button";
+import { failureText, isStale } from "@/components/shared/failure-text";
+import { useRemovalLanding } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
+import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
+import { LoadFailure } from "@/components/shared/load-failure";
+import { changeNotSaved } from "@/components/shared/messages";
 import { RecordBlock } from "@/components/shared/record-block";
 import { nothingYet, RowNote } from "@/components/shared/record-rows";
 import { RecordSection } from "@/components/shared/record-section";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { useCanEditProperty, usePropertyWrites, type Property } from "../../shared/api/use-properties";
+import { useCanEditProperty, useProperty, usePropertyWrites, type Property } from "../../shared/api/use-properties";
 import { counted } from "../../shared/format";
 import { tooLong } from "../../shared/text";
 import { textToSend } from "../../shared/text-to-send";
@@ -41,7 +48,18 @@ type Shared = {
 
 export function AdTextsSection({ property, signature, ...section }: Shared & { id: string; title: string }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const query = useAdTexts(property.id);
+  const texts = useAdTexts(property.id);
+  // The page reads it, and it may show the one of its last visit meanwhile. A text starts only from what was read now.
+  const { fetchStatus, isRefetchError, refetch } = useProperty(property.id, false);
+  const isReading = fetchStatus !== "idle";
+  const canEdit = useCanEditProperty(property) && signature !== undefined;
+  const query = {
+    ...texts,
+    refetch: () => {
+      void refetch();
+      return texts.refetch();
+    },
+  };
   const editorOf = useEditors(query.data !== undefined);
   const count = query.data?.texts.length;
   return (
@@ -54,12 +72,24 @@ export function AdTextsSection({ property, signature, ...section }: Shared & { i
         {(data) => (
           <div className="space-y-6">
             <RowNote text={data.texts.some((text) => text.has_changed_property) && "O imóvel mudou"} />
+            {canEdit && isRefetchError && (
+              <LoadFailure
+                retrying={isReading}
+                onRetry={() => {
+                  headingRef.current?.focus();
+                  void refetch();
+                }}
+              >
+                Não foi possível atualizar o imóvel. Tente de novo para escrever.
+              </LoadFailure>
+            )}
             {channels.map((channel) => {
               const id = `${section.id}-${channel.channel}`;
               return (
                 <ChannelText
                   key={id}
-                  {...{ id, channel, data, property, signature }}
+                  {...{ id, channel, data, property, signature, canEdit }}
+                  isCurrent={!isReading && !isRefetchError}
                   editor={editorOf(id)}
                 />
               );
@@ -77,9 +107,19 @@ function ChannelText({
   data,
   property,
   signature,
+  canEdit,
+  isCurrent,
   editor,
-}: Shared & { id: string; channel: Channel; data: AdTexts; editor: Editor }) {
-  const canEdit = useCanEditProperty(property) && signature !== undefined;
+}: Shared & {
+  id: string;
+  channel: Channel;
+  data: AdTexts;
+  canEdit: boolean;
+  // Nothing newer of the property is being read, nor failed to be.
+  isCurrent: boolean;
+  editor: Editor;
+}) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { reload } = useAdTextWrites(property.id);
   const saved = ofChannel(data, channel.channel);
   const recordOf = (texts: AdTexts) => ({
@@ -89,7 +129,7 @@ function ChannelText({
   });
   return (
     <div className="space-y-3">
-      <h3 id={id} tabIndex={-1} className="scroll-mt-24 text-sm font-semibold">
+      <h3 ref={headingRef} id={id} tabIndex={-1} className="scroll-mt-24 text-sm font-semibold">
         {channel.name}
       </h3>
       {saved ? (
@@ -111,9 +151,14 @@ function ChannelText({
           <EditButton
             label={saved ? "Editar" : "Criar texto"}
             of={saved ? `texto: ${channel.name}` : `para ${channel.name}`}
-            onClick={(event) => editor.show(event.currentTarget)}
+            className="h-11 aria-disabled:opacity-50 md:h-9"
+            aria-disabled={!isCurrent}
+            onClick={(event) => {
+              if (isCurrent) editor.show(event.currentTarget);
+            }}
           />
         )}
+        {canEdit && saved && <RemoveText property={property} channel={channel} version={saved.version} headingRef={headingRef} />}
       </div>
       {canEdit && (
         <RecordSheet
@@ -130,6 +175,59 @@ function ChannelText({
         </RecordSheet>
       )}
     </div>
+  );
+}
+
+function RemoveText({
+  property: { id },
+  channel: { channel, name },
+  version,
+  headingRef,
+}: {
+  property: Property;
+  channel: Channel;
+  version: number;
+  headingRef: React.RefObject<HTMLElement | null>;
+}) {
+  const { remove } = useAdTextWrites(id);
+  const [busy, setBusy] = useState(false);
+  const landingRef = useRemovalLanding();
+
+  async function confirmRemoval() {
+    const key = `${id}-${channel}-text`;
+    // The button leaves with the text.
+    landingRef.current = headingRef.current;
+    setBusy(true);
+    try {
+      await remove(channel, version);
+      dropDoubt(key);
+      toast.success("Texto apagado.");
+    } catch (error) {
+      const isSaid = saidDoubt(error, key, "o texto foi apagado", "confira o texto antes de repetir");
+      if (!isSaid && error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ConfirmDialog
+      trigger={
+        <Button
+          variant="outline"
+          type="button"
+          className="h-11 text-destructive aria-disabled:opacity-50 md:h-9"
+          aria-disabled={busy}
+        >
+          {busy ? "Apagando…" : "Apagar texto"} <span className="sr-only">{`de ${name}`}</span>
+        </Button>
+      }
+      title={`Apagar o texto de ${name}?`}
+      description="Ele sai do Imobflix e não pode ser restaurado. O que você já publicou continua lá."
+      confirmLabel="Apagar texto"
+      onConfirm={() => void confirmRemoval()}
+      headingRef={landingRef}
+    />
   );
 }
 
@@ -203,7 +301,7 @@ function AdTextForm({
         help={`${[...text.trim()].length.toLocaleString("pt-BR")} de ${max.toLocaleString("pt-BR")} caracteres`}
         error={tooLong(text, max) ?? form.formState.errors.text?.message}
       >
-        {(control) => <Textarea {...control} {...form.register("text")} className="min-h-60" />}
+        {(control) => <Textarea {...control} {...form.register("text", { onChange: () => setReplaced(undefined) })} className="min-h-60" />}
       </FormField>
       {isSavedByOther && (
         <div className="space-y-2">

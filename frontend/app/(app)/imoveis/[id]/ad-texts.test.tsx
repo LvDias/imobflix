@@ -2,10 +2,11 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
+import { changeNotSaved } from "@/components/shared/messages";
 import { RecordRows } from "@/components/shared/record-rows";
 import { Toaster } from "@/components/ui/sonner";
 import { savedProfile } from "@/features/profile/components/test-support";
-import { propertyKey } from "@/features/properties/shared/api/use-properties";
+import { propertyKey, useProperty } from "@/features/properties/shared/api/use-properties";
 import { broker, flat, openRow, refuse, renderSignedIn } from "@/features/properties/shared/test-support";
 import { textToSend } from "@/features/properties/shared/text-to-send";
 import type { components } from "@/lib/api/schema";
@@ -26,16 +27,18 @@ const portal: Schemas["PropertyAdTextDto"] = {
 const start = textToSend(flat, "Ana Corretora, CRECI-SP E-123");
 
 let saved: Schemas["PropertyAdTextsDto"];
+let property: Schemas["PropertyDto"];
 let asked: number;
 let sent: { channel: unknown; body: Schemas["SavePropertyAdTextBody"] }[];
 
 beforeEach(() => {
   saved = { source_hash: "a".repeat(64), texts: [] };
+  property = flat;
   asked = 0;
   sent = [];
   server.use(
     http.get("*/api/profile", () => HttpResponse.json({ data: savedProfile })),
-    http.get(`*/api/properties/${flat.id}`, () => HttpResponse.json({ data: flat })),
+    http.get(`*/api/properties/${flat.id}`, () => HttpResponse.json({ data: property })),
     http.get(at, () => {
       asked += 1;
       return HttpResponse.json({ data: saved });
@@ -43,6 +46,9 @@ beforeEach(() => {
     http.put<{ channel: string }, Schemas["SavePropertyAdTextBody"]>(`${at}/:channel`, async ({ params, request }) => {
       const body = await request.json();
       sent.push({ channel: params.channel, body });
+      const before = saved.texts[0];
+      if (before?.text === body.text && body.source_hash === saved.source_hash) return HttpResponse.json({ data: saved });
+      if ((before?.version ?? 0) !== body.version) return refuse(409, "Mudou", null, "conflict");
       const text = { ...portal, channel: "portal" as const, text: body.text, version: body.version + 1 };
       saved = { ...saved, texts: [text] };
       return HttpResponse.json({ data: saved });
@@ -50,11 +56,17 @@ beforeEach(() => {
   );
 });
 
+// The page is who reads the property.
+function Page() {
+  const { data } = useProperty(flat.id);
+  return data ? <AdTexts id="textos-do-anuncio" title="Textos do anúncio" property={data} /> : null;
+}
+
 function show({ permissions = broker, isOn = true }: { permissions?: string[]; isOn?: boolean } = {}) {
   const shown = renderSignedIn(
     <>
       <RecordRows>
-        <AdTexts id="textos-do-anuncio" title="Textos do anúncio" property={flat} />
+        <Page />
       </RecordRows>
       <Toaster />
     </>,
@@ -96,10 +108,17 @@ it("starts from the data of the property, signed, and saves only when asked", as
   expect(field()).toHaveValue(start);
   await press("Desfazer");
   expect(field()).toHaveValue(`${start} Sol 😀`);
+  // What is typed on the new start is not lost with it.
+  await press("Começar de novo com os dados do imóvel");
+  await userEvent.type(field(), "!");
+  expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+  await press("Começar de novo com os dados do imóvel");
+  await press("Desfazer");
+  expect(field()).toHaveValue(`${start}!`);
   await press("Salvar");
   expect(await screen.findByText("Texto salvo.")).toBeInTheDocument();
   expect(sent).toEqual([
-    { channel: "portal", body: { version: 0, source_hash: "a".repeat(64), text: `${start} Sol 😀` } },
+    { channel: "portal", body: { version: 0, source_hash: "a".repeat(64), text: `${start}!` } },
   ]);
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.getByRole("button", { name: "Copiar texto do portal" })).toBeInTheDocument();
@@ -187,13 +206,89 @@ it("sends the same again after a lost answer", async () => {
   await row();
   await press("Criar texto para Portal");
   await sheet();
-  server.use(http.put(`${at}/portal`, () => HttpResponse.error(), { once: true }));
+  server.use(
+    http.put<{ channel: string }, Schemas["SavePropertyAdTextBody"]>(
+      `${at}/portal`,
+      async ({ params, request }) => {
+        const body = await request.json();
+        sent.push({ channel: params.channel, body });
+        saved = { ...saved, texts: [{ ...portal, text: body.text, version: 1 }] };
+        return HttpResponse.error();
+      },
+      { once: true },
+    ),
+  );
   await press("Salvar");
   expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(field()).toHaveValue(start);
   await press("Salvar");
-  await waitFor(() => expect(sent).toHaveLength(1));
-  expect(sent[0]?.body.version).toBe(0);
+  expect(await screen.findByText("Texto salvo.")).toBeInTheDocument();
+  const body = { version: 0, source_hash: "a".repeat(64), text: start };
+  expect(sent).toEqual([{ channel: "portal", body }, { channel: "portal", body }]);
+  expect(saved.texts).toMatchObject([{ text: start, version: 1 }]);
+});
+
+it("writes only from the property as it is now", async () => {
+  const { client } = show();
+  await row();
+  const create = await screen.findByRole("button", { name: "Criar texto para Portal" });
+  await waitFor(() => expect(create).toHaveAttribute("aria-disabled", "false"));
+  property = { ...flat, version: flat.version + 1, sale_price_cents: 99_000_000 };
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const read = `*/api/properties/${flat.id}`;
+  server.use(
+    http.get(read, async () => {
+      await held;
+      return refuse(500, "Falhou", null, "internal");
+    }, { once: true }),
+  );
+  // Only the texts are read, and they say that the property is another one.
+  saved = { ...saved, source_hash: "b".repeat(64) };
+  await act(() => client.invalidateQueries({ queryKey: [...propertyKey(flat.id), "ad-texts"] }));
+  await waitFor(() => expect(create).toHaveAttribute("aria-disabled", "true"));
+  await userEvent.click(create);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  release();
+  expect(await screen.findByText(/^Não foi possível atualizar o imóvel\./)).toBeInTheDocument();
+  await userEvent.click(create);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  await press("Tentar novamente");
+  await waitFor(() => expect(create).toHaveAttribute("aria-disabled", "false"));
+  await userEvent.click(create);
+  await sheet();
+  expect(field()).toHaveValue(textToSend(property, "Ana Corretora, CRECI-SP E-123"));
+});
+
+it("removes a text after asking, and not one that somebody else changed", async () => {
+  saved.texts = [portal];
+  const asks: (string | null)[] = [];
+  server.use(
+    http.delete(`${at}/portal`, ({ request }) => {
+      const version = new URL(request.url).searchParams.get("version");
+      asks.push(version);
+      if (version !== String(saved.texts[0]?.version)) return refuse(409, "Mudou", null, "conflict");
+      saved = { ...saved, texts: [] };
+      return HttpResponse.json({ data: saved });
+    }),
+  );
+  show();
+  await row();
+  await press("Apagar texto de Portal");
+  expect(await screen.findByRole("alertdialog", { name: "Apagar o texto de Portal?" })).toBeInTheDocument();
+  expect(asks).toEqual([]);
+  saved = { ...saved, texts: [{ ...portal, text: "O da outra aba", version: 3 }] };
+  await press("Apagar texto");
+  expect(await screen.findByText(changeNotSaved)).toBeInTheDocument();
+  expect(await screen.findByText("O da outra aba")).toBeInTheDocument();
+
+  await press("Apagar texto de Portal");
+  await press("Apagar texto");
+  expect(await screen.findByText("Texto apagado.")).toBeInTheDocument();
+  expect(asks).toEqual(["2", "3"]);
+  expect(screen.queryByRole("button", { name: "Copiar texto do portal" })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Portal" })).toHaveFocus());
 });
 
 it("lets who only reads copy, and not write", async () => {
@@ -203,7 +298,7 @@ it("lets who only reads copy, and not write", async () => {
   expect(await screen.findByRole("button", { name: "Copiar texto do portal" })).toBeInTheDocument();
   // The profile was read too, and with it who could write would have the buttons.
   await act(() => delay(50));
-  expect(screen.queryByRole("button", { name: /^(Editar|Criar)/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^(Editar|Criar|Apagar)/ })).not.toBeInTheDocument();
 });
 
 it("reads the texts again when the property changes", async () => {

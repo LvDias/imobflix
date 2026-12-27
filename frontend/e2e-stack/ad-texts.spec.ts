@@ -73,6 +73,15 @@ test("a text of the ad is written, copied and warned after the price changes, an
     expect((await call(other, "GET", texts)).status).toBe(404);
     const body = { version: 2, source_hash: before.source_hash, text: "Texto do Caio" };
     expect((await call(other, "PUT", `${texts}/portal`, body)).status).toBe(404);
+    expect((await call(other, "DELETE", `${texts}/portal?version=2`)).status).toBe(404);
     expect(await get<Schemas["PropertyAdTextsDto"]>(context, texts)).toEqual(before);
+  });
+
+  await test.step("removed after the question", async () => {
+    await button(page, "Apagar texto de Portal").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Apagar texto" }).click();
+    await expect(page.getByText("Texto apagado.")).toBeVisible();
+    await expect(button(page, "Criar texto para Portal")).toBeVisible();
+    expect((await get<Schemas["PropertyAdTextsDto"]>(context, texts)).texts).toEqual([]);
   });
 });
