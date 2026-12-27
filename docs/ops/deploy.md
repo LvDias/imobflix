@@ -258,6 +258,8 @@ Choose the previous commit as the Git ref and press **Deploy**. If the update br
 
 A version from before the e-mails of a departure must never send the notices of this database: it does not know their three kinds, and they would stay in the queue. Before its API runs on it, delete them: `DELETE FROM auth.notices WHERE departure_id IS NOT NULL;`. After a restore of a backup from before those e-mails there is nothing to delete.
 
+Before going back to a version from before the catalogue between brokers, look for events that only the newer one consumes: `SELECT event_type, count(*) FROM kernel.outbox WHERE event_type IN ('property.offer_closed', 'property.offer_access_ended') AND processed_at IS NULL GROUP BY 1;`. The older version leaves them in the queue, and the erasure of an account waits for its events. With any, wait for the newer version to finish them before going back.
+
 ### Turn Imóveis and Locação off
 
 **If the problem is only in Empreendimentos,** take only `DEVELOPMENTS_ENABLED` out and press **Deploy**, on the same version: Imóveis and Locação stay on, and nothing is erased.
