@@ -17,6 +17,7 @@ import { formatInternationalPhone } from "@/components/shared/international-phon
 import { OpenAllButton, OpenBlocks, RecordRows, RowGroup, useRows } from "@/components/shared/record-rows";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
+import { contactKey } from "@/features/customers/shared/api/contact-record";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useBroughtBySomeoneElse, useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
@@ -34,7 +35,7 @@ import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
-import { contactKey, useContact, useContactWrites, type Contact } from "../api/use-contacts";
+import { useContact, useContactWrites, type Contact } from "../api/use-contacts";
 import { useContactProperties, useContactRentals, useContactTimeline } from "../api/use-record";
 import { ArrivalCard } from "./arrival-card";
 import { ContactTags } from "./contact-tags";

@@ -12,6 +12,7 @@ import { formatZipCode } from "@/components/shared/zip-code";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { revealField } from "@/features/customers/shared/api/contact-record";
 import { useLabels } from "@/features/customers/shared/api/use-labels";
 import { AddressFields } from "@/features/customers/shared/components/address-fields";
 import { RgField, RgIssuerField, TaxDocumentField } from "@/features/customers/shared/components/identity-fields";
@@ -20,7 +21,7 @@ import type { Person } from "@/features/customers/shared/components/privacy-slot
 import { useTyped, type OnTyped } from "@/features/customers/shared/components/use-lost-documents";
 import { addressSchema, type AddressValues } from "@/features/customers/shared/schemas/identity";
 import { ApiError } from "@/lib/api/client";
-import { findByDocument, revealField, useContactWrites, type Contact } from "../api/use-contacts";
+import { findByDocument, useContactWrites, type Contact } from "../api/use-contacts";
 import {
   contactSchema,
   documentsSchema,

@@ -17,6 +17,7 @@ import { shownTitle } from "@/components/shared/shown-element";
 import { lossOf } from "@/components/shared/text-loss";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useHasContractTemplates } from "@/features/customers/shared/api/use-contract-templates";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { afterSending, openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
@@ -48,6 +49,7 @@ import { MissingSection } from "./missing-section";
 import { PartiesSection } from "./parties-section";
 import { PeopleSection } from "./people-section";
 import { PropertySection, type PropertyField } from "./property-section";
+import { TemplatesSection } from "./templates-section";
 import { TimelineSection } from "./timeline-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 
@@ -200,6 +202,7 @@ function OpenDeal({
 }) {
   const source = useFollowUpSource();
   const canSeeDocuments = useCanSeeDocuments();
+  const hasTemplates = useHasContractTemplates();
   const propertyRef = useRef<HTMLHeadingElement>(null);
   const partiesRef = useRef<HTMLHeadingElement>(null);
   const propertySheet = useSheet(propertyRef);
@@ -221,6 +224,7 @@ function OpenDeal({
     parties: { id: "participantes", title: "Participantes" },
     checklist: { id: "checklist", title: "Checklist" },
     files: { id: "arquivos", title: "Arquivos" },
+    templates: { id: "contratos", title: "Contratos e autorizações" },
     description: { id: "descricao", title: "Descrição" },
     people: { id: "responsaveis", title: "Responsáveis e data" },
     leads: { id: "interesse", title: "Dados do interesse" },
@@ -228,7 +232,8 @@ function OpenDeal({
     removal: { id: "remover", title: "Remoção do negócio" },
   };
   const shown = Object.entries(sections).filter(
-    ([name]) => (name !== "missing" || missing) && (name !== "files" || canSeeDocuments),
+    ([name]) =>
+      (name !== "missing" || missing) && (name !== "files" || canSeeDocuments) && (name !== "templates" || hasTemplates),
   );
 
   return (
@@ -286,6 +291,7 @@ function OpenDeal({
               <PartiesSection {...sections.parties} deal={deal} adding={newParty} headingRef={partiesRef} />
               <ChecklistSection {...sections.checklist} dealId={id} />
               <FilesSection {...sections.files} deal={deal} />
+              {hasTemplates && <TemplatesSection {...sections.templates} deal={deal} />}
             </RowGroup>
             <RowGroup>
               <DescriptionSection

@@ -1,0 +1,153 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, expect, it, vi } from "vitest";
+import { bia as biaContact } from "@/features/customers/contacts/components/test-support";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import { TemplatesSection } from "./templates-section";
+import { bia, caio, openDeal, refuse } from "./test-support";
+
+type Schemas = components["schemas"];
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+const owner = ["customer:read", "customer:document", "customer:manage"];
+const template: Schemas["ContractTemplateDto"] = {
+  id: "modelo",
+  version: 1,
+  name: "Compra e venda",
+  kind: "contract",
+  text: "Comprador: {comprador}, CPF {cpf_comprador}, RG {rg_comprador}.\nVendedor: {vendedor}, {profissao_vendedor}.",
+};
+let templates: Schemas["ContractTemplateDto"][];
+let read: string[];
+let reveals: { id: string; field: string }[];
+
+beforeEach(() => {
+  push.mockReset();
+  templates = [template];
+  read = [];
+  reveals = [];
+  server.use(
+    http.get("*/api/contract-templates", () => HttpResponse.json({ data: templates.map(({ id, name, kind }) => ({ id, name, kind })) })),
+    http.get("*/api/contract-templates/:id", ({ params }) => HttpResponse.json({ data: templates.find(({ id }) => id === params.id) })),
+    http.get("*/api/contacts/:id", ({ params }) => {
+      read.push(String(params.id));
+      const { name } = params.id === bia.contact_id ? bia : caio;
+      return HttpResponse.json({ data: { ...biaContact, id: params.id, name } });
+    }),
+    http.post("*/api/contacts/:id/reveals", async ({ params, request }) => {
+      const { field } = (await request.json()) as Schemas["RevealContactFieldBody"];
+      reveals.push({ id: String(params.id), field });
+      return HttpResponse.json({ data: { value: field === "document" ? "52998224725" : "1234567" } });
+    }),
+  );
+});
+
+async function open(deal = openDeal, permissions = owner) {
+  renderSignedIn(<TemplatesSection id="contratos" title="Contratos e autorizações" deal={deal} />, permissions);
+  await userEvent.click(screen.getByRole("button", { name: "Preencher um modelo" }));
+  return within(await screen.findByRole("dialog", { name: "Preencher um modelo" }));
+}
+
+async function choose(deal = openDeal, permissions = owner) {
+  const sheet = await open(deal, permissions);
+  await userEvent.selectOptions(await sheet.findByLabelText("Modelo"), "Compra e venda (Contrato)");
+  return sheet;
+}
+
+const onPaper = () => document.querySelector("body > [data-print]");
+
+it("fills, asks for each protected number by itself, and copies and prints what is on the screen", async () => {
+  const user = userEvent.setup();
+  const print = vi.fn();
+  vi.stubGlobal("print", print);
+  const sheet = await choose();
+  expect(await sheet.findByText("________ [não mostrado: CPF de Bia Inventada]")).toBeInTheDocument();
+  expect(sheet.getByText("2 campos em branco, marcados no texto.")).toBeInTheDocument();
+  expect(reveals).toEqual([]);
+
+  await user.click(sheet.getByRole("button", { name: "Mostrar CPF de Bia Inventada" }));
+  const number = await sheet.findByText("529.982.247-25");
+  expect(number).toHaveAttribute("data-revealed");
+  expect(reveals).toEqual([{ id: bia.contact_id, field: "document" }]);
+  expect(sheet.getByText("________ [não mostrado: RG de Bia Inventada]")).toBeInTheDocument();
+  expect(sheet.getByText("1 campo em branco, marcado no texto.")).toBeInTheDocument();
+
+  const text =
+    "Comprador: Bia Inventada, CPF 529.982.247-25, RG ________ [não mostrado: RG de Bia Inventada].\nVendedor: Caio Teste, Arquiteta.";
+  await user.click(sheet.getByRole("button", { name: "Copiar texto" }));
+  expect(await navigator.clipboard.readText()).toBe(text);
+  await user.click(sheet.getByRole("button", { name: "Imprimir" }));
+  expect(print).toHaveBeenCalledOnce();
+  expect(onPaper()).toHaveTextContent(text, { normalizeWhitespace: false });
+  vi.unstubAllGlobals();
+});
+
+it("forgets the number when it is hidden and when the sheet closes", async () => {
+  const sheet = await choose();
+  await userEvent.click(await sheet.findByRole("button", { name: "Mostrar RG de Bia Inventada" }));
+  expect(await sheet.findByText("1234567")).toBeInTheDocument();
+  await userEvent.click(sheet.getByRole("button", { name: "Ocultar RG de Bia Inventada" }));
+  expect(sheet.queryByText("1234567")).not.toBeInTheDocument();
+  await userEvent.click(sheet.getByRole("button", { name: "Mostrar RG de Bia Inventada" }));
+  expect(await sheet.findByText("1234567")).toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(document.body).not.toHaveTextContent("1234567");
+  expect(onPaper()).toBeNull();
+});
+
+it("says why a number was not shown, and keeps it blank", async () => {
+  server.use(http.post("*/api/contacts/:id/reveals", () => refuse(429, "rate_limited")));
+  const sheet = await choose();
+  await userEvent.click(await sheet.findByRole("button", { name: "Mostrar CPF de Bia Inventada" }));
+  expect(await sheet.findByText("Você consultou muitos documentos. Aguarde um pouco e tente de novo.")).toBeInTheDocument();
+  expect(sheet.getByText("________ [não mostrado: CPF de Bia Inventada]")).toBeInTheDocument();
+});
+
+it("offers nothing of a customer that this person may not see in full", async () => {
+  const parties = openDeal.parties.map((party) => (party.role === "buyer" ? { ...party, access: "deal" as const } : party));
+  const sheet = await choose({ ...openDeal, parties });
+  expect(await sheet.findByText("________ [sem acesso: CPF de Bia Inventada]")).toBeInTheDocument();
+  expect(sheet.queryByRole("button", { name: /^Mostrar/ })).not.toBeInTheDocument();
+  expect(read).toEqual([caio.contact_id]);
+});
+
+it("shows what was typed as text", async () => {
+  const parties = [{ ...openDeal.parties[0], name: "<img src=x onerror=alert(1)>" }, { ...openDeal.parties[1], name: "{valor}" }];
+  templates = [{ ...template, text: "<b>{comprador}</b> {vendedor}" }];
+  const sheet = await choose({ ...openDeal, parties });
+  expect(await sheet.findByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
+  expect(sheet.getByText("{valor}")).toBeInTheDocument();
+  expect(document.querySelector("img, b")).toBeNull();
+});
+
+it("does not take a failure for missing data: copying and printing wait", async () => {
+  let isDown = true;
+  server.use(http.get("*/api/contacts/:id", () => (isDown ? refuse(500, "internal") : undefined)));
+  const sheet = await choose();
+  expect(await sheet.findByText("Não foi possível carregar os dados dos clientes.")).toBeInTheDocument();
+  expect(sheet.queryByRole("button", { name: "Copiar texto" })).not.toBeInTheDocument();
+  expect(onPaper()).toBeNull();
+  isDown = false;
+  await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
+  expect(await sheet.findByRole("button", { name: "Copiar texto" })).toBeInTheDocument();
+});
+
+it("says that there is no template, and gives the way only to who may create one", async () => {
+  templates = [];
+  const sheet = await open();
+  await userEvent.click(await sheet.findByRole("link", { name: "Criar um modelo" }));
+  await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/configuracoes/modelos"));
+});
+
+it("sends who only uses the templates to who creates them", async () => {
+  templates = [];
+  const sheet = await open(openDeal, ["customer:read"]);
+  expect(await sheet.findByText("Nenhum modelo ainda. O titular ou um administrador cria em Configurações.")).toBeInTheDocument();
+  expect(sheet.queryByRole("link")).not.toBeInTheDocument();
+});

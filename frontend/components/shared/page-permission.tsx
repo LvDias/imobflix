@@ -73,6 +73,17 @@ export function RentalMonthsOnly({ children }: { children: React.ReactNode }) {
   );
 }
 
+// A part of Configurações with a key and a permission of its own, which PagePermission does not know.
+export function ContractTemplatesOnly({ children }: { children: React.ReactNode }) {
+  const { data: user } = useCurrentUser();
+  const canEdit = user?.workspace?.permissions.includes("customer:manage");
+  return (
+    <Allowed page={children} alone>
+      {!user?.contract_templates_enabled ? <TurnedOff /> : !canEdit && <Forbidden title="Modelos de contrato" />}
+    </Allowed>
+  );
+}
+
 function TurnedOff() {
   useTabTitle("Página não encontrada");
   return <PageNotFound />;

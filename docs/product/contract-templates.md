@@ -43,12 +43,12 @@ First slice. Screen texts marked † were not read by the owner yet; legal doubt
 
 15. The row "Contratos e autorizações" † has one button, "Preencher um modelo" †, which opens a sheet: the choice of the template, the protected data, the filled text, "Copiar texto" † and "Imprimir" †. Without templates it says so, and only who may edit gets the way to Configurações.
 16. **Fields.** `{imovel}`, `{valor}`, `{comissao}`, `{data}`; and for each of `comprador`, `outro_comprador` and `vendedor`: the name (`{comprador}`), `{cpf_…}`, `{rg_…}`, `{estado_civil_…}`, `{profissao_…}`, `{endereco_…}`, `{whatsapp_…}` and `{email_…}`. Capital letters, accents and spaces around the name do not matter. Several people of one role come in the order of the deal: "Ana, Bia e Caio".
-17. **Missing.** A field without data shows `________ [falta: RG de Caio]` †, on the screen, in the copy and on paper, and the sheet says how many are missing. No value is ever guessed: no zero, no example, no "não informado". Who was anonymized or left the agency counts as missing.
+17. **Missing.** A field without data shows `________ [falta: RG de Caio]` †, on the screen, in the copy and on paper, and the sheet says how many fields are blank, for any reason. An address without one of the six parts that the closing asks for is missing as a whole. No value is ever guessed: no zero, no example, no "não informado". Who was anonymized or left the agency counts as missing.
 18. **Protected.** CPF, CNPJ and RG show `________ [não mostrado: CPF de Ana]` † until the person presses "Mostrar" for that number of that customer. That is `POST /api/contacts/{id}/reveals`, with its permission, its limit per hour and its audit. The number lives in the open sheet only: closing it, or leaving the page, forgets it. Nothing is asked by itself, nor all at once.
 19. **A customer that this person may not see in full** (`access: "deal"` in an agency, or a customer that the API refuses) gives only what the deal already shows, the name and the WhatsApp. The rest shows `________ [sem acesso: RG de Caio]` †, and no reveal is offered or asked. The same for who has no `customer:document`, in CPF and RG.
 20. **What a person typed is only text.** Names and values are never read as HTML, nor searched for fields: a customer called `{valor}` comes out as `{valor}`, and one called `<b>Ana</b>` with its signs. A name between braces that is not a field stays as it was typed.
 21. **Printing.** Only the filled text goes to paper, black on white, over as many pages as it needs, on a phone and on a computer, also with the sheet open and in the dark theme. Where a browser does not print, copying works.
-22. If the data of a customer cannot be read, the sheet says so with "Tentar de novo", and copying and printing wait: what failed is not shown as missing.
+22. If the data of a customer cannot be read, the sheet says so with "Tentar novamente", and copying and printing wait: what failed is not shown as missing.
 
 ### Life of the data
 
@@ -68,7 +68,7 @@ First slice. Screen texts marked † were not read by the owner yet; legal doubt
 | 1, 5, 6, 7 | Use cases and repository in `customers`; `app/src/tests/contract_templates.rs` |
 | 3, 4, 8, 9 | `app/src/tests/contract_templates.rs` |
 | 10 to 14 | `contract-templates-page.test.tsx` |
-| 16 to 20 | `fill-template.test.ts`, `template-sheet.test.tsx` |
+| 15 to 20, 22 | `fill-template.test.ts`, `template-sheet.test.tsx`; the row and the switch in `deal-page.test.tsx`, `settings.test.tsx` and `page-permission.test.tsx` |
 | 21 | `e2e/contract-templates.spec.ts`, at the width of a phone and of a computer |
 | Life of the data | `account_closure.rs`, `restore.rs`, `departure_columns.rs`, `postgres_privacy_repository/tests.rs` |
 

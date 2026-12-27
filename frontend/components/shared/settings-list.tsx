@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   ChevronRight,
+  FileText,
   Gauge,
   Globe,
   KanbanSquare,
@@ -38,10 +39,12 @@ function profileDescription(missingItems: number) {
 export function SettingsList({
   permissions,
   missingProfileItems = 0,
+  hasContractTemplates = false,
   children,
 }: {
   permissions: string[];
   missingProfileItems?: number;
+  hasContractTemplates?: boolean;
   children?: React.ReactNode;
 }) {
   const items: SettingsItem[] = [
@@ -84,6 +87,17 @@ export function SettingsList({
       description: "Receba no quadro quem preenche o formulário do seu site.",
       permission: "workspace:write",
     },
+    ...(hasContractTemplates
+      ? [
+          {
+            label: "Modelos de contrato",
+            href: "/configuracoes/modelos",
+            icon: FileText,
+            description: "Seus textos de contrato e de autorização.",
+            permission: "customer:manage",
+          },
+        ]
+      : []),
     {
       label: "Auditoria",
       href: "/configuracoes/auditoria",

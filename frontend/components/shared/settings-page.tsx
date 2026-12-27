@@ -18,7 +18,11 @@ export function SettingsPage({
       <PageHeader title="Configurações" />
       {user?.workspace && (
         <>
-          <SettingsList permissions={user.workspace.permissions} missingProfileItems={missingProfileItems}>
+          <SettingsList
+            permissions={user.workspace.permissions}
+            missingProfileItems={missingProfileItems}
+            hasContractTemplates={user.contract_templates_enabled}
+          >
             {children}
           </SettingsList>
           <SignOut name={user.name} onSignOut={signOut} />

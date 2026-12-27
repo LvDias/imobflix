@@ -2559,6 +2559,15 @@ describe("closed rows", () => {
     expect(screen.queryByRole("option", { name: "Arquivos" })).not.toBeInTheDocument();
   });
 
+  it.each([[true, 1], [false, 0]])("with the templates of contracts turned on: %s, have %i row of them", async (isOn, rows) => {
+    renderSignedIn(<DealPage id={openDeal.id} />, assistant, "individual", false, false, false, isOn);
+    await row("Participantes");
+    await userEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
+
+    expect(screen.queryAllByRole("button", { name: "Preencher um modelo" })).toHaveLength(rows);
+    expect(screen.queryAllByRole("option", { name: "Contratos e autorizações" })).toHaveLength(rows);
+  });
+
   it("say nothing of the linked property to who does not see properties", async () => {
     deal = { ...deal, is_link_unavailable: true };
     show();

@@ -3,6 +3,7 @@ import { useAsAsked } from "@/components/shared/as-asked";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { readAgain } from "@/components/shared/read-again";
+import { contactKey, readContact } from "@/features/customers/shared/api/contact-record";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 
@@ -19,7 +20,6 @@ export type ContactFilters = Pick<ListQuery, "text" | "profile" | "label_id" | "
 
 export const contactsPerPage = 20;
 const contactsKey = ["customers", "contacts"];
-export const contactKey = (id: string) => ["customers", "contact", id];
 
 async function answer<Data>(request: Promise<Answer<Data>>) {
   const { data, error, response } = await request;
@@ -68,18 +68,6 @@ export async function findByDocument(document: string) {
   const [contact] = await answer(api.POST("/api/contacts/searches", { body: { document, per_page: 1 } }));
   return contact;
 }
-
-export function revealField(id: string, field: Schemas["RevealableFieldDto"]) {
-  return async () => {
-    const { value } = await answer(
-      api.POST("/api/contacts/{id}/reveals", { params: { path: { id } }, body: { field } }),
-    );
-    return value;
-  };
-}
-
-const readContact = (id: string, signal?: AbortSignal) =>
-  answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal }));
 
 export function useContactWrites() {
   const queryClient = useQueryClient();

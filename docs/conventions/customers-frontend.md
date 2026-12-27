@@ -18,6 +18,9 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 | `ActivitySheet` | `onSave`. "Registrar contato", and editing with `saved` |
 | `FollowUpProvider` | `source` with every call (`reload` returns the promise of the refetch, and the sheet closes after it), and `fixed` when the page is of a customer or a deal |
 | `useFollowUpSource` | nothing: the `source` of `FollowUpProvider` over the API of C1–C3, the same for the record, the card and the agenda. After a write it waits only for the lists whose key starts with `followUpsKey`, and refreshes the rest of `["customers"]` in the background |
+| `contactKey`, `readContact`, `revealField` (`shared/api/contact-record.ts`) | nothing: the record of a customer, and the audited reading of the CPF, the CNPJ or the RG |
+| `readTemplate`, `fieldGroups` (`shared/schemas/template-fields.ts`) | the fields of the contract templates. A new one goes there and in `deal/components/fill-template.ts`. The text is read once: what fills a field is never read again |
+| `PrintCopy` (`deal/components`) | what goes to paper in place of the page, while it is mounted. The rule is in `app/globals.css` |
 | `useStages`, `useLabels`, `searchContacts`, `findMatches` (`shared/api`) | nothing: the calls of C1, C2 and C5 |
 | `FollowUpItem`, `NewFollowUpButton` | used under the provider. `handOver` adds "Passar para…", only for the list "Sem responsável" |
 | `DocumentUpload` | `upload({ file, kind }, { onProgress, signal })`: use `sendWithProgress(onProgress)` and pass `signal`. Reload the list when it settles, also after a cancel: the file may have arrived. "De quem é?" goes in `children` |
