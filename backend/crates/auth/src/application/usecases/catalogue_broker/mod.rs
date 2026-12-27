@@ -82,19 +82,19 @@ pub fn taking_part(
     brokers.collect()
 }
 
-/// Nobody when it is of two of them: one of the two is not who the person looks for.
-pub fn by_creci(
-    mut brokers: Vec<CatalogueBroker>,
-    state: &str,
-    number: &str,
-) -> Option<CatalogueBroker> {
-    brokers.retain(|broker| is_the_same(&broker.creci, state, number));
-    brokers.pop().filter(|_| brokers.is_empty())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// As the search of the catalogue, which looks only among who its door let in.
+    fn by_creci(
+        mut brokers: Vec<CatalogueBroker>,
+        state: &str,
+        number: &str,
+    ) -> Option<CatalogueBroker> {
+        brokers.retain(|broker| is_the_same(&broker.creci, state, number));
+        brokers.pop().filter(|_| brokers.is_empty())
+    }
 
     fn broker(number: &str) -> CatalogueBroker {
         CatalogueBroker {

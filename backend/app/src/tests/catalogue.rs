@@ -1,3 +1,7 @@
+mod isolation;
+mod journey;
+mod scene;
+
 use std::path::Path;
 
 use ::catalogue::{

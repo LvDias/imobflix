@@ -64,6 +64,7 @@ from types import SimpleNamespace
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PLAIN, AFTER, DEPLOY = "docs/ops/backup.md", "docs/ops/restore-after-changes.md", "docs/ops/deploy.md"
 ACCOUNT, SUSPENSION = "docs/ops/erase-account.md", "docs/ops/suspend-account.md"
+BLOCKED, HELD = "docs/ops/catalogue-block.md", "docs/ops/catalogue-hold.md"
 SITE = "http://localhost:3400"
 FILES = "http://localhost:9000"
 BACKUPS = "/opt/imobflix-backup"
@@ -88,6 +89,7 @@ WHO, FIND, SEE, APPLY, ERASE = "1. Confirm who is asking", "2. Find the person",
 INTERRUPTED = "If it was interrupted"
 HAS_NO_PLACE = "An account is suspended"
 FIND_IT, SEE_IT, SUSPEND = "1. Find the account", "2. See what would change", "3. Suspend"
+BLOCK, HOLD = "3. Block", "3. Hold"
 ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
@@ -97,7 +99,12 @@ PAYMENTS = "FROM properties.rental_month_records"
 
 # Where a restore passes, each command must be run or be here.
 NOT_NEEDED = {
-    (PLAIN, RESTORE): [],
+    # What a person types goes into the next command by `typed`.
+    (PLAIN, RESTORE): ["read -r COPY"],
+    (BLOCKED, SEE_IT): ["read -r ACCOUNT"],
+    (BLOCKED, BLOCK): [],
+    (HELD, SEE_IT): ["read -r OFFER"],
+    (HELD, HOLD): [],
     (PLAIN, REQUESTS): [],
     # For when the database in use was lost.
     (PLAIN, ADDRESSES): ["workspace_id AS account"],
@@ -139,6 +146,7 @@ USED = {
         "> departures.sql",
         "> terms-acceptances-",
         "UPDATE auth.sessions",
+        "< catalogue-after-restore.sql",
         "docker stop <rustfs container>",
         "SELECT id, name, document",
         "FROM properties.rentals r",
@@ -177,6 +185,10 @@ USED = {
     (SUSPENSION, FIND_IT): ["FROM auth.users"],
     (SUSPENSION, SEE_IT): ["ROLLBACK;"],
     (SUSPENSION, SUSPEND): ["echo APPLIED"],
+    (BLOCKED, SEE_IT): ["ROLLBACK;"],
+    (BLOCKED, BLOCK): ["< catalogue-block.sql"],
+    (HELD, SEE_IT): ["ROLLBACK;"],
+    (HELD, HOLD): ["< catalogue-hold.sql"],
     (ACCOUNT, WHO): ["LEFT JOIN auth.person_events"],
     (ACCOUNT, FIND): ["FROM auth.users"],
     (ACCOUNT, SEE): ["ROLLBACK;"],
@@ -210,7 +222,7 @@ def sections(guide):
     return found
 
 
-GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY, ACCOUNT, SUSPENSION)}
+GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY, ACCOUNT, SUSPENSION, BLOCKED, HELD)}
 
 
 def one(candidates, part, where):
@@ -1530,6 +1542,65 @@ def the_site_is_closed():
         return True
 
 
+class Offer:
+    """The house of Ana in the catalogue, with an open request of Dora and an address released to an account that is not here.
+    Straight in the database, because production does not open the catalogue yet."""
+
+    def __init__(self, account, agency):
+        self.id, self.captor = str(uuid.uuid4()), account.ana.workspace
+        house, asker, other = account.house.split("/")[-1], agency.dora.workspace, uuid.uuid4()
+        request = f"gen_random_uuid(), gen_random_uuid(), '{self.id}', 1, '{self.captor}'"
+        who = "gen_random_uuid(), 'Pessoa Inventada', 'GO-00000', '+5562900000003', 'visit'"
+        week = "now(), now() + interval '7 days', 0, 0, 0, 1"
+        psql(f"""
+            INSERT INTO properties.site_listings (property_id, workspace_id, code_number, is_chosen, is_checked, checked_at,
+                checked_by_member_id, source_text_hash, category, guarantees, state, city, district, published_at, changed_at, version)
+            SELECT id, workspace_id, code_number, false, true, now(), gen_random_uuid(), sha256('text'), category, '{{}}', state, city,
+                district, now(), now(), 1 FROM properties.properties WHERE id = '{house}';
+            INSERT INTO properties.catalogue_offers (id, workspace_id, property_id, audience, partners_authorization_id, partners_file_key,
+                partners_confirmed_at, partners_confirmed_by_member_id, offered_at, offered_by_member_id, version)
+            VALUES ('{self.id}', '{self.captor}', '{house}', 'everyone', '{account.authorization}', 'invented', now(), gen_random_uuid(),
+                now(), gen_random_uuid(), 1);
+            INSERT INTO catalogue.address_requests (id, action_id, offer_id, property_code, captor_workspace_id, asker_workspace_id,
+                asked_by_member_id, asker_name, asker_creci, asker_whatsapp, reason, asked_at, expires_at, reader_epoch, captor_epoch,
+                asker_epoch, version, status, answered_at, answered_by_member_id, owner_agreed_version, released_until)
+            VALUES ({request}, '{asker}', {who}, {week}, 'open', NULL, NULL, NULL, NULL),
+                   ({request}, '{other}', {who}, {week}, 'released', now(), gen_random_uuid(), 1, (now() AT TIME ZONE 'America/Sao_Paulo')::date + 7)""")
+
+    def expect(self, wanted, when):
+        """Of the offer: whether it is held and whether it waits for Ana. Then how each request is."""
+        offer = f"SELECT concat_ws(' ', held_at IS NOT NULL, restored_from IS NOT NULL) FROM properties.catalogue_offers WHERE id = '{self.id}'"
+        requests = f"SELECT status FROM catalogue.address_requests WHERE offer_id = '{self.id}' ORDER BY status"
+        expect([psql(offer), *psql(requests).split()], wanted, f"{when}, the offer and its requests are as expected")
+
+    def hold(self, terminal, said):
+        shutil.copy(f"{ROOT}/docs/ops/catalogue-hold.sql", terminal.folder)
+        look_and_do(terminal, HELD, HOLD, "< catalogue-hold.sql", typed("OFFER", self.id), said)
+
+    def block(self, terminal, said):
+        shutil.copy(f"{ROOT}/docs/ops/catalogue-block.sql", terminal.folder)
+        look_and_do(terminal, BLOCKED, BLOCK, "< catalogue-block.sql", typed("ACCOUNT", self.captor), said)
+
+    def shut(self, terminal, copied_at):
+        shutil.copy(f"{ROOT}/docs/ops/catalogue-after-restore.sql", terminal.folder)
+        for ended in (1, 0):
+            answer = terminal.run(PLAIN, RESTORE, "< catalogue-after-restore.sql", instead=typed("COPY", copied_at))
+            said = f"offers that wait for their captor: 1, requests cancelled: {ended}, addresses ended: {ended}"
+            expect(answer.strip().split("\n"), [said, "CHECKED"], "the catalogue comes back shut")
+
+
+def typed(name, value):
+    """In place of the line of the guide that reads it from the keyboard."""
+    return {f'"${name}"': f"'{value}'"}
+
+
+def look_and_do(terminal, guide, title, part, value, said):
+    for where, what, last in ((SEE_IT, "ROLLBACK;", "PREVIEW"), (title, part, "APPLIED")):
+        answer = terminal.run(guide, where, what, instead=value)
+        changed = re.search(r"^what_changed\s*\| (.*?)\s*$", answer, re.M)
+        expect((changed and changed[1], answer.strip().split("\n")[-1]), (said, last), f"{guide}, {where}")
+
+
 def open_again(terminal, account):
     old = dict(account.ana.cookies)
     deploy()
@@ -1633,7 +1704,7 @@ def lost_in(answer):
     return [tuple(part.strip() for part in row.split("|")) for row in rows.strip().split("\n") if row]
 
 
-def go_back_after_changes(terminal, account, agency, copy):
+def go_back_after_changes(terminal, account, agency, copy, offer):
     print("\n=== Go back after people used the new version", flush=True)
     changed = agency.state()
     expect(agency.confirmed(), 1, "what was confirmed before is still there")
@@ -1645,6 +1716,8 @@ def go_back_after_changes(terminal, account, agency, copy):
            {"person signed up after the backup", "membership to invite again", of_nara}, "the first list has only what is of Nara")
     expect([id for what, id in lost if what == of_nara], [agency.for_nara.split("/")[-1]], "and her property")
     expect(agency.confirmed(), 0, "nothing is confirmed any more")
+    offer.expect(["t f", "cancelled", "ended"], "after step 6")
+    offer.hold(terminal, "nothing: it was already held")
     terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
     put_one_file_back(terminal, account)
     terminal.folder = folder
@@ -1768,7 +1841,7 @@ def stop_a_restore_after_a_departure(terminal, agency, copy):
     expect(agency.state(), wanted, "what was there is back, as it was")
 
 
-def restore_the_copy(terminal, account, agency, copy, copied_at):
+def restore_the_copy(terminal, account, agency, copy, copied_at, offer):
     print("\n=== Restore, with the files lost too", flush=True)
     changed = agency.state()
     make_a_copy()
@@ -1792,6 +1865,11 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
     expect((agency.confirmed(), psql(waits)), (0, "cancelled|t"), "the request about Zilda is cancelled, does not wait, and nothing is confirmed any more")
     terminal.run(PLAIN, REQUESTS, "SELECT DISTINCT u.email")
     terminal.run(PLAIN, REQUESTS, "SELECT w.name AS agency")
+    offer.expect(["f f", "open", "released"], "in the copy")
+    offer.shut(terminal, copied_at)
+    offer.hold(terminal, "held now")
+    offer.block(terminal, "blocked now")
+    offer.expect(["t t", "cancelled", "ended"], "before the site opens")
     terminal.run(PLAIN, ONE_FILE, "-d imobflix_before -At > files-to-put-back.txt")
     expect(os.path.getsize(f"{terminal.folder}/files-to-put-back.txt"), 0, "no file left the bucket, as nobody left an agency")
     put_every_file_back(terminal)
@@ -2133,16 +2211,18 @@ def main():
 def rehearse_the_agency(terminal, commit, account, agency):
     account.fill()
     dashboards = Dashboards(account, agency)
+    offer = Offer(account, agency)
     turn_the_backup_on(terminal, commit)
     copy, copied_at = newest_copy()
     use_this_copy(copy)
     account.change()
     agency.change()
     dashboards.change()
+    offer.hold(terminal, "held now")
 
-    go_back_after_changes(terminal, account, agency, copy)
+    go_back_after_changes(terminal, account, agency, copy, offer)
     dashboards.expect_them(dashboards.of_now, "after going back")
-    restore_the_copy(terminal, account, agency, copy, copied_at)
+    restore_the_copy(terminal, account, agency, copy, copied_at, offer)
     dashboards.expect_them(dashboards.of_the_copy, "after the plain restore")
 
     agency.ask(agency.bia, agency.taken)
