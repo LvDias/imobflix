@@ -39,7 +39,7 @@ type Shows = { onReview?: ShowFrom; onPartner: ShowFrom; onPassOn: ShowFrom };
 type RowProps = Shows & { commission: Commission; headingRef: HeadingRef };
 type Take = ReturnType<typeof useReviewStep>["take"];
 
-const actionClass = "h-11 max-md:w-full md:h-9 aria-disabled:opacity-50";
+export const actionClass = "h-11 max-md:w-full md:h-9 aria-disabled:opacity-50";
 
 export function CommissionList({
   commissions,
@@ -281,7 +281,7 @@ const stepOf = (commission: Commission, name: keyof typeof steps): ReviewStep =>
 };
 
 // Until the list is read again the step would be sent once more, or be lost: the button says that it waits, and asks nothing.
-function StepButton({
+export function StepButton({
   label,
   pending,
   onClick,

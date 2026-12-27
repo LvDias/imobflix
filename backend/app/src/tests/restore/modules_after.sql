@@ -16,6 +16,11 @@ INSERT INTO assistant.model_calls (id, workspace_id, user_id, answer_id, model, 
 VALUES (id('mc', 2), id('a', 9), id('u', 9), id('an', 2), 'm', '2026-01-02', 100, '2026-01-02T12:00Z'),
        (id('mc', 3), id('a', 1), NULL, id('an', 3), 'm', '2026-01-02', 100, '2026-01-02T12:00Z');
 INSERT INTO assistant.spend_warnings VALUES ('2026-01-01', '2026-01-02T12:00Z');
+-- 1 was removed, 2 changed, and 4 is of an account created after the backup.
+UPDATE customers.contract_templates SET name = '', text = '', deleted_at = '2026-01-02T12:00Z' WHERE id = id('ct', 1);
+UPDATE customers.contract_templates SET text = 'new', version = 2 WHERE id = id('ct', 2);
+INSERT INTO customers.contract_templates
+SELECT id('ct', n), CASE n WHEN 3 THEN id('a', 1) ELSE id('a', 9) END, 'new', 'contract', 'new', 1, id('ca', n), '2026-01-02T12:00Z', '2026-01-02T12:00Z', NULL FROM generate_series(3, 4) n;
 -- 1 was erased, 2 changed, and 4 is of a membership created after the backup, which is lost.
 DELETE FROM dashboards.dashboards WHERE id = id('db', 1);
 UPDATE dashboards.dashboards SET name = 'new', version = 2 WHERE id = id('db', 2);

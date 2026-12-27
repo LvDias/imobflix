@@ -18,7 +18,7 @@ export function PagePermission({ children }: { children: React.ReactNode }) {
   const area = navItems.find(({ href }) => isActive(pathname, href));
   return (
     <Allowed page={children}>
-      {area && !canOpen(area, user) && (isTurnedOn(area, user) ? <Forbidden title={area.label} /> : <TurnedOff />)}
+      {area && !canOpen(area, user) && (isTurnedOn(area, user) && !area.isHidden ? <Forbidden title={area.label} /> : <TurnedOff />)}
     </Allowed>
   );
 }
@@ -69,6 +69,33 @@ export function RentalMonthsOnly({ children }: { children: React.ReactNode }) {
   return (
     <Allowed page={children} alone>
       {!user?.rental_months_enabled ? <TurnedOff /> : !canSee && <Forbidden title="Aluguéis do mês" />}
+    </Allowed>
+  );
+}
+
+// "Meu site": the account has to have one, and only who takes care of the account opens it.
+export function SiteOnly({ title, children }: { title: string; children: React.ReactNode }) {
+  const { data: user } = useCurrentUser();
+  const canManage = user?.workspace?.permissions.includes("workspace:write");
+  return (
+    <Allowed page={children} alone>
+      {!user?.site_enabled ? <TurnedOff /> : !canManage && <Forbidden title={title} />}
+    </Allowed>
+  );
+}
+
+// A part of Financeiro with a key of its own. The page itself asks for a company book.
+export function RentalFeesOnly({ children }: { children: React.ReactNode }) {
+  return <Allowed page={children} alone>{!useCurrentUser().data?.rental_fees_enabled && <TurnedOff />}</Allowed>;
+}
+
+// A part of Configurações with a key and a permission of its own, which PagePermission does not know.
+export function ContractTemplatesOnly({ children }: { children: React.ReactNode }) {
+  const { data: user } = useCurrentUser();
+  const canEdit = user?.workspace?.permissions.includes("customer:manage");
+  return (
+    <Allowed page={children} alone>
+      {!user?.contract_templates_enabled ? <TurnedOff /> : !canEdit && <Forbidden title="Modelos de contrato" />}
     </Allowed>
   );
 }

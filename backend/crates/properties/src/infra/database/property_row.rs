@@ -126,6 +126,7 @@ pub struct PropertyRow {
     created_at: OffsetDateTime,
     updated_at: OffsetDateTime,
     has_price_history: bool,
+    is_checked_for_site: Option<bool>,
     purpose: String,
     category: String,
     title: String,
@@ -172,7 +173,9 @@ pub fn columns() -> String {
          p.belongs_to, p.captor_member_id, p.status, p.version, p.anonymized_at, \
          p.leaving_since IS NOT NULL AS is_leaving, p.created_at, p.updated_at, EXISTS (SELECT 1 FROM properties.price_changes c \
          WHERE c.workspace_id = p.workspace_id AND c.property_id = p.id \
-         AND c.from_cents IS NOT NULL) AS has_price_history, p.{}",
+         AND c.from_cents IS NOT NULL) AS has_price_history, \
+         (SELECT l.is_checked FROM properties.site_listings l \
+         WHERE l.workspace_id = p.workspace_id AND l.property_id = p.id AND l.is_chosen) AS is_checked_for_site, p.{}",
         DATA_COLUMNS.join(", p.")
     )
 }
@@ -255,6 +258,7 @@ impl TryFrom<PropertyRow> for StoredProperty {
                 data,
             }),
             has_price_history: row.has_price_history,
+            is_checked_for_site: row.is_checked_for_site,
             created_at: row.created_at,
             updated_at: row.updated_at,
         })

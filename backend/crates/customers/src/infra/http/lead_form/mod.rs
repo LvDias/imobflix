@@ -1,5 +1,5 @@
 pub mod dto;
-mod public;
+pub mod public;
 
 use std::sync::Arc;
 
@@ -60,6 +60,7 @@ pub fn router(context: &CustomersContext) -> Router {
     let leads = Arc::new(PostgresSiteLeadRepository::new(
         context.pool.clone(),
         context.encryption.clone(),
+        context.property_lock.clone(),
     ));
     let state = LeadFormState {
         list: Arc::new(ListLeadFormsUseCase::new(forms.clone())),

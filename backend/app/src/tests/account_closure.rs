@@ -11,7 +11,7 @@ const SCRIPT: &str = include_str!("../../../../docs/ops/erase-account.sql");
 const GUIDE: &str = include_str!("../../../../docs/ops/erase-account.md");
 const FILL: &str = include_str!("account_closure/fill.sql");
 /// A request whose wait is over.
-const ASKED: &str = "2020-01-10 09:00-03";
+pub(super) const ASKED: &str = "2020-01-10 09:00-03";
 
 /// The script as psql sends it, with the values of the command line in their places.
 pub(super) fn script(step: &str, person: &Person, asked_at: &str) -> String {
@@ -224,7 +224,7 @@ async fn the_preview_and_a_step_cut_in_the_middle_change_nothing(pool: PgPool) {
     // Where that line is not whole, as with the line ends of Windows, neither command sends anything.
     let sent: Vec<&str> = GUIDE
         .lines()
-        .filter(|line| line.contains("docker exec -i"))
+        .filter(|line| line.contains("| docker exec -i"))
         .collect();
     assert_eq!(sent.len(), 2);
     for command in sent {
@@ -727,10 +727,12 @@ const STAYS: &[&str] = &[
     "properties.side_requests.answered_by_member_id",
     "properties.side_requests.captor_member_id",
     "properties.side_requests.requested_by_member_id",
+    "properties.site_listings.checked_by_member_id",
     "properties.unit_history.changed_by_member_id",
     "properties.unit_reservations.reserved_by_member_id",
     "properties.units.added_by_member_id",
     "properties.units.removed_by_member_id",
+    "sites.sites.user_id",
 ];
 
 /// What stays of an erased account. No row has anything that the person wrote.
@@ -810,6 +812,16 @@ async fn fill(pool: &PgPool, account: Uuid, person: &Person) {
     run(pool, sql).await.unwrap();
 }
 
+/// What the guide runs before the step that erases.
+async fn erase_site(pool: &PgPool, person: &Person) {
+    let account = [person.workspace_id.to_string()];
+    let encryption = super::sites::encryption();
+    let storage = InMemoryStorage::default();
+    crate::erase_site::run(&account, pool, &encryption, &storage)
+        .await
+        .unwrap();
+}
+
 async fn members_of(pool: &PgPool, person: &Person) -> Vec<Uuid> {
     sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
         .bind(person.user_id)
@@ -831,7 +843,17 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
     // First Ana: where an account has only one row, it is the one that has to stay without her name.
     fill(&pool, bia.workspace_id, &ana).await;
     fill(&pool, bia.workspace_id, &bia).await;
+    let filled = whole_database(&pool).await;
+    let refused = run(&pool, script("erase", &ana, ASKED)).await.unwrap_err();
+    assert!(refused.contains("the account has a site"), "{refused}");
+    assert_eq!(whole_database(&pool).await, filled);
+    erase_site(&pool, &ana).await;
     let before = whole_database(&pool).await;
+    let of_the_site = ["sites.sites", "sites.addresses", "sites.templates"];
+    for table in of_the_site {
+        assert_eq!(filled[table].len() - before[table].len(), 1, "{table}");
+    }
+    assert_eq!(before["sites.retired_addresses"].len(), 1);
     let empty: Vec<&String> = before
         .iter()
         .filter(|(_, rows)| rows.is_empty())
@@ -918,6 +940,7 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
 
     // A restore brings the data back and keeps the row that says it was erased.
     fill(&pool, ana.workspace_id, &ana).await;
+    erase_site(&pool, &ana).await;
     let account = format!("WHERE id = '{}'", ana.workspace_id);
     let emptied_at: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT updated_at::text FROM auth.workspaces {account}"
@@ -938,7 +961,12 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
         &format!("UPDATE auth.workspaces SET updated_at = '{emptied_at}' {account}"),
     )
     .await;
-    let but_the_cost = |tables: &Tables| only(tables, |table, _| table != "assistant.model_calls");
+    // The address that came back was another one, and is kept from everybody too.
+    let but_the_cost = |tables: &Tables| {
+        only(tables, |table, _| {
+            !["assistant.model_calls", "sites.retired_addresses"].contains(&table)
+        })
+    };
     assert_eq!(
         but_the_cost(&whole_database(&pool).await),
         but_the_cost(&after)
@@ -1047,6 +1075,8 @@ async fn each_reason_to_keep_the_data_erases_nothing(pool: PgPool) {
         ),
     )
     .await;
+    refused(ASKED, "nothing changed: the account has a site").await;
+    erase_site(&pool, &ana).await;
     run(&pool, script("erase", &ana, ASKED)).await.unwrap();
     let error = step(&pool, "reopen", &ana).await.unwrap_err();
     assert!(error.contains("no account waiting"), "{error}");

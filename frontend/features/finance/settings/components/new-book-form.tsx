@@ -44,11 +44,12 @@ const defaultValues: { kind: Kind | ""; name: string; left_out_categories: strin
 };
 
 export function NewBookForm({
-  forCommissions,
+  cameFrom,
   headingRef,
   onClose,
 }: {
-  forCommissions: boolean;
+  // The page of Financeiro that asked for a company book.
+  cameFrom?: string;
   headingRef: HeadingRef;
   onClose: () => void;
 }) {
@@ -57,7 +58,7 @@ export function NewBookForm({
   const actionId = useActionId();
   const form = useForm({
     resolver: zodResolver(newBookSchema),
-    defaultValues: forCommissions ? { ...defaultValues, kind: "business" as const, name: firstNames.business } : defaultValues,
+    defaultValues: cameFrom ? { ...defaultValues, kind: "business" as const, name: firstNames.business } : defaultValues,
   });
   const kind = useWatch({ control: form.control, name: "kind" });
 
@@ -86,8 +87,8 @@ export function NewBookForm({
       headingRef={headingRef}
       onClose={onClose}
       onSaved={({ id }) => {
-        const isForCommissions = forCommissions && form.getValues("kind") === "business";
-        router.replace(`/financeiro${isForCommissions ? "/comissoes" : ""}?livro=${id}`);
+        const goesBack = cameFrom && form.getValues("kind") === "business";
+        router.replace(`/financeiro${goesBack ? `/${cameFrom}` : ""}?livro=${id}`);
       }}
     >
       <div className="space-y-1">

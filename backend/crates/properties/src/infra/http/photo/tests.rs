@@ -80,6 +80,7 @@ impl Api {
             storage: storage.clone(),
             photo_space: space.clone(),
             agency_properties_enabled: false,
+            rental_fees_enabled: false,
             is_delivery_paused: false,
         };
         let mut api = Self {

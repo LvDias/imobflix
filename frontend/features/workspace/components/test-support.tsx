@@ -27,6 +27,8 @@ export const signedIn = (workspace: User["workspace"] = null, workspaces?: User[
         developments_enabled: false,
         development_units_enabled: false,
         rental_months_enabled: false,
+        rental_fees_enabled: false,
+        contract_templates_enabled: false,
         workspace,
         workspaces,
         pending_terms,

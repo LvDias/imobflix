@@ -1,8 +1,10 @@
 pub mod activity;
+pub mod broker_form;
 pub mod checklist;
 pub mod closing;
 pub mod contact;
 pub mod contact_document;
+pub mod contract_template;
 pub mod dashboard;
 pub mod deal;
 pub mod departure;

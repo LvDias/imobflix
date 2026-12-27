@@ -308,6 +308,7 @@ async fn an_income_like_an_installment_is_asked_about_only_to_who_reads_the_book
             "field": null,
             "similar_income": {
                 "id": id,
+                "book_id": scene.company.book.book_id,
                 "amount": 455_000,
                 "date": "2026-12-20",
                 "description": "Pix Inventado",

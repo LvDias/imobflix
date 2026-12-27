@@ -209,6 +209,7 @@ impl From<SiteLeadBody> for SiteLeadFields {
             email: body.email,
             message: body.message,
             property_of_interest: body.property_of_interest,
+            interest: None,
             down_payment_cents: body.down_payment_cents,
             desired_installment_cents: body.desired_installment_cents,
             campaign: body.campaign,

@@ -12,7 +12,7 @@ import { useIsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { ApiError } from "@/lib/api/client";
-import { useCurrentUser } from "@/lib/session";
+import { termsPath, useCurrentUser } from "@/lib/session";
 import { useDeparturePreview, useRereadDeparture, type ContestableDeal, type DeparturePreview } from "../api/use-departure";
 import { ConfirmDeparture, GoToEnd } from "./confirm-departure";
 import { DepartingCustomers } from "./departing-customers";
@@ -35,17 +35,32 @@ import { ClosedSection } from "./folded-section";
 import { HeldDeals, OtherDeals, Section } from "./held-deals";
 import { useOwnAccount } from "./my-arrivals";
 
-const membersLink = <BackLink href="/configuracoes/membros">Membros</BackLink>;
+const departuresPath = "/configuracoes/seguranca/saidas";
+
+// With new terms to accept, the API tells only which agencies the person may leave, and nothing else of the accounts.
+function useWaitingTerms() {
+  const { data: user } = useCurrentUser();
+  return user?.pending_terms?.outdated && !user.workspace ? user.pending_terms : undefined;
+}
+
+function useOwnAccountName() {
+  const { own } = useOwnAccount();
+  const terms = useWaitingTerms();
+  return own?.name ?? terms?.own_account_name;
+}
 
 export function LeavePage() {
   const { data: user } = useCurrentUser();
   const inAgency = useIsInAgency();
-  const { own } = useOwnAccount();
-  const account = user?.workspaces?.find(({ id }) => id === user.workspace?.id);
+  const terms = useWaitingTerms();
+  const ownName = useOwnAccountName();
+  const account = terms
+    ? terms.agencies_to_leave?.find(({ id }) => id === terms.active_workspace_id)
+    : user?.workspaces?.find(({ id }) => id === user.workspace?.id);
   const accountName = account?.name ?? "imobiliária";
   // The owner has no departure.
   const isOn = Boolean(user?.departures_enabled);
-  const allowed = isOn && inAgency && user?.workspace?.role !== "owner";
+  const allowed = isOn && (terms ? Boolean(account) : inAgency && user?.workspace?.role !== "owner");
   const query = useDeparturePreview(undefined, allowed);
   const reread = useRereadDeparture(query);
   if (user && !isOn) notFound();
@@ -56,9 +71,17 @@ export function LeavePage() {
       <PageHeader
         title={account && !forbidden ? `Sair de ${account.name}` : "Sair da imobiliária"}
         description={
-          forbidden ? undefined : "Confira o que vai com você e o que fica. Nada muda até você confirmar no fim."
+          forbidden
+            ? undefined
+            : `${terms ? "Você pode sair antes de aceitar os novos Termos. " : ""}Confira o que vai com você e o que fica. Nada muda até você confirmar no fim.`
         }
-        before={membersLink}
+        before={
+          terms ? (
+            <BackLink href={termsPath()}>Voltar</BackLink>
+          ) : (
+            <BackLink href="/configuracoes/membros">Membros</BackLink>
+          )
+        }
       />
       {forbidden && <ErrorState {...pageForbidden} />}
       {!forbidden && query.isPending && <LoadingRows rows={6} />}
@@ -80,14 +103,30 @@ export function LeavePage() {
           texts={{
             button: "Sair da imobiliária",
             title: `Sair de ${accountName}?`,
-            effect: leaveEffect(query.data, own ? undefined : (query.data.documents_kept_until ?? null)),
+            effect: leaveEffect(query.data, ownName ? undefined : (query.data.documents_kept_until ?? null)),
             submit: "Sair da imobiliária",
             pending: "Saindo…",
             notDone: `Você não saiu de ${accountName}.`,
-            unsure: "Não deu para confirmar se você saiu. Confira em Suas saídas antes de tentar de novo.",
-            proof: { label: "Ver suas saídas", href: "/configuracoes/seguranca/saidas" },
-            done: { path: "/configuracoes/seguranca/saidas", notice: `Você saiu de ${accountName}.` },
-            gone: { path: "/configuracoes/seguranca/saidas", notice: `Você já não faz parte de ${accountName}.` },
+            ...(terms
+              ? {
+                  unsure:
+                    "Não deu para confirmar se você saiu. Se a imobiliária ainda aparecer nos novos Termos, você não saiu.",
+                  proof: { label: "Ver os novos Termos", href: termsPath() },
+                  // The id of the departure goes at the end: accepting the terms opens it.
+                  done: {
+                    path: termsPath(departuresPath),
+                    notice: `Você saiu de ${accountName}. A sua saída fica em Segurança.`,
+                  },
+                }
+              : {
+                  unsure: "Não deu para confirmar se você saiu. Confira em Suas saídas antes de tentar de novo.",
+                  proof: { label: "Ver suas saídas", href: departuresPath },
+                  done: { path: departuresPath, notice: `Você saiu de ${accountName}.` },
+                }),
+            gone: {
+              path: terms ? termsPath(departuresPath) : departuresPath,
+              notice: `Você já não faz parte de ${accountName}.`,
+            },
           }}
         >
           <Preview preview={query.data} />
@@ -214,24 +253,29 @@ function Preview({ preview }: { preview: DeparturePreview }) {
 }
 
 function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until, is_delivery_paused } }: { preview: DeparturePreview }) {
-  const { own } = useOwnAccount();
+  const ownName = useOwnAccountName();
+  const terms = useWaitingTerms();
   return (
     <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
       <li>
         Você perde o acesso a esta conta na hora. Links de arquivos já abertos funcionam por mais alguns minutos.
       </li>
-      {own ? (
+      {ownName ? (
         <li>
-          Os seus clientes vão para {own.name}. Quem tem acesso a clientes nessa conta verá os que chegarem.
+          Os seus clientes vão para {ownName}. Quem tem acesso a clientes nessa conta verá os que chegarem.
         </li>
       ) : (
         <li>
           Você ainda não tem conta individual. Os seus clientes esperam por você até você criar uma, que é grátis.
           {documents_kept_until &&
             ` Crie até o fim do dia ${formatDay(documents_kept_until)}: depois, os documentos e arquivos podem ser apagados.`}{" "}
-          <Link href={newAccounts.individual.path} className="text-primary underline">
-            Criar conta individual
-          </Link>
+          {terms ? (
+            "Para criar, é preciso aceitar os novos Termos."
+          ) : (
+            <Link href={newAccounts.individual.path} className="text-primary underline">
+              Criar conta individual
+            </Link>
+          )}
         </li>
       )}
       {is_delivery_paused && (

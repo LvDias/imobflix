@@ -145,6 +145,7 @@ impl CompleteFollowUpUseCase {
                         kind,
                         text,
                         amount_cents: None,
+                        proposal: None,
                     },
                 };
                 Activity::new(actor.workspace_id(), data, now)

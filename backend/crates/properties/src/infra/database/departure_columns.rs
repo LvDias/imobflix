@@ -203,6 +203,14 @@ pub(super) const DECIDED: &[Decided] = &[
         "answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id",
     ),
     stays(
+        "site_listing_photos",
+        "caption photo_id property_id public_key workspace_id",
+    ),
+    stays(
+        "site_listings",
+        "accepts_exchange accepts_financing available_from bathrooms bedrooms built_in category changed_at checked_at checked_by_member_id city code_number condominium_fee_cents description district floors furnished guarantees highlight_position is_checked is_chosen parking_spaces private_area private_bathroom property_id property_tax_cents property_tax_period published_at rent_cents rooms sale_price_cents seen_photo_ids source_text_hash state suites title total_area version workspace_id",
+    ),
+    stays(
         "unit_history",
         "changed_at changed_by_member_id from_ends_at id kind to_ends_at unit_id workspace_id",
     ),

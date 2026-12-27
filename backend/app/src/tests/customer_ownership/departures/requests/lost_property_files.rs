@@ -11,7 +11,11 @@ const LOSSES: &str = "SELECT format('%s of %s', count(*) FILTER (WHERE ended_at 
     FROM properties.departure_losses";
 
 impl Asked {
-    async fn property_command(&self, args: &str, now: OffsetDateTime) -> Result<String, String> {
+    pub(super) async fn property_command(
+        &self,
+        args: &str,
+        now: OffsetDateTime,
+    ) -> Result<String, String> {
         let files = customers::LostPropertyFilesUseCase {
             files: Arc::new(LostFilesOfProperties(self.app.clone())),
             mailer: Arc::new(self.mailer()),
@@ -22,7 +26,7 @@ impl Asked {
     }
 
     /// The departure and the property, as the command asks for them.
-    async fn left_property(&self) -> String {
+    pub(super) async fn left_property(&self) -> String {
         let of =
             "SELECT concat_ws(' ', departure_id, property_id) FROM properties.departure_properties";
         text(&self.pool, of).await

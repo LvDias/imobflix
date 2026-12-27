@@ -2,6 +2,16 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-27 — The fee of the rentals goes to Financeiro through a review
+
+**Decided by the product owner:** P4c2 of `rentals-monthly.md` may be built, and comes switched off (`RENTAL_FEES_ENABLED`) until he approves it. P4c3 waits.
+
+**Decided while building; reversible:**
+
+- **What was recorded with the switch off never goes to a review.** Why: the screens told the person to type that fee by hand, so it would enter twice.
+- **While a fee of a rental is in the book with a wrong amount, no other of that rental is confirmed.** Why: a receipt removed and recorded again is another record, and without this the same month would have two entries. The cost: one more step before the next fee.
+- **After a complete return from a backup, every review of today is asked for again.** Why: the months stay as today and the finance goes back, so a fee would be lost in silence, or stay with an old amount.
+
 ## 2026-12-25 — Migrations over a database with data
 
 **Decided by the Maestro; reversible:**
@@ -207,6 +217,7 @@ Spec: `docs/product/legal-and-own-account.md`. Asked by the Maestro; Luan may re
 - **Every signed-in route is closed to whoever did not accept, except an exact list,** checked by a test over every route.
 - **With a new version pending, each person still lists, reads and erases their own conversations with the chat.** Asking and accepting the text of the chat wait for the terms. It is the rule of criterion 6 of `assistant-chat.md`. Maestro, 2026-12-24.
 - **A request from a customer is read and answered before accepting,** only by the person it waits for: `OPEN_TO_ANSWER`, in `terms_routes.rs`, and `GET /api/me/requests-to-answer`, which is a reading of its own so that no list of customers opens. The active account may be changed, and the answer has only its id. Maestro, 2026-12-25.
+- **Who does not accept can leave an agency by themselves [to confirm: legal review]:** `OPEN_TO_LEAVE`, only with departures on. The preview opens whole, with the names of the customers and of what goes, because nobody should confirm what cannot be undone without seeing it. Removing somebody waits for the acceptance. 2026-12-27.
 - **Accepting carries the version shown;** another is 409. The API only reads and inserts in the table.
 
 Taken by the developer of the task; reversible:
@@ -1286,6 +1297,15 @@ Decided by the Maestro; the product owner may review it:
 - **The hour is required, cancelling keeps a trace, and only a visit that happened is of the kind "Visita" in the timeline.** "Aconteceu" waits for the day of the visit.
 - **The switch stops only new visits.** Why: shown as plain follow-ups, the ones already scheduled would lose the property and the note in an edit or in "Remover" and "Desfazer".
 - **No reminder, external calendar or route.** The brief does not ask for them.
+
+## 2026-12-27 — A proposal with a state is the record "Proposta" with three more facts
+
+**Assumed while writing `docs/product/proposals.md`; Luan may revisit:**
+
+- **Who made it, the deadline and the state are in `details` of `customers.activities`, and not in a table of proposals.** Why: the hold of a departure, the package of who leaves, the erasure, the merge and the access already work for the record, and two sources for the same offer would drift apart. The cost: the state is read from a JSON column, and "one accepted at a time" is a unique index over it.
+- **The lines "Proposta" from before are not converted.** Nobody knows whether they are open.
+- **The state does not change what holds a deal.** Changing it would take a commission away from somebody, or give one, because of a click.
+- **Accepting changes neither the stage nor the amount of the deal.** The screen offers the amount.
 
 ## 2026-12-27 — The partner's share of a commission
 

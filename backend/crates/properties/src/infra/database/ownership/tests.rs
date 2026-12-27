@@ -326,7 +326,8 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
 ///
 /// The months of a rental have amounts, dates and ids. Only `rental_month_records.contact_id` is of a person: the
 /// landlord of a transfer, who leaves it when they are anonymized. An open request to change side is cancelled with
-/// the property, and names only members. A loss names who of the operation decided it.
+/// the property, and names only members. A loss names who of the operation decided it. What the site shows, with its own
+/// texts, is erased with the property.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;
@@ -376,6 +377,8 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "rental_parties: contact_id rental_id role workspace_id",
             "rentals: action_id adjustment_index agreed_penalty_cents anonymized_parties brokerage_cents condominium_fee_cents created_at due_day ended_on ending_reason ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on id is_renewal_dismissed kind next_adjustment_on penalty_cents property_id property_tax_cents registered_by_member_id rent_cents rent_receiver starts_on term_started_on transfer_day version workspace_id",
             "side_requests: answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id",
+            "site_listing_photos: caption photo_id property_id public_key workspace_id",
+            "site_listings: accepts_exchange accepts_financing available_from bathrooms bedrooms built_in category changed_at checked_at checked_by_member_id city code_number condominium_fee_cents description district floors furnished guarantees highlight_position is_checked is_chosen parking_spaces private_area private_bathroom property_id property_tax_cents property_tax_period published_at rent_cents rooms sale_price_cents seen_photo_ids source_text_hash state suites title total_area version workspace_id",
             "unit_history: changed_at changed_by_member_id from_ends_at id kind to_ends_at unit_id workspace_id",
             "unit_reservations: action_id closed_as closed_at created_at deal_id ends_at id reserved_by_member_id unit_id workspace_id",
             "units: action_id added_by_member_id block block_key checked_on created_at deleted_at development_id floor floor_plan_id id number number_key price_cents removed_by_member_id sold_at version workspace_id",

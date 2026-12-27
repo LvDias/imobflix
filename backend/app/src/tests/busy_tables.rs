@@ -104,6 +104,21 @@ async fn the_partner_of_a_commission_gives_up_on_a_busy_table(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_review_of_the_fees_of_the_rentals_gives_up_on_a_busy_table(pool: PgPool) {
+    let version = 20261231150000;
+    let tables = "finance.entries";
+    gives_up_on(
+        &pool,
+        "finance",
+        finance_migrator(),
+        version,
+        tables,
+        "rental_fees",
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_acceptances_of_the_terms_give_up_on_a_busy_table(pool: PgPool) {
     let version = 20261224130000;
     let tables = "auth.users";

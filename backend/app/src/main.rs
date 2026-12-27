@@ -14,6 +14,7 @@ mod deals;
 mod departure_route;
 mod departures;
 mod dispatcher;
+mod erase_site;
 mod finance_members;
 mod followed_deals;
 mod gateways;
@@ -32,10 +33,15 @@ mod personal_books;
 mod photo_space;
 mod property_members;
 mod property_owners;
+mod rental_fees;
 mod reserved_deals;
 mod routines;
 mod settings;
 mod shutdown;
+mod site_form;
+mod site_lead_mailer;
+mod site_limits;
+mod site_ports;
 mod spend_mailer;
 mod storage;
 mod terms_routes;
@@ -68,6 +74,7 @@ use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
 use crate::photo_space::OperatorAlert;
 use crate::property_members::properties_context;
+use crate::site_lead_mailer::EmailSiteLeadMailer;
 use crate::spend_mailer::EmailSpendMailer;
 use crate::storage::PublicUrlStorage;
 use crate::waiting_mailer::EmailWaitingMailer;
@@ -122,6 +129,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
     });
     // Before anything runs or listens: it goes in the container of the API, next to it.
     let command = std::env::args().nth(1);
+    if let Some(command @ (erase_site::ERASE | erase_site::RESERVE)) = command.as_deref() {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        let encryption = config.auth.keys.encryption();
+        match erase_site::command(command, &args, &encryption, storage.as_ref()).await {
+            Ok(text) => println!("{text}"),
+            Err(why) => {
+                eprintln!("{why}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
     if let Some(command @ ("lost-files" | "lost-property-files")) = command.as_deref() {
         let args: Vec<String> = std::env::args().skip(2).collect();
         let done = if command == "lost-files" {
@@ -154,6 +173,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.owner_notice_retention,
         &config.photo_space,
         chat.is_some(),
+        &config.sites,
         &settings::Server::read(&pool).await,
     );
     let encryption = config.auth.keys.encryption();
@@ -168,6 +188,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         web_url: config.auth.web_url.clone(),
         has_properties: config.auth.properties_enabled && config.auth.agency_properties_enabled,
     });
+    let web_url = config.auth.web_url.clone();
     let email_gateway = config.gateways.email.clone();
     let alert_email = config.auth.phone_code_budget.alert_email.clone();
     let auth = AuthContext::new(
@@ -228,6 +249,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         departures: config.departures,
         referrals_enabled: config.referrals_enabled,
         visits_enabled: auth.visits_enabled(),
+        proposals_enabled: auth.proposals_enabled(),
         owner_notice_retention: config.owner_notice_retention,
     };
     routines::start(
@@ -293,6 +315,26 @@ async fn main() -> Result<(), Box<dyn Error>> {
     );
     let properties =
         properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
+    let sites = site_ports::context(
+        &auth,
+        &properties,
+        &customers,
+        config.sites,
+        site_ports::public_pool(&pool),
+        &web_url,
+    );
+    let site_lead_mailer = Arc::new(EmailSiteLeadMailer {
+        pool: pool.clone(),
+        email_gateway,
+        web_url,
+        switches: sites.as_ref().map(|sites| sites.switches.clone()),
+    });
+    routines::start(
+        "requests of the sites",
+        &operator_alert,
+        (pool.clone(), site_lead_mailer),
+        |(pool, mailer)| customers::send_site_leads(pool, mailer),
+    );
     let storage = CleanupStorage::new(customers.storage.clone(), operator_alert.clone());
     cleanup::start(Arc::new(storage), &auth, &customers, &properties);
     routines::start(
@@ -322,7 +364,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool,
         auth,
         customers,
-        chat,
+        http::Configured { chat, sites },
         config.photo_space,
         config.upload_limits,
         bodies::BodyLimits::default(),
@@ -341,7 +383,8 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     finance::migrate(pool).await?;
     assistant::migrate(pool).await?;
     dashboards::migrate(pool).await?;
-    properties::migrate(pool).await
+    properties::migrate(pool).await?;
+    sites::migrate(pool).await
 }
 
 async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {

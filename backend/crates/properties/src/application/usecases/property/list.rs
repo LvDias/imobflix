@@ -16,7 +16,7 @@ pub enum SideFilter {
     Mine,
 }
 
-fn code_number(text: &str) -> Option<i32> {
+pub fn code_number(text: &str) -> Option<i32> {
     let text = text.to_lowercase();
     let number = text.strip_prefix("im").unwrap_or(&text);
     number.trim_start_matches(['-', ' ']).parse().ok()

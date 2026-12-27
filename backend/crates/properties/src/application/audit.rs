@@ -310,3 +310,13 @@ pub fn data_changes(before: &PropertyData, after: &PropertyData) -> AuditChanges
     }
     changes
 }
+
+/// Never with the texts. The id is of the property, or of the account for the order of the highlights.
+pub fn site_listing_event(
+    actor: &Actor,
+    action: AuditAction,
+    id: Uuid,
+    changes: AuditChanges,
+) -> Result<OutboxEvent, UseCaseError> {
+    AuditEntry::new(actor, action, "site_listing", id, changes).into_event(actor.workspace_id())
+}

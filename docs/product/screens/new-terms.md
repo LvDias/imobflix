@@ -10,7 +10,7 @@ Criteria 9 to 15 of `../legal-and-own-account.md`. API: `GET /api/me` (`pending_
 
 The brand on top, no menu, `max-w-2xl`. "Novos Termos e Política de privacidade", the date, "O que mudou" (every version since the last one accepted, newest first), the two texts of the version asked in a new tab (`/termos/{versão}`), the box, not ticked, and "Aceitar e continuar". It sends the version it drew. Afterwards it opens the page the person wanted (`?voltar=`), with "Aceite registrado."
 
-- Before the date: "Voltar". From it: "Se você não quiser aceitar", with "Suas contas ficam fechadas para você. Não aceitar não apaga nada." †, "Em Segurança, você cuida do seu acesso e baixa os seus dados." †, "Suas conversas", "Abrir Segurança" and "Sair". An owner (`owns_an_account`) also reads that the others go on using, and "Quer excluir a conta? Fale com o suporte." †
+- Before the date: "Voltar". From it: "Se você não quiser aceitar", with "Suas contas ficam fechadas para você. Não aceitar não apaga nada." †, "Em Segurança, você cuida do seu acesso e baixa os seus dados." †, leaving an agency (below), "Suas conversas", "Abrir Segurança" and "Sair". An owner (`owns_an_account`) also reads that the others go on using, and "Quer excluir a conta? Fale com o suporte." †
 - A newer version came meanwhile: "Os textos mudaram de novo. Leia antes de aceitar.", the box unticked and with the focus.
 - A version that only tells has no box.
 
@@ -26,6 +26,19 @@ A customer asks to have data erased or corrected, and silence erases: whoever di
 - Nothing here says that a rental keeps the data of a customer. The sentence about rentals in the sheet to erase is the same for every customer of a departure that took properties.
 
 Known limit: after the change of account, the sheet opens by itself only when the request is on the first page (20). Otherwise the person presses "Contestar" once more.
+
+## Leaving an agency (`/novos-termos/sair`)
+
+Criteria 11.1 to 11.9 of `../legal-and-own-account.md` [to confirm: legal review]. API: `pending_terms.agencies_to_leave` and `own_account_name` of `GET /api/me`, `PUT /api/active-workspace`, `GET /api/departure-preview` and its customers, `POST /api/member-departures/start`.
+
+- Entry, in "Se você não quiser aceitar", only with an agency to leave: "Você também pode sair da imobiliária sem aceitar. Antes de confirmar, você vê o que vai com você e o que fica." † and, for each one, "Ver a saída de {imobiliária}" †. It makes that account the active one and opens the page. When the change fails, the reason is above the buttons.
+- The page is the one of `phase-4-customer-ownership.md` ("Starting a departure"), without a menu, with "Voltar" to the terms and "Você pode sair antes de aceitar os novos Termos. Confira o que vai com você e o que fica. Nada muda até você confirmar no fim." †
+- Without an individual account, no link to create one: "Para criar, é preciso aceitar os novos Termos." †
+- Done: the page of the terms, with "Você saiu de {imobiliária}. A sua saída fica em Segurança." † Accepting there opens the page of the departure. It had been done before: "Você já não faz parte de {imobiliária}."
+- The answer was lost: "Não deu para confirmar se você saiu. Se a imobiliária ainda aparecer nos novos Termos, você não saiu." † and "Ver os novos Termos" †. When `/me` shows that the agency is no longer one to leave, the page goes to the terms by itself, with "Você não tem mais acesso à conta {imobiliária}." An account changed in another tab, with the agency still in the list, goes to the terms without it.
+- Whoever opens the address without being able to leave the active account reads that they cannot open the page. With nothing to accept, it is the page of Membros.
+
+Known limit: after the change of account, "Voltar" and the acceptance lead to Início, as in the requests of customers.
 
 ## Who has to accept
 

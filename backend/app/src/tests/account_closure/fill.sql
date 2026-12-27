@@ -24,7 +24,8 @@ BEGIN
         'auth.members', (SELECT to_jsonb(t) FROM auth.members t WHERE id = member),
         'billing.plans', (SELECT to_jsonb(t) FROM billing.plans t LIMIT 1),
         'auth.account_closures', '{}'::jsonb, 'customers.erased_accounts', '{}'::jsonb,
-        'auth.rate_limits', '{}'::jsonb, 'assistant.spend_warnings', '{}'::jsonb) INTO filled;
+        'auth.rate_limits', '{}'::jsonb, 'assistant.spend_warnings', '{}'::jsonb,
+        'sites.retired_addresses', '{}'::jsonb) INTO filled;
     SELECT array_agg(oid::regclass::text) INTO tables FROM pg_class
      WHERE relkind = 'r' AND relname <> '_sqlx_migrations' AND NOT filled ? oid::regclass::text
        AND relnamespace::regnamespace::text NOT IN ('pg_catalog', 'information_schema', 'public')

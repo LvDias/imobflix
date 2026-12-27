@@ -1,6 +1,6 @@
 use auth::TermsOutdated;
 use axum::Router;
-use axum::extract::Request;
+use axum::extract::{Request, State};
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use shared_kernel::UseCaseError;
@@ -46,6 +46,15 @@ pub const OPEN_TO_ANSWER: OpenRoutes = &[
     ("PUT", "/api/active-workspace"),
 ];
 
+/// Whoever does not accept can still leave an agency, when departures are on. Only about who asks:
+/// `start_departure` refuses the id of a member, and `names_somebody` closes the preview of anybody else.
+pub const OPEN_TO_LEAVE: OpenRoutes = &[
+    ("GET", "/api/departure-preview"),
+    ("GET", "/api/departure-preview/customers"),
+    ("GET", "/api/departure-preview/customers/{id}"),
+    ("POST", "/api/member-departures/start"),
+];
+
 pub const WITHOUT_SIGNING_IN: OpenRoutes = &[
     ("GET", "/api/health"),
     ("GET", "/api/openapi.json"),
@@ -63,18 +72,41 @@ pub const WITHOUT_SIGNING_IN: OpenRoutes = &[
     ("POST", "/api/opened-invitation"),
     ("DELETE", "/api/opened-invitation"),
     ("POST", "/api/public/lead-forms/{key}/leads"),
+    ("GET", "/api/public/sites/{address}"),
+    ("GET", "/api/public/sites/{address}/listings"),
+    ("GET", "/api/public/sites/{address}/listings/{code}"),
+    ("GET", "/api/public/sites/{address}/resolution"),
+    ("GET", "/api/public/sites/{address}/sitemap"),
+    ("POST", "/api/public/sites/{address}/leads"),
+    ("GET", "/api/public/site-photos/{public_key}/{width}"),
+    ("GET", "/api/public/site-portraits/{portrait_key}/{width}"),
 ];
 
-pub fn close(api: Router) -> Router {
-    api.layer(middleware::from_fn(refuse_outdated_terms))
+pub fn close(api: Router, departures_enabled: bool) -> Router {
+    api.layer(middleware::from_fn_with_state(
+        departures_enabled,
+        refuse_outdated_terms,
+    ))
 }
 
-async fn refuse_outdated_terms(request: Request, next: Next) -> Result<Response, UseCaseError> {
+async fn refuse_outdated_terms(
+    State(departures_enabled): State<bool>,
+    request: Request,
+    next: Next,
+) -> Result<Response, UseCaseError> {
     let is_closed = [OPEN, OPEN_TO_ANSWER, WITHOUT_SIGNING_IN]
         .iter()
         .all(|open| !channel_routes::is_open(&request, open));
-    if is_closed && request.extensions().get::<TermsOutdated>().is_some() {
+    let may_leave = departures_enabled
+        && channel_routes::is_open(&request, OPEN_TO_LEAVE)
+        && !names_somebody(&request);
+    if is_closed && !may_leave && request.extensions().get::<TermsOutdated>().is_some() {
         return Err(UseCaseError::TermsOutdated);
     }
     Ok(next.run(request).await)
+}
+
+/// The preview has a single parameter, whose leaves. Any query closes it, so no way of writing the name gets past.
+fn names_somebody(request: &Request) -> bool {
+    request.uri().path().ends_with("/departure-preview") && request.uri().query().is_some()
 }

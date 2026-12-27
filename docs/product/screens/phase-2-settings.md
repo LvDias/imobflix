@@ -10,6 +10,7 @@ After "Membros", in this order:
 |---|---|---|---|---|
 | Funil e etiquetas | `KanbanSquare` | `/configuracoes/funil` | "As etapas do quadro e as etiquetas." | `customer:read` |
 | Formulários do site | `Globe` | `/configuracoes/formularios` | "Receba no quadro quem preenche o formulário do seu site." | `workspace:write` |
+| Modelos de contrato † | `FileText` | `/configuracoes/modelos` | "Seus textos de contrato e de autorização." † | `customer:manage`, with `CONTRACT_TEMPLATES_ENABLED`. See `contract-templates.md` |
 
 ## Funil e etiquetas (`/configuracoes/funil`)
 

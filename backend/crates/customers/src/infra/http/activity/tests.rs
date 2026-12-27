@@ -65,6 +65,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         departures: Default::default(),
         referrals_enabled: false,
         visits_enabled: false,
+        proposals_enabled: true,
         owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),
@@ -507,6 +508,37 @@ async fn a_repeated_proposal_in_an_agency_holds_the_deal_once(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_counter_offer_in_an_agency_holds_the_deal_for_who_registered_it(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let [author_member, colleague_member] = [Uuid::now_v7(), Uuid::now_v7()];
+    let author = actor(workspace_id, BROKER).in_agency(author_member);
+    let colleague = actor(workspace_id, BROKER).in_agency(colleague_member);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let first = offered(&app, &author, deal).await;
+    let counter = offer(deal, "owner", 110, json!({ "id": first, "version": 1 }));
+    let (status, counter) = send(&app, &colleague, "POST", "/activities", counter).await;
+    assert_eq!(status, 201, "{counter}");
+
+    let mut facts: Vec<(Uuid, Option<Uuid>, Uuid, bool)> = sqlx::query_as(
+        "SELECT deal_id, activity_id, member_id, ended_at IS NULL FROM customers.hold_facts",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let id = |id: &str| Some(id.parse::<Uuid>().unwrap());
+    let counter = id(counter["data"]["id"].as_str().unwrap());
+    let mut expected = [
+        (deal, id(&first), author_member, true),
+        (deal, counter, colleague_member, true),
+    ];
+    facts.sort();
+    expected.sort();
+    assert_eq!(facts, expected);
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn the_same_action_at_the_same_time_registers_one_record(pool: PgPool) {
     let broker = actor(Uuid::now_v7(), BROKER);
     let app = app(&pool, &[(&broker, "Rui Inventado")]).await;
@@ -642,4 +674,339 @@ async fn another_workspace_reaches_no_timeline(pool: PgPool) {
     ] {
         assert_eq!(send(&app, &stranger, "GET", &uri, json!({})).await.0, 404);
     }
+}
+
+fn offer(deal: Uuid, made_by: &str, amount_cents: i64, answers: Value) -> Value {
+    json!({
+        "action_id": Uuid::now_v7(), "deal_id": deal, "kind": "proposal",
+        "occurred_at": minutes_ago(5), "amount_cents": amount_cents, "text": "À vista",
+        "proposal": { "made_by": made_by, "valid_until": null, "answers": answers },
+    })
+}
+
+fn answer_with(version: i64, status: &str) -> Value {
+    json!({ "action_id": Uuid::now_v7(), "version": version, "status": status })
+}
+
+/// The id of a new open proposal.
+async fn offered(app: &Router, who: &Actor, deal: Uuid) -> String {
+    let body = offer(deal, "buyer", 100, Value::Null);
+    let (status, made) = send(app, who, "POST", "/activities", body).await;
+    assert_eq!(status, 201, "{made}");
+    assert_eq!(made["data"]["proposal"]["status"], "open");
+    made["data"]["id"].as_str().unwrap().to_string()
+}
+
+async fn states(app: &Router, who: &Actor, deal: Uuid) -> Vec<String> {
+    let uri = format!("/deals/{deal}/timeline?type=proposal&per_page=100");
+    let (status, listed) = send(app, who, "GET", &uri, json!({})).await;
+    assert_eq!(status, 200, "{listed}");
+    let mut states: Vec<_> = list(&listed, "proposal")
+        .iter()
+        .map(|proposal| proposal["status"].as_str().unwrap().to_string())
+        .collect();
+    states.sort();
+    states
+}
+
+async fn answers_told(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM customers.activities WHERE kind = 'proposal_answered'")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+fn code(answer: &(u16, Value)) -> (u16, Option<&str>) {
+    (answer.0, answer.1["error"]["code"].as_str())
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_answers_at_the_same_time_leave_one_and_a_lost_one_is_repeated(pool: PgPool) {
+    let rui = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, rui.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let colleague = actor(rui.workspace_id(), OWNER);
+    let answer = async |who: &Actor, id: &str, body: Value| {
+        send(&app, who, "POST", &format!("/activities/{id}/answer"), body).await
+    };
+
+    let id = offered(&app, &rui, deal).await;
+    let (one, other) = both_past_the_first_reading(
+        &pool,
+        answer(&rui, &id, answer_with(1, "accepted")),
+        answer(&colleague, &id, answer_with(1, "refused")),
+    )
+    .await;
+    let mut codes = [code(&one), code(&other)];
+    codes.sort();
+    assert_eq!(codes, [(200, None), (409, Some("conflict"))]);
+    assert_eq!(answers_told(&pool).await, 1);
+
+    let id = offered(&app, &rui, deal).await;
+    let lost = answer_with(1, "withdrawn");
+    let (one, other) = both_past_the_first_reading(
+        &pool,
+        answer(&rui, &id, lost.clone()),
+        answer(&rui, &id, lost.clone()),
+    )
+    .await;
+    assert_eq!(one.0, 200, "{}", one.1);
+    assert_eq!(one, other);
+    let before = (stored(&pool).await, answers_told(&pool).await);
+    assert_eq!(answer(&rui, &id, lost.clone()).await, one);
+    assert_eq!((stored(&pool).await, answers_told(&pool).await), before);
+    assert_eq!(answer(&colleague, &id, lost.clone()).await.0, 409);
+    let another = offered(&app, &rui, deal).await;
+    assert_eq!(answer(&rui, &another, lost).await.0, 404);
+    assert!(states(&app, &rui, deal).await.contains(&"open".to_string()));
+
+    let reader = actor(rui.workspace_id(), &["customer:read"]);
+    assert_eq!(answer(&reader, &id, answer_with(2, "open")).await.0, 403);
+    let stranger = actor(Uuid::now_v7(), OWNER);
+    assert_eq!(answer(&stranger, &id, answer_with(2, "open")).await.0, 404);
+    let line = json!({ "deal_id": deal, "kind": "proposal", "occurred_at": minutes_ago(5), "amount_cents": 1 });
+    let (_, line) = send(&app, &rui, "POST", "/activities", line).await;
+    let line = line["data"]["id"].as_str().unwrap();
+    assert_eq!(answer(&rui, line, answer_with(1, "accepted")).await.0, 404);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn only_one_is_accepted_at_a_time_and_an_answer_is_undone(pool: PgPool) {
+    let rui = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, rui.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let answer = async |id: &str, version: i64, status: &str| {
+        let uri = format!("/activities/{id}/answer");
+        send(&app, &rui, "POST", &uri, answer_with(version, status)).await
+    };
+    let [first, second] = [
+        offered(&app, &rui, deal).await,
+        offered(&app, &rui, deal).await,
+    ];
+    let (one, other) = both_past_the_first_reading(
+        &pool,
+        answer(&first, 1, "accepted"),
+        answer(&second, 1, "accepted"),
+    )
+    .await;
+    let mut codes = [code(&one), code(&other)];
+    codes.sort();
+    assert_eq!(codes, [(200, None), (409, Some("refused"))]);
+    assert_eq!(states(&app, &rui, deal).await, ["accepted", "open"]);
+    let (accepted, open) = if one.0 == 200 {
+        (first, second)
+    } else {
+        (second, first)
+    };
+
+    let uri = format!("/activities/{accepted}");
+    let edit = json!({
+        "version": 2, "kind": "proposal", "occurred_at": minutes_ago(5), "amount_cents": 7,
+    });
+    assert_eq!(
+        code(&send(&app, &rui, "PUT", &uri, edit).await),
+        (409, Some("refused"))
+    );
+    assert_eq!(
+        code(&send(&app, &rui, "DELETE", &uri, json!({})).await),
+        (409, Some("refused"))
+    );
+    assert_eq!(
+        code(&answer(&accepted, 2, "refused").await),
+        (409, Some("refused"))
+    );
+    assert_eq!(answer(&accepted, 2, "open").await.0, 200);
+    assert_eq!(answer(&open, 1, "accepted").await.0, 200);
+    assert_eq!(states(&app, &rui, deal).await, ["accepted", "open"]);
+    assert_eq!(send(&app, &rui, "DELETE", &uri, json!({})).await.0, 200);
+    assert_eq!(states(&app, &rui, deal).await, ["accepted"]);
+
+    let uri = format!("/deals/{deal}/timeline?type=history");
+    let (_, history) = send(&app, &rui, "GET", &uri, json!({})).await;
+    let told: Vec<_> = list(&history, "change")
+        .into_iter()
+        .filter(|change| change["kind"] == "proposal_answered")
+        .map(|change| (change["status"].as_str().unwrap(), &change["amount_cents"]))
+        .collect();
+    let amount = json!(100);
+    assert_eq!(
+        told,
+        [
+            ("accepted", &amount),
+            ("open", &amount),
+            ("accepted", &amount)
+        ]
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_counter_offer_and_the_answer_it_gives_are_saved_together(pool: PgPool) {
+    let rui = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, rui.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let elsewhere = insert_deal(&pool, &[&ana]).await.id();
+    let first = offered(&app, &rui, deal).await;
+    let post = async |uri: &str, body: Value| send(&app, &rui, "POST", uri, body).await;
+    let answers = |version: i64| json!({ "id": first, "version": version });
+    let start = stored(&pool).await;
+
+    for refused in [
+        offer(deal, "buyer", 90, answers(1)),
+        offer(elsewhere, "owner", 90, answers(1)),
+        offer(
+            deal,
+            "owner",
+            90,
+            json!({ "id": Uuid::now_v7(), "version": 1 }),
+        ),
+    ] {
+        let (status, answer) = post("/activities", refused).await;
+        assert_eq!(
+            (status, &answer["error"]["field"]),
+            (422, &json!("proposal"))
+        );
+    }
+    assert_eq!(
+        code(&post("/activities", offer(deal, "owner", 90, answers(7))).await),
+        (409, Some("conflict"))
+    );
+    assert_eq!(stored(&pool).await, start);
+
+    let lost = offer(deal, "owner", 90, answers(1));
+    let (one, other) = both_past_the_first_reading(
+        &pool,
+        post("/activities", lost.clone()),
+        post("/activities", lost.clone()),
+    )
+    .await;
+    assert_eq!(one.0, 201, "{}", one.1);
+    assert_eq!(one, other);
+    assert_eq!(post("/activities", lost).await, one);
+    assert_eq!(one.1["data"]["proposal"]["answers_id"], json!(first));
+    assert_eq!(states(&app, &rui, deal).await, ["countered", "open"]);
+    assert_eq!(
+        code(&post("/activities", offer(deal, "owner", 80, answers(2))).await),
+        (409, Some("refused"))
+    );
+
+    let undo = format!("/activities/{first}/answer");
+    assert_eq!(
+        code(&post(&undo, answer_with(2, "open")).await),
+        (409, Some("refused"))
+    );
+    assert_eq!(states(&app, &rui, deal).await, ["countered", "open"]);
+    let counter = format!("/activities/{}", one.1["data"]["id"].as_str().unwrap());
+    assert_eq!(send(&app, &rui, "DELETE", &counter, json!({})).await.0, 200);
+    assert_eq!(post(&undo, answer_with(2, "open")).await.0, 200);
+    assert_eq!(states(&app, &rui, deal).await, ["open"]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_accepted_proposal_is_in_the_first_page_even_when_it_is_the_oldest(pool: PgPool) {
+    let rui = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, rui.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let mut ids = Vec::new();
+    for minutes in [40, 30, 20] {
+        let mut body = offer(deal, "buyer", 100, Value::Null);
+        body["occurred_at"] = json!(minutes_ago(minutes));
+        let (status, made) = send(&app, &rui, "POST", "/activities", body).await;
+        assert_eq!(status, 201, "{made}");
+        ids.push(made["data"]["id"].clone());
+    }
+    let page = async |page: u8| {
+        let uri = format!("/deals/{deal}/timeline?type=proposal&per_page=1&page={page}");
+        let (status, listed) = send(&app, &rui, "GET", &uri, json!({})).await;
+        assert_eq!(status, 200, "{listed}");
+        listed["data"][0]["id"].clone()
+    };
+    assert_eq!(
+        [page(1).await, page(2).await],
+        [ids[2].clone(), ids[1].clone()]
+    );
+    let uri = format!("/activities/{}/answer", ids[0].as_str().unwrap());
+    let accepted = send(&app, &rui, "POST", &uri, answer_with(1, "accepted")).await;
+    assert_eq!(accepted.0, 200, "{}", accepted.1);
+    assert_eq!(
+        [page(1).await, page(2).await, page(3).await],
+        [ids[0].clone(), ids[2].clone(), ids[1].clone()]
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_fast_clock_stops_no_proposal_and_still_stops_a_line(pool: PgPool) {
+    let rui = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, rui.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let post = async |mut body: Value| {
+        body["occurred_at"] = json!(minutes_ago(-5));
+        send(&app, &rui, "POST", "/activities", body).await
+    };
+
+    let (status, first) = post(offer(deal, "buyer", 100, Value::Null)).await;
+    assert_eq!(status, 201, "{first}");
+    let answers = json!({ "id": first["data"]["id"], "version": 1 });
+    let (status, counter) = post(offer(deal, "owner", 110, answers)).await;
+    assert_eq!(status, 201, "{counter}");
+    let is_past: bool =
+        sqlx::query_scalar("SELECT bool_and(occurred_at <= now()) FROM customers.activities")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(is_past);
+    let line = json!({ "deal_id": deal, "kind": "proposal", "amount_cents": 1 });
+    let (status, refused) = post(line).await;
+    assert_eq!(
+        (status, &refused["error"]["field"]),
+        (422, &json!("occurred_at"))
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_proposal_past_its_deadline_is_expired_and_still_changed_and_answered(pool: PgPool) {
+    let rui = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, rui.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let long_ago = "2026-01-10T12:00:00Z";
+    let mut body = offer(deal, "buyer", 100, Value::Null);
+    body["occurred_at"] = json!(long_ago);
+    body["proposal"]["valid_until"] = json!("2026-01-09");
+    let (status, refused) = send(&app, &rui, "POST", "/activities", body.clone()).await;
+    assert_eq!(
+        (status, &refused["error"]["field"]),
+        (422, &json!("valid_until"))
+    );
+    body["proposal"]["valid_until"] = json!("2026-01-10");
+    let (status, made) = send(&app, &rui, "POST", "/activities", body).await;
+    assert_eq!(status, 201, "{made}");
+    assert_eq!(made["data"]["proposal"]["status"], "expired");
+    let uri = format!("/activities/{}", made["data"]["id"].as_str().unwrap());
+
+    let edit = |version: i64, kind: &str, proposal: Value| {
+        json!({
+            "version": version, "kind": kind, "occurred_at": long_ago, "amount_cents": 100,
+            "text": "À vista", "proposal": proposal,
+        })
+    };
+    let put = async |body: Value| send(&app, &rui, "PUT", &uri, body).await;
+    assert_eq!(
+        code(&put(edit(1, "note", Value::Null)).await),
+        (409, Some("refused"))
+    );
+    let (_, kept) = put(edit(1, "proposal", Value::Null)).await;
+    assert_eq!(kept["data"]["proposal"]["valid_until"], "2026-01-10");
+    let (_, longer) = put(edit(1, "proposal", json!({ "valid_until": "2099-01-10" }))).await;
+    assert_eq!(longer["data"]["proposal"]["status"], "open");
+    let (_, passed) = put(edit(2, "proposal", json!({ "valid_until": "2026-01-10" }))).await;
+    assert_eq!(passed["data"]["proposal"]["status"], "expired");
+    let answer = format!("{uri}/answer");
+    let (status, accepted) = send(&app, &rui, "POST", &answer, answer_with(3, "accepted")).await;
+    assert_eq!(status, 200, "{accepted}");
+    assert_eq!(accepted["data"]["proposal"]["status"], "accepted");
 }

@@ -89,6 +89,23 @@ options!(Guarantee {
     InvestmentFundShares = "investment_fund_shares",
 });
 options!(PriceKind { Sale = "sale", Rent = "rent" });
+// Why a property is out of the site of the broker, in the order to show.
+options!(PropertyHold {
+    Sold = "sold",
+    Rented = "rented",
+    OffMarket = "off_market",
+    NoPhoto = "no_photo",
+    NotChecked = "not_checked",
+});
+// Why one purpose of it is out, in the order to show. The other one may go on.
+options!(PurposeHold {
+    NoAuthorization = "no_authorization",
+    AuthorizationForOtherPurpose = "authorization_for_other_purpose",
+    AuthorizationNotStarted = "authorization_not_started",
+    AuthorizationOver = "authorization_over",
+    AuthorizationWithoutFile = "authorization_without_file",
+    NoPrice = "no_price",
+});
 options!(HistoryKind {
     Registered = "registered",
     Updated = "updated",

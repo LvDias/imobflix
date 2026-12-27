@@ -527,6 +527,37 @@ for (const [place, path, minutes] of [
   });
 }
 
+test("the fees of the rentals name no customer, and an erasure in another tab leaves them as they are", async ({ page, context }) => {
+  await serve(context);
+  await context.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, rental_fees_enabled: true } } }));
+  await context.route("**/api/finance/rental-fees?*", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: "taxa",
+            status: "to_review",
+            kind: "administration",
+            property_code: "IM-0042",
+            month: "2026-11",
+            happened_on: "2026-12-10",
+            amount: 25_000,
+          },
+        ],
+        meta: { page: 1, per_page: 20, total: 1 },
+        counts: { to_review: 1, issues: 0 },
+      } satisfies components["schemas"]["RentalFeeListResponse"],
+    }),
+  );
+  const tab = await context.newPage();
+  await open(tab, "/financeiro/taxas-de-aluguel", 1280);
+  const fee = tab.getByText("IM-0042 · novembro de 2026");
+  await expect(fee).toBeVisible();
+  await anonymize(page);
+  await expect(fee).toBeVisible();
+  expect(await tab.content()).not.toContain(longName);
+});
+
 test("going back to commissions after an erasure in the same tab does not show the old name", async ({ page, context }) => {
   await serve(context);
   const answers = await serveCommissions(context);

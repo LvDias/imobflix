@@ -16,8 +16,18 @@ Only by decision of Imobflix, and only an individual account: an agency is refus
 
 ## 1. Find the account
 
+**Somebody else chose this e-mail, and an address may carry commands for the server. Never put it inside a command.** Copy this line alone and press Enter. Nothing shows. Then type the e-mail, by hand, and press Enter:
+
 ```
-docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT w.id, w.kind, w.suspended_at FROM auth.users u JOIN auth.members m ON m.user_id = u.id AND m.role = 'owner' JOIN auth.workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL WHERE lower(u.email) = lower('pessoa@example.com') AND u.email_verified_at IS NOT NULL ORDER BY m.deleted_at IS NULL DESC"
+read -r E_MAIL
+```
+
+Now this one, changing only `<postgres>`:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -v email="$E_MAIL" -U imobflix -d imobflix <<'SQL'
+SELECT w.id, w.kind, w.suspended_at FROM auth.users u JOIN auth.members m ON m.user_id = u.id AND m.role = 'owner' JOIN auth.workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL WHERE lower(u.email) = lower(:'email') AND u.email_verified_at IS NOT NULL ORDER BY m.deleted_at IS NULL DESC;
+SQL
 ```
 
 From here on use only the `id` of the line that is `individual`. No line means that the person owns no account, or that it was already erased.

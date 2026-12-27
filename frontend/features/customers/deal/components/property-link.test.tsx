@@ -258,6 +258,29 @@ describe("linking", () => {
   });
 });
 
+describe("an interest that came from the site after the property changed", () => {
+  const code = "IM-0042";
+  beforeEach(() => {
+    deal = { ...deal, leads: [{ ...lead, property_of_interest: `${code} (o anúncio já tinha mudado)` }] };
+  });
+
+  it("has the code as a link", async () => {
+    open();
+    expect(await screen.findByRole("link", { name: code })).toHaveAttribute("href", `/imoveis?busca=${code}`);
+  });
+
+  it("is only text to who does not open properties", async () => {
+    renderSignedIn(
+      <NuqsTestingAdapter hasMemory>
+        <DealPage id={deal.id} />
+      </NuqsTestingAdapter>,
+      ["customer:read"],
+    );
+    expect(await screen.findByText(`${code} (o anúncio já tinha mudado)`)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: code })).not.toBeInTheDocument();
+  });
+});
+
 describe("linking from the interest", () => {
   const first = { ...lead, property_of_interest: "Casa no Jardim Inventado" };
   const last = { ...lead, id: "interesse-2", property_of_interest: "Apartamento 3 quartos", received_at: "2026-12-02T15:00:00Z" };

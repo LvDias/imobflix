@@ -66,6 +66,7 @@ const full: Required<Property> = {
     can_edit: true,
     can_change_captor: true,
   },
+  site: { is_checked: false, can_check: true, checkers: ["Quem confere o site"] },
   created_at: "2031-02-03T15:00:00Z",
   updated_at: "2031-04-05T15:00:00Z",
 };

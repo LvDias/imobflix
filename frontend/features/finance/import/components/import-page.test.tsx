@@ -51,6 +51,7 @@ const scene = {
   awaited: [] as { id: string; description: string; date: string; amount: number }[],
   lists: [] as string[],
   hasRentalMonths: false,
+  hasFeeReviews: false,
   gone: false,
   reading: undefined as Promise<void> | undefined,
   uploads: [] as URLSearchParams[],
@@ -75,6 +76,7 @@ beforeEach(() => {
     awaited: [],
     lists: [],
     hasRentalMonths: false,
+    hasFeeReviews: false,
     gone: false,
     reading: undefined,
     uploads: [],
@@ -126,6 +128,7 @@ function open(search = "?livro=empresa") {
         data: {
           id: "ana",
           rental_months_enabled: scene.hasRentalMonths,
+          rental_fees_enabled: scene.hasFeeReviews,
           workspace: { id: "w", role: "owner", permissions: ["finance:access"] },
         },
       }),
@@ -458,6 +461,16 @@ test("says that the rents of others are not of the person, only with the control
   expect(folded).not.toBeVisible();
   await userEvent.click(screen.getByText("O que deixar de fora"));
   expect(folded).toBeVisible();
+});
+
+test("sends the fee to its reviews when they are on", async () => {
+  scene.hasRentalMonths = true;
+  scene.hasFeeReviews = true;
+  openPreview();
+  await userEvent.click(await screen.findByText("O que deixar de fora"));
+  expect(
+    screen.getByText("Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Confirme a taxa em Taxas de aluguel."),
+  ).toBeVisible();
 });
 
 test.each([

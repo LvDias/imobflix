@@ -27,6 +27,8 @@ back and erase it again. Caio takes part in her account, where his photo stays, 
 are only the day written in the list, and the files have the age that the cleanup waits for. The Financeiro has no files.
 In the complete restore the files prove nothing, because they had already left: the first `erase` and the plain restore do.
 Each `erase` takes the dashboards of her account, and hers in the one of Caio, and leaves his.
+Each account has a site with an address, a look and a template: `erase-site` takes hers, and the plain restore turns off his.
+After the copy he changes the address, and an account that both ways back lose makes a site: nobody else gets any of them.
 The first `erase` is interrupted while the database works, and what the guide says to do next finds out what was done.
 NOT PROVED here: the first `close` with `asked_at=now`, 30 days that really pass, how long a large account takes and its
 four indexes.
@@ -71,6 +73,7 @@ REAL_PATH = os.environ["PATH"]
 ON = "Turn it on (once)"
 RESTORE = "Restore"
 REQUESTS = "Requests to erase and the chat"
+ADDRESSES = "The addresses of the sites"
 ONE_FILE = "Files that left the bucket"
 GIVE_BACK = "Give the property back to its broker"
 LOST_FILE = "A file of a property"
@@ -85,6 +88,7 @@ WHO, FIND, SEE, APPLY, ERASE = "1. Confirm who is asking", "2. Find the person",
 INTERRUPTED = "If it was interrupted"
 HAS_NO_PLACE = "An account is suspended"
 FIND_IT, SEE_IT, SUSPEND = "1. Find the account", "2. See what would change", "3. Suspend"
+TYPED = "read -r E_MAIL"
 ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
@@ -97,6 +101,8 @@ PAYMENTS = "FROM properties.rental_month_records"
 NOT_NEEDED = {
     (PLAIN, RESTORE): [],
     (PLAIN, REQUESTS): [],
+    # For when the database in use was lost.
+    (PLAIN, ADDRESSES): ["workspace_id AS account"],
     (PLAIN, ONE_FILE): [],
     (PLAIN, WITH_SERVICE): [],
     (PLAIN, TEST_SERVICE): [],
@@ -143,6 +149,7 @@ USED = {
         "DROP DATABASE imobflix_before",
     ],
     (PLAIN, REQUESTS): ["DO $$ BEGIN", "SELECT DISTINCT u.email", "SELECT w.name AS agency"],
+    (PLAIN, ADDRESSES): ["> site-addresses.sql", "grep -qa reserve-site-addresses", "}}') reserve-site-addresses"],
     (PLAIN, ONE_FILE): ["-d imobflix_before -At > files-to-put-back.txt", "customers.contact_documents d WHERE d.id IN",
                         "test -s files-to-put-back.txt", "restore.py put files-to-put-back.txt", "FROM properties.departure_package_files f"],
     # restore_service_rehearsal.py runs these.
@@ -161,6 +168,8 @@ USED = {
         "RENAME TO imobflix_failed_",
         "ALTER DATABASE imobflix_before RENAME TO imobflix'",
         "> signed-authorization",
+        "grep -qa reserve-site-addresses",
+        "}}') reserve-site-addresses",
     ],
     (AFTER, OPEN): ["> files-<date>.tar"],
     (PLAIN, TEST): ["--name restore-pg", "docker rm -fv restore-pg"],
@@ -168,15 +177,15 @@ USED = {
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
     (AFTER, HAS_NO_PLACE): ["SELECT id, suspended_at", "SET suspended_at = NULL", "imobflix_app NOLOGIN", "imobflix_app LOGIN",
                             "SELECT rolcanlogin", "{{.State.Health.Status}}"],
-    (SUSPENSION, FIND_IT): ["FROM auth.users"],
+    (SUSPENSION, FIND_IT): [TYPED, "FROM auth.users"],
     (SUSPENSION, SEE_IT): ["ROLLBACK;"],
     (SUSPENSION, SUSPEND): ["echo APPLIED"],
-    (ACCOUNT, WHO): ["LEFT JOIN auth.person_events"],
-    (ACCOUNT, FIND): ["FROM auth.users"],
+    (ACCOUNT, WHO): [TYPED, "LEFT JOIN auth.person_events"],
+    (ACCOUNT, FIND): [TYPED, "FROM auth.users"],
     (ACCOUNT, SEE): ["ROLLBACK;"],
     (ACCOUNT, APPLY): ["echo APPLIED"],
     (ACCOUNT, INTERRUPTED): ["FROM pg_stat_activity", "FROM auth.account_closures"],
-    (ACCOUNT, ERASE): ["-name xl.meta"],
+    (ACCOUNT, ERASE): ["-name xl.meta", "grep -qa erase-site", "}}') erase-site"],
 }
 # Written inside a sentence of the guide.
 INLINE = {
@@ -258,6 +267,7 @@ class Terminal:
             "postgres container": "imobflix-postgres", "postgres": "imobflix-postgres", "caddy": "imobflix-caddy",
             "api container": "imobflix-api", "api": "imobflix-api", "rustfs container": "imobflix-rustfs",
             "backup container": "imobflix-backup", "rustfs key container": "imobflix-rustfs-key",
+            "migrate container": "imobflix-migrate",
         }
         for name in set(re.findall(r"<([a-z][a-z0-9_ ]*)>", command)):
             value = values.get(name.replace(" ", "_")) or (container(names[name]) if name in names else None)
@@ -272,12 +282,15 @@ class Terminal:
         """In a group of its own, so that it can be interrupted whole, as by Ctrl-C."""
         return subprocess.Popen(["bash", "-c", self.written(guide, title, part, **options)], cwd=self.folder, start_new_session=True)
 
-    def run(self, guide, title, part, refused=False, **options):
+    def run(self, guide, title, part, refused=False, typed=None, **options):
+        """`typed` is the e-mail that the person types into the block before this one, in the same terminal."""
         command = self.written(guide, title, part, **options)
+        if typed is not None:
+            command = f"{command_of(guide, title, TYPED)}\n{command}"
         # `-e` alone does not stop at `one && other` when the first one fails.
         script = f"{command}\n[ $? -eq 0 ]\npwd > {WORK}/folder"
         path = REAL_PATH if "curl" in part else os.environ["PATH"]
-        done = subprocess.run(["bash", "-ec", script], cwd=self.folder, text=True, stdout=subprocess.PIPE,
+        done = subprocess.run(["bash", "-ec", script], cwd=self.folder, text=True, input=typed and f"{typed}\n", stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, env={**os.environ, "PATH": path})
         print(done.stdout[-6000:], flush=True)
         if refused and done.returncode:
@@ -1152,6 +1165,9 @@ class Delivery:
         psql(f"UPDATE properties.departure_losses SET decided_at = decided_at - interval '25 hours' WHERE id = '{accept()}'")
 
 
+SITE_OF_CAIO = 'do-caio now t {"format": 1} Do Caio'
+
+
 class Closed(Account):
     """Ana asks to leave after the copy, and is erased. Every command is of the guide, and what they need is of the list."""
 
@@ -1209,6 +1225,8 @@ class Closed(Account):
         self.files_sent = self.files()
         self.photo_of_caio = self.photo()
         expect_that(isinstance(self.photo_of_caio, str), "the photo of Caio opens, and is in the folder of Ana")
+        self.choose_a_site(self.of_ana, "da-ana", self.mark)
+        self.choose_a_site(self.of_caio, "do-caio", "Do Caio")
         self.wait_for_the_events()
         # In the way that the database writes them.
         self.known = [self.mark, self.of_a_customer, ana.email, ana.phone, self.cpf]
@@ -1218,6 +1236,29 @@ class Closed(Account):
         self.terminal.folder = f"{WORK}/erase-account"
         os.mkdir(self.terminal.folder, 0o700)
         shutil.copy(f"{ROOT}/docs/ops/erase-account.sql", self.terminal.folder)
+
+    def choose_a_site(self, workspace, address, text):
+        """Straight in the database, because production does not open the sites yet. The look and the template are the ones to come."""
+        site, look = uuid.uuid4(), '{"format": 1, "accent": "blue"}'
+        psql("INSERT INTO sites.sites (id, workspace_id, user_id, is_on, headline, accent, look, previous_look, turned_on_at, "
+             f"version, created_at, updated_at) SELECT '{site}', workspace_id, user_id, true, '{text}', 'blue', '{{\"format\": 1}}', "
+             f"'{look}', now(), 1, now(), now() FROM auth.members WHERE workspace_id = '{workspace}' AND role = 'owner'; "
+             f"INSERT INTO sites.addresses VALUES ('{address}', '{site}', '{workspace}', true, now()); "
+             f"INSERT INTO sites.templates VALUES ('{uuid.uuid4()}', '{workspace}', '{text}', '{look}', 1, now(), now())")
+
+    def expect_the_sites(self, wanted, reserved, when):
+        """Of each address: whether it is the one of now, whether its site is on, why not, and the template."""
+        sites = psql("SELECT concat_ws(' ', a.address, CASE WHEN a.is_current THEN 'now' ELSE 'former' END, s.is_on, s.off_reason, s.look, t.name) "
+                     "FROM sites.sites s JOIN sites.addresses a ON a.site_id = s.id JOIN sites.templates t ON t.workspace_id = s.workspace_id ORDER BY a.address COLLATE \"C\"")
+        expect(sites.split("\n"), wanted, f"{when}, the sites, their look and their templates are the expected ones")
+        expect(psql("SELECT count(*) FROM sites.retired_addresses"), reserved, f"{when}, the addresses of who has no account are of nobody else")
+
+    def lose_an_account(self, address):
+        """The site of an account made after the copy, of which the restore knows nothing."""
+        psql("INSERT INTO sites.sites (id, workspace_id, user_id, is_on, accent, turned_on_at, version, created_at, updated_at) "
+             "VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), true, 'blue', now(), 1, now(), now())")
+        psql(f"INSERT INTO sites.addresses SELECT '{address}', id, workspace_id, true, now() FROM sites.sites s "
+             "WHERE NOT EXISTS (SELECT FROM auth.workspaces WHERE id = s.workspace_id)")
 
     def enter(self, person, workspace):
         person.ok("PUT", "/active-workspace", {"workspace_id": workspace})
@@ -1341,11 +1382,17 @@ class Closed(Account):
         expect(self.left() == [], was_applied, "what the guide shows is what happened")
         return was_applied
 
-    def erase(self, interrupt=False):
+    def erase(self, interrupt=False, addresses=1):
         """The preview, and then the step, which touches nothing of Caio."""
         before, there = self.left(), self.account_of_caio()
-        self.step("erase", title=SEE)
+        answer = self.step("erase", title=SEE, refused=addresses > 0)
+        expect("run erase-site first" in answer, addresses > 0, "the preview asks for `erase-site` only while there is a site")
         expect(self.left(), before, "the preview erases nothing")
+        expect(self.terminal.run(ACCOUNT, ERASE, "grep -qa erase-site").strip(), "YES", "this version knows the command")
+        expect(self.terminal.run(ACCOUNT, ERASE, "}}') erase-site", account=self.account).strip(),
+               f"the site is erased: {addresses} addresses that nobody can choose again", "the command of the site works, also with the API stopped")
+        if addresses:
+            self.step("erase", title=SEE)
         if not (interrupt and self.interrupted()):
             self.step("erase")
         expect(self.account_of_caio(), there, "every row of the account of Caio is as it was")
@@ -1358,9 +1405,11 @@ class Closed(Account):
 
     def leave(self):
         print("\n=== Ana closes her account and is erased", flush=True)
-        asking = self.terminal.run(ACCOUNT, WHO, "LEFT JOIN auth.person_events", instead={"pessoa@example.com": self.ana.email})
+        asking = self.terminal.run(ACCOUNT, WHO, "LEFT JOIN auth.person_events", typed=self.ana.email)
         expect_that(self.ana.phone in asking, "the guide shows the phone of the login of Ana")
-        found = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
+        found = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", typed=self.ana.email)
+        nobody = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", typed=f"o'neil$(touch {WORK}/ran)`touch {WORK}/ran`@example.com")
+        expect_that("(0 rows)" in nobody and not os.path.exists(f"{WORK}/ran"), "an address with a quote and commands is only text")
         # From here on, the list of closed accounts: outside the database.
         [self.person] = re.findall(ID, found)
         self.asked_at = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat(timespec="seconds")
@@ -1376,11 +1425,16 @@ class Closed(Account):
         self.expect_out("after `close`")
         self.wait_for_the_events()
         expect(self.count(), len(self.files_sent), "the guide counts every file of the account")
+        self.expect_the_sites(['da-ana now t {"format": 1} ' + self.mark, SITE_OF_CAIO], "0", "before `erase`")
         self.erase(interrupt=True)
+        self.expect_the_sites([SITE_OF_CAIO], "1", "after `erase`")
         shell("docker", "restart", container("imobflix-api"))
         deploy()
         self.expect_nothing_left("after `erase`")
         expect(self.caio.call("DELETE", f"/contacts/{self.removed_later}")[0], 200, "Caio changes something after the copy")
+        psql("UPDATE sites.addresses SET is_current = false WHERE address = 'do-caio'; INSERT INTO sites.addresses "
+             "SELECT 'do-caio-novo', site_id, workspace_id, true, now() FROM sites.addresses WHERE address = 'do-caio'")
+        self.lose_an_account("de-davi")
 
     def bills_are_told(self, when):
         """The e-mail about bills only goes out from 8 h on, in Brasília."""
@@ -1451,7 +1505,7 @@ class Suspended(Closed):
         self.terminal.folder = f"{WORK}/suspend-account"
         os.mkdir(self.terminal.folder, 0o700)
         shutil.copy(f"{ROOT}/docs/ops/suspend-account.sql", self.terminal.folder)
-        found = self.terminal.run(SUSPENSION, FIND_IT, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
+        found = self.terminal.run(SUSPENSION, FIND_IT, "FROM auth.users", typed=self.ana.email)
         [self.account] = re.findall(ID, found)
         expect(self.account, self.of_ana, "the guide finds the account of Ana, and not the one of Caio where she takes part")
         self.whole, self.of_his_own = self.what_ana_opens(), self.what_caio_opens()
@@ -1909,6 +1963,9 @@ def go_back_after_changes_with_ana_erased(terminal, closed, copy):
     print("\n=== Go back after people used the new version, with an account erased since the copy", flush=True)
     restore_beside(terminal, copy, "step-4-account")
     keep(terminal)
+    expect(terminal.run(AFTER, KEEP, "grep -qa reserve-site-addresses").strip(), "YES", "this version knows the command")
+    expect(terminal.run(AFTER, KEEP, "}}') reserve-site-addresses").strip(), "RESERVED: 1 addresses that nobody can choose again",
+           "the address of an account that was lost is reserved, with the API stopped")
     terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
 
     is_erased = f"SELECT erased_at IS NOT NULL FROM auth.account_closures WHERE user_id = '{closed.person}'"
@@ -1942,7 +1999,10 @@ def go_back_after_changes_with_ana_erased(terminal, closed, copy):
     closed.wait_for_the_events()
     expect(closed.left(), came_back, f"{when}, the data is still there until `erase`")
     expect(closed.caio.call("GET", f"/contacts/{closed.removed_later}")[0], 404, f"{when}, what Caio removed after the copy stays removed")
-    closed.erase()
+    # The guide brings the sites of now, and the one of Ana was already erased.
+    sites = [SITE_OF_CAIO.replace("now", "former"), SITE_OF_CAIO.replace("caio", "caio-novo")]
+    closed.expect_the_sites(sites, "2", when)
+    closed.erase(addresses=0)
     closed.expect_nothing_left(when)
     closed.sign_up_again(when)
 
@@ -1953,6 +2013,7 @@ def go_back_after_changes_with_ana_erased(terminal, closed, copy):
 
 def restore_with_ana_erased(terminal, closed, copy):
     print("\n=== Restore, with the files lost too, and an account erased since the copy", flush=True)
+    closed.lose_an_account("de-elisa")
     storage = container("imobflix-rustfs")
     shell("docker", "run", "--rm", "--network", "none", "--volumes-from", storage, "postgres:18.7", "find", "/data/imobflix-private", "-mindepth", "1", "-delete")
     expect(bucket(), set(), "the files are lost")
@@ -1967,7 +2028,17 @@ def restore_with_ana_erased(terminal, closed, copy):
     expect(psql(login), "t|0", "with the login open, and nothing says that the account was closed")
     [account, _] = re.findall(ID, closed.step("close"))
     expect(account, closed.account, "`close` finds the account, which step 4 left without its owner")
+    lost = "address of a lost account"
+    for reserved in (1, 0):
+        expect(terminal.run(PLAIN, ADDRESSES, "> site-addresses.sql").strip().split("\n"), [lost, "CHECKED"], "the guide shows the address of who was lost")
+        expect(terminal.run(PLAIN, ADDRESSES, "grep -qa reserve-site-addresses").strip(), "YES", "this version knows the command")
+        expect(terminal.run(PLAIN, ADDRESSES, "}}') reserve-site-addresses").strip(),
+               f"RESERVED: {reserved} addresses that nobody can choose again", "and reserves it, with the API stopped")
+    off = 'f restore {"format": 1}'
+    sites = [f"do-caio now {off} Do Caio", f"do-caio-novo former {off} Do Caio"]
+    closed.expect_the_sites([f"da-ana now {off} {closed.mark}", *sites], "3", "after the plain restore")
     closed.erase()
+    closed.expect_the_sites(sites, "3", "after the plain restore and `erase`")
     put_every_file_back(terminal)
     expect(closed.files(), closed.files_sent, "the copy brought every file of the account back")
 
@@ -2085,7 +2156,7 @@ def main():
         return
     [commit, scenes] = sys.argv[1:]
     prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "DEVELOPMENT_UNITS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED",
-             "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED"])
+             "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED", "CONTRACT_TEMPLATES_ENABLED"])
     terminal = Terminal()
     deploy()
     if scenes == "account":

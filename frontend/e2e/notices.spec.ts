@@ -2,6 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "./test";
 
+// Next gives a font of a file of ours the name of its constant.
+const localFonts: Record<string, string> = { siteDisplayFont: "Federo" };
+
 type SourceMap = { sources?: string[]; sections?: { map: SourceMap }[] };
 
 const sourcesOf = ({ sources = [], sections = [] }: SourceMap): string[] => [
@@ -24,11 +27,11 @@ test("the site gives the notice of all the code and fonts of others that it send
   const packages = sources.map(packageOf).filter((name) => name !== undefined);
   const fonts = files
     .filter((file) => file.endsWith(".css"))
-    .flatMap((file) => [...read(file).matchAll(/@font-face\s*{[^}]*?font-family:\s*["']?([^;"'}]+)/g)].map(([, name]) => name))
+    .flatMap((file) => [...read(file).matchAll(/@font-face\s*{[^}]*?font-family:\s*["']?([^;"'}]+)/g)].map(([, name]) => localFonts[name] ?? name))
     .filter((name) => !name.endsWith(" Fallback"));
   // Without the maps of a build with E2E_FIXTURES nothing would be compared.
   expect(packages).toEqual(expect.arrayContaining(["react-dom", "pdfjs-dist", "core-js", "@radix-ui/react-dialog"]));
-  expect(fonts).toContain("Geist");
+  expect(fonts).toEqual(expect.arrayContaining(["Geist", "Federo"]));
 
   await page.goto("/termos");
   const answered = page.waitForResponse("**/licencas.txt");

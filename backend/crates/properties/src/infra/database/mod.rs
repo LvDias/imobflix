@@ -18,10 +18,14 @@ mod postgres_rental_file_repository;
 mod postgres_rental_month_repository;
 mod postgres_rental_repository;
 mod postgres_side_request_repository;
+mod postgres_site_listing_repository;
 mod postgres_unit_repository;
 mod property_row;
+mod rental_fees;
 mod reserved_deals;
 mod seen_by;
+mod site_listing_copy;
+mod site_listing_gate;
 mod write_door;
 
 pub use deal_copies::{
@@ -46,6 +50,8 @@ pub use postgres_rental_file_repository::PostgresRentalFileRepository;
 pub use postgres_rental_month_repository::PostgresRentalMonthRepository;
 pub use postgres_rental_repository::PostgresRentalRepository;
 pub use postgres_side_request_repository::PostgresSideRequestRepository;
+pub use postgres_site_listing_repository::PostgresSiteListingRepository;
 pub use postgres_unit_repository::PostgresUnitRepository;
+pub use rental_fees::{RentalFee, RentalFeeKind, rental_fees};
 pub use reserved_deals::ReservedDeals;
 pub use write_door::{MemberLock, WriteDoor, refuse_own_properties};

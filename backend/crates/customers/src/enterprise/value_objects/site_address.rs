@@ -21,6 +21,13 @@ impl SiteAddress {
         Self(origin)
     }
 
+    /// Where our own pages are, from the configuration: a development machine has no https.
+    pub fn of_product(web_url: &str) -> Self {
+        let (scheme, rest) = web_url.split_once("://").unwrap_or(("https", web_url));
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        Self(format!("{scheme}://{authority}").to_ascii_lowercase())
+    }
+
     pub fn origin(&self) -> &str {
         &self.0
     }
@@ -28,7 +35,9 @@ impl SiteAddress {
     pub fn page(&self, url: &str) -> Result<String, UseCaseError> {
         let refused = || UseCaseError::validation("page_url", "Endereço da página inválido.");
         let page = url.split(['?', '#']).next().unwrap_or_default().trim();
-        if origin(page).as_deref() != Some(self.origin()) {
+        let path = page.strip_prefix(self.origin());
+        let is_here = path.is_some_and(|path| path.is_empty() || path.starts_with('/'));
+        if !is_here && origin(page).as_deref() != Some(self.origin()) {
             return Err(refused());
         }
         text::key("page_url", Some(page.to_string()), LONG)?.ok_or_else(refused)
@@ -110,6 +119,52 @@ mod tests {
         ] {
             let error = SiteAddress::parse(value).unwrap_err().body().error;
             assert_eq!(error.field.as_deref(), Some("sites"), "{value}");
+        }
+    }
+
+    #[test]
+    fn our_own_pages_have_the_origin_of_the_configuration() {
+        for (web_url, page, kept) in [
+            (
+                "https://exemplo.com",
+                "https://exemplo.com/corretor/ana?a=b",
+                true,
+            ),
+            (
+                "https://Exemplo.com/",
+                "https://exemplo.com/corretor/ana",
+                true,
+            ),
+            (
+                "http://localhost:3000",
+                "http://localhost:3000/corretor/ana",
+                true,
+            ),
+            ("http://localhost:3000", "http://localhost:3000", true),
+            (
+                "http://localhost:3000",
+                "http://localhost:30001/corretor/ana",
+                false,
+            ),
+            (
+                "http://localhost:3000",
+                "https://localhost:3000/corretor/ana",
+                false,
+            ),
+            (
+                "https://exemplo.com",
+                "https://exemplo.com.outro.com/corretor/ana",
+                false,
+            ),
+            (
+                "https://exemplo.com",
+                "http://exemplo.com/corretor/ana",
+                false,
+            ),
+        ] {
+            let stored = SiteAddress::of_product(web_url).page(page).ok();
+            let expected = page.split('?').next().filter(|_| kept);
+            assert_eq!(stored.as_deref(), expected, "{web_url} {page}");
         }
     }
 

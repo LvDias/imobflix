@@ -30,6 +30,8 @@ pub struct MonthUpdate<'a> {
     pub change: MonthChange,
     pub member_id: Uuid,
     pub audit: OutboxEvent,
+    /// Whether a new fee waits for a person in the finance.
+    pub sends_fees: bool,
 }
 
 pub enum MonthHistoryContent {

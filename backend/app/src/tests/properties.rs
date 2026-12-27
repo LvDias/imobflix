@@ -422,6 +422,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             ("developments_enabled", false),
             ("development_units_enabled", false),
             ("rental_months_enabled", false),
+            ("rental_fees_enabled", false),
         ] {
             assert_eq!(me["data"][flag], expected, "{flag}");
         }

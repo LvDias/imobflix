@@ -30,6 +30,7 @@ impl Api {
             storage: Arc::new(InMemoryStorage::default()),
             photo_space: ample_space(),
             agency_properties_enabled: false,
+            rental_fees_enabled: false,
             is_delivery_paused: false,
             owners: Arc::new(InMemoryOwnerDirectory::default()),
             followed_deals: Arc::new(InMemoryFollowedDeals::default()),
@@ -488,6 +489,7 @@ fn the_overview_says_nothing_of_the_owner_the_address_and_the_notes() {
         stored: StoredProperty {
             property,
             has_price_history: true,
+            is_checked_for_site: None,
             created_at: now,
             updated_at: now,
         },

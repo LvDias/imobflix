@@ -8,7 +8,7 @@ use super::{ContactConsent, KeptByRental, LabelTag};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
-    ReferralState, RequestStatus,
+    Proposal, ReferralState, RequestStatus,
 };
 use crate::enterprise::value_objects::{Ownership, retention};
 
@@ -518,6 +518,7 @@ pub struct ExportedActivity {
     pub occurred_at: OffsetDateTime,
     pub text: Option<String>,
     pub amount_cents: Option<i64>,
+    pub proposal: Option<Proposal>,
 }
 
 pub struct ExportedFollowUp {
