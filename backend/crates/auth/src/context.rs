@@ -207,6 +207,9 @@ impl AuthContext {
 
     /// The only question that the others ask about the check of somebody. Read at each request and never kept;
     /// it answers also with the review off, because who is barred stays so. An error is a refusal.
+    /// It compares exactly, with nothing cleaned: a migration that rewrites the name, the professional name, the document
+    /// or the number, state or type of the CRECI in `auth.broker_profiles` bars every approved broker at once, unless it
+    /// rewrites the copy in `auth.creci_checks` too.
     pub async fn creci_check(&self, user_id: Uuid) -> Result<CreciCheckAnswer, UseCaseError> {
         postgres_creci_check_repository::answer(&self.pool, user_id).await
     }
