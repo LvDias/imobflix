@@ -3,11 +3,27 @@
 import { cn } from "cn";
 import { FileText } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { fitted } from "./fitted";
+import { fitted, maxPoints } from "./fitted";
 
 const maxWait = 10_000;
 
+// Read from the start of the file, before the whole photo is opened.
+async function pointsOf(file: File) {
+  const address = URL.createObjectURL(file);
+  try {
+    return await new Promise<number>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image.naturalWidth * image.naturalHeight);
+      image.onerror = () => reject(new Error("Not a photo"));
+      image.src = address;
+    });
+  } finally {
+    URL.revokeObjectURL(address);
+  }
+}
+
 async function drawImage(file: File, canvas: HTMLCanvasElement) {
+  if ((await pointsOf(file)) > maxPoints) throw new Error("Too large to draw");
   const image = await createImageBitmap(file);
   const scale = fitted(image.width, image.height);
   canvas.width = Math.ceil(image.width * scale);

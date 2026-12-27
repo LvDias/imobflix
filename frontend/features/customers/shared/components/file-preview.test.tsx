@@ -9,7 +9,12 @@ const pdf = (name = "a.pdf") => new File(["%PDF"], name, { type: "application/pd
 const isDrawn = (container: HTMLElement) => container.querySelector("canvas:not(.hidden)") !== null;
 const hasIcon = (container: HTMLElement) => container.querySelector("svg") !== null;
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(URL, "createObjectURL");
+  Reflect.deleteProperty(URL, "revokeObjectURL");
+});
 
 describe("FilePreview", () => {
   it("has only the icon without a file", () => {
@@ -32,6 +37,33 @@ describe("FilePreview", () => {
     await act(async () => {});
     expect(isDrawn(container)).toBe(false);
     expect(hasIcon(container)).toBe(true);
+  });
+
+  it.each([
+    [5_000, true],
+    [5_001, false],
+  ])("opens a photo of %i by 5,000 points: %s", async (width, opens) => {
+    const open = vi.fn(async () => ({ width, height: 5_000, close: () => {} }));
+    const release = vi.fn();
+    vi.stubGlobal("createImageBitmap", open);
+    vi.stubGlobal(
+      "Image",
+      class {
+        onload = () => {};
+        naturalWidth = width;
+        naturalHeight = 5_000;
+        set src(_address: string) {
+          queueMicrotask(() => this.onload());
+        }
+      },
+    );
+    Object.assign(URL, { createObjectURL: () => "blob:foto", revokeObjectURL: release });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const { container } = render(<FilePreview file={new File(["foto"], "foto.png", { type: "image/png" })} />);
+    await waitFor(() => expect(release).toHaveBeenCalledWith("blob:foto"));
+    await act(async () => {});
+    expect(open).toHaveBeenCalledTimes(opens ? 1 : 0);
+    expect(isDrawn(container)).toBe(opens);
   });
 
   it("gives up after 10 seconds, and when it leaves the screen", async () => {

@@ -1,24 +1,6 @@
 import type { Page } from "@playwright/test";
+import { onePage } from "./one-page";
 import { expect, test } from "./test";
-
-/** One page, 200 by 300, painted red. */
-function redPage() {
-  const drawing = "1 0 0 rg 0 0 200 300 re f";
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R /Resources << >> >>",
-    `<< /Length ${drawing.length} >>\nstream\n${drawing}\nendstream`,
-  ];
-  let text = "%PDF-1.4\n";
-  const places = objects.map((object, index) => {
-    const place = text.length;
-    text += `${index + 1} 0 obj\n${object}\nendobj\n`;
-    return `${String(place).padStart(10, "0")} 00000 n \n`;
-  });
-  const start = text.length;
-  return Buffer.from(`${text}xref\n0 5\n0000000000 65535 f \n${places.join("")}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`);
-}
 
 async function openGallery(page: Page) {
   const refused: string[] = [];
@@ -46,7 +28,7 @@ const middleOf = (page: Page) =>
 
 test("the first page of a PDF and a photo are drawn under the security policy, while they are sent", async ({ page }) => {
   const refused = await openGallery(page);
-  await choose(page, "documento.pdf", "application/pdf", redPage());
+  await choose(page, "documento.pdf", "application/pdf", onePage("1 0 0 rg 0 0 200 300 re f"));
   await expect(page.locator("canvas")).toBeVisible();
   expect(await middleOf(page)).toEqual([255, 0, 0, 255]);
   await expect(page.getByText("documento.pdf")).toBeVisible();
@@ -67,13 +49,18 @@ test("the first page of a PDF and a photo are drawn under the security policy, w
   expect(refused).toEqual([]);
 });
 
-test("a PDF that cannot be drawn keeps the icon, and the sending goes on", async ({ page }) => {
-  await openGallery(page);
-  const worker = page.waitForEvent("worker");
-  await choose(page, "quebrado.pdf", "application/pdf", Buffer.from("%PDF-1.7 quebrado"));
-  await worker;
-  await expect.poll(() => page.workers().length).toBe(0);
-  await expect(page.locator("canvas")).toBeHidden();
-  await expect(page.getByText("quebrado.pdf")).toBeVisible();
-  await expect(page.getByText("Enviando… 40%")).toBeVisible();
-});
+// A black square as a copier writes it, in CCITT group 4, which is not decoded here.
+const scan = "q 200 0 0 300 0 0 cm BI /W 8 /H 8 /BPC 1 /CS /G /F [/AHx /CCF] /DP [null << /K -1 /Columns 8 /Rows 8 >>] ID 26A2FFFE002002> EI Q";
+
+for (const [what, file] of [["broken", Buffer.from("%PDF-1.7 quebrado")], ["blank", onePage("")], ["scanned", onePage(scan)]] as const) {
+  test(`a ${what} PDF keeps the icon, and the sending goes on`, async ({ page }) => {
+    await openGallery(page);
+    const worker = page.waitForEvent("worker");
+    await choose(page, "sem-desenho.pdf", "application/pdf", file);
+    await worker;
+    await expect.poll(() => page.workers().length).toBe(0);
+    await expect(page.locator("canvas")).toBeHidden();
+    await expect(page.getByText("sem-desenho.pdf")).toBeVisible();
+    await expect(page.getByText("Enviando… 40%")).toBeVisible();
+  });
+}

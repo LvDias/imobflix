@@ -78,6 +78,10 @@
 			max_size 1KB
 		}
 		encode
+		# The site sends no policy with these files, and a worker follows the one of its own file: the one that
+		# draws the preview of a PDF loads its parts from here. It still cannot ask anything of the network.
+		@static path /_next/static/*
+		header @static ?Content-Security-Policy "default-src 'none'; script-src 'self'; frame-ancestors 'none'"
 		reverse_proxy imobflix-web:3000
 	}
 
