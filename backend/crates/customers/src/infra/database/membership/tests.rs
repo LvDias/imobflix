@@ -69,7 +69,7 @@ async fn writes_share_the_lock_and_wait_for_a_departure_under_way(pool: PgPool) 
 }
 
 /// Each one says why it can go without the lock of a membership (ADR 0003).
-const WITHOUT_THE_LOCK: [(&str, &str); 35] = [
+const WITHOUT_THE_LOCK: [(&str, &str); 36] = [
     // The person is no longer a member.
     (
         "postgres_departure_record_repository.rs",
@@ -91,6 +91,8 @@ const WITHOUT_THE_LOCK: [(&str, &str); 35] = [
     ("postgres_erasure_request_repository.rs", "settle"),
     // A savepoint of the same transaction, which takes the erasure back when something in it was not confirmed.
     ("postgres_erasure_request_repository.rs", "settle"),
+    // Another savepoint: lets the customers go and holds them again after a merge.
+    ("contacts.rs", "hold_with_merged"),
     ("postgres_hold_repository.rs", "expire"),
     ("postgres_lost_file_repository.rs", "accept"),
     ("postgres_lost_file_repository.rs", "undo"),

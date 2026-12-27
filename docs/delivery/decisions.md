@@ -1267,3 +1267,7 @@ Decided by the Maestro; the product owner may review it:
 - **Known limit of the links:** an e-mail that takes more than 29 minutes to arrive may leave some minutes without a link that works.
 - **In the Deploy of this change, the links already sent stop working:** they were valid for 30 minutes, and the page offers another one. The previous version refuses the new database, so going back needs the copy from before the Deploy, and the links sent since then do not work there.
 - **Look at it again** when somebody writes to the support because of that wait, when signing in without a password exists, or when the numbers of the limits change.
+
+## 2026-12-26 — A customer and the merged records are locked together
+
+- **Every write that also changes the records merged into a customer holds them all at once, by id,** as `customers-privacy.md` says. It has to be in place before `DEPARTURES_ENABLED` is turned on, because the departure of a broker holds many customers in that order. Decided by the Maestro.

@@ -57,7 +57,8 @@ afterEach(async () => {
 // Focus is moved in a timer, sometimes after an answer that arrives when the last test is over.
 // Those already due run while the document still exists, and no other starts.
 afterAll(async () => {
-  await new Promise((resolve) => realSetTimeout(resolve));
+  // A toast that closes leaves the screen 200 ms later, in a timer that already started.
+  await new Promise((resolve) => realSetTimeout(resolve, toast.getHistory().length > 0 ? 300 : 0));
   server.close();
   globalThis.setTimeout = (() => 0) as unknown as typeof setTimeout;
 });

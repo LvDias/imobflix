@@ -4,7 +4,9 @@ use shared_kernel::AuditAction;
 use time::Duration;
 use time::macros::{date, datetime};
 
+use super::super::departure::hold_for_departure;
 use super::super::erasure::erase_contact;
+use super::super::record_access::{RecordIds, RecordLock, lock_records};
 use super::*;
 use crate::application::audit::{contact_anonymized, contact_merged, contact_revealed, deal_event};
 use crate::application::repositories::traits::Erased;
@@ -22,7 +24,10 @@ use crate::infra::database::{
     PostgresActivityRepository, PostgresChecklistRepository, PostgresContactDocumentRepository,
     PostgresLeadRepository,
 };
-use crate::test_support::{actor, encryption, full_contact_data, insert_contact, insert_deal};
+use crate::test_support::{
+    actor, broker, encryption, full_contact_data, holds_by_id, insert_contact, insert_deal, member,
+    no_properties, wait_until_blocked,
+};
 
 const NOW: OffsetDateTime = datetime!(2026-12-23 15:00 UTC);
 const SECRETS: [&str; 8] = [
@@ -1566,4 +1571,114 @@ async fn a_merge_takes_the_arrival_and_what_points_to_the_removed_one(pool: PgPo
         arrivals.contains(&(third.id(), Some(kept.id()))),
         "{arrivals:?}"
     );
+}
+
+/// Two records of the same person, the first one already merged into the second, which has the higher id.
+async fn merged_pair(pool: &PgPool, workspace_id: Uuid) -> [Contact; 2] {
+    let gone = insert_contact(pool, workspace_id, "Carla Exemplo").await;
+    let kept = insert_contact(pool, workspace_id, "Carla Exemplo").await;
+    let repository = repository(pool).await;
+    merge(&repository, &kept, &gone).await.unwrap();
+    [gone, current(pool, &kept).await]
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn anonymizing_and_merging_hold_the_merged_records_too_by_id(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let [gone, kept] = merged_pair(&pool, workspace_id).await;
+    let last = insert_contact(&pool, workspace_id, "Carla Exemplo").await;
+    let ids = [gone.id(), kept.id(), last.id()];
+    let merged = holds_by_id(&pool, &ids, merge(&repository, &last, &kept)).await;
+    assert!(matches!(merged.unwrap(), MergeResult::Merged));
+    let last = current(&pool, &last).await;
+    let erased = holds_by_id(&pool, &ids, anonymize(&repository, &last, NOW)).await;
+    assert!(matches!(erased.unwrap(), AnonymizeResult::Anonymized(_)));
+}
+
+/// The departure holds every customer the leaver attends, by id, and a merged one keeps who attended it.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_departure_and_an_anonymization_both_finish(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let author = broker(Uuid::now_v7());
+    let leaver = member("Davi Inventado", true);
+    let [_, kept] = merged_pair(&pool, author.workspace_id()).await;
+    let deal = insert_deal(&pool, &[&kept]).await;
+    sqlx::query("UPDATE customers.contacts SET ownership = 'agency', assignee_member_id = $1")
+        .bind(leaver.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // The anonymization already has its customer when the departure starts.
+    let mut holder = pool.begin().await.unwrap();
+    sqlx::query("SELECT FROM customers.deals WHERE id = $1 FOR UPDATE")
+        .bind(deal.id())
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let (erased, departed, ()) = tokio::join!(
+        anonymize(&repository, &kept, NOW),
+        async {
+            wait_until_blocked(&pool, 1).await;
+            let mut tx = pool.begin().await.unwrap();
+            let properties = no_properties();
+            hold_for_departure(&mut tx, &author, &leaver, properties.as_ref()).await
+        },
+        async {
+            wait_until_blocked(&pool, 2).await;
+            holder.rollback().await.unwrap();
+        }
+    );
+    assert!(matches!(erased.unwrap(), AnonymizeResult::Anonymized(_)));
+    departed.unwrap();
+}
+
+/// Both wait for the merge, which gives the anonymization one more record to take.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_an_anonymization_and_the_assistant_all_finish(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    for round in 0..10 {
+        let gone = insert_contact(&pool, workspace_id, "Carla Exemplo").await;
+        let kept = insert_contact(&pool, workspace_id, "Carla Exemplo").await;
+        let contacts = [gone.id(), kept.id()];
+        // The last write of the merge: it already holds the two.
+        let mut holder = pool.begin().await.unwrap();
+        sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE")
+            .execute(&mut *holder)
+            .await
+            .unwrap();
+        let (merged, erased, locked, ()) = tokio::join!(
+            merge(&repository, &kept, &gone),
+            async {
+                wait_until_blocked(&pool, 1).await;
+                anonymize(&repository, &kept, NOW).await
+            },
+            async {
+                wait_until_blocked(&pool, 2).await;
+                let mut tx = pool.begin().await.unwrap();
+                let ids = RecordIds {
+                    contacts: &contacts,
+                    deals: &[],
+                };
+                lock_records(&mut tx, workspace_id, ids).await
+            },
+            async {
+                wait_until_blocked(&pool, 3).await;
+                holder.rollback().await.unwrap();
+            }
+        );
+        assert!(matches!(merged.unwrap(), MergeResult::Merged), "{round}");
+        let erased = erased.unwrap();
+        assert!(matches!(erased, AnonymizeResult::Anonymized(_)), "{round}");
+        assert_eq!(locked.unwrap(), RecordLock::Moved, "{round}");
+        let left: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM customers.contacts WHERE id = ANY ($1) AND anonymized_at IS NULL",
+        )
+        .bind(contacts)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(left, 0, "{round}");
+    }
 }

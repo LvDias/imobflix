@@ -295,7 +295,53 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the ones of the files and the authorizations (`20261225140000` and `20261225140100`), also every file and signed authorization of a property. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration. Without the ones of the properties of an agency, nothing more is lost while no agency has a property. If one has, `backup.md` loses whose each property is, who looks after it, the requests to change its side and which ones left with a broker, and **`restore-after-changes.md` stops with `ERROR` and applies nothing:** choose a commit that has them. Without the one of the suspended accounts, nothing more is lost while no account is suspended. If one is, it opens again with the site: `restore-after-changes.md` stops with `an account is suspended` and applies nothing, and `backup.md` says nothing. Follow "After a restore", in `suspend-account.md`. Without the one of the invitations to create an account, nothing more is lost: like any invitation sent after the backup, their links stop working. Without the one of the day a deal is lost, also that day, in every deal. Without the one of the dashboards, also every dashboard that a person arranged. Without the one of the links to recover a password, nothing more is lost: the ones already sent stop working, and the person asks for another |
 | a commit before `343ee25b` | never | |
 
-**A version without `20261229180000` does not know from which month an amount changed.** It shows the rent, the condominium, the IPTU and the fee of the contract, and who pays them, also in the past months without a record, so the total, what is late and the fee of those months go up or down. Months with a record do not change, and nothing is written. After updating again, the past months of those changes stay as that version showed them: "Mudar valores do mês" corrects them one by one.
+**A version without `20261229180000` does not know from which month an amount changed.** It shows the rent, the condominium, the IPTU and the fee of the contract, and who pays them, also in the past months without a record, so the total, what is late and the fee of those months go up or down. Months with a record do not change, and nothing is written. After updating again, the past months of those changes stay as that version showed them, until this is done:
+
+**Only after going back with `restore-after-changes.md`, and once this version or a newer one is on the air again,** copy from `imobflix_before`, the database put aside by that guide, what each amount was before. Do it right after the Deploy, before anybody corrects a rental, and before the day `imobflix_before` is deleted. After `backup.md` there is nothing to copy: the contract went back too. In an empty folder, on the server:
+
+```
+umask 077
+docker exec -i <postgres container> psql -U imobflix -d imobflix_before -v ON_ERROR_STOP=1 -qAt > earlier-amounts.sql <<'SQL' &&
+SELECT 'CREATE TEMP TABLE was (version BIGINT NOT NULL, kept JSONB NOT NULL) ON COMMIT DROP;';
+SELECT format('INSERT INTO was VALUES (%L, %L);', r.version, to_jsonb(e))
+  FROM properties.rental_earlier_amounts e
+  JOIN properties.rentals r ON r.workspace_id = e.workspace_id AND r.id = e.rental_id
+ ORDER BY e.workspace_id, e.rental_id, e.position;
+SELECT $copy$
+SELECT id FROM properties.rentals WHERE id IN (SELECT (kept->>'rental_id')::uuid FROM was) ORDER BY id FOR UPDATE \g /dev/null
+CREATE TEMP TABLE found ON COMMIT DROP AS
+SELECT DISTINCT w.kept->>'workspace_id' AS account, w.kept->>'rental_id' AS rental,
+       CASE WHEN r.id IS NULL THEN 'not here'
+            WHEN NOT EXISTS (SELECT FROM was k WHERE k.kept->>'rental_id' = w.kept->>'rental_id' AND NOT EXISTS (
+                     SELECT FROM properties.rental_earlier_amounts e WHERE e.workspace_id = r.workspace_id AND e.rental_id = r.id AND to_jsonb(e) = k.kept))
+                THEN 'already copied'
+            WHEN EXISTS (SELECT FROM properties.rental_earlier_amounts e WHERE e.workspace_id = r.workspace_id AND e.rental_id = r.id)
+                THEN 'refused, has changes of its own'
+            WHEN r.version <> w.version THEN 'refused, changed after going back'
+            ELSE 'copied' END AS result
+  FROM was w LEFT JOIN properties.rentals r
+    ON r.workspace_id = (w.kept->>'workspace_id')::uuid AND r.id = (w.kept->>'rental_id')::uuid;
+INSERT INTO properties.rental_earlier_amounts
+SELECT (jsonb_populate_record(NULL::properties.rental_earlier_amounts, w.kept)).*
+  FROM was w JOIN found f ON f.rental = w.kept->>'rental_id' AND f.account = w.kept->>'workspace_id' WHERE f.result = 'copied';
+UPDATE properties.rentals SET version = version + 1 WHERE id IN (SELECT rental::uuid FROM found WHERE result = 'copied');
+SELECT result, account, rental FROM found ORDER BY 1, 2, 3;
+SELECT 'total', result, count(*) FROM found GROUP BY result ORDER BY result;
+SELECT 'CHECKED';
+$copy$;
+SQL
+  docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 --single-transaction < earlier-amounts.sql
+```
+
+**It must end with `CHECKED`.** With an `ERROR`, nothing was copied. If it says that `properties.rental_earlier_amounts` does not exist, the version on the air is still the one from before it, or the one that was left never had it. Each rental that had a change is in one line, with the account and its `id`, and the lines that start with `total` say how many had each result. **With any `refused`, there is something to do by hand:**
+
+- `copied`: its past months show again what they showed before going back. The contract does not change, but it counts as changed now: whoever had it open is told so when saving, and opens it again.
+- `already copied`: this command already ran, and nothing changed now. There is nothing to do.
+- `refused, changed after going back`: somebody corrected, adjusted, renewed or ended it, or changed its control or its people, since then. What was kept no longer fits the contract, and nothing of it was copied. Tell the account: whoever looks after the rental opens it, and in **Meses** corrects each past month that shows a wrong amount, with "Mudar valores do mês".
+- `refused, has changes of its own`: it was already corrected in this version, before this command. Nothing of it was copied. Do the same as in the line above.
+- `not here`: the rental is not in this database, because it was lost when going back. If it was registered again, it has another `id` and none of what was kept: tell the account to check its past months, and correct them with "Mudar valores do mês".
+
+A month that got a record after going back keeps the amounts it had then, also in a rental that was `copied`: compare it with the statement of the bank. The file has only ids and amounts: delete it at the end, with `rm earlier-amounts.sql`.
 
 In a version without Locação nothing holds the data of who was in a rental. Both guides give the list of these people, from the copy that was put aside. **Anonymize none of the people on that list until a version with Locação is on the air and the rental is registered again.**
 
