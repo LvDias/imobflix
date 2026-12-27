@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { CheckRow } from "../api/use-checks";
 import { useArea } from "./area-context";
 import { AreaLink, queuePath } from "./area-link";
-import { creciOf, dayOf, lateBy, stateText, typeOf, waitingFor } from "./check-texts";
+import { dayOf, lateBy, stateText, typeOf, waitingFor } from "./check-texts";
 
 export type ListName = "conferir" | "de-novo" | "buscar";
 
@@ -19,14 +19,6 @@ function daysText(list: ListName, row: CheckRow) {
     return `Conferido em ${dayOf(row.decided_at)} · conferir em ${formatDay(row.check_again_on)}`;
   }
   return stateText(row);
-}
-
-function nameOf(list: ListName, row: CheckRow) {
-  const about = `${row.full_name}, ${creciOf(row)}`;
-  if (list === "conferir") return `${about}, pediu em ${dayOf(row.asked_at)}`;
-  const late = list === "de-novo" && lateBy(row.check_again_on);
-  const text = daysText(list, row);
-  return [about, text.charAt(0).toLowerCase() + text.slice(1), late && late.toLowerCase()].filter(Boolean).join(", ");
 }
 
 export function CheckRows({ list, rows, isReading }: { list: ListName; rows: CheckRow[]; isReading: boolean }) {
@@ -52,7 +44,6 @@ export function CheckRows({ list, rows, isReading }: { list: ListName; rows: Che
               <AreaLink
                 href={`${queuePath}/${row.user_id}`}
                 data-check={row.user_id}
-                aria-label={nameOf(list, row)}
                 className="block min-h-11 rounded-md p-4 hover:bg-accent"
                 onClick={() =>
                   setLanding({ next: rows.slice(index + 1).find(({ is_own }) => !is_own)?.user_id, isDue: false })

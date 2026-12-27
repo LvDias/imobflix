@@ -91,7 +91,7 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
     };
     const openCase = async () => {
       await area.goto(`${url}/equipe/creci`);
-      await area.getByRole("link", { name: new RegExp(`^${fullName}, CRECI-GO ${digits}-`) }).click();
+      await area.getByRole("link", { name: new RegExp(`^${fullName} CRECI-GO ${digits}-`) }).click();
       await expect(heading(area, fullName)).toBeVisible();
     };
     /** Each decision is one e-mail, which only leads to the profile. */

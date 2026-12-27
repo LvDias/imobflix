@@ -53,7 +53,7 @@ The list is read again when the page opens and when the person comes back to the
 ## Keyboard and screen readers
 
 - Order: lists, search, rows, pagination.
-- The name of each link is "Ana Exemplo, CRECI-GO 00000, pediu em 26/12/2026".
+- The name of each link is its own text, so that who uses the voice says what is on the screen.
 - Changing list or page moves the focus to its `h2`, hidden, with the name of the list. The number of results of a search is announced politely.
 
 ## Not included

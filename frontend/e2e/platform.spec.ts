@@ -166,7 +166,7 @@ for (const width of [360, 1280]) {
       await expect(title(page, "CRECI")).toBeFocused();
       await expect(page.getByRole("navigation", { name: "Principal" })).toHaveCount(0);
 
-      const row = page.getByRole("link", { name: `Ana Exemplo, CRECI-GO ${number}, pediu em 26/12/2026` });
+      const row = page.getByRole("link", { name: new RegExp(`^Ana Exemplo CRECI-GO ${number} · Pessoa física Pediu em 26/12/2026`) });
       await expect(row).toBeVisible();
       await expectAccessible(page, width);
       await row.press("Enter");
