@@ -7982,7 +7982,7 @@ export interface components {
             /** Format: uuid */
             photo_id: string;
         };
-        /** @description What was agreed, replacing what the deal had. Anything empty comes back in the list of what is missing */
+        /** @description What was agreed, replacing what the deal had. Anything empty comes back in the list of what is missing. A deal of the rental funnel takes only closed_on: it registers no rental and no commission */
         CloseDealBody: {
             /** Format: date */
             closed_on?: string | null;
@@ -8946,6 +8946,7 @@ export interface components {
             property_visits_enabled?: boolean;
             proposals_enabled?: boolean;
             proposals_on_home_enabled?: boolean;
+            rent_funnel_enabled?: boolean;
             rental_fees_enabled: boolean;
             rental_months_enabled: boolean;
             site_enabled?: boolean;
@@ -9236,6 +9237,7 @@ export interface components {
             customer: components["schemas"]["CardCustomerDto"];
             /** Format: date */
             due_on?: string | null;
+            funnel?: components["schemas"]["FunnelKindDto"] | null;
             /** @description The floor plan that was chosen was removed. False wherever linked_floor_plan_id is absent for another reason. */
             has_removed_floor_plan: boolean;
             /**
@@ -9284,7 +9286,7 @@ export interface components {
             /** Format: int64 */
             open: number;
         };
-        /** @description fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both. It is null outside the web, in an agency, without property:read and while developments are turned off, and then a link that exists stays as it is */
+        /** @description fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost, and empty in a rental, which asks only for the day. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both. It is null outside the web, in an agency, without property:read and while developments are turned off, and then a link that exists stays as it is */
         DealDto: {
             assignees: components["schemas"]["AssigneeDto"][];
             /** Format: date */
@@ -9306,6 +9308,7 @@ export interface components {
             external_reference?: string | null;
             fee?: components["schemas"]["FeeDto"] | null;
             floor_plan?: string | null;
+            funnel?: components["schemas"]["FunnelKindDto"] | null;
             hold?: components["schemas"]["DealHoldDto"] | null;
             /** Format: uuid */
             id: string;
@@ -10633,6 +10636,8 @@ export interface components {
         };
         /** @enum {string} */
         FrequencyDto: "once" | "monthly" | "yearly";
+        /** @enum {string} */
+        FunnelKindDto: "sale" | "rent";
         /** @description Either field or document. changed_on: the day the agency changed it. is_my_value: false when the value of today goes instead of the one this person recorded */
         GoingItemDto: {
             /** Format: date */
@@ -15467,9 +15472,11 @@ export interface components {
             network?: string;
         };
         StageBody: {
+            funnel?: components["schemas"]["FunnelKindDto"] | null;
             name?: string;
         };
         StageDto: {
+            funnel?: components["schemas"]["FunnelKindDto"] | null;
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["StageKindDto"];
@@ -22576,6 +22583,7 @@ export interface operations {
                 source?: string;
                 property?: string;
                 customer?: string;
+                funnel?: "sale" | "rent";
                 contact_id?: string;
                 property_id?: string;
                 development_id?: string;
@@ -22590,7 +22598,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before; longest_waiting is for new_leads */
+            /** @description OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; funnel keeps the deals of one funnel, and without it come the ones of both; open_first puts the open ones first, the last changed before; longest_waiting is for new_leads */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -22686,7 +22694,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, a contact that is not registered, a stage that is not open, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development */
+            /** @description Invalid field, a contact that is not registered, a stage that is not open, a stage of the rental funnel while it is turned off or together with a property or development, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22705,6 +22713,7 @@ export interface operations {
                 source?: string;
                 property?: string;
                 customer?: string;
+                funnel?: "sale" | "rent";
             };
             header?: never;
             path?: never;
@@ -22712,7 +22721,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every stage in order, with how many deals match and the first 30; the next ones come from listDeals with stage_id, sort=board, per_page=30 and page=2 */
+            /** @description Every stage of one funnel in order, the one of sales when funnel is omitted, with how many deals match and the first 30; the next ones come from listDeals with stage_id, sort=board, per_page=30 and page=2 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -22739,7 +22748,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid query */
+            /** @description Invalid query, or funnel=rent in an account without a rental funnel */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22917,7 +22926,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, a person in charge who is not a member, a contact that is not registered, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development */
+            /** @description Invalid field, a property or development in a rental deal, a person in charge who is not a member, a contact that is not registered, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -23230,7 +23239,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description closing_incomplete, with everything that is missing by deal and by contact, or an invalid field */
+            /** @description closing_incomplete, with everything that is missing by deal and by contact, an invalid field, or a rental sent with title, value or fee */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -23434,7 +23443,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description A stage that does not exist, or place and after_deal_id that do not match */
+            /** @description A stage that does not exist or is of the other funnel, or place and after_deal_id that do not match */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -23621,7 +23630,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No reason, or a stage that is not open */
+            /** @description No reason, or a stage that is not open or is of the other funnel */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -35922,7 +35931,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_visits_enabled comes only when true: the page of a property has its visits; owner_search_enabled comes only when true: searchProperties exists, and also finds a property by the name of its owner; account_balances_enabled comes only when true: the finance has the balance of each account; undo_import_enabled comes only when true: the import of a bank statement can be undone; auto_charges_enabled comes only when true: a charge can enter the book by itself on its due day; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; proposals_on_home_enabled comes only when true: the open ones are listed too; authorization_fee_hint_enabled comes only when true: the active account has properties, and the closing of a deal shows the agreed fee of the authorization of its property; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; morning_email_enabled comes only when true: the person may turn on the e-mail of the morning; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_visits_enabled comes only when true: the page of a property has its visits; owner_search_enabled comes only when true: searchProperties exists, and also finds a property by the name of its owner; account_balances_enabled comes only when true: the finance has the balance of each account; undo_import_enabled comes only when true: the import of a bank statement can be undone; auto_charges_enabled comes only when true: a charge can enter the book by itself on its due day; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; proposals_on_home_enabled comes only when true: the open ones are listed too; rent_funnel_enabled comes only when true: a rental deal can be created; authorization_fee_hint_enabled comes only when true: the active account has properties, and the closing of a deal shows the agreed fee of the authorization of its property; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; morning_email_enabled comes only when true: the person may turn on the e-mail of the morning; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -48095,7 +48104,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every stage of the funnel, in order; never paginated, because a workspace has at most 20 */
+            /** @description Every stage of the funnel of sales, in order, and then the ones of the funnel of rentals, for an account that has it; never paginated, because a funnel has at most 20 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -48173,7 +48182,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid or repeated name, or 20 stages already */
+            /** @description Invalid or repeated name, 20 stages in that funnel already, or a rental funnel that the account does not have */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -48197,7 +48206,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every stage in the new order */
+            /** @description Every stage of that funnel in the new order */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -48224,7 +48233,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The list is not the current one: it must have every stage between the first and the closed one, each once */
+            /** @description The list is not the current one: it must have every stage of one funnel between the first and the closed one, each once */
             409: {
                 headers: {
                     [name: string]: unknown;
