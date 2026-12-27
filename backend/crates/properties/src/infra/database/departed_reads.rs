@@ -373,7 +373,7 @@ const DECIDED: [(&str, &[Decision]); 27] = [
             ),
             ("shown_photo", 2, HIDES),
             ("draft", 2, LISTED),
-            ("save", 3, HELD),
+            ("write_copy", 3, HELD),
             ("take_off", 1, HELD),
             ("highlight", 2, SITE),
         ],
