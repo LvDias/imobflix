@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { csvName, csvOf, downloadCsv } from "./csv";
+import { csvName, csvOf, csvOfRows, downloadCsv } from "./csv";
 import { calculate, type Card, type Column, type SourceValue } from "./panel";
 
 const column = (name: string, unit: Column["unit"], isPerson = false): Column => ({ name, unit, isPerson });
@@ -114,6 +114,13 @@ test("a formula goes with its result, and what cannot be read has no file", () =
     expect(fileOf(formula("={a}"), [unread])).toBeUndefined();
   }
   expect(csvOf(formula("=1"))).toBeUndefined();
+});
+
+test("a table of a screen has the same rules, with an empty cell for what has no value", () => {
+  const columns = [{ name: "=Nome", unit: "text" as const }, { name: "Valor", unit: "money" as const }];
+  const file = csvOfRows(columns, [["Ação", -5], [null, null], ["@x", 0]], ["=1+1"]);
+  expect(file).toBe(`\ufeff"'=Nome";"Valor"\r\n"Ação";-0,05\r\n;\r\n"'@x";0,00\r\n\r\n"'=1+1"\r\n`);
+  expect(csvOfRows(columns, [], [])).toBe(`\ufeff"'=Nome";"Valor"\r\n`);
 });
 
 test("the name of the file comes from the title, with nothing a system refuses", () => {
