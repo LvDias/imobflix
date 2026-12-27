@@ -692,6 +692,56 @@ async fn a_lost_contest_of_who_left_is_asked_again(pool: PgPool) {
     assert_eq!(confirmed, 0);
 }
 
+/// The same addresses as in the test of `Email` in `auth`: with another `email_normalized`, the person never signs in again.
+#[sqlx::test(migrations = false)]
+async fn the_guide_gives_a_locked_person_their_email_back_once(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    let start = GUIDE
+        .find("UPDATE auth.users\n   SET email = :'email'")
+        .unwrap();
+    let command = &GUIDE[start..start + GUIDE[start..].find("\nSQL").unwrap()];
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM auth.users ORDER BY id LIMIT 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let give = async |email: &str| {
+        let command = command
+            .replace("<id>", &id.to_string())
+            .replace(":'email'", &format!("'{}'", email.replace('\'', "''")));
+        run(&pool, &command).await.len()
+    };
+    for (email, normalized) in [
+        ("Ana.Silva+x@gmail.com", "anasilva@gmail.com"),
+        ("ANASILVA@GoogleMail.com", "anasilva@gmail.com"),
+        ("Ana.Silva+x@Example.com", "ana.silva+x@example.com"),
+        ("o'neil$(x)@example.com", "o'neil$(x)@example.com"),
+    ] {
+        lock(&pool).await;
+        for incomplete in ["", "ana", "ana@example"] {
+            assert_eq!(give(incomplete).await, 0, "{incomplete}");
+        }
+        assert_eq!(give(email).await, 1, "{email}");
+        let saved: (String, String) =
+            sqlx::query_as("SELECT email, email_normalized FROM auth.users WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(saved, (email.to_string(), normalized.to_string()));
+        assert_eq!(give("another@example.com").await, 0, "only a locked one");
+    }
+}
+
+/// The command of the guide that locks every login.
+async fn lock(pool: &PgPool) {
+    let start = GUIDE
+        .find("UPDATE auth.users\n   SET email = 'locked-'")
+        .unwrap();
+    let end = start + GUIDE[start..].find("\nCOMMIT;").unwrap();
+    run(pool, &GUIDE[start..end]).await;
+}
+
 #[test]
 fn both_guides_close_what_nobody_can_check_with_the_same_command() {
     let section = BACKUP.find("### Requests to erase and the chat").unwrap();
