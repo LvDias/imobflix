@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::UseCaseError;
+use shared_kernel::{OutboxEvent, UseCaseError};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
@@ -46,5 +47,27 @@ impl ParticipantRepository for InMemoryParticipantRepository {
             one.rules_version == rules_version && workspace_ids.contains(&one.workspace_id)
         });
         Ok(accepted.map(|one| one.workspace_id).collect())
+    }
+
+    async fn save(
+        &self,
+        participant: &Participant,
+        _member_id: Uuid,
+        _now: OffsetDateTime,
+        _audit: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
+        let mut participants = self.participants.lock().unwrap();
+        let found = participants
+            .iter()
+            .position(|one| one.workspace_id == participant.workspace_id);
+        let version = found.map_or(0, |at| participants[at].version);
+        if version + 1 != participant.version {
+            return Ok(false);
+        }
+        match found {
+            Some(at) => participants[at] = participant.clone(),
+            None => participants.push(participant.clone()),
+        }
+        Ok(true)
     }
 }

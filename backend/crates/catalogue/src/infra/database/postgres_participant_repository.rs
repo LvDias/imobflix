@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use shared_kernel::UseCaseError;
+use shared_kernel::{OutboxEvent, UseCaseError, outbox};
 use sqlx::PgPool;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{Participant, ParticipantRepository};
@@ -48,6 +49,9 @@ impl ParticipantRepository for PostgresParticipantRepository {
         workspace_ids: &[Uuid],
         rules_version: i16,
     ) -> Result<BTreeSet<Uuid>, UseCaseError> {
+        if workspace_ids.is_empty() {
+            return Ok(BTreeSet::new());
+        }
         let accepted: Vec<Uuid> = sqlx::query_scalar(
             "SELECT workspace_id FROM catalogue.participants \
              WHERE workspace_id = ANY ($1) AND rules_version = $2",
@@ -57,6 +61,40 @@ impl ParticipantRepository for PostgresParticipantRepository {
         .fetch_all(&self.pool)
         .await?;
         Ok(accepted.into_iter().collect())
+    }
+
+    async fn save(
+        &self,
+        participant: &Participant,
+        member_id: Uuid,
+        now: OffsetDateTime,
+        audit: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
+        let sql = if participant.version == 1 {
+            "INSERT INTO catalogue.participants (workspace_id, partner_whatsapp, rules_version, rules_accepted_at, \
+             rules_accepted_by_member_id, version) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING"
+        } else {
+            "UPDATE catalogue.participants SET partner_whatsapp = $2, rules_version = $3, version = $6, \
+             rules_accepted_at = CASE WHEN rules_version = $3 THEN rules_accepted_at ELSE $4 END, \
+             rules_accepted_by_member_id = CASE WHEN rules_version = $3 THEN rules_accepted_by_member_id ELSE $5 END \
+             WHERE workspace_id = $1 AND version = $6 - 1"
+        };
+        let mut tx = self.pool.begin().await?;
+        let saved = sqlx::query(sql)
+            .bind(participant.workspace_id)
+            .bind(&participant.partner_whatsapp)
+            .bind(participant.rules_version)
+            .bind(now)
+            .bind(member_id)
+            .bind(participant.version)
+            .execute(&mut *tx)
+            .await?;
+        if saved.rows_affected() == 0 {
+            return Ok(false);
+        }
+        outbox::publish(&mut tx, audit).await?;
+        tx.commit().await?;
+        Ok(true)
     }
 }
 
