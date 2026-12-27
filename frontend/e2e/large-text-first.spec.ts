@@ -1592,6 +1592,18 @@ test("large text loses nothing while a person leaves the agency", async ({ page 
   await expectNothingLost(page, submitOf(page));
 });
 
+test("large text loses nothing while a person leaves the agency before the new terms", async ({ page }) => {
+  const account = { id: owner.workspace!.id, name: `Imobiliária ${"Exemplo".repeat(8)}` };
+  const pending_terms = { ...outdatedUser.pending_terms!, owns_an_account: false, agencies_to_leave: [account] };
+  const user: [RegExp, unknown] = [/^me$/, { data: { ...outdatedUser, departures_enabled: true, pending_terms } }];
+  await open(page, "/componentes/novos-termos", [user, ...ofTerms]);
+  await expect(button(page, `Ver a saída de ${account.name}`)).toBeVisible();
+  await expectNothingLost(page);
+  await open(page, "/novos-termos/sair", [user, ...leaving("admin").slice(1)]);
+  await expect(button(page, "Sair da imobiliária")).toBeVisible();
+  await expectNothingLost(page);
+});
+
 test("large text loses nothing while the owner removes a person", async ({ page }) => {
   const own = { member: caio, ownership_reviews: { total: 3, repeated: 1 } };
   await open(page, `/configuracoes/membros/${caio.id}/remover`, leaving("owner", own));

@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{Membership, MembershipRepository, UserRepository};
 use crate::application::usecases::terms::TermsCheck;
 use crate::enterprise::entities::{Member, PendingTerms, TermsNotice, User};
-use crate::enterprise::value_objects::Role;
+use crate::enterprise::value_objects::{Role, WorkspaceKind};
 
 pub struct GetCurrentUserRequest {
     pub active_workspace_id: Option<Uuid>,
@@ -16,6 +16,10 @@ pub struct PendingAcceptance {
     pub terms: PendingTerms,
     pub active_workspace_id: Option<Uuid>,
     pub owns_an_account: bool,
+    /// Only once it is required: the id and the name of each one.
+    pub agencies_to_leave: Vec<(Uuid, String)>,
+    /// Where the customers of who leaves go.
+    pub own_account_name: Option<String>,
 }
 
 pub struct GetCurrentUserResponse {
@@ -67,6 +71,19 @@ impl GetCurrentUserUseCase {
             let owns_an_account = memberships
                 .iter()
                 .any(|membership| membership.member.role() == Role::Owner);
+            let agencies_to_leave: Vec<(Uuid, String)> = memberships
+                .iter()
+                .filter(|of| is_outdated && !of.is_suspended)
+                .filter(|of| of.workspace_kind == WorkspaceKind::Agency)
+                .filter(|of| of.member.role() != Role::Owner)
+                .map(|of| (of.member.workspace_id(), of.workspace_name.clone()))
+                .collect();
+            let own_account_name = memberships
+                .iter()
+                .filter(|_| !agencies_to_leave.is_empty())
+                .filter(|of| of.workspace_kind == WorkspaceKind::Individual)
+                .find(|of| of.member.role() == Role::Owner)
+                .map(|of| of.workspace_name.clone());
             let pending_terms = Some(PendingAcceptance {
                 terms,
                 active_workspace_id: active
@@ -74,6 +91,8 @@ impl GetCurrentUserUseCase {
                     .filter(|_| is_outdated)
                     .map(Member::workspace_id),
                 owns_an_account: is_outdated && owns_an_account,
+                agencies_to_leave,
+                own_account_name,
             });
             return Ok(GetCurrentUserResponse {
                 data,

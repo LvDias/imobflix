@@ -5092,6 +5092,11 @@ export interface components {
         AgencyRuleResponse: {
             data: components["schemas"]["AgencyRuleDto"];
         };
+        AgencyToLeaveDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         AnonymizationPreviewDto: {
             /** @description In the individual account, where a customer who arrived came from. When the customer asked the agency too, send each one a request before anonymizing; without it the agency is told nothing. Empty for any other customer, and while a closed deal does not let this one be erased. It does not say whether the agency still has a copy. */
             arrived_from: components["schemas"]["ArrivedFromDto"][];
@@ -9103,13 +9108,15 @@ export interface components {
             /** Format: uuid */
             property_id: string;
         };
-        /** @description version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false */
+        /** @description version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false. Also only then, and only while departures are on, agencies_to_leave has the agencies that the person may leave without accepting, neither theirs nor suspended, and own_account_name the name of their own individual account; both are left out when there is no agency to leave */
         PendingTermsDto: {
             /** Format: uuid */
             active_workspace_id?: string | null;
+            agencies_to_leave?: components["schemas"]["AgencyToLeaveDto"][];
             /** Format: date */
             effective_on: string;
             outdated: boolean;
+            own_account_name?: string | null;
             owns_an_account: boolean;
             version: string;
         };
@@ -27681,7 +27688,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not an agency, the owner leaving, or somebody this person may not remove */
+            /** @description Not an agency, the owner leaving, or somebody this person may not remove. terms_outdated: a version of the terms has to be accepted before removing somebody, and any member_id counts as removing. Leaving, without it, does not wait for the acceptance */
             403: {
                 headers: {
                     [name: string]: unknown;

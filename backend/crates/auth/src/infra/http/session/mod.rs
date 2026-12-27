@@ -186,7 +186,7 @@ struct OwnWorkspaceDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false"
+    description = "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false. Also only then, and only while departures are on, agencies_to_leave has the agencies that the person may leave without accepting, neither theirs nor suspended, and own_account_name the name of their own individual account; both are left out when there is no agency to leave"
 )]
 struct PendingTermsDto {
     version: String,
@@ -195,16 +195,32 @@ struct PendingTermsDto {
     outdated: bool,
     active_workspace_id: Option<Uuid>,
     owns_an_account: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    agencies_to_leave: Vec<AgencyToLeaveDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    own_account_name: Option<String>,
 }
 
-impl From<PendingAcceptance> for PendingTermsDto {
-    fn from(pending: PendingAcceptance) -> Self {
+#[derive(Serialize, ToSchema)]
+struct AgencyToLeaveDto {
+    id: Uuid,
+    name: String,
+}
+
+impl PendingTermsDto {
+    fn new(pending: PendingAcceptance, departures_enabled: bool) -> Self {
+        let agencies = pending.agencies_to_leave.into_iter();
         Self {
             version: pending.terms.version,
             effective_on: pending.terms.effective_on.to_string(),
             outdated: pending.terms.is_outdated,
             active_workspace_id: pending.active_workspace_id,
             owns_an_account: pending.owns_an_account,
+            agencies_to_leave: agencies
+                .filter(|_| departures_enabled)
+                .map(|(id, name)| AgencyToLeaveDto { id, name })
+                .collect(),
+            own_account_name: pending.own_account_name.filter(|_| departures_enabled),
         }
     }
 }
@@ -286,7 +302,9 @@ impl CurrentUserDto {
                     is_suspended: membership.is_suspended,
                 })
                 .collect(),
-            pending_terms: response.pending_terms.map(Into::into),
+            pending_terms: response
+                .pending_terms
+                .map(|pending| PendingTermsDto::new(pending, departures_enabled)),
             terms_notice: response.terms_notice.map(Into::into),
         }
     }
