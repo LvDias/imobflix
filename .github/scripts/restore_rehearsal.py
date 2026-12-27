@@ -97,7 +97,8 @@ PAYMENTS = "FROM properties.rental_month_records"
 
 # Where a restore passes, each command must be run or be here.
 NOT_NEEDED = {
-    (PLAIN, RESTORE): [],
+    # Its value goes into the next command by `shut_the_catalogue`.
+    (PLAIN, RESTORE): ["read -r COPY"],
     (PLAIN, REQUESTS): [],
     # For when the database in use was lost.
     (PLAIN, ADDRESSES): ["workspace_id AS account"],
@@ -139,6 +140,7 @@ USED = {
         "> departures.sql",
         "> terms-acceptances-",
         "UPDATE auth.sessions",
+        "< catalogue-after-restore.sql",
         "docker stop <rustfs container>",
         "SELECT id, name, document",
         "FROM properties.rentals r",
@@ -1530,6 +1532,15 @@ def the_site_is_closed():
         return True
 
 
+def shut_the_catalogue(terminal, copied_at):
+    """It is off here, so nothing is offered: what the script shuts is proved by catalogue_operation.rs."""
+    shutil.copy(f"{ROOT}/docs/ops/catalogue-after-restore.sql", terminal.folder)
+    said = "offers that wait for their captor: 0, requests cancelled: 0, addresses ended: 0"
+    for when in ("before the site opens", "and again"):
+        answer = terminal.run(PLAIN, RESTORE, "< catalogue-after-restore.sql", instead={'"$COPY"': f"'{copied_at}'"})
+        expect(answer.strip().split("\n"), [said, "CHECKED"], f"the catalogue is shut {when}")
+
+
 def open_again(terminal, account):
     old = dict(account.ana.cookies)
     deploy()
@@ -1792,6 +1803,7 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
     expect((agency.confirmed(), psql(waits)), (0, "cancelled|t"), "the request about Zilda is cancelled, does not wait, and nothing is confirmed any more")
     terminal.run(PLAIN, REQUESTS, "SELECT DISTINCT u.email")
     terminal.run(PLAIN, REQUESTS, "SELECT w.name AS agency")
+    shut_the_catalogue(terminal, copied_at)
     terminal.run(PLAIN, ONE_FILE, "-d imobflix_before -At > files-to-put-back.txt")
     expect(os.path.getsize(f"{terminal.folder}/files-to-put-back.txt"), 0, "no file left the bucket, as nobody left an agency")
     put_every_file_back(terminal)
