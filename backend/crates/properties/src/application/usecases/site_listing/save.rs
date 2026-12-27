@@ -62,6 +62,9 @@ impl SaveSiteListingUseCase {
                 street: data.street.as_deref(),
                 street_number: data.number.as_deref(),
                 zip_code: data.zip_code.as_deref(),
+                condominium: data.condominium_name.as_deref(),
+                block: data.block.as_deref(),
+                unit: data.unit.as_deref(),
             };
             refuse_findings(texts.chain(captions), own)?;
         }

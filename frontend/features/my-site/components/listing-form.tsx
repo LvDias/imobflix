@@ -196,7 +196,7 @@ function DraftForm({
         {photos.length === 0 && <p className="text-sm">Este imóvel ainda não tem foto.</p>}
         {photos.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            Tire fotos com pessoas, placas, documentos ou o número do imóvel. Abra a foto para ver no tamanho do site. {photoLate}
+            Tire fotos com pessoas, placas, documentos, o nome do condomínio ou o número do imóvel. Abra a foto para ver no tamanho do site. {photoLate}
           </p>
         )}
         {new_photos > 0 && (
@@ -274,7 +274,7 @@ function DraftForm({
         render={({ field: { onChange, value, ...field }, fieldState }) => (
           <CheckboxRow
             {...field}
-            label="Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário."
+            label="Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel."
             checked={value}
             onCheckedChange={(checked) => onChange(checked === true)}
             error={fieldState.error?.message}

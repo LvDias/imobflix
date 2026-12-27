@@ -999,7 +999,8 @@ async fn the_lists_filter_count_and_order_by_purpose(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn what_is_saved_was_checked(pool: PgPool) {
     let scene = Scene::new(&pool).await;
-    let id = scene.property(json!({})).await;
+    let door = json!({ "condominium_name": "Residencial das Flores Inventadas", "block": "B", "unit": "1203" });
+    let id = scene.property(door).await;
     let photo = scene.photo(id).await;
     let other = scene.property(json!({})).await;
     let foreign = scene.photo(other).await;
@@ -1023,6 +1024,16 @@ async fn what_is_saved_was_checked(pool: PgPool) {
         request.photos[0].caption = Some("Vista da Rua das Palmeiras Inventadas".into())
     });
     assert_eq!(caption.await, "accepts_findings");
+    for text in [
+        "No Residencial das Flores Inventadas",
+        "Fica no bloco B",
+        "Apto 1203",
+    ] {
+        let mut request = Scene::request(id, 0, &[photo]);
+        request.description = Some(text.into());
+        let refused = scene.try_save(request).await.err().unwrap();
+        assert_eq!(field(refused), "accepts_findings", "{text}");
+    }
     let mut request = Scene::request(id, 0, &[photo]);
     request.title = Some("Ligue (62) 99999-0000".into());
     request.description = Some("Ou 62 3222-0000, por R$ 650.000.".into());

@@ -81,7 +81,7 @@ const click = async (name: string | RegExp, within_: ReturnType<typeof within> =
   userEvent.click(await within_.findByRole("button", { name }));
 // Nothing is saved before the data of the property are on the screen.
 const read = (sheet: ReturnType<typeof within>) => sheet.findByText("Tipo");
-const check = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário.";
+const check = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel.";
 
 describe("choosing", () => {
   it("shows why the ones that may not go cannot be marked, and checks the marked ones one by one", async () => {

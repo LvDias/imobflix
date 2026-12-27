@@ -197,11 +197,11 @@ The counts beside the options are of the purpose chosen. There is no free text s
 
 "At once" is the next request: nothing of an HTML page is stored on the way (criterion 36). A page already open stays on the screen of the visitor.
 
-20. **Texts of the listing.** On choosing a property, the broker reads what will appear: title, description and the caption of each photo. The description starts with the internal one, **to be checked**, and nothing goes out without "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário." † The mark stores who and when.
+20. **Texts of the listing.** On choosing a property, the broker reads what will appear: title, description and the caption of each photo. The description starts with the internal one, **to be checked**, and nothing goes out without "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel." † The mark stores who and when.
     - Later changes of the internal text do **not** go to the site. The row says "O texto do imóvel mudou depois que você conferiu o do site." † with "Ver a diferença".
     - A photo added later stays out until chosen: "2 fotos novas não estão no site." † A photo removed leaves at once.
     - **Another neighbourhood or city takes the check back:** the property is out until somebody reads the texts and the photos again. "Localização" warns before saving, and the property then has the way to the check, or the names of who can do it.
-    - A description with "R$" and a number has the warning that exists. With an amount in reais, the street, number or CEP of that property, or something like a phone, e-mail or document, the server refuses the first time and says what was found. The mark is cleared, and the same texts are accepted when they are marked and sent again. It never blocks: the search may be wrong.
+    - A description with "R$" and a number has the warning that exists. With an amount in reais, the street, number, CEP, condominium, block or unit of that property, or something like a phone, e-mail or document, the server refuses the first time and says what was found. The mark is cleared, and the same texts are accepted when they are marked and sent again. It never blocks: the search may be wrong.
 21. **Reserved** goes on with the mark "Reservado", and its button is "Quero saber se voltar". [R] **[Q3]**
 
 ## 3. "Meu site" in the panel
