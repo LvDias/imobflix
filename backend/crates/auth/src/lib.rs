@@ -12,6 +12,9 @@ pub use application::limits::AuthLimits;
 pub use application::phone_code_budget::PhoneCodeBudget;
 pub use application::ports::OwnDashboards;
 pub use application::rate_limiter::{RateLimiter, Reservation};
+pub use application::usecases::catalogue_broker::{
+    CatalogueBroker, ListedBroker, MissingCatalogueItem,
+};
 pub use context::{AuthConfig, AuthContext, MemberSummary};
 pub use enterprise::entities::{
     EndedMembership, MissingBrokerItem, OwnDashboard, PublicBroker, PublicCreci, TermsSchedule,

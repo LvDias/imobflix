@@ -14,8 +14,8 @@ use super::*;
 use crate::enterprise::value_objects::Role;
 use crate::infra::http::{protect, router as auth_router};
 use crate::test_support::{
-    context, insert_member, insert_unverified_user, insert_user, insert_workspace, person_events,
-    secrets, showing_the_active_account,
+    context, insert_agency, insert_member, insert_unverified_user, insert_user, insert_workspace,
+    person_events, secrets, showing_the_active_account,
 };
 
 mod active_account;
@@ -145,6 +145,45 @@ async fn database(pool: &PgPool) -> Uuid {
 
 async fn execute(pool: &PgPool, sql: &'static str) {
     sqlx::query(sql).execute(pool).await.unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_catalogue_shows_only_in_an_individual_account_of_the_list(pool: PgPool) {
+    let ana = database(&pool).await;
+    let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+    let caio = insert_user(&pool, "caio@example.com", "62900000003").await;
+    let listed = insert_workspace(&pool, "52998224725").await;
+    let other = insert_workspace(&pool, "11144477735").await;
+    let agency = insert_agency(&pool, "11222333000181").await;
+    insert_member(&pool, listed, ana, Role::Owner).await;
+    insert_member(&pool, other, bia, Role::Owner).await;
+    insert_member(&pool, agency, caio, Role::Owner).await;
+    let shown = async |properties: bool, accounts: &[Uuid], email: &str| {
+        let mut context = context(pool.clone());
+        context.config.properties_enabled = properties;
+        context.config.agency_properties_enabled = properties;
+        let context = context.with_catalogue_accounts(accounts.to_vec());
+        let mut browser = Browser::new(&pool);
+        browser.router = protect(auth_router(context.clone()), &context);
+        assert_eq!(browser.sign_in(email, PASSWORD).await.status, 200);
+        let me = browser.get("/me").await.body;
+        // The site has a list of its own.
+        assert_eq!(me["data"].get("site_enabled"), None);
+        me["data"].get("catalogue_enabled").cloned()
+    };
+    let list = [listed, agency];
+    for (properties, accounts, email, expected) in [
+        (true, &list[..], "ana@example.com", Some(json!(true))),
+        (true, &list[..], "bia@example.com", None),
+        (true, &list[..], "caio@example.com", None),
+        (false, &list[..], "ana@example.com", None),
+        (true, &list[..0], "ana@example.com", None),
+    ] {
+        let found = shown(properties, accounts, email).await;
+        assert_eq!(found, expected, "{email} {properties}");
+    }
+    execute(&pool, "UPDATE auth.workspaces SET suspended_at = now()").await;
+    assert_eq!(shown(true, &list, "ana@example.com").await, None);
 }
 
 #[sqlx::test(migrations = "./migrations")]

@@ -1,5 +1,6 @@
 pub mod departure;
 mod postgres_agency_rule_repository;
+mod postgres_catalogue_broker_repository;
 mod postgres_cleanup_repository;
 mod postgres_contact_change_repository;
 mod postgres_invitation_repository;
@@ -21,6 +22,7 @@ mod postgres_user_repository;
 mod postgres_workspace_repository;
 
 pub use postgres_agency_rule_repository::PostgresAgencyRuleRepository;
+pub use postgres_catalogue_broker_repository::PostgresCatalogueBrokerRepository;
 pub use postgres_cleanup_repository::PostgresCleanupRepository;
 pub use postgres_contact_change_repository::PostgresContactChangeRepository;
 pub use postgres_invitation_repository::PostgresInvitationRepository;
