@@ -1,3 +1,4 @@
+mod creci_check_rows;
 #[cfg(test)]
 mod creci_check_table_tests;
 pub mod departure;
