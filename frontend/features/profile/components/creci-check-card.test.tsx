@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import type { Profile } from "../api/use-profile";
 import type { CreciCheck } from "./creci-check";
@@ -508,6 +509,20 @@ describe("before losing the check", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Mudar e salvar" }));
     await findStep(/Contato/);
     expect(api.bodies).toEqual([{ path: "creci", body: expect.objectContaining({ version: 2, number: "E-1234" }) }]);
+  });
+
+  it("saves only when the question is gone, or it would take the focus from the answer", async () => {
+    const { gone } = holdLeavingSheets();
+    const { api } = open(waiting);
+    await userEvent.type(await screen.findByLabelText("Número do CRECI"), "4");
+    await save();
+    const question = await screen.findByRole("alertdialog");
+    await userEvent.click(within(question).getByRole("button", { name: "Mudar e salvar" }));
+    expect(question).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Salvando…", hidden: true })).not.toBeInTheDocument();
+    await gone(question);
+    await findStep(/Contato/);
+    expect(api.bodies).toHaveLength(1);
   });
 
   it.each(["Nome completo", "Nome profissional"])("asks also for the %s", async (label) => {

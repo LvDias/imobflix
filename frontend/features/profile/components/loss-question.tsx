@@ -1,3 +1,4 @@
+import { useWhenClosed } from "@/components/shared/confirm-dialog";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import type { Loss } from "./creci-check";
 
@@ -12,6 +13,7 @@ export function LossQuestion({
   onHeldChange: (held: HeldChange) => void;
   fallbackFocus: React.RefObject<HTMLElement | null>;
 }) {
+  const { closed, onClosed } = useWhenClosed();
   if (!held) return null;
   const close = () => onHeldChange({ ...held, isOpen: false });
   return (
@@ -19,11 +21,12 @@ export function LossQuestion({
       open={held.isOpen}
       onStay={close}
       onLeave={() => {
+        void closed().then(held.go);
         close();
-        held.go();
       }}
       fallbackFocus={fallbackFocus}
       staysAfterLeaving
+      onClosed={onClosed}
       title={held.title}
       description={held.description}
       leaveLabel="Mudar e salvar"
