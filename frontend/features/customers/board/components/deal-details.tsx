@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { CalendarClock, CircleAlert, Hourglass, ListChecks, Users } from "lucide-react";
 import { formatMoney } from "@/components/shared/money";
 import { dueText, formatDay, hasPassedToday } from "@/features/customers/shared/components/dates";
@@ -129,15 +130,18 @@ export function DealDetails({
   return (
     <>
       {property_title && <p className="line-clamp-2 text-sm wrap-anywhere">{property_title}</p>}
-      {typeof value_cents === "number" && <p className="text-sm tabular-nums">{shortMoney(value_cents)}</p>}
+      {/* The value and a short text share a line. A next action has two lines of its own. */}
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+        {typeof value_cents === "number" && <p className="tabular-nums">{shortMoney(value_cents)}</p>}
+        <div className={cn("empty:hidden", !ended && deal.next_action && "w-full")}>
+          {ended ? <Outcome deal={deal} /> : <NextAction action={deal.next_action} />}
+        </div>
+      </div>
       {labels.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
           <LabelBadges labels={labels} max={maxLabelsInCard} />
         </div>
       )}
-      <div className="text-sm empty:hidden">
-        {ended ? <Outcome deal={deal} /> : <NextAction action={deal.next_action} />}
-      </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         {checklist.total > 0 && (
           <span className="inline-flex items-center gap-1 tabular-nums">

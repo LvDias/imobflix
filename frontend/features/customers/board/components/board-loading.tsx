@@ -10,7 +10,7 @@ export function LoadingBoard() {
           <div key={column} className="w-[85%] shrink-0 space-y-2 rounded-lg bg-muted p-2 md:w-72">
             <Skeleton className="h-6 w-1/2 bg-background" />
             {Array.from({ length: 3 }, (_, card) => (
-              <Skeleton key={card} className="h-36 w-full bg-background" />
+              <Skeleton key={card} className="h-28 w-full bg-background" />
             ))}
           </div>
         ))}
