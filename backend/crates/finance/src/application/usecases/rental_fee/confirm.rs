@@ -182,7 +182,7 @@ impl ConfirmRentalFeeUseCase {
         earned: &EarnedFee,
     ) -> Result<Option<SimilarIncome>, UseCaseError> {
         let (day, amount) = (request.date, request.amount);
-        let within_days = earned.similar_within_days();
+        let within_days = earned.kind.similar_within_days();
         let margin = Duration::days(within_days);
         let entries = self
             .desk

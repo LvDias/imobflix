@@ -2,7 +2,7 @@ use shared_kernel::UseCaseError;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::AWAITED_COMMISSION_DAYS;
+use super::{AWAITED_COMMISSION_DAYS, PAYMENT_DAYS};
 use crate::enterprise::value_objects::{RentalFeeKind, RentalFeeStatus};
 
 /// What a record of the months of a rental is worth now for the broker. There is no field for the rent, which
@@ -32,24 +32,38 @@ const MONTHS: [&str; 12] = [
     "dezembro",
 ];
 
-impl EarnedFee {
-    pub fn description(&self) -> String {
-        let what = match self.kind {
-            RentalFeeKind::Administration => "Taxa de administração",
-            RentalFeeKind::Brokerage => "Comissão da locação",
-        };
-        let month = MONTHS[usize::from(u8::from(self.month.month())) - 1];
-        let year = self.month.year();
-        format!("{what}, {}, {month} de {year}", self.property_code)
+impl RentalFeeKind {
+    const fn text(self) -> &'static str {
+        match self {
+            Self::Administration => "Taxa de administração",
+            Self::Brokerage => "Comissão da locação",
+        }
+    }
+
+    /// An entry only keeps the kind in its text, so one that was rewritten counts as an administration fee.
+    pub fn of_entry(description: &str) -> Self {
+        match description.starts_with(Self::Brokerage.text()) {
+            true => Self::Brokerage,
+            false => Self::Administration,
+        }
     }
 
     /// How far from it an income of the same amount may be the same money. The brokerage may also be the commission
     /// of a deal, planned for another day.
-    pub fn similar_within_days(&self) -> i64 {
-        match self.kind {
-            RentalFeeKind::Administration => 10,
-            RentalFeeKind::Brokerage => AWAITED_COMMISSION_DAYS,
+    pub const fn similar_within_days(self) -> i64 {
+        match self {
+            Self::Administration => PAYMENT_DAYS,
+            Self::Brokerage => AWAITED_COMMISSION_DAYS,
         }
+    }
+}
+
+impl EarnedFee {
+    pub fn description(&self) -> String {
+        let what = self.kind.text();
+        let month = MONTHS[usize::from(u8::from(self.month.month())) - 1];
+        let year = self.month.year();
+        format!("{what}, {}, {month} de {year}", self.property_code)
     }
 }
 
