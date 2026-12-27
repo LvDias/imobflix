@@ -176,3 +176,13 @@ it("leaves nothing of the text for paper in the page that stays after a change o
   const copy = freezePage().copies.find((node) => node.matches("[data-print]"));
   expect(copy).toBeEmptyDOMElement();
 });
+
+it("hides the numbers again when another template is chosen", async () => {
+  templates = [template, { ...template, id: "outro", name: "Locação" }];
+  const sheet = await choose();
+  await userEvent.click(await sheet.findByRole("button", { name: "Mostrar RG de Bia Inventada" }));
+  expect(await sheet.findByText("1234567")).toBeInTheDocument();
+  await userEvent.selectOptions(sheet.getByLabelText("Modelo"), "Locação (Contrato)");
+  expect(await sheet.findByText("________ [não mostrado: RG de Bia Inventada]")).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent("1234567");
+});

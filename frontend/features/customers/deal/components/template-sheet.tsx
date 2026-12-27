@@ -72,6 +72,11 @@ function ChosenTemplate({ deal, templates }: { deal: Deal; templates: ListedTemp
   const id = templates.some((template) => template.id === chosen) ? chosen : "";
   const template = useContractTemplate(id);
 
+  function choose({ target }: React.ChangeEvent<HTMLSelectElement>) {
+    setChosen(target.value);
+    setRevealed({});
+  }
+
   // Closing takes this away with the sheet. A page left behind stays in the memory, and must not keep a number.
   useLayoutEffect(() => () => setRevealed({}), []);
 
@@ -79,7 +84,7 @@ function ChosenTemplate({ deal, templates }: { deal: Deal; templates: ListedTemp
     <>
       <FormField label="Modelo">
         {(control) => (
-          <NativeSelect {...control} value={id} onChange={(event) => setChosen(event.target.value)}>
+          <NativeSelect {...control} value={id} onChange={choose}>
             <NativeSelectOption value="">Escolha um modelo</NativeSelectOption>
             {templates.map(({ id, name, kind }) => (
               <NativeSelectOption key={id} value={id}>
@@ -97,6 +102,7 @@ function ChosenTemplate({ deal, templates }: { deal: Deal; templates: ListedTemp
       {id && template.isPending && <LoadingRows />}
       {id && template.data && (
         <Filled
+          key={id}
           deal={deal}
           text={template.data.text}
           revealed={revealed}
