@@ -152,7 +152,7 @@ In "Nova tabela", under the days, a line that opens (`Fold`), closed at first: "
 1. "Reajuste (%)", help "Exemplo: 3. Para diminuir, use o sinal de menos. Cada valor é arredondado para o centavo mais próximo."
 2. "Reajustar também a entrada e a parcela" (tick, empty), hint "Sem marcar, elas ficam como estão."
 3. "Plantas", one tick for each one with a price, all ticked; "Desmarcar todas" / "Marcar todas". Under the name, side by side (one under the other when they do not fit), "Antes: R$ 596.000,00" and "Depois: R$ 613.880,00", and the same for "Entrada" and "Parcela" when they are included. "Depois" only for a ticked one, with a percentage that is accepted.
-4. "Aplicar nos preços" closes the line, gives it the focus and says, polite: "Reajuste de 3% aplicado em 5 plantas. Falta salvar a tabela. Confira com a tabela da construtora antes de salvar." † **[confirmar]**, with "Desfazer reajuste" beside it. Undone: "Reajuste desfeito." After "Recarregar" of a 409, in the same place: "A tabela mudou. Aplique o reajuste de novo."
+4. "Aplicar nos preços" closes the line, gives it the focus and says, polite: "Reajuste de 3% aplicado em 5 plantas. Falta salvar a tabela. Confira com a tabela da construtora antes de salvar." † **[confirmar]**, with "Desfazer reajuste" beside it. Over prices already adjusted: "Reajuste de 3% aplicado sobre o anterior em 5 plantas. …", or "Reajuste de 3% aplicado em 5 plantas, em 2 sobre o anterior. …" when only some were. Undone: "Último reajuste desfeito." After "Recarregar" of a 409, in the same place: "A tabela mudou. Aplique o reajuste de novo."
 
 | Problem | Text |
 |---|---|

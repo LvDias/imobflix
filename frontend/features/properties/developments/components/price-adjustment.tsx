@@ -15,6 +15,7 @@ import { counted } from "../../shared/format";
 import type { FloorPlan } from "../api/use-developments";
 import {
   adjustedPrice,
+  adjustedKey,
   adjustmentChanges,
   adjustmentProblem,
   withChanges,
@@ -74,10 +75,15 @@ export function PriceAdjustment({
     }
     const changes = adjustmentChanges(prices, chosen.map(({ id }) => id), share, withTerms);
     write(changes.map(({ to, ...place }) => ({ ...place, value: to })));
+    const again = changes.filter((change) => change.field === "price" && adjustedRef.current[adjustedKey(change)]?.last === change.from);
+    const where =
+      again.length === 0 || again.length === chosen.length
+        ? `${again.length > 0 ? "sobre o anterior " : ""}em ${counted(chosen.length, "planta", "plantas")}`
+        : `em ${chosen.length} plantas, em ${again.length} sobre o anterior`;
     onStateChange({
       // Another percentage starts with none, so that a second press does not adjust the same prices twice.
       left: plans.map(({ id }) => id),
-      said: `Reajuste de ${share < 0 ? "-" : ""}${formatPercentage(Math.abs(share))}% aplicado em ${counted(chosen.length, "planta", "plantas")}. Falta salvar a tabela. Confira com a tabela da construtora antes de salvar.`,
+      said: `Reajuste de ${share < 0 ? "-" : ""}${formatPercentage(Math.abs(share))}% aplicado ${where}. Falta salvar a tabela. Confira com a tabela da construtora antes de salvar.`,
       last: { changes, left, adjusted: adjustedRef.current },
     });
     adjustedRef.current = withChanges(adjustedRef.current, changes);
@@ -91,7 +97,7 @@ export function PriceAdjustment({
     const untouched = last.changes.filter((change) => getValues(pathOf(change)) === change.to);
     write(untouched.map(({ from, ...place }) => ({ ...place, value: from })));
     adjustedRef.current = last.adjusted;
-    onStateChange({ left: last.left, said: "Reajuste desfeito." });
+    onStateChange({ left: last.left, said: "Último reajuste desfeito." });
     lineRef.current?.focus();
   }
 

@@ -138,7 +138,7 @@ it("lowers the down payment and the installment too when asked, and undoes all b
 
   await press(form, "Desfazer reajuste");
   expect(line(form)).toHaveFocus();
-  expect(form.getByText("Reajuste desfeito.")).toBeInTheDocument();
+  expect(form.getByText("Último reajuste desfeito.")).toBeInTheDocument();
   expect(form.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument();
   expect(typed).toHaveValue("700.000,00");
   expect(field(form, /^3 quartos/, "Parcela por mês (opcional)")).toHaveValue("2.500,00");
@@ -212,6 +212,19 @@ it("takes the adjustment back after a conflict, over what somebody else saved, a
   expect(sent[0].catalog_version).toBe(8);
 });
 
+it("says in how many floor plans the percentage is over the one before", async () => {
+  const form = await openForm();
+  await userEvent.click(line(form));
+  await userEvent.type(form.getByLabelText("Reajuste (%)"), "3");
+  await userEvent.click(form.getByRole("checkbox", { name: /^3 quartos/ }));
+  await press(form, "Aplicar nos preços");
+  await userEvent.click(line(form));
+  await press(form, "Marcar todas");
+  await press(form, "Aplicar nos preços");
+  expect(form.getByText(/^Reajuste de 3% aplicado em 2 plantas, em 1 sobre o anterior\./)).toBeInTheDocument();
+  expect(field(form, /^3 quartos/, "Preço")).toHaveValue("824.000,00");
+});
+
 it("undoes only the last of two percentages, and takes both back after a conflict", async () => {
   server.use(http.post(`${at}/price-lists`, () => refuse(409, "Conflito", null, "conflict"), { once: true }));
   const form = await openForm();
@@ -228,6 +241,7 @@ it("undoes only the last of two percentages, and takes both back after a conflic
   await apply("3");
   await apply("10");
   expect(price).toHaveValue("675.268,00");
+  expect(form.getByText(/^Reajuste de 10% aplicado sobre o anterior em 2 plantas\./)).toBeInTheDocument();
   await press(form, "Desfazer reajuste");
   expect(price).toHaveValue("613.880,00");
   await apply("10");
