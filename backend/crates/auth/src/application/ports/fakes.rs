@@ -22,7 +22,7 @@ impl PasswordHasher for FakePasswordHasher {
 }
 
 /// Who asks, as the list of the team and the entries would say it.
-#[allow(dead_code, reason = "parts B1 and B2 of the CRECI check use the rest")]
+#[allow(dead_code, reason = "part B2 of the CRECI check uses the rest")]
 #[derive(Clone, Copy)]
 pub enum FakePlatformAccess {
     Outsider,
