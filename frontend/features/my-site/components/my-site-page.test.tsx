@@ -225,6 +225,20 @@ describe("the page after it", () => {
     expect(await screen.findByRole("dialog", { name: "Editar contato" })).toBeInTheDocument();
   });
 
+  it("after the missing thing is solved, goes back to the state of the site", async () => {
+    serveSite({ form: { ...readyForm, consent_text: "Peça por [seu contato]." } });
+    open();
+    await click(/Texto da autorização, que ainda tem \[seu contato\]/);
+    const sheet = await screen.findByRole("dialog", { name: "Editar contato" });
+    const text = within(sheet).getByRole("textbox", { name: "Texto da autorização" });
+    await userEvent.clear(text);
+    await userEvent.type(text, "Peça por ana@exemplo.com.");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+    expect(await button("Ligar site")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Estado do site" })).toHaveFocus());
+  });
+
   it("says why it is out of the air", async () => {
     serveSite({ site: { ...readySite, state: "closed", missing: ["creci"] }, profile: { creci: { ...broker.creci, status: "suspended" } } });
     open();

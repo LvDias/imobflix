@@ -115,6 +115,11 @@ function Settings({ site, siteForm, broker, Template, checking }: ContentProps) 
     contact: useSheet(headingRef),
   };
   const { chosen, shown, waiting_check: waiting } = site.listings;
+  function solve(place: Place, opener: HTMLElement) {
+    sheets[place].show(opener);
+    // Solved, its button is gone: the state of the site says what is still missing.
+    sheets[place].landOn(() => (opener.isConnected ? opener : shownElement("#estado-do-site")));
+  }
   const edit = (place: Place, label?: string) => (
     <EditButton label={label} of={titles[place]} onClick={(event) => sheets[place].show(event.currentTarget)} />
   );
@@ -123,7 +128,7 @@ function Settings({ site, siteForm, broker, Template, checking }: ContentProps) 
   return (
     <>
       <PageHeader title="Meu site" />
-      <SiteState {...{ site, siteForm, broker }} onSolve={(place, opener) => sheets[place].show(opener)} />
+      <SiteState {...{ site, siteForm, broker }} onSolve={solve} />
       <RecordRows placesButton>
         <OpenAllButton />
         <RowGroup>
