@@ -26,12 +26,18 @@ const words = {
     copied: "Vem do imóvel. Mudou no imóvel, muda no site.",
     title: "Título no site",
     description: "Descrição no site",
+    changed: "O texto do imóvel mudou depois que você conferiu o do site. O do site está no campo acima.",
+    keep: "Manter o do site",
+    out: ["não está no site", "não estão no site"],
   },
   both: {
     intro: "Os outros veem só o que está aqui.",
     copied: "Vem do imóvel. Mudou no imóvel, muda também para quem vê.",
     title: "Título",
     description: "Descrição",
+    changed: "O texto do imóvel mudou depois que você conferiu. O que os outros veem está no campo acima.",
+    keep: "Manter o de cima",
+    out: ["ainda não aparece para os outros", "ainda não aparecem para os outros"],
   },
 };
 
@@ -42,7 +48,7 @@ export type CheckedProperty = {
   automatic_title: string;
   property_description?: string | null;
   photos: CopyPhoto[];
-  // Of what is on the site: what changed in the property after the last check.
+  // What changed in the property after the last check.
   has_changed_text?: boolean;
   new_photos?: number;
 };
@@ -82,6 +88,7 @@ export function CopyFields({
       </FormField>
       {has_changed_text && !isCompared && (
         <Compared
+          words={texts}
           text={property_description}
           onUse={() => {
             setValue("description", property_description ?? "", { shouldDirty: true });
@@ -106,7 +113,7 @@ export function CopyFields({
         )}
         {new_photos > 0 && (
           <p className="text-sm font-semibold">
-            {new_photos === 1 ? "1 foto nova não está no site." : `${new_photos} fotos novas não estão no site.`} Marque as que devem aparecer.
+            {new_photos === 1 ? `1 foto nova ${texts.out[0]}.` : `${new_photos} fotos novas ${texts.out[1]}.`} Marque as que devem aparecer.
           </p>
         )}
         {/* Only of the server: the marks and the captions have their own place. */}
@@ -169,10 +176,20 @@ export function CopyFields({
   );
 }
 
-function Compared({ text, onUse, onKeep }: { text: string | null | undefined; onUse: () => void; onKeep: () => void }) {
+function Compared({
+  words: { changed, keep },
+  text,
+  onUse,
+  onKeep,
+}: {
+  words: { changed: string; keep: string };
+  text: string | null | undefined;
+  onUse: () => void;
+  onKeep: () => void;
+}) {
   return (
     <div className="space-y-3 rounded-lg border p-4 text-sm">
-      <p>O texto do imóvel mudou depois que você conferiu o do site. O do site está no campo acima.</p>
+      <p>{changed}</p>
       <div className="space-y-1">
         <p className="font-semibold">No imóvel</p>
         <p className="whitespace-pre-line wrap-anywhere">{text || "Sem descrição."}</p>
@@ -182,7 +199,7 @@ function Compared({ text, onUse, onKeep }: { text: string | null | undefined; on
           Usar o do imóvel
         </Button>
         <Button type="button" variant="outline" className="h-11 md:h-9" onClick={onKeep}>
-          Manter o do site
+          {keep}
         </Button>
       </div>
     </div>

@@ -27,14 +27,15 @@ export const isSame = (one: Broker["creci"], other: Broker["creci"]) =>
   one.number === other.number && one.state === other.state && one.is_company === other.is_company;
 
 // The names in "Só quem eu escolher", inside the `FormProvider` of a form with `readers`. There is no list to look
-// through: each one is found by the whole CRECI.
+// through: each one is found by the whole CRECI. The number typed is of the form too, which is not sent before it is added.
 export function ReadersList() {
-  const { control, getValues } = useFormContext<{ readers: Broker[] }>();
+  const { clearErrors, control, getValues, setValue } = useFormContext<{ readers: Broker[]; creci: string }>();
   const { field, fieldState } = useController({ control, name: "readers" });
   const { onChange, ref, value: readers } = field;
+  const { field: typed, fieldState: typedState } = useController({ control, name: "creci" });
+  const number = typed.value;
   const { findBroker } = useDeskWrites();
   const [state, setState] = useState("");
-  const [number, setNumber] = useState("");
   const [problem, setProblem] = useState<Problem>();
   const [isSearching, setSearching] = useState(false);
   const [said, setSaid] = useState("");
@@ -60,8 +61,9 @@ export function ReadersList() {
       const now = getValues("readers");
       if (now.some(({ creci }) => isSame(creci, broker.creci))) return refuse("Este corretor já está na lista.");
       onChange([...now, broker]);
-      setNumber("");
-      setSaid(`${broker.professional_name} adicionado`);
+      setValue("creci", "", { shouldDirty: true });
+      clearErrors(["readers", "creci"]);
+      setSaid(`${broker.professional_name} entrou na lista.`);
       numberRef.current?.focus();
     } catch (error) {
       refuse(searchFailure(error));
@@ -71,7 +73,7 @@ export function ReadersList() {
   }
 
   function take(index: number) {
-    setSaid(`${readers[index].professional_name} saiu da lista`);
+    setSaid(`${readers[index].professional_name} saiu da lista.`);
     onChange(readers.filter((_, other) => other !== index));
     afterRedraw(() => (listRef.current?.querySelectorAll("button")[index] ?? numberRef.current)?.focus());
   }
@@ -96,7 +98,7 @@ export function ReadersList() {
             <StateSelect {...control} data-reader-field="state" value={state} onChange={(event) => setState(event.target.value)} />
           )}
         </FormField>
-        <FormField label="Número do CRECI" error={problem?.field === "number" ? problem.text : fieldState.error?.message}>
+        <FormField label="Número do CRECI" error={problem?.field === "number" ? problem.text : (typedState.error ?? fieldState.error)?.message}>
           {(control) => (
             <Input
               {...control}
@@ -104,11 +106,12 @@ export function ReadersList() {
               ref={(input) => {
                 numberRef.current = input;
                 ref(input);
+                typed.ref(input);
               }}
               value={number}
               maxLength={30}
               autoComplete="off"
-              onChange={(event) => setNumber(event.target.value)}
+              onChange={typed.onChange}
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return;
                 // Enter here looks for the broker, and does not send the form.

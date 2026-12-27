@@ -32,8 +32,8 @@ export function OfferReview({ draft, Preview }: { draft: DeskDraft; Preview: Pre
         </p>
         <p className="font-semibold">
           {audience === "everyone"
-            ? "Todos os corretores do catálogo veem."
-            : `Só ${brokersText(readers.length)} ${readers.length === 1 ? "vê" : "veem"}.`}
+            ? "Quando estiver no catálogo, todos os corretores veem."
+            : `Quando estiver no catálogo, só ${brokersText(readers.length)} ${readers.length === 1 ? "vê" : "veem"}.`}
         </p>
       </div>
       <RecordBlock query={property} headingRef={noteRef} what="os dados do imóvel">

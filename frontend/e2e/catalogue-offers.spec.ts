@@ -61,6 +61,8 @@ const draftOf = (given: Row): Draft => ({
   readers: given.audience === "chosen" ? [bruno] : [],
   absent_readers: 0,
   has_askers: given.audience === "chosen",
+  has_changed_text: false,
+  new_photos: 0,
 });
 
 // Every private field has a mark, which the preview never shows.
@@ -207,7 +209,7 @@ for (const width of [360, 1280]) {
       await sheetOf(page).getByLabel("Estado (UF)").selectOption("GO");
       await sheetOf(page).getByLabel("Número do CRECI").fill("11111");
       await sheetOf(page).getByLabel("Número do CRECI").press("Enter");
-      await expect(sheetOf(page).getByText("Bruno Inventado adicionado")).toBeAttached();
+      await expect(sheetOf(page).getByText("Bruno Inventado entrou na lista.")).toBeAttached();
       await expect(sheetOf(page).getByLabel("Número do CRECI")).toBeFocused();
       await expectAccessible(page, width);
       await next(page);

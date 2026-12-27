@@ -9,13 +9,16 @@ import { maybeDone } from "@/components/shared/failure-text";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import type { Broker } from "@/components/shared/listing-copy/broker-text";
 import { brokersText, type DeskDraft } from "@/components/shared/listing-copy/holds";
-import { crecisOf, noReader } from "@/components/shared/listing-copy/offer-schema";
+import { crecisOf, noReader, notAdded } from "@/components/shared/listing-copy/offer-schema";
 import { ReadersList } from "@/components/shared/listing-copy/readers-list";
 import { useDeskDraft, useDeskWrites } from "@/components/shared/listing-copy/use-desk";
 import { RecordBlock } from "@/components/shared/record-block";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 
-const schema = z.object({ readers: z.array(z.custom<Broker>()).min(1, noReader) });
+const schema = z.object({
+  readers: z.array(z.custom<Broker>()).min(1, noReader),
+  creci: z.string().refine((typed) => !typed.trim(), notAdded),
+});
 type Values = z.input<typeof schema>;
 
 const unconfirmed = "Não deu para confirmar se o imóvel voltou. Confira na lista antes de repetir.";
@@ -64,7 +67,7 @@ function ReadersForm({
   const [failure, setFailure] = useState<Error>();
   const ref = useRef<HTMLFormElement>(null);
   const saidLate = useLateFailure(unconfirmed, { recordId: id });
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { readers } });
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { readers, creci: "" } });
   const { isDirty, isSubmitting } = form.formState;
   const now = useWatch({ control: form.control, name: "readers" });
 

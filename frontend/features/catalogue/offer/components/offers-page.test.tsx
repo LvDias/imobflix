@@ -74,6 +74,7 @@ describe("offering", () => {
     const preview = within(await sheet.findByRole("group", { name: "Como os outros vão ver" }));
     expect(preview.getByRole("heading", { name: "Perto do parque" })).toBeInTheDocument();
     expect(preview.getByText("Ana Exemplo")).toBeInTheDocument();
+    expect(sheet.getByText("Quando estiver no catálogo, todos os corretores veem.")).toBeInTheDocument();
     expect(sheet.getByText(/O endereço não vai: eles veem só o bairro/)).toBeInTheDocument();
     for (const secret of [flat.street, flat.condominium_name, flat.private_notes, flat.zip_code, flat.reference_points[0]]) {
       expect(preview.queryByText(new RegExp(String(secret)))).not.toBeInTheDocument();
@@ -182,7 +183,7 @@ describe("who sees it", () => {
     await userEvent.clear(sheet.getByRole("textbox", { name: "Número do CRECI" }));
     await addReader(sheet, "22222-J");
     expect(await sheet.findByText("Carla Fictícia · CRECI-GO 22222-J")).toBeInTheDocument();
-    expect(sheet.getByText("Carla Fictícia adicionado")).toBeInTheDocument();
+    expect(sheet.getByText("Carla Fictícia entrou na lista.")).toBeInTheDocument();
     expect(sheet.getByRole("textbox", { name: "Número do CRECI" })).toHaveFocus();
     expect(sheet.getByRole("textbox", { name: "Número do CRECI" })).toHaveValue("");
     await press("Salvar", sheet);
@@ -230,6 +231,40 @@ describe("who sees it", () => {
     await press("Salvar", sheet);
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0].body).toMatchObject({ readers: [{ number: "22222-J", state: "GO" }] });
+  });
+
+  it("refuses a number that was typed and not added, and never loses it", async () => {
+    const opened = draft({ audience: "chosen", readers: [bruno], reader_count: 1 });
+    const { sent } = serveDesk({ offered: [row({ audience: "chosen", reader_count: 1 })], opened });
+    renderAs(<OffersPage />);
+    await press("Mais ações de IM-0042");
+    await press(/^Quem vê/);
+    const sheet = await sheetOf("Quem vê no catálogo");
+    const number = await sheet.findByRole("textbox", { name: "Número do CRECI" });
+    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Estado (UF)" }), "GO");
+    await userEvent.type(number, "22222-J");
+    await press("Salvar", sheet);
+    expect(await sheet.findByText("Toque em Adicionar para pôr este CRECI na lista, ou apague o número.")).toBeInTheDocument();
+    expect(number).toHaveValue("22222-J");
+    expect(sent).toEqual([]);
+    await press("Adicionar", sheet);
+    expect(await sheet.findByText("Carla Fictícia entrou na lista.")).toBeInTheDocument();
+    await press("Salvar", sheet);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toMatchObject({ readers: [{ number: "11111" }, { number: "22222-J" }] });
+    expect(sent[0].body).not.toHaveProperty("creci");
+  });
+
+  it("shows a refusal about a text that is not in the open block", async () => {
+    serveDesk({ offered: [row()] });
+    server.use(http.put("*/api/catalogue/desk/:id", () => refuse(422, "Uma das fotos não está mais no imóvel.", "photos", "validation_error")));
+    renderAs(<OffersPage />);
+    await press("Mais ações de IM-0042");
+    await press(/^Quem vê/);
+    const sheet = await sheetOf("Quem vê no catálogo");
+    await sheet.findByRole("radio", { name: "Todos os corretores do catálogo" });
+    await press("Salvar", sheet);
+    expect(await sheet.findByText("Uma das fotos não está mais no imóvel.")).toBeVisible();
   });
 
   it("opens the texts too while they wait to be checked", async () => {
@@ -328,6 +363,56 @@ describe("the list", () => {
     await waitFor(() => expect(sent[0]?.body).toMatchObject({ confirms_partners: true, audience: "everyone" }));
   });
 
+  it("says who leaves the list before another authorization is confirmed", async () => {
+    const chosen = { audience: "chosen" as const, reader_count: 2, is_shown: false, holds: ["partners_not_confirmed" as const] };
+    const { sent } = serveDesk({ offered: [row(chosen)], opened: draft({ ...chosen, readers: [bruno], absent_readers: 1 }) });
+    renderAs(<OffersPage />);
+    await press(/^Confirmar/);
+    const sheet = await sheetOf("Autorização do proprietário");
+    expect(await sheet.findByText(/1 corretor que você escolheu não participa do catálogo agora/)).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("checkbox", { name: partnersLabel }));
+    await press("Confirmar", sheet);
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ readers: [{ number: "11111", state: "GO" }], confirms_partners: true }));
+  });
+
+  it("asks who sees it first, when none of the chosen ones takes part any more", async () => {
+    const chosen = { audience: "chosen" as const, reader_count: 2, is_shown: false, holds: ["partners_not_confirmed" as const] };
+    const { sent } = serveDesk({ offered: [row(chosen)], opened: draft({ ...chosen, readers: [], absent_readers: 2 }) });
+    renderAs(<OffersPage />);
+    await press(/^Confirmar/);
+    const sheet = await sheetOf("Autorização do proprietário");
+    expect(await sheet.findByRole("heading", { level: 3, name: "Quem vê no catálogo" })).toBeInTheDocument();
+    await press("Continuar", sheet);
+    expect(await sheet.findByText("Adicione pelo menos um corretor.")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: "Todos os corretores do catálogo" }));
+    await nextStep(sheet, "Autorização do proprietário");
+    await userEvent.click(sheet.getByRole("checkbox", { name: partnersLabel }));
+    await press("Confirmar", sheet);
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ audience: "everyone", readers: [], confirms_partners: true }));
+  });
+
+  it("says why there is nothing to confirm when the authorization ended meanwhile", async () => {
+    const offered = [row({ is_shown: false, holds: ["partners_not_confirmed"] })];
+    serveDesk({ offered, opened: draft({ is_shown: false, holds: ["no_authorization"] }) });
+    renderAs(<OffersPage />);
+    await press(/^Confirmar/);
+    const sheet = await sheetOf("Autorização do proprietário");
+    expect(await sheet.findByText("Não dá para confirmar agora: sem autorização de venda.")).toBeInTheDocument();
+    expect(sheet.getByRole("link", { name: "Abrir autorização" })).toHaveAttribute("href", `/imoveis/${flat.id}#autorizacao`);
+    expect(sheet.queryByRole("button", { name: "Confirmar" })).not.toBeInTheDocument();
+    expect(sheet.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("tells what changed in the property since the last check", async () => {
+    serveDesk({ offered: [row()], opened: draft({ has_changed_text: true, property_description: "Texto novo.", new_photos: 2 }) });
+    renderAs(<OffersPage />);
+    await press("Mais ações de IM-0042");
+    await press(/^Conferir textos e fotos/);
+    const sheet = await sheetOf("Conferir textos e fotos");
+    expect(await sheet.findByText(/O texto do imóvel mudou depois que você conferiu\./)).toBeInTheDocument();
+    expect(sheet.getByText(/2 fotos novas ainda não aparecem para os outros\./)).toBeInTheDocument();
+  });
+
   it("warns in the last 7 days of the authorization", async () => {
     const day = businessDate(7);
     serveDesk({ offered: [row({ authorization_ends_on: day }), { ...house, authorization_ends_on: businessDate(8) }] });
@@ -347,6 +432,21 @@ describe("the list", () => {
 });
 
 describe("after a restore", () => {
+  it("does not hide that it could not read the ones that wait", async () => {
+    serveDesk({ offered: [row(waiting)] });
+    let fails = true;
+    server.use(
+      http.get("*/api/catalogue/desk", ({ request }) => {
+        if (fails && new URL(request.url).searchParams.get("per_page") === "100") return refuse(500);
+      }),
+    );
+    renderAs(<OffersPage />);
+    expect(await screen.findByText(/Não foi possível carregar os imóveis que esperam você confirmar\./)).toBeInTheDocument();
+    fails = false;
+    await press("Tentar novamente");
+    expect(await screen.findByRole("region", { name: /Confirme os seus imóveis/ })).toBeInTheDocument();
+  });
+
   const chosen = { ...house, ...waiting, audience: "chosen" as const, reader_count: 2 };
 
   it("confirms together only the ones to everybody", async () => {

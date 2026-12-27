@@ -59,6 +59,8 @@ export const draft = (data: Partial<Draft> = {}): Draft => ({
   readers: [],
   absent_readers: 0,
   has_askers: false,
+  has_changed_text: false,
+  new_photos: 0,
   ...data,
 });
 

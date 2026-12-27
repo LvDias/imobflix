@@ -38,32 +38,20 @@ export function ListingForm({ Preview, ...props }: Props & { Preview?: Preview }
   return mayOffer && Preview ? <FormOfBoth {...props} Preview={Preview} /> : <SiteForm {...props} />;
 }
 
-// The catalogue answers 404 to who does not take part, and never offers a property only for rent.
-function FormOfBoth({ Preview, ...props }: Props & { Preview: Preview }) {
-  const { id, onSaved, titleRef } = props;
-  const { reloadDraft } = useSiteWrites();
-  const property = useOwnProperty(id);
-  const site = useListingDraft(id);
-  const { error } = useDeskDraft(id);
-  if (property.data?.purpose === "rent" || (error instanceof ApiError && error.status === 404)) return <SiteForm {...props} />;
+// A property only for rent never goes to the catalogue, whose reading is written in the audit: the purpose comes first.
+function FormOfBoth(props: Props & { Preview: Preview }) {
+  const property = useOwnProperty(props.id);
   return (
-    <RecordBlock query={property} headingRef={titleRef} what="este imóvel">
-      {() => (
-        <RecordBlock query={site} headingRef={titleRef} what="este imóvel">
-          {({ has_changed_text, new_photos }) => (
-            <OfferForm
-              id={id}
-              titleRef={titleRef}
-              onSaved={onSaved}
-              Preview={Preview}
-              changes={{ has_changed_text, new_photos }}
-              onReload={() => reloadDraft(id)}
-            />
-          )}
-        </RecordBlock>
-      )}
+    <RecordBlock query={property} headingRef={props.titleRef} what="este imóvel">
+      {({ purpose }) => (purpose === "rent" ? <SiteForm {...props} /> : <SaleForm {...props} />)}
     </RecordBlock>
   );
+}
+
+// The catalogue answers 404 to who does not take part.
+function SaleForm(props: Props & { Preview: Preview }) {
+  const { error } = useDeskDraft(props.id);
+  return error instanceof ApiError && error.status === 404 ? <SiteForm {...props} /> : <OfferForm {...props} />;
 }
 
 function SiteForm({ id, onSaved, titleRef }: Props) {

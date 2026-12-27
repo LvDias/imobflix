@@ -28,8 +28,8 @@ const list = "divide-y rounded-lg border px-3";
 // Only while some offer waits. It does not close: until each one is confirmed, nobody else sees it.
 export function RestoredBlock(props: Props) {
   const query = useRestored();
-  // The list below already shows the wait and the same failure.
-  if (query.data === undefined) return null;
+  // The list below already shows the wait. A failure is told here: nobody would know that the offers are out.
+  if (query.isPending) return null;
   return (
     <RecordBlock query={query} headingRef={props.headingRef} what="os imóveis que esperam você confirmar">
       {(rows) => rows.length > 0 && <Waiting {...props} rows={rows} />}
