@@ -43,7 +43,10 @@ export function PlatformArea({ children }: { children: React.ReactNode }) {
         // The access of the session may be over: the area answers the same 404 as to a stranger, before it reads or writes.
         await renewSession();
         answer = await send();
-        if (answer.response.status === 404 && (await readEntry()).response.status === 404) setIsGone(true);
+        if (answer.response.status === 404 && (await readEntry()).response.status === 404) {
+          setIsGone(true);
+          setDraft(undefined);
+        }
       }
       const code = answer.error?.error.code ?? "";
       if (answer.response.status === 403 && entryRefusals.includes(code)) {
@@ -90,8 +93,8 @@ export function PlatformArea({ children }: { children: React.ReactNode }) {
   }, [enteredUntil, ask, queryClient]);
 
   useEffect(() => {
-    if (!enteredUntil) queryClient.removeQueries({ queryKey: checksKey });
-  }, [enteredUntil, queryClient]);
+    if (!enteredUntil || isGone) queryClient.removeQueries({ queryKey: checksKey });
+  }, [enteredUntil, isGone, queryClient]);
 
   if (hasLeft) return null;
   if (isGone) return <Gone />;

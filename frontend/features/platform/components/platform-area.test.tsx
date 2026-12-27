@@ -118,6 +118,18 @@ it("is the page that does not exist for who left the team", async () => {
   expect(shown()).not.toBeInTheDocument();
 });
 
+it("forgets what was read when the person leaves the team with the area open", async () => {
+  let isInTheTeam = true;
+  server.use(readsEntry(() => (isInTheTeam ? ok(entered()) : notOfTheTeam())));
+  const client = renderArea(page);
+  await waitFor(() => expect(shown()).toBeVisible());
+  client.setQueryData(["creci-checks", "list"], "Ana Exemplo");
+  isInTheTeam = false;
+  await act(() => client.refetchQueries({ queryKey: ["platform-entry"] }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Página não encontrada" })).toBeVisible();
+  await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ["creci-checks"] })).toEqual([]));
+});
+
 it("goes to the sign-in when the session is over, and back here", async () => {
   server.use(readsEntry(notOfTheTeam), http.get("*/api/me", () => fail(401)));
   renderArea(page);
