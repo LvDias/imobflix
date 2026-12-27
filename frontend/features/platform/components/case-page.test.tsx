@@ -251,6 +251,15 @@ describe("approving", () => {
     ]);
   });
 
+  it("does not take a card opened before for one that was seen here", async () => {
+    check.is_card_opened = true;
+    open();
+    await press("Aprovar");
+    const form = await sheet("Aprovar");
+    expect(form.getByText("Abra a foto da carteira antes de aprovar.")).toBeVisible();
+    expect(form.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
   it("does not ask for the card when checking again", async () => {
     check = { ...check, state: "checked", can_be_suspended: true, decided_at: "2026-06-29T15:00:00Z", check_again_on: "2026-12-26" };
     server.use(decides("approval", saved));
@@ -264,7 +273,6 @@ describe("approving", () => {
   });
 
   it("stops when somebody else decided first, and shows how the case is", async () => {
-    check.is_card_opened = true;
     server.use(
       decides("approval", () => {
         check = { ...check, version: 8, state: "refused", decided_at: "2026-12-27T15:00:00Z" };
@@ -272,6 +280,7 @@ describe("approving", () => {
       }),
     );
     open();
+    await openCard();
     await press("Aprovar");
     const form = await fillApproval();
     await userEvent.click(form.getByRole("button", { name: "Aprovar conferência" }));
@@ -285,9 +294,9 @@ describe("approving", () => {
   });
 
   it("does not send twice after a lost answer", async () => {
-    check.is_card_opened = true;
     server.use(decides("approval", () => HttpResponse.error()));
     open();
+    await openCard();
     await press("Aprovar");
     const form = await fillApproval();
     await userEvent.click(form.getByRole("button", { name: "Aprovar conferência" }));
@@ -302,9 +311,9 @@ describe("approving", () => {
   });
 
   it("keeps what was filled after many decisions", async () => {
-    check.is_card_opened = true;
     server.use(decides("approval", () => fail(429, "rate_limited", null, "Erro", 120)));
     open();
+    await openCard();
     await press("Aprovar");
     const form = await fillApproval();
     await userEvent.click(form.getByRole("button", { name: "Aprovar conferência" }));

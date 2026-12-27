@@ -48,7 +48,7 @@ Three buttons, by the state: "Aprovar" (main) and "Recusar" for a waiting reques
   - "O conselho mostra a inscrição como ativa." **[confirmar]** the words of each council
   - "A foto e o nome da carteira são da pessoa do perfil." Not when checking again.
 - "Vamos conferir de novo em {data}."
-- "Aprovar conferência". With the card not opened by this person: in place of the form, "Abra a foto da carteira antes de aprovar."
+- "Aprovar conferência". With no photo of the card shown on this page yet, also when this person opened it before: in place of the form, "Abra a foto da carteira antes de aprovar."
 
 **Recusar** and **Suspender,** a `FormSheet`:
 

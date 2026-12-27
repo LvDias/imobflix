@@ -58,7 +58,8 @@ export function CasePage({ id }: { id: string }) {
 }
 
 function Case({ check, onReload }: { check: CreciCase; onReload: () => Promise<unknown> }) {
-  const [hasSeenCard, setHasSeenCard] = useState(check.is_card_opened);
+  // Only the photo on this screen proves it: `is_card_opened` may be of another day, or of another tab.
+  const [hasSeenCard, setHasSeenCard] = useState(false);
   const isWaiting = check.state === "waiting";
   const isForMe = !check.is_own;
   const parts = ["Dados do perfil", isForMe && isWaiting && "Carteira", isForMe && "Conselho", isForMe && "Decisão"].filter(Boolean);
