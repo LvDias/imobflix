@@ -240,7 +240,7 @@ auth.notices.kind  + 'creci_check_ended'
 - **For who is of the team,** the routes start closed while there are new Terms to accept (`terms_routes.rs`), without a new line there. `channel_routes.rs` does not close them, because it only looks at `Actor`: the gate refuses by itself any `Actor` that is not of the web. Who is not of the team gets the 404 before that.
 - **The database down** is a 404 here too, for who is of the team and for who is not. An unknown address never asks the database, so a 500 would say that the area is there. The page finds out by `GET /api/me`.
 - **The photos are cleaned** by the port `PhotoCleaner`, which `app` gives to `auth` with `properties::prepare_portrait`: WebP, turned the right way up, never larger than the file.
-- The photo goes through the memory of the API, up to 10 MB each, one at a time for each person of the team.
+- The photo goes through the memory of the API, up to 10 MB each. They are opened one at a time for the whole team, because a large one takes some 200 MB: the others wait, and nobody can forget it, because the wait is inside `PhotosWithoutMetadata`.
 
 ## 6. Personal data
 

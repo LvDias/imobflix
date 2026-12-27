@@ -370,7 +370,7 @@ fn auth_context(
         Arc::new(InMemoryStorage::default()),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount))
-    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata))
+    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata::default()))
 }
 
 async fn dispatch_all(pool: &PgPool) {
