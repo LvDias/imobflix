@@ -1,0 +1,166 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { replaceDocument } from "@/lib/session";
+import { server } from "@/test/server";
+import { closed, enter, entered, fail, inHours, notOfTheTeam, press, readsEntry, renderArea, signedIn } from "./test-support";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => window.location.pathname,
+}));
+vi.mock("@/lib/session", async (original) => ({
+  ...(await original<typeof import("@/lib/session")>()),
+  replaceDocument: vi.fn(),
+}));
+vi.mock("@/lib/api/send", async (original) => ({
+  ...(await original<typeof import("@/lib/api/send")>()),
+  confirmPerson: vi.fn(),
+}));
+
+const page = <h1>Dados de Ana Exemplo</h1>;
+const shown = () => screen.queryByRole("heading", { name: "Dados de Ana Exemplo" });
+const ok = (data: unknown) => HttpResponse.json({ data });
+const enters = (answer: (request: Request) => Response | Promise<Response>) =>
+  http.post("*/api/platform/entries", ({ request }) => answer(request));
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/equipe/creci");
+  server.use(signedIn(), readsEntry(() => ok(closed)));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.mocked(replaceDocument).mockReset();
+});
+
+it("asks for the password and the code, and only then draws the page", async () => {
+  let sent: unknown;
+  let account: string | null = "";
+  server.use(
+    enters(async (request) => {
+      sent = await request.json();
+      account = request.headers.get("X-Workspace-Id");
+      return ok(entered());
+    }),
+  );
+  renderArea(page);
+  expect(await screen.findByText("Confirme que é você. A entrada vale por 4 horas nesta sessão.")).toBeVisible();
+  expect(shown()).not.toBeInTheDocument();
+  expect(screen.queryByText(/Sua entrada terminou/)).not.toBeInTheDocument();
+  await enter();
+  await waitFor(() => expect(shown()).toBeVisible());
+  expect(sent).toEqual({ password: "senhalonga1!", code: "123456" });
+  expect(account).toBeNull();
+});
+
+it.each([
+  ["password", "Senha", "Senha incorreta."],
+  ["code", "Código do aplicativo", "Código incorreto ou já usado. Espere o próximo código do aplicativo."],
+])("says a wrong %s on its field", async (field, label, text) => {
+  server.use(enters(() => fail(422, "validation_error", field)));
+  renderArea(page);
+  await enter();
+  await waitFor(() => expect(screen.getByLabelText(label)).toHaveAccessibleDescription(text));
+  expect(screen.getByLabelText(label)).toHaveFocus();
+  expect(shown()).not.toBeInTheDocument();
+});
+
+it("says how long to wait after many attempts", async () => {
+  server.use(enters(() => fail(429, "rate_limited", null, "Erro", 125)));
+  renderArea(page);
+  await enter();
+  expect(await screen.findByText("Muitas tentativas. Tente de novo em 3 minutos.")).toBeVisible();
+});
+
+it("finds the door open when the answer that opened it was lost", async () => {
+  let isOpen = false;
+  server.use(
+    readsEntry(() => ok(isOpen ? entered() : closed)),
+    enters(() => {
+      isOpen = true;
+      return HttpResponse.error();
+    }),
+  );
+  renderArea(page);
+  await enter();
+  await waitFor(() => expect(shown()).toBeVisible());
+});
+
+it("has no form without the two steps, or with another enrolment", async () => {
+  server.use(readsEntry(() => ok({ has_two_factor: false, entered_until: null })));
+  renderArea(page);
+  expect(await screen.findByText("Sua verificação em duas etapas mudou ou está desligada. Fale com quem cuida da equipe.")).toBeVisible();
+  expect(screen.queryByLabelText("Senha")).not.toBeInTheDocument();
+});
+
+it("goes to the new terms, and back here", async () => {
+  server.use(readsEntry(() => fail(403, "terms_outdated")));
+  renderArea(page);
+  await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/novos-termos?voltar=%2Fequipe%2Fcreci"));
+  expect(shown()).not.toBeInTheDocument();
+});
+
+it("renews the session on a 404, and asks once more", async () => {
+  let reads = 0;
+  server.use(readsEntry(() => (++reads === 1 ? notOfTheTeam() : ok(entered()))));
+  renderArea(page);
+  await waitFor(() => expect(shown()).toBeVisible());
+  expect(reads).toBe(2);
+});
+
+it("is the page that does not exist for who left the team", async () => {
+  document.head.innerHTML = "<title>CRECI · Área da equipe</title>";
+  server.use(readsEntry(notOfTheTeam));
+  renderArea(page);
+  expect(await screen.findByRole("heading", { level: 1, name: "Página não encontrada" })).toBeVisible();
+  expect(document.title).toBe("Página não encontrada · Imobflix");
+  expect(document.body).not.toHaveTextContent(/equipe/i);
+  expect(shown()).not.toBeInTheDocument();
+});
+
+it("goes to the sign-in when the session is over, and back here", async () => {
+  server.use(readsEntry(notOfTheTeam), http.get("*/api/me", () => fail(401)));
+  renderArea(page);
+  await waitFor(() =>
+    expect(replaceDocument).toHaveBeenCalledWith("/entrar?aviso=sessao-encerrada&voltar=%2Fequipe%2Fcreci"),
+  );
+});
+
+it("does not take a failure of the system for a stranger", async () => {
+  let isDown = true;
+  server.use(
+    readsEntry(() => (isDown ? notOfTheTeam() : ok(entered()))),
+    http.get("*/api/me", () => (isDown ? fail(500) : ok({ id: "bruno", workspace: null }))),
+  );
+  renderArea(page);
+  expect(await screen.findByText("Não foi possível abrir a área da equipe.")).toBeVisible();
+  isDown = false;
+  await press("Tentar novamente");
+  await waitFor(() => expect(shown()).toBeVisible());
+});
+
+it.each([
+  ["the API says that it is over", () => ok(closed)],
+  ["nobody answers", () => fail(500)],
+])("takes the page off the screen after 4 hours, by itself, when %s", async (_name, after) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const until = inHours(4);
+  let isOver = false;
+  server.use(readsEntry(() => (isOver ? after() : ok({ has_two_factor: true, entered_until: until }))));
+  const client = renderArea(page);
+  await waitFor(() => expect(shown()).toBeVisible());
+  client.setQueryData(["creci-checks", "list"], "Ana Exemplo");
+  isOver = true;
+  await act(() => vi.advanceTimersByTimeAsync(4 * 3_600_000 + 1_000));
+  expect(await screen.findByText("Sua entrada terminou. Confirme que é você para continuar.")).toBeVisible();
+  expect(shown()).not.toBeInTheDocument();
+  await waitFor(() => expect(client.getQueryCache().findAll({ queryKey: ["creci-checks"] })).toEqual([]));
+});
+
+it("leaves nothing in the document that the browser may keep to go back to", async () => {
+  server.use(readsEntry(() => ok(entered())));
+  renderArea(page);
+  await waitFor(() => expect(shown()).toBeVisible());
+  fireEvent(window, new Event("pagehide"));
+  expect(document.body).not.toHaveTextContent("Ana Exemplo");
+});
