@@ -277,7 +277,7 @@ When step 6 ends with `a CRECI is barred`, the restored database has no place fo
 
 If you give up and put `imobflix_before` back as the current database, ask for help first: its checks come back from that copy.
 
-**When it ends with `the backup has CRECI checks`,** it is the other way around: the site was on a version without `auth.creci_checks`, and the backup is from one that has it. Keeping the current data would erase the checks of the backup, and who was barred with them. Nothing was applied. **Only Luan decides to go on.** Do the same three steps with the database just restored, `-d imobflix`, in the place of `imobflix_before`: write down who is barred, take their accounts out of `BROKER_SITES_WORKSPACES`, erase the checks and run step 6 again. The checks stay in the backup file, and who was checked asks again.
+**When it ends with `the backup has CRECI checks`,** it is the other way around: the site was on a version without `auth.creci_checks`, and the backup is from one that has it. Keeping the current data would erase the checks of the backup, and who was barred with them. Nothing was applied. **Only Luan decides to go on.** Do the same three steps with the database just restored, `-d imobflix`, in the place of `imobflix_before`: write down who is barred, take their accounts out of `BROKER_SITES_WORKSPACES`, erase the checks and run step 6 again. The checks stay in the backup file, and who was checked asks again. **The team is empty after it,** because the version that was on the air had none: add each person again, as in "After a restore" of `platform-team.md`.
 
 ### An account is suspended
 
