@@ -202,12 +202,13 @@ GRANT SELECT, INSERT, UPDATE ON sites.sites TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (is_current) ON sites.addresses TO imobflix_app;
 -- Written only by who erases an account.
 GRANT SELECT ON sites.retired_addresses TO imobflix_app;
-GRANT SELECT, INSERT, UPDATE ON catalogue.participants TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (partner_whatsapp, rules_version, rules_accepted_at, rules_accepted_by_member_id, version)
+    ON catalogue.participants TO imobflix_app;
 -- What was asked, by whom and to whom never changes: an answer to one account would become one to another.
 GRANT SELECT, INSERT, UPDATE (status, asker_whatsapp, answered_at, answered_by_member_id, owner_agreed_version,
     released_until, ended_at, end_cause, captor_seen_at, asker_seen_at, version) ON catalogue.address_requests TO imobflix_app;
 GRANT SELECT, INSERT ON catalogue.address_openings TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON catalogue.readings, catalogue.showings TO imobflix_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON catalogue.daily_totals TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (pages, shown, opened), DELETE ON catalogue.daily_totals TO imobflix_app;
 -- Written only by a script of docs/ops, as the suspension of an account.
 GRANT SELECT ON catalogue.blocks TO imobflix_app;
