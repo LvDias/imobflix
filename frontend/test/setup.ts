@@ -11,6 +11,9 @@ configure({ asyncUtilTimeout: 5_000 });
 // A question or a sheet takes the press at once. `just-opened.test.tsx` has the real wait, with `vi.unmock`.
 vi.mock("@/lib/use-just-opened", () => ({ useJustOpened: () => false }));
 
+// Drawing a PDF needs a real browser: `e2e/file-preview.spec.ts` does it.
+vi.mock("@/features/customers/shared/components/pdf-page", () => ({ drawPdf: () => Promise.reject(new Error("no browser")) }));
+
 // Kept before any test can install fake timers.
 const realSetTimeout = globalThis.setTimeout;
 

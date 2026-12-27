@@ -2,7 +2,7 @@
 
 For Luan, in the order to run. Part 1 updates the environment that is on the air, whatever its version. Part 2 is for when real data comes in. The details of each step are in `deploy.md`.
 
-**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the versions of PR 210 (`fbac0548`), 209 (`525bafa9`), 208, 207, 188 and 182, each in one Deploy, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
+**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the versions of PR 213 (`d01b4948`), 210 (`fbac0548`), 209 (`525bafa9`), 208, 207, 188 and 182, each in one Deploy, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
 
 **Make a copy before pressing Deploy** (step 2 of part 1), from whatever version you leave:
 
@@ -41,6 +41,14 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 - **An e-mail may arrive twice, once:** the ones that the list of PR 188 names.
 - In step 7 of part 1, start at "Two more conditions".
 - **Going back needs the copy of step 2,** finished before this Deploy. Only choosing the commit of PR 182 as the Git ref takes the site down: its `imobflix-migrate` refuses the updated database, and the API does not start. With the copy, `backup.md` loses what was written after it, and `restore-after-changes.md` says what it keeps. In both, every dashboard and the day of each loss are lost. If an account was suspended, see `suspend-account.md` first. Without a copy, the only ways out are a new version or starting from zero.
+
+**From the version of PR 213, this is all there is.** The commit on the air says `Merge pull request #213` (`d01b4948`). None of the rows of the table below counts, except "What stays off". Whoever merges checks this list in git: if something else changes `deploy/`, a migration or a variable, it goes in here first.
+
+- **The screens:** the place to send a file shows a small preview of it, in a customer, a deal, a property and a rental.
+- **The API:** two changes at the same time to customers that were merged no longer end with one of them refused.
+- **No migration and no variable.** Leave the ones in the panel as they are.
+- **Created again:** `imobflix-migrate`, which does nothing and stops, `imobflix-api`, `imobflix-web` and `imobflix-caddy`, whose Caddyfile changed: with the policy of before, the preview of a PDF would never show up. The site is down for some seconds, which were not measured.
+- **Going back does not need the copy:** choose `d01b4948` as the Git ref and press **Deploy**. Nothing is lost.
 
 **From the version of PR 210, 209 or 208, this is all there is, and of the table below only the rows "Sign-ups" and "What stays off" count.** The commit on the air says `Merge pull request #210` (`fbac0548`), `Merge pull request #209` (`525bafa9`) or `Merge pull request #208`. **Best from PR 209, with PR 210 and this version in the same Deploy:** the site goes down only once. Whoever merges checks this list in git: if something else changes `deploy/`, a migration or a variable, it goes in here first.
 

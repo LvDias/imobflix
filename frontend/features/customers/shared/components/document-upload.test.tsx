@@ -66,6 +66,23 @@ describe("DocumentUpload", () => {
     expect(screen.queryByText(/O envio falhou/)).not.toBeInTheDocument();
   });
 
+  it("shows which file was chosen, until it is cancelled or another one is refused", async () => {
+    const upload: UploadDocument = (_document, { signal }) =>
+      new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+    renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={upload} />);
+    await chooseKind();
+    await userEvent.upload(input(), pdf);
+    expect(await screen.findByText("documento.pdf")).toBeInTheDocument();
+    expect(screen.getByText("1 KB")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar envio" }));
+    expect(screen.queryByText("documento.pdf")).not.toBeInTheDocument();
+    await userEvent.upload(input(), pdf);
+    await userEvent.click(await screen.findByRole("button", { name: "Cancelar envio" }));
+    await userEvent.setup({ applyAccept: false }).upload(input(), new File(["GIF"], "foto.gif", { type: "image/gif" }));
+    expect(await screen.findByText("Este arquivo não é PDF, JPG, PNG ou WebP.")).toBeInTheDocument();
+    expect(screen.queryByText("foto.gif")).not.toBeInTheDocument();
+  });
+
   it.each(["refused", "server_full"])("says why the API refused: %s", async (code) => {
     const error = new ApiError(new Response(null, { status: 409 }), {
       error: { code, field: null, message: "Este imóvel foi removido." },

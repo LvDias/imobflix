@@ -1,0 +1,47 @@
+import { getDocument, PDFWorker } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { fitted, maxPoints } from "./fitted";
+
+// The file comes from anybody. Nothing written in it runs: the library draws, and only runs scripts with a part that is not here.
+// shortcut: a scan in CCITT, JPEG 2000 or JBIG2 is not drawn, and the icon stays. Its decoders would have to be served by us.
+export async function drawPdf(file: File, canvas: HTMLCanvasElement, signal: AbortSignal) {
+  const data = await file.arrayBuffer();
+  signal.throwIfAborted();
+  const port = new Worker(new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), { type: "module" });
+  // A worker that was ended never answers: without this the wait, and the file with it, would stay.
+  const stopped = new Promise<never>((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+  const loading = getDocument({
+    data,
+    worker: PDFWorker.create({ port }),
+    // Better the icon than half a page.
+    stopAtErrors: true,
+    maxImageSize: maxPoints,
+    useWasm: false,
+    verbosity: 0,
+  });
+  const orStop = <Result>(wait: Promise<Result>) => Promise.race([wait, stopped]);
+  try {
+    const page = await orStop(loading.promise.then((document) => document.getPage(1)));
+    const { width, height } = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: fitted(width, height) });
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    await orStop(page.render({ canvas, viewport }).promise);
+    // An image that the library cannot read leaves the sheet blank, without an error.
+    const points = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
+    if (!points || points.every((value) => value === 255)) throw new Error("Nothing was drawn");
+  } finally {
+    // The fonts of the file only leave the page when the worker answers that it ended. One that is busy is not waited for.
+    const end = () => port.terminate();
+    if (signal.aborted) end();
+    const late = setTimeout(end, 1_000);
+    void loading
+      .destroy()
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(late);
+        end();
+      });
+  }
+}
