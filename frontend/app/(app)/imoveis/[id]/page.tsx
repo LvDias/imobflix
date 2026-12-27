@@ -18,6 +18,7 @@ import { HeaderAction } from "./header-action";
 import { Notices } from "./notices";
 import { SendProperty } from "./send-property";
 import { TopReadings } from "./top-readings";
+import { Visits } from "./visits";
 
 export const metadata: Metadata = { title: "Imóvel" };
 
@@ -65,6 +66,13 @@ const extra: ExtraSection[] = [
     group: "people",
     permission: "customer:read",
     Content: MatchingContacts,
+  },
+  {
+    id: "visitas",
+    title: "Visitas",
+    group: "people",
+    permission: "customer:read",
+    Content: Visits,
   },
   {
     id: "locacao",
