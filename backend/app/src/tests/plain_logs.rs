@@ -29,7 +29,7 @@ impl io::Write for LogBuffer {
 }
 
 /// What production writes, and one line more at the end of each request.
-async fn logs_of<T>(work: impl Future<Output = T>) -> (T, String) {
+pub(super) async fn logs_of<T>(work: impl Future<Output = T>) -> (T, String) {
     LazyLock::force(&SECOND_DISPATCH);
     let buffer = LogBuffer::default();
     let writer = buffer.clone();
