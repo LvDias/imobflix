@@ -198,14 +198,17 @@ export const withCheckedSites = (workspaceId: string, work: (urls: ServerUrls) =
  * As behind Caddy, this browser sees one address, and it is that of the product: the API refuses what a page of any other
  * sends.
  */
-export const openAt = (context: BrowserContext, { apiUrl, siteUrl }: ServerUrls) =>
-  context.route(`${webUrl}/**`, async (route) => {
+export async function openAt(context: BrowserContext, { apiUrl, siteUrl }: ServerUrls) {
+  // Chromium takes a page that comes from `fulfill` as one of the internet, which asks before it reads from this computer.
+  await context.grantPermissions(["local-network-access"], { origin: webUrl });
+  await context.route(`${webUrl}/**`, async (route) => {
     const { pathname, search } = new URL(route.request().url());
     const url = new URL(pathname + search, pathname.startsWith("/api/") ? apiUrl : siteUrl).href;
     if (route.request().resourceType() !== "document") return route.continue({ url });
     // With `continue`, Chromium takes the other address as the 'self' of the policy of the page, which then blocks its own files.
     return route.fulfill({ response: await route.fetch({ url, maxRedirects: 0 }) });
   });
+}
 
 /** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
 export const routinesUntil = (holds: () => Promise<boolean>) =>
