@@ -1,0 +1,94 @@
+# Catalogue: offer a property (`/imoveis/catalogo/meus`)
+
+**To be built switched off.** Uses `catalogue-shared.md`, and the sheet "Conferir textos e fotos" of `my-site.md`. Criteria 11 to 21 and 34 of `../catalogue.md`. Every text waits for review †.
+
+## Purpose
+
+Choose what other brokers see, who sees it, and know at any moment what is out and why.
+
+## 1. "Meus no catálogo"
+
+- `h2` "Meus no catálogo", "Outros corretores veem o bairro, nunca o endereço nem o proprietário." Button "Pôr um imóvel" (`Plus`).
+- **Rows,** in the catalogue first, then out, 20 at a time with "Carregar mais": cover, title, code, price, badge, who sees ("Todos os corretores" / "3 corretores"), and one button, "Mais ações": "Ver como os outros veem", "Conferir textos e fotos", "Quem vê", "Tirar do catálogo".
+
+| Badge | Icon | When | Way |
+|---|---|---|---|
+| "No catálogo" | `CircleCheck` | open | |
+| "Reservado, no catálogo" | `Clock` | reserved | |
+| "Fora: vendido", "Fora: alugado", "Fora do mercado" | `CircleOff` | status | "Abrir imóvel" |
+| "Fora: sem autorização de venda" | `TriangleAlert` | none, ended or expired | "Ver autorização" |
+| "Fora: falta o arquivo assinado" | `TriangleAlert` | without the file | "Enviar arquivo" |
+| "Fora: confirme a autorização" | `TriangleAlert` | another authorization, or another signed file, took the place | "Confirmar" |
+| "Fora: sem preço de venda", "Fora: sem foto" | `TriangleAlert` | missing | link to the section |
+| "Falta conferir" | `ListTodo` | texts not checked | "Conferir" |
+| "Fora: em análise pelo Imobflix" | `TriangleAlert` | held | "Falar com o suporte" |
+| "Fora: confirme para voltar" | `TriangleAlert` | after a plain restore | "Conferir" for chosen ones; for all, the button of the block below |
+
+More than one reason: the first in this order, and "e mais 1" opens them all. In the last 7 days of the authorization, under the row: "Sai do catálogo em 31/12/2026, quando a autorização vence."
+
+- **"Tirar do catálogo",** `ConfirmDialog`: "Tirar este imóvel do catálogo?", "Outros corretores deixam de ver agora. Pedidos sem resposta são cancelados e endereços liberados param de abrir.", "Tirar do catálogo". On the site too: "Ele continua no seu site."
+
+### After a restore
+
+Only while some offer waits (criterion 42). A block above the list, with `TriangleAlert`, that does not close:
+
+- `h3` "Confirme os seus imóveis para voltarem ao catálogo".
+- "O Imobflix precisou voltar a uma cópia de segurança de 09/01/2027, às 03:00. O que você mudou no catálogo depois disso pode ter se perdido, então tiramos os seus imóveis do ar até você conferir. Os endereços liberados foram encerrados: quem precisar pede de novo."
+- "Antes de confirmar, veja se cada imóvel ainda deve aparecer e se a autorização de venda continua valendo."
+- **"Para todos os corretores (3)":** the list with cover, title, code, price, "Quem vê" and "Tirar do catálogo", under "Se depois da cópia você deixou algum só para quem escolheu, abra Quem vê e escolha de novo." One that becomes for chosen ones goes to the next list. One button, "Confirmar os 3 imóveis". With one: "Confirmar o imóvel". Toast "3 imóveis confirmados." One that is out for another reason too: its reason stays in its row, "Fora: vendido", and it only appears when that is solved.
+- **"Só para quem você escolheu (2)":** the same list, each with its own button "Conferir". **No button confirms two of them.** "Conferir" opens a `FormSheet`, `h2` "Quem vê o IM-0042?", "Esta lista é a da cópia de segurança. Quem você tirou depois pode ter voltado." Every name in sight, never "e mais 2": "Bruno Inventado · CRECI-GO 11111" with "Tirar", and "Adicionar" as in "Quem vê". Button "Confirmar com 2 corretores", with the number of now. Without anybody: "Adicione pelo menos um corretor." Toast "Imóvel confirmado."
+- 409: "Este imóvel mudou. Confira de novo." and the block is read again; the others that were sent together are not confirmed. Without an answer: "Não deu para confirmar se os imóveis voltaram. Confira na lista antes de repetir."
+- Without `workspace:write`: the text, without the buttons, and "O titular ou um administrador precisa confirmar."
+
+## 2. "Pôr um imóvel"
+
+A list with search and "Só os que podem ir ao catálogo", on; the others say why and have no button. Choosing one opens the sheet, one property at a time.
+
+The sheet is "Conferir textos e fotos" of `my-site.md`, with the same fields, warnings and "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário." It has three more blocks:
+
+**"Onde aparece"**
+
+| Option | Help |
+|---|---|
+| "No meu site" (only with a site) | "Qualquer pessoa com o endereço do site." |
+| "No catálogo" (only for sale, and with the catalogue open for this account) | "Corretores que participam do Imobflix. Eles veem o bairro e pedem o endereço a você." |
+
+- Never published before: both marked. Already published: as it is.
+- None marked: "Escolha pelo menos um lugar."
+- Only "No catálogo": the property and its photos are not on the public site.
+- Both on, when the text changes: "O texto e as fotos mudam nos dois lugares."
+- Also for rent: "No catálogo aparece só a venda." With the site on: "No catálogo aparece só a venda. O aluguel continua no seu site, que é público."
+
+**"Quem vê no catálogo",** with "No catálogo" marked: radios "Todos os corretores do catálogo" (chosen) and "Só quem eu escolher". With the second one: "Estado (UF)" and "Número do CRECI", "Adicionar". Found: a line "Bruno Inventado · CRECI-GO 11111" with "Tirar". Not found: "Não encontramos este CRECI no catálogo. Confira o número com a pessoa." The own: "Este é o seu CRECI." The 31st: "Escolha até 30 corretores." After 20 searches: "Você já procurou 20 CRECIs hoje. Tente amanhã." An empty list: "Adicione pelo menos um corretor."
+
+**"Autorização do proprietário",** with "No catálogo" marked: "Autorização de venda em vigor até 30/06/2027." + "Abrir autorização", and the checkbox, not marked, "A autorização assinada permite que outros corretores ofereçam este imóvel." **[confirmar]** Without it: "Confirme na autorização assinada antes de pôr no catálogo."
+
+Button "Salvar e publicar" with the site and the catalogue, "Pôr no catálogo" with only the catalogue; already there: "Salvar". Toast "Imóvel no catálogo."
+
+- With "No catálogo" marked, above the button: "O catálogo não mostra o endereço, mas quem conhece a região pode reconhecer o prédio pelas fotos e pelos valores." And, for a property also on the site: "Seu site mostra a qualquer pessoa os mesmos textos e fotos."
+- **"Confirmar"**, after another authorization: "Os endereços liberados com a autorização anterior foram encerrados. Quem precisar pede de novo."
+- **Taking a broker out of "Quem vê",** or going from all to chosen ones, above the button when somebody has a request or a released address: "Quem sair da lista perde agora o acesso ao endereço. Se voltar, precisa pedir de novo."
+- **"Quem vê"** and **"Confirmar"** open only their block.
+- **In "Meu site",** the same sheet has the same three blocks. A property on the site and never offered: "Este imóvel não está no catálogo." with the option not marked.
+
+## 3. In the record of the property
+
+One row, "Catálogo", after "Autorização": closed, "No catálogo · todos os corretores", "Fora: {motivo}" or "Não está no catálogo". Open: who sees, "Ver como os outros veem", "Abrir em Meus no catálogo". Nothing for a property only for rent.
+
+## States
+
+| State | What appears |
+|---|---|
+| Loading | 4 rows in grey |
+| Empty | icon `Building2`, "Nenhum imóvel seu no catálogo", "Escolha os que outros corretores podem oferecer.", "Pôr um imóvel" |
+| Out because the account does not take part | the block of `catalogue-shared.md`, above the list |
+| 200 offers | "O catálogo aceita até 200 imóveis seus." |
+| Failure | "Não foi possível carregar os seus imóveis do catálogo." + "Tentar novamente" |
+| 409 | the shared text and "Recarregar" |
+| No answer | "Não deu para confirmar se o imóvel foi para o catálogo. Confira na lista antes de repetir." For taking out: "… se o imóvel saiu do catálogo…" |
+
+**360 px:** one column, sheets from the bottom, the CRECI and its state one under the other.
+
+## Keyboard and screen readers
+
+After "Tirar do catálogo", the focus goes to the next row, or to the title. Adding a broker reads "Bruno Inventado adicionado" and goes back to the number. Taking one off goes to the next, or to the number.
