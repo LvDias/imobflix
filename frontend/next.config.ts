@@ -17,8 +17,14 @@ const nextConfig: NextConfig = {
     },
   },
   async rewrites() {
-    if (process.env.NODE_ENV !== "development") return [];
-    return [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }];
+    return {
+      // `outsiderHeader` of `lib/team-area.ts`. Not a rewrite in the proxy: Next tells the visitor about those.
+      beforeFiles: [
+        { source: "/:path*", has: [{ type: "header", key: "x-outsider" }], destination: "/_unknown/:path*" },
+      ],
+      afterFiles:
+        process.env.NODE_ENV === "development" ? [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }] : [],
+    };
   },
 };
 

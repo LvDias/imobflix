@@ -37,7 +37,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 |---|---|
 | `WEB_URL` | `https://app.example.com`, no final slash |
 | `S3_PUBLIC_ENDPOINT` | `https://files.example.com`, no final slash |
-| `API_INTERNAL_URL` | **do not create it:** the Compose file has it, with the private address of the API. Only the public sites of the brokers use it. Wrong or missing, they do not open, and the app goes on as it is |
+| `API_INTERNAL_URL` | **do not create it:** the Compose file has it, with the private address of the API. The public sites of the brokers use it, and so does the area of our team: wrong or missing, the sites do not open, `/equipe` is a 404 for everybody, the team too, and the rest of the app goes on as it is |
 | `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD`, `EVOLUTION_POSTGRES_PASSWORD` | four different secrets; only letters and digits, because they go inside a URL |
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | root key of the file storage: a name of your choice, not the development one, and a secret. The API never receives it |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name, but not `imobflix-backup`, and another secret |
@@ -196,7 +196,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
    docker exec <web container> node -e "fetch(process.env.API_INTERNAL_URL + '/api/health').then((answer) => console.log(answer.status), () => console.log('no answer'))"
    ```
 
-   `200`. With `no answer`, only those sites do not open, and nothing else stops: check that `API_INTERNAL_URL` is not in the panel, and tell the Maestro.
+   `200`. With `no answer`, only those sites and `/equipe` do not open, and nothing else stops: check that `API_INTERNAL_URL` is not in the panel, and tell the Maestro.
 
 ## 5. Tell Caddy which address is EasyPanel's
 

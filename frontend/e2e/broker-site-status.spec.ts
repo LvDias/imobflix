@@ -1,16 +1,7 @@
-import type { APIRequestContext } from "@playwright/test";
+import { answerTo } from "./answer-to";
 import { expect, test } from "./test";
 
 const site = "/corretor/ana-exemplo";
-
-// What differs in every request is left out: the address itself, the time, the nonce and the order of the scripts.
-async function answerTo(request: APIRequestContext, path: string) {
-  const response = await request.get(path);
-  const headers = Object.entries(response.headers()).filter(([name]) => name !== "date");
-  const nonce = /'nonce-([^']+)'/.exec(response.headers()["content-security-policy"])![1];
-  const same = (text: string) => text.replaceAll(nonce, "NONCE").replaceAll(path.split("/").at(-1)!, "ASKED");
-  return { status: response.status(), headers: same(JSON.stringify(headers)), text: same(await response.text()).replace(/<script[\s\S]*?<\/script>/g, "") };
-}
 
 for (const [path, status] of Object.entries({
   [site]: 200,

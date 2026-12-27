@@ -23,8 +23,8 @@ When checking again, or in a case found by the search, "Carteira" does not exist
 
 - Closed: "A foto só aparece quando você abrir. A abertura fica registrada, e {nome} vê a data." Button "Abrir a foto da carteira". Loading: "Abrindo…".
 - Open: the photo, at most as wide as the page, with "Ampliar" (in a `Dialog`, scrolling both ways) and "Fechar a foto". `alt`: "Carteira enviada por {nome}". From `lg`, beside the data of the profile, to compare without scrolling.
-- It is an image in memory: closing it, leaving or losing the entry drops it, and opening again is another record.
-- Failure after the record: "A foto não abriu, e a tentativa ficou registrada. Tente de novo." 429: "Muitas fotos abertas em pouco tempo. Tente de novo em {N} minutos."
+- It is an image in memory, out of the cache of the readings: closing it, leaving, going to another page of the area or losing the entry drops it, and opening again is another record. The same goes for the profile photo, without the record. Neither goes to a printed page.
+- Failure after the record (502): "A foto não abriu, e a tentativa ficou registrada. Tente de novo." No answer, or another 5xx: "A foto não abriu, e a tentativa pode ter ficado registrada. Verifique sua conexão e tente de novo." 409: the sentence and the button of the decision, below. 429: "Muitas fotos abertas em pouco tempo. Tente de novo em {N} minutos."
 - An image that cannot be read (422 on `card`): "Esta foto não abre. Você pode recusar com 'Não conseguimos ler a foto da carteira'."
 
 ### Conselho
@@ -48,13 +48,13 @@ Three buttons, by the state: "Aprovar" (main) and "Recusar" for a waiting reques
   - "O conselho mostra a inscrição como ativa." **[confirmar]** the words of each council
   - "A foto e o nome da carteira são da pessoa do perfil." Not when checking again.
 - "Vamos conferir de novo em {data}."
-- "Aprovar conferência". With the card not opened by this person: in place of the form, "Abra a foto da carteira antes de aprovar."
+- "Aprovar conferência". With no photo of the card shown on this page yet, also when this person opened it before: in place of the form, "Abra a foto da carteira antes de aprovar."
 
 **Recusar** and **Suspender,** a `FormSheet`:
 
 - "Motivo", radios with the texts of the spec, complete, as the broker will read them.
-- "Outro motivo" opens "Explique para o corretor", 10 to 300 characters. Help: "O corretor vai ler exatamente este texto. Não escreva dados de outras pessoas."
-- "Recusar pedido", or "Suspender conferência" with "O que depende dela, como o site, sai do ar agora. O corretor continua usando o sistema."
+- "Outro motivo" opens "Explique para o corretor", 10 to 300 characters. Help: "O corretor vai ler exatamente este texto. Não escreva dados de outras pessoas." The browser does not keep it to suggest later.
+- "Recusar pedido", with "Se o motivo não for a foto da carteira, o que depende da conferência, como o site, também sai do ar." †, or "Suspender conferência" with "O que depende dela, como o site, sai do ar agora. O corretor continua usando o sistema."
 - Both show, before sending: "{nome} recebe um e-mail e lê o motivo no perfil."
 
 After any of them: toast "Conferência aprovada.", "Pedido recusado." or "Conferência suspensa.", and back to the list, with the focus on the next row, or on the title when it was the last.
@@ -69,7 +69,8 @@ After any of them: toast "Conferência aprovada.", "Pedido recusado." or "Confer
 | Own request | the data, without card and without decision: "É o seu CRECI. Outra pessoa da equipe precisa conferir." |
 | 409 in "Aprovar" and "Recusar": decided by another person, the data changed, or another person was checked with this number since the page was read. "Suspender" never has it | in the sheet, what was written stays: "Este pedido mudou enquanto você conferia. Recarregue para ver como está." and "Recarregar" |
 | 422 | on the field; without a field, on top of the sheet |
-| No answer, 5xx | "Não deu para confirmar se a decisão foi salva. Recarregue antes de repetir." and "Recarregar" |
+| No answer, 5xx | "Não deu para confirmar se a decisão foi salva. Recarregue antes de repetir." and "Recarregar". Until then no sheet of this case sends, also after closing and opening it |
+| "Recarregar" | closes the sheet and reads the case again. The reason and the message come back when the same sheet is opened; the four confirmations do not |
 | Entry ended | `platform-entry.md` |
 
 ## Layout
@@ -80,7 +81,7 @@ After any of them: toast "Conferência aprovada.", "Pedido recusado." or "Confer
 
 - Order of focus is the visual one of 360 px. The whole line of each box is the target.
 - Opening the photo moves the focus to it; closing gives it back to the button.
-- "Copiar" announces "Número copiado".
+- "Copiar" announces "Copiado", as everywhere.
 - The signs are read right after the title, not as an interruption.
 
 ## Not included

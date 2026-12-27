@@ -20,7 +20,7 @@ Say what there is to check now, the oldest first, and open it in one touch.
 |---|---|
 | "Para conferir" | "Ana Exemplo" (full name), "CRECI-GO 00000 · Pessoa física", "Pediu em 26/12/2026 14:05 · há 2 dias" |
 | "Conferir de novo" | the same two lines, "Conferido em 29/06/2026 · conferir em 26/12/2026", and "Atrasada há 5 dias" (`StatusBadge`, `Clock`, warning) after the day |
-| "Buscar uma inscrição" | the same two lines, and "Conferido em …", "Recusado em …", "Suspenso em …" or "Dados mudaram depois da conferência" |
+| "Buscar uma inscrição" | the same two lines, and "Conferido em …", "Recusado em …", "Suspenso em …" or "Dados mudaram depois da conferência". Who asked again: "Pediu em …", or "Pediu em …, e os dados mudaram depois" |
 
 - The number is shown as the broker typed it, in `font-mono`, and wraps.
 - One of the person who is looking: "É o seu CRECI. Outra pessoa da equipe precisa conferir.", without a link.
@@ -44,7 +44,7 @@ Say what there is to check now, the oldest first, and open it in one touch.
 | Page past the end | as in `audit-list.md` |
 | Entry ended | `platform-entry.md` |
 
-The list is read again when the page opens and when the person comes back to the tab. It does not refresh by itself.
+The list is read again when the page opens and when the person comes back to the tab. It does not refresh by itself. A search is not repeated when the person comes back to the tab, because it counts in the limit.
 
 ## Layout
 
