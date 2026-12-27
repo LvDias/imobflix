@@ -16,8 +16,8 @@ it("names the site and points to icons of the size it says", async () => {
 });
 
 it("opens as an app of its own only where the notices with the site closed are on", async () => {
-  vi.stubEnv("PUSH_NOTICES", "");
+  vi.stubEnv("PUSH_NOTICES_ENABLED", "false");
   expect((await manifest()).display).toBe("browser");
-  vi.stubEnv("PUSH_NOTICES", "on");
+  vi.stubEnv("PUSH_NOTICES_ENABLED", "true");
   expect((await manifest()).display).toBe("standalone");
 });

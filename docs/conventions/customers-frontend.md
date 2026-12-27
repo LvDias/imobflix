@@ -132,7 +132,7 @@ Behavior: `product/screens/properties.md`, sections 3 and 5. Nothing of it is dr
 - `claimReminder` is what keeps one sound for all the tabs and no notice again after a reload: `localStorage` inside a lock. The keys are ids, dates and hours, never a name, and leave after a day.
 - `canSound` is asked before a claim: a tab that the browser keeps silent leaves the sound to another one.
 - The reading is of its own key under `followUpsKey`, so completing or moving in the same tab reads it again.
-- With the site closed: `push-reminders.tsx` and `public/sw.js`, which has no `fetch` on purpose. A worker that answered requests would keep pages of an account in the browser.
+- With the site closed: `push-reminders.tsx`, with `PushWatch` in the `(app)` layout, and `public/sw.js`, which has no `fetch` on purpose. A worker that answered requests would keep pages of an account in the browser.
 
 ## To confirm when the routes exist
 

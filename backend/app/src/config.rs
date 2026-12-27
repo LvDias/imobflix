@@ -77,11 +77,12 @@ impl Config {
             &env::var("NEXT_PUBLIC_SUPPORT_EMAIL").unwrap_or_default(),
             development,
         )?;
+        let keys = auth_keys(&hmac, &encryption, development)?;
         let push_gateway = push_gateway(
-            &key("PUSH_VAPID_PRIVATE_KEY"),
-            [&hmac, &encryption, &signing, &previous],
+            switch("PUSH_NOTICES_ENABLED")?,
+            &keys,
             support_email.as_ref(),
-            development,
+            &web_url,
         )?;
         Ok(Self {
             database_url: env::var("DATABASE_URL")
@@ -89,7 +90,7 @@ impl Config {
             addr: addr_from_env(),
             development,
             auth: AuthConfig {
-                keys: auth_keys(&hmac, &encryption, development)?,
+                keys,
                 access_token_keys: access_token_keys(
                     &signing,
                     &previous,
@@ -249,21 +250,21 @@ fn access_token_keys(
     })
 }
 
-/// The push services of the browsers want an address to write to when something is wrong: the one of the support.
+/// The push services of the browsers want to know whom to talk to when something is wrong.
 fn push_gateway(
-    private_key: &str,
-    others: [&str; 4],
+    is_enabled: bool,
+    keys: &AuthKeys,
     support_email: Option<&Email>,
-    development: bool,
+    web_url: &str,
 ) -> Result<Option<Arc<dyn PushGateway>>, String> {
-    if private_key.is_empty() {
+    if !is_enabled {
         return Ok(None);
     }
-    if others.contains(&private_key) || !development && EXAMPLE_KEYS.contains(&private_key) {
-        return Err("PUSH_VAPID_PRIVATE_KEY must be a key of its own".to_string());
-    }
-    let contact = support_email.ok_or("PUSH_VAPID_PRIVATE_KEY needs NEXT_PUBLIC_SUPPORT_EMAIL")?;
-    Ok(Some(Arc::new(WebPushGateway::new(private_key, contact)?)))
+    let contact = support_email.map_or(web_url.to_string(), |email| {
+        format!("mailto:{}", email.address())
+    });
+    let gateway = WebPushGateway::new(&keys.encryption(), contact)?;
+    Ok(Some(Arc::new(gateway)))
 }
 
 fn trusted_proxies(value: &str, development: bool) -> Result<Vec<auth::IpNet>, String> {
@@ -624,31 +625,20 @@ mod tests {
     }
 
     #[test]
-    fn the_notices_to_the_devices_are_off_without_a_key_of_their_own() {
-        let key = "0a".repeat(32);
-        let support = Email::parse("suporte@example.com").unwrap();
-        let start = |value: &str, support, development| {
-            push_gateway(value, [&"0b".repeat(32), "", "", ""], support, development)
-        };
-        assert!(start("", None, false).unwrap().is_none());
-        let on = start(&key, Some(&support), false).unwrap().unwrap();
-        assert!(!on.public_key().is_empty() && !on.public_key().contains(&key));
-        assert!(start(EXAMPLE_KEYS[0], Some(&support), true).is_ok());
-        for (value, support) in [
-            (key.as_str(), None),
-            ("abc", Some(&support)),
-            (&"0b".repeat(32), Some(&support)),
-            (EXAMPLE_KEYS[0], Some(&support)),
-        ] {
-            let refused = start(value, support, false).err().unwrap();
-            assert!(refused.contains("PUSH_VAPID_PRIVATE_KEY"), "{refused}");
-            assert!(!refused.contains(value), "{refused}");
-        }
+    fn the_notices_to_the_devices_need_nothing_but_their_switch() {
+        let keys = AuthKeys::from_hex(&"0a".repeat(32), &"0b".repeat(32)).unwrap();
+        let start = |is_enabled| push_gateway(is_enabled, &keys, None, "https://example.com");
+        assert!(start(true).unwrap().is_some());
+        assert!(start(false).unwrap().is_none());
+
+        // The same in the API and in the pages, which ask for the site to open as an app of its own.
+        let line = "PUSH_NOTICES_ENABLED: ${PUSH_NOTICES_ENABLED:-";
         for compose in [
             include_str!("../../../deploy/compose.dev.yml"),
             include_str!("../../../deploy/compose.prod.yml"),
         ] {
-            assert!(compose.contains("PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}\n"));
+            assert_eq!(compose.matches(&format!("{line}true}}\n")).count(), 2);
+            assert_eq!(compose.matches(line).count(), 2);
         }
     }
 
@@ -1104,7 +1094,8 @@ mod tests {
             .filter_map(|line| line.trim().split_once(": "))
             .filter(|(name, value)| name.ends_with("_ENABLED") && value.starts_with("${"))
             .map(|(name, value)| {
-                assert_eq!(value, format!("${{{name}:-false}}"));
+                let is_on = name == "PUSH_NOTICES_ENABLED";
+                assert_eq!(value, format!("${{{name}:-{is_on}}}"));
                 name
             })
             .collect();
@@ -1117,6 +1108,7 @@ mod tests {
             "RENTAL_MONTHS_ENABLED",
             "RENTAL_FEES_ENABLED",
             "CONTRACT_TEMPLATES_ENABLED",
+            "PUSH_NOTICES_ENABLED",
         ] {
             assert!(keys.contains(&name), "{name}");
         }

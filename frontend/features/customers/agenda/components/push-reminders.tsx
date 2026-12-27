@@ -5,10 +5,16 @@ import { failureText } from "@/components/shared/failure-text";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/client";
-import { acceptsPush, useChoosePush, usePushDevice } from "../api/use-push-device";
+import { useCurrentUser } from "@/lib/session";
+import { acceptsPush, useChoosePush, usePushDevice, usePushKeptOn } from "../api/use-push-device";
 
 const denied = "O navegador não permitiu os avisos. Libere as notificações deste site nas configurações do navegador e tente de novo.";
 const failed = "Este navegador não conseguiu ligar os avisos. Verifique sua conexão e tente de novo.";
+
+export function PushWatch() {
+  usePushKeptOn(useCurrentUser().data?.workspace?.permissions.includes("customer:read") ?? false);
+  return null;
+}
 
 export function PushReminders() {
   const id = useId();

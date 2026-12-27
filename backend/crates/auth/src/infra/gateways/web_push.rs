@@ -12,14 +12,14 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use reqwest::header::{AUTHORIZATION, CONTENT_ENCODING, CONTENT_TYPE};
 use reqwest::{Client, Url};
 use serde_json::json;
-use shared_kernel::encryption::key_from_hex;
-use shared_kernel::{UseCaseError, clock};
+use shared_kernel::{Encryption, UseCaseError, clock};
 use time::{Duration, OffsetDateTime};
 
 use super::{http_client, secret_header};
 use crate::application::gateways::{PushGateway, PushOutcome, PushSubscription};
-use crate::enterprise::value_objects::Email;
 
+/// Changing it, or the encryption key, changes the key of every browser: each one subscribes again when the site opens.
+const KEY_LABEL: &[u8] = b"imobflix web push key v1";
 const TIMEOUT: Timeout = Timeout::from_secs(10);
 const TOKEN_LIFETIME: Duration = Duration::hours(12);
 /// Of Chrome, Edge and the others in Android, Firefox, and Safari. An address comes from the browser of the person, and
@@ -45,17 +45,19 @@ pub struct WebPushGateway {
 }
 
 impl WebPushGateway {
-    /// The public key comes from the private one, so there is a single secret to keep.
-    pub fn new(private_key: &str, contact: &Email) -> Result<Self, String> {
-        let private = key_from_hex(private_key)
-            .ok_or("PUSH_VAPID_PRIVATE_KEY must be 64 hexadecimal digits")?;
-        let (signing, public) = key_pair(&private)
-            .map_err(|_| "PUSH_VAPID_PRIVATE_KEY is not a key of the curve: make another one")?;
+    pub fn new(encryption: &Encryption, contact: String) -> Result<Self, String> {
+        // About one number in four thousand million is not a key of the curve: then it is the next one.
+        let (signing, public) = (0..=u8::MAX)
+            .find_map(|attempt| {
+                let label = [KEY_LABEL, &[attempt]].concat();
+                key_pair(encryption.derive_key(&label).as_ref()).ok()
+            })
+            .ok_or("the key of the push notices could not be made")?;
         Ok(Self {
             client: http_client(TIMEOUT)?,
             signing,
             public_key: encode(&public),
-            contact: format!("mailto:{}", contact.address()),
+            contact,
         })
     }
 
@@ -294,8 +296,8 @@ mod tests {
         pK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN";
 
     fn gateway() -> WebPushGateway {
-        let contact = Email::parse("suporte@example.com").unwrap();
-        WebPushGateway::new(&"01".repeat(32), &contact).unwrap()
+        let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
+        WebPushGateway::new(&encryption, "mailto:suporte@example.com".into()).unwrap()
     }
 
     fn subscription(endpoint: &str) -> PushSubscription {
@@ -381,19 +383,16 @@ mod tests {
         }
     }
 
+    /// Worked out apart from this code. If it changes, so does the key that every browser subscribed with.
     #[test]
-    fn a_wrong_key_stops_the_start_without_being_shown() {
-        let contact = Email::parse("suporte@example.com").unwrap();
-        for wrong in [
-            "",
-            "abc",
-            &"zz".repeat(32),
-            &"00".repeat(32),
-            &"ff".repeat(32),
-        ] {
-            let error = WebPushGateway::new(wrong, &contact).err().unwrap();
-            assert!(error.contains("PUSH_VAPID_PRIVATE_KEY"), "{error}");
-            assert!(wrong.is_empty() || !error.contains(wrong), "{error}");
+    fn the_key_is_always_the_same_for_the_same_secret() {
+        let expected = "BGo1M1QPgBqWXM9gwJkYp3m6c6V-fuBw9XLDeo5dTHwFm0uKIsBlYRr20g-k7IZE4pZXugzX8oxF97boOoDjTEs";
+        assert_eq!(gateway().public_key(), expected);
+        let other = Encryption::from_hex(&"02".repeat(32)).unwrap();
+        let other = WebPushGateway::new(&other, String::new()).unwrap();
+        assert_ne!(other.public_key(), expected);
+        for wrong in [[0; 32], [255; 32]] {
+            assert!(key_pair(&wrong).is_err());
         }
     }
 

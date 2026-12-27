@@ -24,7 +24,7 @@ No variable: it is off on every device until the person turns it on there.
 
 ## Part 2: with Imobflix closed
 
-Behind `PUSH_VAPID_PRIVATE_KEY`, empty by default (`../ops/push-keys.md`). Without it, the API answers 404 in its routes, nothing is sent and the screen does not offer it.
+On by itself, with nothing to fill in: Luan does not want a screen that arrives hidden. `PUSH_NOTICES_ENABLED=false` is only to turn it off in a hurry: the API answers 404 in its routes, nothing is sent and the screen does not offer it.
 
 12. The person turns it on in each device, and the browser asks for its permission. The screen says what each device needs: on an iPhone or iPad, Imobflix has to be on the home screen, and opened from there.
 13. 10 minutes before each open follow-up or visit with an hour, the devices of who is in charge at that moment get "Você tem um compromisso às 14:30". Never the name, the action nor the place: it shows on a locked screen.
@@ -34,8 +34,9 @@ Behind `PUSH_VAPID_PRIVATE_KEY`, empty by default (`../ops/push-keys.md`). Witho
 17. The address of the device comes from the browser, so the server only accepts the known push services, over HTTPS and port 443, follows no redirect and waits 10 seconds at most.
 18. The address and the keys of the device are encrypted. The copy of the own data says which sessions get the notices, never the addresses.
 19. The sound is of the system of the device: a page cannot choose it.
+20. The key that signs the notices is made by the API from `AUTH_ENCRYPTION_KEY`. When it changes, or the browser drops its subscription, the device subscribes again by itself the next time its person opens Imobflix there, only if that session had it on and the browser still allows it.
 
-**Limits.** The push service of the browser (Google, Mozilla, Apple or Microsoft) carries the message, encrypted, and knows the device and the time. A session that was not used for 30 days ends, and the notices of that device with it. With Imobflix open, the notice of part 1 may show beside this one. A follow-up registered less than a minute ahead may have none. A browser that changes its address by itself has to be turned on again.
+**Limits.** The push service of the browser (Google, Mozilla, Apple or Microsoft) carries the message, encrypted, and knows the device and the time. A session that was not used for 30 days ends, and the notices of that device with it. With Imobflix open, the notice of part 1 may show beside this one. A follow-up registered less than a minute ahead may have none. A browser that changes its address by itself gets nothing until Imobflix is opened there; if the push service said meanwhile that the old one is gone, the person turns it on again.
 
 ## Out of scope
 

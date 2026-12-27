@@ -14,8 +14,8 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **With the site closed, one notice, 10 minutes before, only with the hour.** Why: it shows on a locked screen. Two follow-ups at the same hour are one notice.
 - **A notice that may have arrived is never sent again.** The cost: when a push service does not answer in time, that one may be lost.
 - **The device is of the session, and follows its active account.** Why: signing out has to end it without anybody remembering to. The cost: who takes part in two accounts only gets the ones of the account open last on that device.
-- **One variable, which is the switch and the key.** The public key comes from it, and the contact is the e-mail of the support. No new library: the cryptography is `aws-lc-rs`, already in the API, checked against the example of RFC 8291.
-- **With it on, Imobflix added to a home screen opens as an app of its own,** because an iPhone only gives notices to those. The cost: there it has no button to go back, which nobody tested yet.
+- **On by itself in production, with nothing to fill in** (Luan: a screen may not arrive hidden). The key comes from `AUTH_ENCRYPTION_KEY`, the secret that changes least, with a label of its own, and the contact is the e-mail of the support or, without it, the address of the site. The cost: whoever changes that secret also changes the key of every device, which subscribes again when Imobflix is opened there. No new library: the cryptography is `aws-lc-rs`, already in the API, checked against the example of RFC 8291.
+- **Imobflix added to a home screen opens as an app of its own,** because an iPhone only gives notices to those. The cost: there it has no button to go back, which nobody tested yet.
 
 ## 2026-12-27 — The fee of the rentals goes to Financeiro through a review
 
