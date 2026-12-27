@@ -464,11 +464,14 @@ pub enum EpochCause {
     Audience,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AccessNumber {
     pub epoch: i64,
     /// Of the last time that it went up.
     pub cause: Option<EpochCause>,
+    /// The authorization confirmed was the one in force on every day since the one asked about. One that takes the place
+    /// by its first day raises no number.
+    pub had_authorization: bool,
 }
 
 /// Over `properties`: the number of one reader in one offer (criterion 29).
@@ -477,11 +480,13 @@ pub trait OfferAccess: Send + Sync {
     /// Makes the line, or reads the one that is there. Before the request is written.
     async fn open(&self, reader: &CatalogueReader, offer_id: Uuid) -> Result<i64, UseCaseError>;
 
-    /// `None` when the offer was closed or this account never asked.
+    /// `None` when the offer was closed or this account never asked. The captor releases only with the number of the
+    /// request and with `had_authorization` since `asked_on`.
     async fn current(
         &self,
         offer_id: Uuid,
         reader_workspace_id: Uuid,
+        asked_on: Date,
     ) -> Result<Option<AccessNumber>, UseCaseError>;
 }
 

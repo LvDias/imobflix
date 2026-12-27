@@ -222,7 +222,8 @@ impl ReleasedAddress for InMemoryCatalogue {
         let access = locked(&self.accesses)?
             .get(&(offer_id, reader.workspace_id()))
             .copied();
-        let is_current = access.is_some_and(|now| now.epoch == reader_epoch);
+        let is_current =
+            access.is_some_and(|now| now.epoch == reader_epoch && now.had_authorization);
         let addresses = locked(&self.addresses)?;
         Ok(addresses
             .get(&offer_id)
@@ -328,13 +329,19 @@ impl OfferAccess for InMemoryCatalogue {
     async fn open(&self, reader: &CatalogueReader, offer_id: Uuid) -> Result<i64, UseCaseError> {
         let mut accesses = locked(&self.accesses)?;
         let line = accesses.entry((offer_id, reader.workspace_id()));
-        Ok(line.or_default().epoch)
+        let new = AccessNumber {
+            epoch: 0,
+            cause: None,
+            had_authorization: true,
+        };
+        Ok(line.or_insert(new).epoch)
     }
 
     async fn current(
         &self,
         offer_id: Uuid,
         reader_workspace_id: Uuid,
+        _asked_on: Date,
     ) -> Result<Option<AccessNumber>, UseCaseError> {
         let accesses = locked(&self.accesses)?;
         Ok(accesses.get(&(offer_id, reader_workspace_id)).copied())
