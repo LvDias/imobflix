@@ -33,7 +33,7 @@ const DECIDED: [(&str, &str, &str); 22] = [
 ];
 
 /// The names that no `OTHER` may have.
-const ADDRESS: [&str; 9] = [
+const ADDRESS: [&str; 10] = [
     "DATA_COLUMNS",
     "condominium_name",
     "zip_code",
@@ -41,6 +41,7 @@ const ADDRESS: [&str; 9] = [
     "complement",
     "block",
     "unit",
+    "floor",
     "city",
     "district",
 ];
