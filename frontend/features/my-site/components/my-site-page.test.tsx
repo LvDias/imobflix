@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
+import { TemplateRow } from "@/features/broker-site/templates/template-row";
 import { MySitePage } from "./my-site-page";
 import { broker, newForm, newSite, readyForm, readySite, refuse, renderPanel, serveSite } from "./test-support";
 
@@ -195,6 +196,19 @@ describe("the page after it", () => {
     expect(screen.getByText("Formulário ligado · (62) 99999-0000")).toBeInTheDocument();
     expect(screen.getByText("Linha do modelo")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Ver prévia/ })).toHaveAttribute("href", "/meu-site/previa");
+  });
+
+  it("has the row of the template in the same list, opened and closed with the others", async () => {
+    serveSite();
+    renderPanel(<MySitePage Template={TemplateRow} />);
+    const row = await screen.findByRole("region", { name: "Modelo" });
+    expect(row).toHaveTextContent("Vitrine");
+    expect(row.parentElement).toContainElement(screen.getByRole("region", { name: "Contato" }));
+    expect(within(row).queryByRole("link", { name: "Trocar modelo" })).not.toBeInTheDocument();
+    await click("Abrir tudo");
+    expect(within(row).getByRole("link", { name: "Trocar modelo" })).toHaveAttribute("href", "/meu-site/modelos");
+    await click("Fechar tudo");
+    expect(within(row).queryByRole("link", { name: "Trocar modelo" })).not.toBeInTheDocument();
   });
 
   it("turns off after a question", async () => {

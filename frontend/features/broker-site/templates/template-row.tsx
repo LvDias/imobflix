@@ -1,18 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { ClosedSection } from "@/components/shared/folded-section";
+import { RecordRows, RowGroup, useRows } from "@/components/shared/record-rows";
+import { RecordSection } from "@/components/shared/record-section";
 import { Button } from "@/components/ui/button";
 import { useUndoLook, type MySite } from "./api";
 import { TemplateDrawing } from "./template-drawing";
 import { noticeTexts } from "./words";
 
-// The row "Modelo" of "Meu site".
+// The row "Modelo" of "Meu site", like the others of that page. Outside it, it is a list of one.
 export function TemplateRow({ site }: { site: MySite }) {
+  const row = <Row site={site} />;
+  if (useRows()) return row;
+  return (
+    <RecordRows placesButton>
+      <RowGroup>{row}</RowGroup>
+    </RecordRows>
+  );
+}
+
+function Row({ site }: { site: MySite }) {
   const undo = useUndoLook();
   const notices = site.look_notices.map(({ kind }) => ({ kind, ...noticeTexts[kind] }));
   return (
-    <ClosedSection title="Modelo" summary={site.look_name}>
+    <RecordSection id="modelo" title="Modelo" summary={site.look_name}>
       <div className="flex flex-wrap items-start gap-4">
         <TemplateDrawing look={site.look} accent={site.accent} className="w-32" />
         <div className="min-w-0 flex-[1_1_14rem] space-y-3">
@@ -50,6 +61,6 @@ export function TemplateRow({ site }: { site: MySite }) {
           </div>
         </div>
       </div>
-    </ClosedSection>
+    </RecordSection>
   );
 }

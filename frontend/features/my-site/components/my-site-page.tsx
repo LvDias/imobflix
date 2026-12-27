@@ -175,8 +175,8 @@ function Settings({ site, siteForm, broker, Template, checking }: ContentProps) 
               )}
             </Values>
           </RecordSection>
+          <Template site={site} />
         </RowGroup>
-        <Template site={site} />
       </RecordRows>
       <SettingSheet title="Alterar endereço" control={sheets.address}>
         {(place) => <NewAddress {...place} site={site} />}
