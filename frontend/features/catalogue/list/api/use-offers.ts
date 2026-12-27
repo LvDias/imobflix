@@ -11,7 +11,8 @@ export const offersPerPage = 12;
 
 // Each reading of a page is one of the 40 that the account has in the day: coming back to the window or from a property
 // spends none.
-const spareReadings = { staleTime: 15 * 60_000, refetchOnWindowFocus: false, refetchOnReconnect: false };
+const kept = 15 * 60_000;
+const spareReadings = { staleTime: kept, gcTime: kept, refetchOnWindowFocus: false, refetchOnReconnect: false };
 
 export const useCities = () =>
   useQuery({
