@@ -216,12 +216,17 @@ impl ReleasedAddress for InMemoryCatalogue {
         reader: &CatalogueReader,
         offer_id: Uuid,
         _asked_on: Date,
+        reader_epoch: i64,
     ) -> Result<Option<FullAddress>, UseCaseError> {
         let offer = OfferReader::offer(self, reader, offer_id).await?;
+        let access = locked(&self.accesses)?
+            .get(&(offer_id, reader.workspace_id()))
+            .copied();
+        let is_current = access.is_some_and(|now| now.epoch == reader_epoch);
         let addresses = locked(&self.addresses)?;
         Ok(addresses
             .get(&offer_id)
-            .filter(|_| offer.is_some())
+            .filter(|_| offer.is_some() && is_current)
             .cloned())
     }
 }

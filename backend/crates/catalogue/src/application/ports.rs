@@ -289,12 +289,18 @@ pub struct FullAddress {
 /// Over `properties`, after the gate.
 #[async_trait]
 pub trait ReleasedAddress: Send + Sync {
-    /// `None` also when the authorization confirmed was not the one in force on every day since `asked_on`.
+    /// `None` also when `reader_epoch`, the number of the request, is not the one of now, and when the authorization
+    /// confirmed was not the one in force on every day since `asked_on`. All of it in the one statement that reads the
+    /// address: read apart, a street changed in between would leave with the old number.
+    ///
+    /// Who opens (criterion 29): this reading; then, in one transaction, the request locked, its state and its three
+    /// numbers checked again, the day and the audit stored; the commit; and only then the answer.
     async fn read(
         &self,
         reader: &CatalogueReader,
         offer_id: Uuid,
         asked_on: Date,
+        reader_epoch: i64,
     ) -> Result<Option<FullAddress>, UseCaseError>;
 }
 
