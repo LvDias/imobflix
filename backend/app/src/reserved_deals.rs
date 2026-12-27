@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use properties::DealStanding;
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -17,13 +18,22 @@ impl properties::ReservedDeals for DealsOfUnits {
         customers::hold_reserved_deal(conn, actor, deal_id, unit_id).await
     }
 
-    async fn open(
+    async fn standing(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         reserved: &[(Uuid, Uuid)],
-    ) -> Result<Vec<Uuid>, UseCaseError> {
-        customers::open_reserved_deals(conn, workspace_id, reserved).await
+    ) -> Result<Vec<(Uuid, DealStanding)>, UseCaseError> {
+        let deals = customers::standing_of_reserved_deals(conn, workspace_id, reserved).await?;
+        let deals = deals.into_iter().map(|(id, is_open, is_won)| {
+            let standing = match (is_open, is_won) {
+                (true, _) => DealStanding::Open,
+                (_, true) => DealStanding::Won,
+                _ => DealStanding::Over,
+            };
+            (id, standing)
+        });
+        Ok(deals.collect())
     }
 
     async fn seen(

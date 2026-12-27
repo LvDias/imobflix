@@ -3,6 +3,8 @@ use shared_kernel::{Actor, UseCaseError};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use crate::enterprise::entities::DealStanding;
+
 /// What only `customers` knows of the deals that reserve units, by id and without a name (ADR 0004).
 #[async_trait]
 pub trait ReservedDeals: Send + Sync {
@@ -16,13 +18,13 @@ pub trait ReservedDeals: Send + Sync {
         unit_id: Uuid,
     ) -> Result<bool, UseCaseError>;
 
-    /// Of the pairs of deal and unit, the deals that are open and with that unit. Only reads: nothing waits.
-    async fn open(
+    /// Of the pairs of deal and unit, without the deals that are gone. Only reads: nothing waits.
+    async fn standing(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         reserved: &[(Uuid, Uuid)],
-    ) -> Result<Vec<Uuid>, UseCaseError>;
+    ) -> Result<Vec<(Uuid, DealStanding)>, UseCaseError>;
 
     async fn seen(
         &self,

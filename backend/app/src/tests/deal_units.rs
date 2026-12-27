@@ -1,5 +1,5 @@
 use super::deal_developments::{card, id, launch, linked, sent};
-use super::deal_properties::{read, spawn};
+use super::deal_properties::{buyer, close, read, spawn};
 use super::property_owners::{anonymize, contact, shown_to_go};
 use super::*;
 
@@ -41,6 +41,18 @@ impl<'a> Launch<'a> {
         let mut card = card(number, &self.development, Some(&self.plan));
         card["name"] = json!(name);
         linked(self.router, &self.session, card).await
+    }
+
+    /// Closed with this unit, whose reservation nobody answered.
+    async fn won(&self, unit: &str) -> String {
+        let buyer = contact(self.router, &self.session, buyer()).await;
+        let card = json!({ "contact_id": buyer, "development_id": self.development, "floor_plan_id": self.plan });
+        let deal = linked(self.router, &self.session, card).await;
+        self.reserve(&deal, unit).await;
+        let version = self.version(&deal).await.as_i64().unwrap();
+        let (method, uri, body) = close(&deal, version);
+        self.sent(method, &uri, body).await;
+        deal
     }
 
     async fn customer(&self, deal: &str) -> String {
@@ -290,6 +302,36 @@ async fn a_deal_that_ends_or_leaves_the_unit_lets_another_one_reserve(pool: PgPo
         assert_eq!(taken, (json!("reserved"), json!(last(&next))), "{ending}");
         before = next;
     }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_unit_sold_by_a_closed_deal_is_reserved_for_nobody_else_until_it_is_answered(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    let unit = launch.unit("101").await;
+    let won = launch.won(&unit).await;
+    let shown = launch.shown(&unit).await;
+    assert_eq!(shown, (json!("deal_ended"), json!(last(&won))));
+
+    let other = launch.deal(2, "Rui Cliente").await;
+    launch.link(&other, &unit).await;
+    let reservation = format!("{unit}/reservation");
+    let body = launch.reservation(&other, &unit).await;
+    let (status, answer) = call(&router, &launch.session, "POST", &reservation, body).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(message.contains("foi fechado"), "{message}");
+    assert_eq!(launch.shown(&unit).await, shown);
+
+    launch.release(&unit).await;
+    let body = launch.reservation(&other, &unit).await;
+    launch.sent("POST", &reservation, body).await;
+    let taken = launch.shown(&unit).await;
+    assert_eq!(taken, (json!("reserved"), json!(last(&other))));
     app.close().await;
 }
 

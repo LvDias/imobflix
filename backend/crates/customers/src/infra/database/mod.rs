@@ -111,7 +111,7 @@ pub use postgres_site_lead_repository::PostgresSiteLeadRepository;
 pub use postgres_stage_repository::PostgresStageRepository;
 pub use postgres_waiting_term_repository::PostgresWaitingTermRepository;
 pub use record_access::{LastAnonymized, RecordIds, RecordLock, lock_records, records_seen};
-pub use reserved_deals::{hold_reserved_deal, open_reserved_deals, seen_deals};
+pub use reserved_deals::{hold_reserved_deal, seen_deals, standing_of_reserved_deals};
 
 use shared_kernel::UseCaseError;
 

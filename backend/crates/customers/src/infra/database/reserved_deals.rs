@@ -29,19 +29,21 @@ pub async fn hold_reserved_deal(
     Ok(held.is_some())
 }
 
-/// Of the pairs of deal and unit, the deals that are open and with that unit. Nothing else is told of them.
-pub async fn open_reserved_deals(
+/// Of the pairs of deal and unit, each deal that was neither removed nor transferred: whether it is open, and
+/// whether it was won, both with that unit. Nothing else is told of it.
+pub async fn standing_of_reserved_deals(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     reserved: &[(Uuid, Uuid)],
-) -> Result<Vec<Uuid>, UseCaseError> {
+) -> Result<Vec<(Uuid, bool, bool)>, UseCaseError> {
     let (deals, units): (Vec<Uuid>, Vec<Uuid>) = reserved.iter().copied().unzip();
     let sql = format!(
-        "SELECT d.id FROM customers.deals d JOIN unnest($2::uuid[], $3::uuid[]) r (deal_id, unit_id) \
-         ON r.deal_id = d.id AND r.unit_id = d.unit_id \
-         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL AND d.transferred_at IS NULL AND {IS_OPEN}"
+        "SELECT d.id, w.has_unit AND {IS_OPEN}, w.has_unit AND d.closed_on IS NOT NULL \
+         FROM customers.deals d JOIN unnest($2::uuid[], $3::uuid[]) r (deal_id, unit_id) ON r.deal_id = d.id \
+         CROSS JOIN LATERAL (SELECT d.unit_id IS NOT DISTINCT FROM r.unit_id AS has_unit) w \
+         WHERE d.workspace_id = $1 AND d.deleted_at IS NULL AND d.transferred_at IS NULL"
     );
-    Ok(sqlx::query_scalar(AssertSqlSafe(sql))
+    Ok(sqlx::query_as(AssertSqlSafe(sql))
         .bind(workspace_id)
         .bind(deals)
         .bind(units)

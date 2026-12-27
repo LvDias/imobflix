@@ -48,6 +48,19 @@ impl UnitData {
     }
 }
 
+/// What became of the deal of a reservation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DealStanding {
+    /// It goes on, and with this unit.
+    Open,
+    /// It was closed with this unit, and the sale is still to be marked.
+    Won,
+    /// It was lost, or left this unit.
+    Over,
+    /// It was removed, erased or left the account.
+    Gone,
+}
+
 /// The one that nobody answered yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reservation {
@@ -55,8 +68,7 @@ pub struct Reservation {
     /// `None` once its customer was anonymized, and for who does not see the deal.
     pub deal_id: Option<Uuid>,
     pub ends_at: OffsetDateTime,
-    /// The deal goes on, and with this unit.
-    pub is_deal_open: bool,
+    pub deal: DealStanding,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,7 +178,7 @@ impl Unit {
         match self.0.reservation {
             _ if self.0.is_sold => UnitSituation::Sold,
             None => UnitSituation::Available,
-            Some(reservation) if !reservation.is_deal_open => UnitSituation::DealEnded,
+            Some(reservation) if reservation.deal != DealStanding::Open => UnitSituation::DealEnded,
             Some(reservation) if reservation.ends_at <= now => UnitSituation::Expired,
             Some(_) => UnitSituation::Reserved,
         }
@@ -188,6 +200,14 @@ impl Unit {
         if is_reserved && matches!(action, UnitAction::Reserve { .. }) {
             return Err(refused("Esta unidade acabou de ser reservada."));
         }
+        let is_won = next
+            .reservation
+            .is_some_and(|one| one.deal == DealStanding::Won);
+        if is_won && matches!(action, UnitAction::Reserve { .. }) {
+            return Err(refused(
+                "O negócio desta reserva foi fechado. Marque a unidade como vendida ou libere a reserva antes.",
+            ));
+        }
         if next.version != expected_version {
             return Err(UseCaseError::Conflict("unit".into()));
         }
@@ -206,12 +226,12 @@ impl Unit {
                     id: Uuid::now_v7(),
                     deal_id: Some(*deal_id),
                     ends_at: *ends_at,
-                    is_deal_open: true,
+                    deal: DealStanding::Open,
                 });
             }
             UnitAction::Renew(ends_at) => {
                 let reservation = next.reservation.ok_or_else(not_reserved)?;
-                if !reservation.is_deal_open {
+                if reservation.deal != DealStanding::Open {
                     return Err(deal_ended());
                 }
                 check_end(*ends_at, now)?;
@@ -318,16 +338,24 @@ mod tests {
             let refused = reserved.after(2, &action, NOON).unwrap_err();
             assert_eq!(refused.status().as_u16(), 409);
         }
-        let mut record = reserved.record().clone();
-        record.reservation = record.reservation.map(|reservation| Reservation {
-            is_deal_open: false,
-            ..reservation
-        });
-        let ended = Unit::restore(record);
-        assert_eq!(ended.situation(NOON), UnitSituation::DealEnded);
-        assert!(ended.after(2, &UnitAction::Renew(TWO), NOON).is_err());
-        assert!(ended.after(2, &UnitAction::Sell, NOON).is_ok());
-        assert!(ended.after(2, &reserve(TWO), NOON).is_ok());
+        for deal in [DealStanding::Won, DealStanding::Over, DealStanding::Gone] {
+            let mut record = reserved.record().clone();
+            record.reservation = record.reservation.map(|reservation| Reservation {
+                deal,
+                ..reservation
+            });
+            let ended = Unit::restore(record);
+            // Also after its day and time.
+            for now in [NOON, TWO] {
+                let later = TWO + time::Duration::DAY;
+                assert_eq!(ended.situation(now), UnitSituation::DealEnded);
+                assert!(ended.after(2, &UnitAction::Renew(later), now).is_err());
+                assert!(ended.after(2, &UnitAction::Sell, now).is_ok());
+                assert!(ended.after(2, &UnitAction::Release, now).is_ok());
+                let reserved = ended.after(2, &reserve(later), now);
+                assert_eq!(reserved.is_err(), deal == DealStanding::Won, "{deal:?}");
+            }
+        }
     }
 
     #[test]

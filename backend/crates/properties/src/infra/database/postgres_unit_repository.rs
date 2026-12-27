@@ -12,7 +12,7 @@ use crate::application::repositories::traits::{
     ReservedUnit, UnitChange, UnitEvent, UnitFilter, UnitRepository,
 };
 use crate::enterprise::entities::{
-    Reservation, Unit, UnitAction, UnitData, UnitRecord, deal_ended, not_reserved,
+    DealStanding, Reservation, Unit, UnitAction, UnitData, UnitRecord, deal_ended, not_reserved,
 };
 use crate::enterprise::value_objects::UnitEventKind;
 
@@ -67,15 +67,19 @@ impl PostgresUnitRepository {
         let reserved = rows.iter().filter_map(|row| Some((row.deal_id?, row.id)));
         let reserved: Vec<(Uuid, Uuid)> = reserved.collect();
         let ids: Vec<Uuid> = reserved.iter().map(|(deal_id, _)| *deal_id).collect();
-        let (open, seen) = match ids.is_empty() {
+        let (standings, seen) = match ids.is_empty() {
             true => (Vec::new(), Vec::new()),
             false => (
-                self.deals.open(conn, workspace_id, &reserved).await?,
+                self.deals.standing(conn, workspace_id, &reserved).await?,
                 match reader {
                     Some(actor) => self.deals.seen(conn, actor, &ids).await?,
                     None => ids,
                 },
             ),
+        };
+        let standing_of = |deal_id: Option<Uuid>| {
+            let known = standings.iter().find(|(id, _)| Some(*id) == deal_id);
+            known.map_or(DealStanding::Gone, |(_, standing)| *standing)
         };
         let units = rows.into_iter().map(|row| ReservedUnit {
             development_name: row.development_name,
@@ -87,7 +91,7 @@ impl PostgresUnitRepository {
                         id,
                         deal_id: row.deal_id.filter(|id| seen.contains(id)),
                         ends_at,
-                        is_deal_open: row.deal_id.is_some_and(|id| open.contains(&id)),
+                        deal: standing_of(row.deal_id),
                     }),
                 id: row.id,
                 workspace_id: row.workspace_id,
@@ -575,7 +579,14 @@ pub async fn close_reservations(
     .bind(development_id)
     .fetch_all(&mut *conn)
     .await?;
-    if !in_time.is_empty() && !deals.open(conn, workspace_id, &in_time).await?.is_empty() {
+    let standings = match in_time.is_empty() {
+        true => Vec::new(),
+        false => deals.standing(conn, workspace_id, &in_time).await?,
+    };
+    if standings
+        .iter()
+        .any(|(_, standing)| *standing == DealStanding::Open)
+    {
         return Err(UseCaseError::Refused(
             "Há uma unidade reservada neste empreendimento. Libere a reserva antes de remover."
                 .into(),

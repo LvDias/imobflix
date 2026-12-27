@@ -9,7 +9,7 @@ use crate::application::usecases::unit::UnitView;
 use crate::application::usecases::unit::add::AddUnitRequest;
 use crate::application::usecases::unit::change::ChangeUnitRequest;
 use crate::application::usecases::unit::list::ListUnitsRequest;
-use crate::enterprise::entities::{UnitAction, UnitData};
+use crate::enterprise::entities::{DealStanding, UnitAction, UnitData};
 use crate::infra::http::options::{UnitHistoryKindDto, UnitSituationDto};
 use crate::infra::http::property::dto::PropertyAuthorDto;
 
@@ -204,7 +204,7 @@ impl From<UnitView> for UnitDto {
             is_removed: record.is_removed,
             reservation: record.reservation.map(|reservation| UnitReservationDto {
                 ends_at: reservation.ends_at,
-                is_deal_open: reservation.is_deal_open,
+                is_deal_open: reservation.deal == DealStanding::Open,
                 deal_id: reservation.deal_id,
             }),
         }

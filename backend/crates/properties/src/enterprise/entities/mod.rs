@@ -46,5 +46,6 @@ pub use rental_month::{
 };
 pub use side_request::{SideChange, SideRequest, TeamMember};
 pub use unit::{
-    Reservation, Unit, UnitAction, UnitData, UnitRecord, UnitSituation, deal_ended, not_reserved,
+    DealStanding, Reservation, Unit, UnitAction, UnitData, UnitRecord, UnitSituation, deal_ended,
+    not_reserved,
 };

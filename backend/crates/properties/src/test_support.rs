@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::application::people::Entering;
 use crate::application::ports::fakes::InMemoryOwnerDirectory;
 use crate::application::ports::{Disk, DiskSpace, OwnerDirectory, PhotoSpace};
-use crate::enterprise::entities::{DevelopmentData, FloorPlanData, PropertyData};
+use crate::enterprise::entities::{DealStanding, DevelopmentData, FloorPlanData, PropertyData};
 use crate::enterprise::value_objects::{Availability, Category, Purpose};
 use crate::infra::database::{HeldCustomer, MemberLock, NamedCustomer, OwnerLock, ReservedDeals};
 
@@ -128,15 +128,18 @@ impl ReservedDeals for DealsOfUnits {
         Ok(is_open && !self.seen(conn, actor, &[deal_id]).await?.is_empty())
     }
 
-    async fn open(
+    async fn standing(
         &self,
         _: &mut sqlx::PgConnection,
         _: Uuid,
         reserved: &[(Uuid, Uuid)],
-    ) -> Result<Vec<Uuid>, UseCaseError> {
+    ) -> Result<Vec<(Uuid, DealStanding)>, UseCaseError> {
         let open = self.open.lock().unwrap();
-        let still = reserved.iter().filter(|pair| open.contains(pair));
-        Ok(still.map(|(deal_id, _)| *deal_id).collect())
+        let standings = reserved.iter().map(|pair| match open.contains(pair) {
+            true => (pair.0, DealStanding::Open),
+            false => (pair.0, DealStanding::Over),
+        });
+        Ok(standings.collect())
     }
 
     async fn seen(

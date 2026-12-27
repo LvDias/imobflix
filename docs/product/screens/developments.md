@@ -265,7 +265,7 @@ After "Plantas e preços". Under the title, always: "A situação oficial é a d
 |---|---|
 | Empty | "Nenhuma unidade ainda", "Cadastre só as unidades que você está negociando." |
 | Error | "Não foi possível carregar as unidades." + "Tentar novamente" |
-| 409 | "Esta unidade acabou de ser reservada." or the shared one, and the list is read again |
+| 409 | "Esta unidade acabou de ser reservada.", "O negócio desta reserva foi fechado. Marque a unidade como vendida ou libere a reserva antes." or the shared one, and the list is read again |
 
 | Badge | Icon | Tone |
 |---|---|---|

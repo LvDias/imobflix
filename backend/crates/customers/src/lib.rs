@@ -47,7 +47,7 @@ pub use infra::database::{
     PropertyPackage, RecordIds, RecordLock, RentalsOnTheWay, contact_names,
     contact_names_in_record, deal_names, followed_deals, hold_contacts, hold_for_rental,
     hold_for_write, hold_member_alone, hold_reserved_deal, lock_records, needs_answer_of,
-    open_reserved_deals, read_named_in_record, records_seen, seen_deals,
+    read_named_in_record, records_seen, seen_deals, standing_of_reserved_deals,
 };
 pub use infra::events::CaptorToldConsumer;
 pub use infra::http::{ApiDoc, router};
