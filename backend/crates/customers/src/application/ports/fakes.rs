@@ -215,6 +215,14 @@ impl PropertyDirectory for InMemoryPropertyDirectory {
         Ok(named.collect())
     }
 
+    async fn overviewed(
+        &self,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<Vec<PropertyName>, UseCaseError> {
+        self.names(actor, ids).await
+    }
+
     async fn find(
         &self,
         actor: &Actor,

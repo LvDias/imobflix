@@ -123,7 +123,7 @@ pub async fn show_visits(
     let names = if ids.is_empty() || actor.require(READ_PROPERTIES).is_err() {
         Vec::new()
     } else {
-        properties.names(actor, &ids).await?
+        properties.overviewed(actor, &ids).await?
     };
     for view in views {
         let visit = view.record.follow_up.data().visit.clone();

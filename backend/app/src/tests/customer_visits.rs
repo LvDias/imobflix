@@ -1,3 +1,5 @@
+use super::agency_property_people::Team;
+use super::customer_ownership::erasure_requests::property_of;
 use super::customer_ownership::{agency, member_of, register};
 use super::properties::{body, configured};
 use super::*;
@@ -127,4 +129,50 @@ async fn nothing_of_the_visits_is_there_while_they_are_off(pool: PgPool) {
     assert_eq!(status, 422);
     assert_eq!(refused["error"]["field"], "visit");
     app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_visit_names_what_the_broker_sees_in_the_overview_and_nothing_else(pool: PgPool) {
+    let config = AuthConfig {
+        agency_properties_enabled: true,
+        visits_enabled: true,
+        ..auth_config()
+    };
+    let team = Team {
+        router: configured(&app_role_pool(&pool).await, config),
+        ..Team::new(&pool).await
+    };
+    let overviewed = team.property("agency", team.bia_id, &[]).await;
+    let hidden = team.property("captor", team.bia_id, &[]).await;
+    let foreign = property_of(&pool, Uuid::now_v7(), &[]).await;
+    let caio = &team.of_caio;
+    let contact = team.customer(caio, "Eva Inventada").await;
+    let schedule = async |property: Uuid| {
+        let asked = visit(team.caio_id, contact, Some(&property.to_string()));
+        team.call(caio, "POST", "/api/follow-ups", asked).await
+    };
+    for id in [hidden, foreign] {
+        let (status, refused) = schedule(id).await;
+        assert_eq!(
+            (status, &refused["error"]["field"]),
+            (422, &json!("property_id"))
+        );
+    }
+    let (status, made) = schedule(overviewed).await;
+    assert_eq!(status, 201, "{made}");
+    let shown = async || {
+        let (_, listed) = team.call(caio, "GET", "/api/follow-ups", json!({})).await;
+        listed["data"][0]["visit"]["property_code"].clone()
+    };
+    let code = &made["data"]["visit"]["property_code"];
+    assert!(code.is_string(), "{made}");
+    assert_eq!(shown().await, *code);
+    for id in [hidden, foreign] {
+        sqlx::query("UPDATE customers.follow_ups SET property_id = $1")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(shown().await, Value::Null);
+    }
 }
