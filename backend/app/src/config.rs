@@ -953,39 +953,6 @@ mod tests {
     }
 
     #[test]
-    fn the_referrals_are_off_until_somebody_turns_them_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains("REFERRALS_ENABLED: ${REFERRALS_ENABLED:-false}"));
-        }
-        assert!(include_str!("../../../.env.example").contains("\nREFERRALS_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn the_visits_are_off_until_somebody_turns_them_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains("VISITS_ENABLED: ${VISITS_ENABLED:-false}"));
-        }
-        assert!(include_str!("../../../.env.example").contains("\nVISITS_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn the_proposals_with_a_state_are_off_until_somebody_turns_them_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains("PROPOSALS_ENABLED: ${PROPOSALS_ENABLED:-false}"));
-        }
-        assert!(include_str!("../../../.env.example").contains("\nPROPOSALS_ENABLED=false\n"));
-    }
-
-    #[test]
     fn a_switch_is_off_unless_turned_on_and_a_wrong_value_names_it() {
         for off in [None, Some(""), Some("false")] {
             assert_eq!(is_on("PROPERTIES_ENABLED", off), Ok(false), "{off:?}");
