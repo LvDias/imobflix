@@ -356,11 +356,20 @@ pub struct ConfirmCommissionErrorBody {
 
 impl From<SimilarIncome> for ConfirmCommissionErrorBody {
     fn from(similar: SimilarIncome) -> Self {
+        Self::asking(
+            similar,
+            "Já existe uma receita deste valor no livro. \
+             Confira se é o dinheiro desta comissão antes de confirmar.",
+        )
+    }
+}
+
+impl ConfirmCommissionErrorBody {
+    pub fn asking(similar: SimilarIncome, message: &'static str) -> Self {
         Self {
             error: ConfirmCommissionErrorDetail {
                 code: "similar_income",
-                message: "Já existe uma receita deste valor no livro. \
-                          Confira se é o dinheiro desta comissão antes de confirmar.",
+                message,
                 field: None,
                 similar_income: SimilarIncomeDto {
                     id: similar.id,

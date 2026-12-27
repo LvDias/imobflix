@@ -4,6 +4,7 @@ use axum::Extension;
 use shared_kernel::SignedInUser;
 use time::Duration as Days;
 
+use super::rental_fees::{rental_with_months, through_the_broker};
 use super::*;
 use crate::channel_routes;
 
@@ -959,6 +960,30 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
     let route = "POST /commissions/{id}/resolution";
     scene
         .only_the_owner(route, &format!("{commission}/resolution"), json!({}))
+        .await;
+
+    let (web, session) = (scene.web.clone(), scene.session.clone());
+    let rental = rental_with_months(&web, &session, through_the_broker()).await;
+    let receipt = json!({ "action_id": new_id(), "rental_version": 2, "month_version": 0,
+        "record": { "kind": "receipt", "on": "2026-02-05", "amount_cents": 129_032 } });
+    let uri = format!("{rental}/months/2026-01/records");
+    let (status, saved) = call(&web, &session, "POST", &uri, receipt).await;
+    assert_eq!(status, 200, "{saved}");
+    dispatch_all(&pool).await;
+    let waiting = scene.get("/rental-fees?view=to_review").await;
+    let fee = format!("/rental-fees/{}", id(&waiting[0]));
+    let route = "PUT /rental-fees/{id}/review";
+    for answer in ["discarded", "to_review"] {
+        let body = json!({ "answer": answer });
+        scene
+            .only_the_owner(route, &format!("{fee}/review"), body)
+            .await;
+    }
+    let confirm = json!({ "book": company, "category": category(0, "income"), "amount": 12_903,
+        "date": "2026-02-05" });
+    let route = "POST /rental-fees/{id}/confirmation";
+    scene
+        .only_the_owner(route, &format!("{fee}/confirmation"), confirm)
         .await;
 
     let side = |book: &str, category: Value| json!({ "book": book, "category": category });

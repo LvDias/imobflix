@@ -30,6 +30,7 @@ use crate::departure_route;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
 use crate::property_members::properties_context;
+use crate::rental_fees::PropertiesRentalFees;
 use crate::terms_routes;
 use crate::uploads::{self, UploadLimits};
 
@@ -178,6 +179,10 @@ fn routes(
         true => properties::rental_months_router(&properties_context),
         false => Router::new(),
     };
+    let rental_fees = match auth.rental_fees_enabled() {
+        true => finance::rental_fees_router(&finance, Arc::new(PropertiesRentalFees(pool.clone()))),
+        false => Router::new(),
+    };
     Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
@@ -196,6 +201,7 @@ fn routes(
         .merge(customers)
         .merge(departure)
         .merge(finance::router(finance))
+        .merge(rental_fees)
         .merge(properties)
         .merge(developments)
         .merge(rental_months)

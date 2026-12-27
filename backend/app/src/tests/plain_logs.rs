@@ -120,13 +120,15 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
     // A text where each consumer expects an id: the reader of the JSON would repeat it.
     let payload = json!({
         "actor_id": PERSON, "deal_id": PERSON, "closing_id": PERSON, "member_id": PERSON,
-        "property_id": PERSON, "kind": PERSON, "name": PERSON,
+        "property_id": PERSON, "record_id": PERSON, "rental_id": PERSON, "kind": PERSON, "name": PERSON,
     });
     let types = [
         AUDIT_RECORDED,
         DEAL_CLOSED,
         DEAL_REOPENED,
         PROPERTY_CAPTOR_TOLD,
+        RENTAL_FEE_CHANGED,
+        RENTAL_FEE_RECORDED,
     ];
     let mut conn = pool.acquire().await.unwrap();
     for event_type in types {

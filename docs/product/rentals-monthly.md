@@ -163,7 +163,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 
 27.3. **What each record is worth is asked, never stored in the event nor in a review not answered.** One function of `properties` answers, by the ids of the records: the kind (administration or brokerage), the code of the property, the month of use, the day and the cents. **It has no field for the rent, the condominium, the IPTU, the late charges nor the transfer,** so none of them can reach Financeiro by mistake. A removed record is worth 0.
 
-27.4. **The fee of a receipt** is what 16 gives over everything received until it, in the order in which the receipts were recorded, less what it gives until the receipt before it. So the reviews of a month always add up to the fee earned of 16, to the cent, and a new receipt never moves the one of an older one. Money returned to the tenant leaves the newest receipts first.
+27.4. **The fee of a receipt** is what 16 gives over everything received until it, in the order in which the receipts were recorded, less what it gives until the receipt before it. So the reviews of a month always add up to the fee earned of 16, to the cent, and a new receipt never moves the one of an older one. Money returned to the tenant leaves first the newest receipts recorded before it.
 
 | Month: rent 1.290,32, fee 129,03 | Worth |
 |---|---|
@@ -190,7 +190,7 @@ Of 1.290,32 received, 129,03 enter the finance and 1.161,29 never do.
 - one review for each record, by a unique key in the database, and one live entry for each review, by another one;
 - the event says only that something changed, and who receives it asks for the state of now: repeated, late or out of order, it gives the same;
 - confirming carries the amount that the person saw. If it is another one by now, nothing is saved (409);
-- **while another fee or brokerage of the same rental is in the book with a wrong amount, no other of that rental is confirmed** (409, "Antes, resolva a pendência desta locação" †). It is the receipt removed and recorded again, which is another record: without this the same month would have two entries;
+- **while another fee or brokerage of the same rental is confirmed with an amount that is not the one of now, no other of that rental is confirmed** (409, "Antes, resolva a pendência desta locação" †). It is the receipt removed and recorded again, which is another record: without this the same month would have two entries;
 - the book already has an income with the same amount, up to 10 days from the day chosen, or 60 for the brokerage, which may also be the commission of a deal: nothing is saved until the person says that it is other money (409, as a commission does);
 - two people answering at once: one answer stays, and the other gets the state of now or 409.
 

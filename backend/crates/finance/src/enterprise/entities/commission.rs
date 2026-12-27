@@ -227,6 +227,15 @@ pub struct SimilarIncome {
 
 impl SimilarIncome {
     pub fn find(parts: &[InstallmentPart], entries: &[Entry]) -> Option<Self> {
+        let entries = entries.iter().filter(|entry| entry.may_be_a_commission());
+        Self::nearest(parts, entries, AWAITED_COMMISSION_DAYS)
+    }
+
+    pub fn nearest<'a>(
+        parts: &[InstallmentPart],
+        entries: impl Iterator<Item = &'a Entry>,
+        within_days: i64,
+    ) -> Option<Self> {
         let distance = |entry: &Entry| {
             let data = entry.data();
             parts
@@ -234,11 +243,9 @@ impl SimilarIncome {
                 .filter(|part| part.amount == data.amount)
                 .map(|part| (part.date - data.date).whole_days().abs())
                 .min()
-                .filter(|days| *days <= AWAITED_COMMISSION_DAYS)
+                .filter(|days| *days <= within_days)
         };
         let near: Vec<(i64, &Entry)> = entries
-            .iter()
-            .filter(|entry| entry.may_be_a_commission())
             .filter_map(|entry| Some((distance(entry)?, entry)))
             .collect();
         let (_, nearest) = near

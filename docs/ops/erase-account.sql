@@ -41,7 +41,7 @@ DO $$ DECLARE
         'finance.card_previous_days', 'finance.charge_emails', 'finance.charge_payments', 'finance.commissions',
         'finance.imported_lines', 'finance.invoice_moves', 'finance.loan_payments', 'finance.opening_balances',
         'finance.reserve_goals', 'finance.statement_imports', 'finance.budgets', 'finance.entries', 'finance.loans',
-        'finance.recurring_charges', 'finance.invoice_payments', 'finance.subcategories', 'finance.transfers',
+        'finance.recurring_charges', 'finance.rental_fees', 'finance.invoice_payments', 'finance.subcategories', 'finance.transfers',
         'finance.accounts', 'finance.cards', 'finance.categories', 'finance.books',
         'customers.arrivals', 'customers.broker_requests', 'customers.closing_owners',
         'customers.confirmed_erasures', 'customers.contact_data_facts', 'customers.contact_labels',

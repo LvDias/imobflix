@@ -18,6 +18,7 @@ mod postgres_rental_month_repository;
 mod postgres_rental_repository;
 mod postgres_side_request_repository;
 mod property_row;
+mod rental_fees;
 mod seen_by;
 mod write_door;
 
@@ -40,4 +41,5 @@ pub use postgres_rental_file_repository::PostgresRentalFileRepository;
 pub use postgres_rental_month_repository::PostgresRentalMonthRepository;
 pub use postgres_rental_repository::PostgresRentalRepository;
 pub use postgres_side_request_repository::PostgresSideRequestRepository;
+pub use rental_fees::{RentalFee, RentalFeeKind, rental_fees};
 pub use write_door::{MemberLock, WriteDoor, refuse_own_properties};

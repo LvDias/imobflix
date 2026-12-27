@@ -1,4 +1,4 @@
-mod dto;
+pub(super) mod dto;
 #[cfg(test)]
 mod tests;
 

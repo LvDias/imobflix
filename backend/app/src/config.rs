@@ -106,6 +106,7 @@ impl Config {
                 properties_enabled: switch("PROPERTIES_ENABLED")?,
                 developments_enabled: switch("DEVELOPMENTS_ENABLED")?,
                 rental_months_enabled: switch("RENTAL_MONTHS_ENABLED")?,
+                rental_fees_enabled: switch("RENTAL_FEES_ENABLED")?,
                 agency_properties_enabled: agency_properties_enabled(
                     development,
                     env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
@@ -747,6 +748,7 @@ mod tests {
             "PROPERTIES_ENABLED",
             "DEVELOPMENTS_ENABLED",
             "RENTAL_MONTHS_ENABLED",
+            "RENTAL_FEES_ENABLED",
         ] {
             assert!(keys.contains(&name), "{name}");
         }

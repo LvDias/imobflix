@@ -1040,6 +1040,21 @@ END $$;
 INSERT INTO audit.records
 SELECT w.* FROM was_audit.records w JOIN auth.workspaces a ON a.id = w.workspace_id ON CONFLICT DO NOTHING;
 CALL pg_temp.copy_rows('kernel.outbox', '{workspace_id,event_type,payload}');
+-- The months of the rentals are the ones of today and the finance is the one of the backup, so every review is looked at
+-- again: one that is not there waits for a person, and a confirmed one with another amount becomes a pending issue. A
+-- version without the reviews leaves them in the queue.
+DO $$ BEGIN
+    IF to_regclass('was_finance.rental_fees') IS NULL THEN
+        RETURN;
+    END IF;
+    INSERT INTO kernel.outbox (id, workspace_id, event_type, payload, occurred_at)
+    SELECT gen_random_uuid(), again.workspace_id, 'rental.fee_recorded', again.payload, now()
+      FROM (SELECT workspace_id, jsonb_build_object('record_id', record_id, 'rental_id', rental_id, 'property_id', property_id) AS payload
+              FROM was_finance.rental_fees
+             UNION
+            SELECT workspace_id, payload FROM was_kernel.outbox WHERE event_type = 'rental.fee_recorded' AND processed_at IS NULL) again
+      JOIN auth.workspaces a ON a.id = again.workspace_id;
+END $$;
 DELETE FROM auth.notices t WHERE NOT EXISTS (SELECT 1 FROM was_auth.notices w WHERE w.id = t.id);
 CALL pg_temp.copy_rows('finance.charge_emails', '{workspace_id,user_id,day}');
 INSERT INTO finance.charge_emails
