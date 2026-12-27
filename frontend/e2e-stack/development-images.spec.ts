@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator } from "@playwright/test";
-import { photosOf } from "./files";
+import { address, choose, expectOpens, photosOf, picture, statuses } from "./files";
 import { bucketUrl } from "./stack";
-import { button, call, expect, get, send, signUpOwner, test, type Schemas } from "./test";
+import { button, call, expect, get, region, send, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -174,4 +174,32 @@ test("another account cannot see, send or change the images", async ({ context, 
     }
     expect(await state()).toEqual(before);
   }
+});
+
+test("a file of a development is sent, opened and removed, and another account never reaches it", async ({ page, context, newContext }) => {
+  await signUpOwner(context, "Ana");
+  const { id, one } = await launch(context);
+  const stranger = await newContext();
+  await signUpOwner(stranger, "Bruno");
+  const book = picture("book-inventado.png");
+
+  await page.goto(`/imoveis/empreendimentos/${id}`);
+  const files = region(page, "Arquivos");
+  await files.getByLabel("Tipo do documento").selectOption("Book");
+  await choose(page, files.getByRole("button", { name: "Escolher arquivo" }), book);
+  await expect(files.getByRole("listitem")).toHaveCount(1);
+  await expectOpens(page, files.getByRole("button", { name: `Abrir ${book.name} (nova aba)` }), book);
+
+  const [file] = await get<Schemas["DevelopmentFileDto"][]>(context, `${one}/files`);
+  const path = `${one}/files/${file.id}`;
+  for (const [method, at] of [["GET", `${one}/files`], ["POST", `${path}/reveals`], ["POST", `${path}/previews`], ["DELETE", path]]) {
+    expect((await call(stranger, method, at)).status, `${method} ${at}`).toBe(404);
+  }
+
+  const url = await address(context, path);
+  expect(await statuses(page.request, [url])).toEqual([200]);
+  await files.getByRole("button", { name: `Remover ${book.name}` }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).click();
+  await expect(files.getByText("Nenhum arquivo.")).toBeVisible();
+  expect(await statuses(page.request, [url])).toEqual([404]);
 });
