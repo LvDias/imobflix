@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { justRead } from "@/components/shared/just-read";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { readAgain, thenReread, whileOnline } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
@@ -19,7 +20,7 @@ const preparingInterval = 3_000;
 // The families of routes take the same bodies and give the same answers: the types of one serve them all.
 const routeOf = ({ route }: PhotoAlbum) => route as "/api/properties/{id}/photos";
 
-export function usePhotos(album: PhotoAlbum) {
+export function usePhotos(album: PhotoAlbum, isAllowed = true) {
   const queryClient = useQueryClient();
   const queryKey = album.photosKey;
   // The photos are kept for longer than their addresses last. An image already on the screen stays; a page that opens now
@@ -31,6 +32,8 @@ export function usePhotos(album: PhotoAlbum) {
   const query = useQuery({
     queryKey,
     ...keptForReturn,
+    ...justRead,
+    enabled: isAllowed,
     queryFn: async ({ signal }) => {
       const params = { path: album.path };
       const { data, error, response } = await api.GET(routeOf(album), { params, signal });

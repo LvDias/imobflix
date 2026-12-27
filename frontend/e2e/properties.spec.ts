@@ -791,6 +791,73 @@ test("40 photos fit in 320 px", async ({ page }) => {
   await expectAccessible(page, 320);
 });
 
+for (const width of [320, 1280]) {
+  for (const [what, data, shown] of [
+    ["photos", photos, "Ver 4 fotos"],
+    ["no photo", [], "Pôr fotos"],
+  ] as const) {
+    test(`what is above the rows comes with them, with ${what}, at ${width}px: "Abrir tudo" does not move`, async ({ page }) => {
+      await serve(page);
+      const waiting: (() => void)[] = [];
+      await page.route(
+        (url) => /\/(photos|situation)$/.test(url.pathname) || url.pathname === "/api/deals",
+        async (route) => {
+          await new Promise<void>((resolve) => waiting.push(resolve));
+          if (route.request().url().endsWith("/photos")) {
+            return route.fulfill({ json: { data, meta: { version: 3, photos_waiting: null } } });
+          }
+          return route.fallback();
+        },
+      );
+      await open(page, `/imoveis/${id(1)}`, width);
+      const button = page.getByRole("button", { name: /^(Abrir|Fechar) tudo$/ });
+      await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeVisible();
+      await expect(button).toHaveCount(0);
+      const tops = await page.evaluateHandle(() => {
+        const seen = new Set<number>();
+        let isDrawn = false;
+        const look = () => {
+          const button = [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Abrir tudo");
+          // From the second frame: in the first one, Chromium still draws the header as if nothing came after it.
+          if (button && isDrawn) seen.add(Math.round(button.getBoundingClientRect().top + window.scrollY));
+          isDrawn = Boolean(button);
+          requestAnimationFrame(look);
+        };
+        look();
+        return seen;
+      });
+      for (const go of waiting) go();
+      await expect(page.getByRole("button", { name: shown })).toBeVisible();
+      await expect(page.getByText("Sem autorização em vigor para venda.")).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Histórico .+/ })).toBeVisible();
+      await expect.poll(() => tops.evaluate((seen) => [...seen])).toHaveLength(1);
+      await button.click();
+      await expect(button).toHaveText("Fechar tudo");
+    });
+  }
+
+  test(`photos that take longer than the wait come to their place, at ${width}px: "Abrir tudo" stays under the finger`, async ({ page }) => {
+    await serve(page);
+    let answer = () => {};
+    const pressed = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(new RegExp(`/api/properties/${id(1)}/photos$`), async (route) => {
+      await pressed;
+      return route.fallback();
+    });
+    await open(page, `/imoveis/${id(1)}`, width);
+    await expect(page.getByText("Sem autorização em vigor para venda.")).toBeVisible();
+    const button = page.getByRole("button", { name: /^(Abrir|Fechar) tudo$/ });
+    await button.hover();
+    const before = await button.boundingBox();
+    await page.mouse.down();
+    answer();
+    await expect(page.getByRole("button", { name: "Ver 4 fotos" })).toBeVisible();
+    expect(await button.boundingBox()).toEqual(before);
+    await page.mouse.up();
+    await expect(button).toHaveText("Fechar tudo");
+  });
+}
+
 for (const place of ["in sight", "left behind"]) {
   test(`a property refused with its page ${place}, and a sheet with text: everything goes, said once, at 320px`, async ({ page }) => {
     await serve(page);

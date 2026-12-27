@@ -2,8 +2,10 @@
 
 import { Images } from "lucide-react";
 import { flushSync } from "react-dom";
+import { isAwaited } from "@/components/shared/just-read";
 import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 import { counted } from "../../shared/format";
 import { propertyAlbum } from "../api/photo-album";
 import { usePhotos } from "../api/use-photos";
@@ -14,10 +16,14 @@ export function goToAddPhotos() {
   shownElement("[data-add-photos]")?.focus();
 }
 
+const place = "h-44 w-full overflow-hidden rounded-xl bg-muted sm:h-64";
+
 // The first photos, at the top of the record. What is done with them stays in "Fotos".
 export function PhotoStrip({ propertyId, canEdit }: { propertyId: string; canEdit: boolean }) {
-  const photos = usePhotos(propertyAlbum(propertyId)).data;
-  if (!photos) return null;
+  const query = usePhotos(propertyAlbum(propertyId));
+  const photos = query.data;
+  // The page waits for the list only for a while. Without any photo, the place goes away when the answer comes.
+  if (!photos) return isAwaited(query) ? <div aria-hidden className={place} /> : null;
   if (photos.data.length === 0) {
     if (!canEdit || photos.meta.photos_waiting) return null;
     return (
@@ -28,12 +34,14 @@ export function PhotoStrip({ propertyId, canEdit }: { propertyId: string; canEdi
     );
   }
   const ready = photos.data.filter(({ status, versions }) => status === "ready" && versions.length > 0).slice(0, 3);
-  if (ready.length === 0) return null;
+  // The addresses of the ones read before are asked for again.
+  const isOnItsWay = photos.data.some(({ status, versions }) => status === "ready" && versions.length === 0);
+  if (ready.length === 0) return isOnItsWay ? <div aria-hidden className={place} /> : null;
   const more = photos.data.length - ready.length;
   return (
     <button
       type="button"
-      className="relative flex h-44 w-full gap-1 overflow-hidden rounded-xl bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-64"
+      className={cn(place, "relative flex gap-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")}
       onClick={() => shownElement("#fotos")?.focus()}
     >
       <span className="sr-only">Ver {counted(photos.data.length, "foto", "fotos")}</span>
