@@ -60,7 +60,7 @@ export function StepForm<Values extends FieldValues>({
   // The conflict of the next try may come from the one whose answer was lost.
   const [maybeOwn, setMaybeOwn] = useState(false);
   const [held, setHeld] = useState<HeldChange>();
-  const formRef = useRef<HTMLFormElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
   const { isDirty, dirtyFields } = form.formState;
   const reportDirty = useEffectEvent(onDirtyChange);
 
@@ -95,7 +95,7 @@ export function StepForm<Values extends FieldValues>({
   });
 
   return (
-    <form ref={formRef} noValidate method="post" onSubmit={submit}>
+    <form noValidate method="post" onSubmit={submit}>
       <fieldset disabled={!interactive} className="min-w-0 space-y-8">
         {failure && isTermsOutdated(failure) && <TermsRefusal />}
         {failure && !isTermsOutdated(failure) && (
@@ -116,6 +116,7 @@ export function StepForm<Values extends FieldValues>({
         <div className="flex flex-col gap-3 md:flex-row">
           <div className="md:w-52">
             <SubmitButton
+              ref={saveRef}
               pending={isPending || waitsForRequest}
               pendingLabel={isPending ? "Salvando…" : "Esperando o pedido…"}
             >
@@ -134,7 +135,7 @@ export function StepForm<Values extends FieldValues>({
           </Button>
         </div>
       </fieldset>
-      <LossQuestion held={held} onHeldChange={setHeld} fallbackFocus={formRef} />
+      <LossQuestion held={held} onHeldChange={setHeld} fallbackFocus={saveRef} />
     </form>
   );
 }

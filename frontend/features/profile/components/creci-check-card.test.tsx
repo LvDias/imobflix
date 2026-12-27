@@ -1,5 +1,5 @@
 import { File as NodeFile } from "node:buffer";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
@@ -523,6 +523,18 @@ describe("before losing the check", () => {
     await gone(question);
     await findStep(/Contato/);
     expect(api.bodies).toHaveLength(1);
+  });
+
+  // Safari gives no focus to a button that is clicked.
+  it("gives the focus to the save button when nothing had it", async () => {
+    open(waiting);
+    const number = await screen.findByLabelText("Número do CRECI");
+    await userEvent.type(number, "4");
+    act(() => number.blur());
+    const button = screen.getByRole("button", { name: /^Salvar e/ });
+    fireEvent.click(button);
+    await userEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    await waitFor(() => expect(button).toHaveFocus());
   });
 
   it.each(["Nome completo", "Nome profissional"])("asks also for the %s", async (label) => {
