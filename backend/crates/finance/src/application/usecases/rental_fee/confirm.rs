@@ -1,0 +1,200 @@
+use shared_kernel::{Actor, UseCaseError, clock};
+use time::{Date, Duration, OffsetDateTime};
+use uuid::Uuid;
+
+use super::{RentalFeeDesk, RentalFeeDetails, changed};
+use crate::application::action::Action;
+use crate::application::entry_batch::EntryBatch;
+use crate::enterprise::entities::{
+    Book, EarnedFee, Entry, EntryData, InstallmentPart, RentalFee, SimilarIncome,
+};
+use crate::enterprise::value_objects::{
+    Amount, BookKind, EntryGroup, EntryOrigin, EntryStatus, Frequency, PaymentMethod,
+};
+
+pub struct ConfirmRentalFeeRequest {
+    pub id: Uuid,
+    pub book_id: Uuid,
+    pub category_id: Uuid,
+    pub account_id: Option<Uuid>,
+    pub date: Date,
+    /// The one that the person saw.
+    pub amount: Amount,
+    /// The income the person saw and said that is other money.
+    pub similar_income_id: Option<Uuid>,
+    pub now: OffsetDateTime,
+}
+
+pub enum ConfirmRentalFeeResponse {
+    Confirmed(Box<RentalFeeDetails>),
+    /// Nothing was saved: the money may already be in the book.
+    SimilarIncome(SimilarIncome),
+}
+
+pub struct ConfirmRentalFeeUseCase {
+    desk: RentalFeeDesk,
+}
+
+impl ConfirmRentalFeeUseCase {
+    pub fn new(desk: RentalFeeDesk) -> Self {
+        Self { desk }
+    }
+
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        request: ConfirmRentalFeeRequest,
+    ) -> Result<ConfirmRentalFeeResponse, UseCaseError> {
+        let book = self.desk.book_access.open(actor, request.book_id).await?;
+        if book.kind() != BookKind::Business {
+            return Err(UseCaseError::validation(
+                "book",
+                "Escolha um livro da empresa.",
+            ));
+        }
+        let action = Action::new(actor, "rental_fee.confirm", request.id);
+        let registered = || self.desk.entry_list_repository.registered_by(&action);
+        if registered().await?.is_none() {
+            let similar = self.confirm(actor, &request, &action).await;
+            if !matches!(similar, Ok(None))
+                && registered().await?.is_none()
+                && let Some(similar) = similar?
+            {
+                return Ok(ConfirmRentalFeeResponse::SimilarIncome(similar));
+            }
+        }
+        let details = self.desk.read(actor, request.id).await?;
+        Ok(ConfirmRentalFeeResponse::Confirmed(Box::new(details)))
+    }
+
+    async fn confirm(
+        &self,
+        actor: &Actor,
+        request: &ConfirmRentalFeeRequest,
+        action: &Action,
+    ) -> Result<Option<SimilarIncome>, UseCaseError> {
+        if request.date > clock::business_date(request.now) {
+            return Err(UseCaseError::validation(
+                "date",
+                "Escolha um dia que já passou, ou hoje.",
+            ));
+        }
+        let (before, books) = self.desk.find(actor, request.id).await?;
+        let after = before.confirmed(Some(request.book_id), request.amount.cents(), request.now)?;
+        let earned = self.earned_alone(&before, &books).await?;
+        if earned.amount_cents != request.amount.cents() {
+            return Err(changed());
+        }
+        let entry = self.entry(actor, request, &earned).await?;
+        if let Some(similar) = self.similar_income(actor, request, &earned).await?
+            && request.similar_income_id != Some(similar.id)
+        {
+            return Ok(Some(similar));
+        }
+        let batch = EntryBatch::new(actor).create([entry]);
+        self.desk
+            .save(actor, &before, &after, &batch, Some(action))
+            .await?;
+        Ok(None)
+    }
+
+    /// A receipt removed and recorded again is another record, so while the first one is confirmed with an amount
+    /// that is not the one of now, the same month would enter twice. Nobody is told of one in a book they do not open.
+    async fn earned_alone(
+        &self,
+        fee: &RentalFee,
+        books: &[Book],
+    ) -> Result<EarnedFee, UseCaseError> {
+        let record = fee.record();
+        let mut fees = self
+            .desk
+            .rental_fee_repository
+            .confirmed_of_rental(record.workspace_id, record.rental_id)
+            .await?;
+        fees.push(fee.clone());
+        let mut earned = self.desk.earned(record.workspace_id, &fees).await?;
+        let mine = earned.remove(&record.record_id).ok_or_else(changed)?;
+        fees.pop();
+        let is_wrong = |other: &RentalFee| {
+            let now = earned.get(&other.record().record_id);
+            other.record().amount_cents != Some(now.map_or(0, |now| now.amount_cents))
+        };
+        let is_seen = |other: &RentalFee| {
+            let book_id = other.record().book_id;
+            book_id.is_none_or(|id| books.iter().any(|book| book.id() == id))
+        };
+        let mut wrong = fees.iter().filter(|other| is_wrong(other)).peekable();
+        if wrong.peek().is_none() {
+            return Ok(mine);
+        }
+        let told = if wrong.any(is_seen) {
+            "Antes, resolva a pendência desta locação: outra taxa dela foi confirmada com um valor que mudou."
+        } else {
+            "Esta taxa não pode ser confirmada agora. Fale com o titular da conta."
+        };
+        Err(UseCaseError::Refused(told.into()))
+    }
+
+    async fn entry(
+        &self,
+        actor: &Actor,
+        request: &ConfirmRentalFeeRequest,
+        earned: &EarnedFee,
+    ) -> Result<Entry, UseCaseError> {
+        let catalog = self
+            .desk
+            .entry_repository
+            .catalog(actor.workspace_id(), request.book_id)
+            .await?;
+        let entry = Entry::new(
+            &catalog,
+            EntryData {
+                date: request.date,
+                description: earned.description(),
+                category_id: request.category_id,
+                subcategory_id: None,
+                payment_method: PaymentMethod::Other,
+                account_id: request.account_id,
+                card_id: None,
+                amount: request.amount,
+                status: EntryStatus::Settled,
+                frequency: Frequency::Once,
+                note: None,
+                external_reference: None,
+                origin: EntryOrigin::RentalFee(request.id),
+                transfer_id: None,
+                invoice_payment_id: None,
+            },
+        )?;
+        if entry.group() != EntryGroup::Income {
+            return Err(UseCaseError::validation(
+                "category",
+                "Escolha uma categoria de Receita.",
+            ));
+        }
+        Ok(entry)
+    }
+
+    async fn similar_income(
+        &self,
+        actor: &Actor,
+        request: &ConfirmRentalFeeRequest,
+        earned: &EarnedFee,
+    ) -> Result<Option<SimilarIncome>, UseCaseError> {
+        let (day, amount) = (request.date, request.amount);
+        let within_days = earned.similar_within_days();
+        let margin = Duration::days(within_days);
+        let entries = self
+            .desk
+            .rental_fee_repository
+            .income_like(
+                actor.workspace_id(),
+                request.book_id,
+                amount,
+                (day.saturating_sub(margin), day.saturating_add(margin)),
+            )
+            .await?;
+        let part = InstallmentPart { date: day, amount };
+        Ok(SimilarIncome::nearest(&[part], entries.iter(), within_days))
+    }
+}

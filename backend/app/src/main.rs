@@ -32,6 +32,7 @@ mod personal_books;
 mod photo_space;
 mod property_members;
 mod property_owners;
+mod rental_fees;
 mod routines;
 mod settings;
 mod shutdown;

@@ -2,6 +2,16 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-27 — The fee of the rentals goes to Financeiro through a review
+
+**Decided by the product owner:** P4c2 of `rentals-monthly.md` may be built, and comes switched off (`RENTAL_FEES_ENABLED`) until he approves it. P4c3 waits.
+
+**Decided while building; reversible:**
+
+- **What was recorded with the switch off never goes to a review.** Why: the screens told the person to type that fee by hand, so it would enter twice.
+- **While a fee of a rental is in the book with a wrong amount, no other of that rental is confirmed.** Why: a receipt removed and recorded again is another record, and without this the same month would have two entries. The cost: one more step before the next fee.
+- **After a complete return from a backup, every review of today is asked for again.** Why: the months stay as today and the finance goes back, so a fee would be lost in silence, or stay with an old amount.
+
 ## 2026-12-25 — Migrations over a database with data
 
 **Decided by the Maestro; reversible:**

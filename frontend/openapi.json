@@ -18998,6 +18998,284 @@
         }
       }
     },
+    "/api/finance/rental-fees": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "listRentalFees",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "to_review",
+                "issues",
+                "confirmed",
+                "discarded"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One view, newest first. counts is always of the two views that wait for a person. What went to a book this person cannot open is not here nor in any count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentalFeeListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open. The owner without one still sees what waits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The reviews are off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unknown view or invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/rental-fees/{id}/confirmation": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "confirmRentalFee",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmRentalFeeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The fee is now one settled income of the book. The same person repeating it creates nothing and gets the review as it is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentalFeeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A book or a review this person cannot open, the reviews are off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was saved. refused: already reviewed, worth nothing any more, or another fee of the same rental was confirmed with an amount that is not the one of now. conflict: the fee is another one by now, or the book or the category was removed. similar_income: the chosen book already has an income with this amount, up to 10 days from date, or 60 for the brokerage, that is of no other rental fee nor transfer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmCommissionErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing was saved. Fields book, category, account, amount or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/rental-fees/{id}/review": {
+      "put": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "answerRentalFee",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerRentalFeeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The answer is saved, and no entry changes. The same answer again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentalFeeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a review this person can open, the reviews are off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was saved. refused: it is in another state. conflict: the fee is another one by now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "amount is missing, or is not of this answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/starting-categories": {
       "get": {
         "tags": [
@@ -21040,7 +21318,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -34467,6 +34745,27 @@
           }
         }
       },
+      "AnswerRentalFeeBody": {
+        "type": "object",
+        "description": "discarded: it does not enter the finance. to_review: a discarded one waits again. already_recorded: the money is already in the finance, and nothing is created. resolved: the person already corrected the book. The last two need amount, the one the person saw",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 0
+          },
+          "answer": {
+            "$ref": "#/components/schemas/RentalFeeAnswerDto"
+          }
+        }
+      },
       "AnswerSubjectDto": {
         "type": "string",
         "enum": [
@@ -37450,6 +37749,52 @@
           }
         }
       },
+      "ConfirmRentalFeeBody": {
+        "type": "object",
+        "description": "amount is the one the person saw: when the fee is another one by now, nothing is saved. date is the day the money came in, never after today",
+        "required": [
+          "book",
+          "category",
+          "date",
+          "amount"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account of the book where the money is, if the person chose one."
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "book": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "similar_income_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again."
+          }
+        }
+      },
       "ConfirmStatementImportBody": {
         "type": "object",
         "required": [
@@ -39362,6 +39707,7 @@
           "properties_enabled",
           "developments_enabled",
           "rental_months_enabled",
+          "rental_fees_enabled",
           "can_register_properties",
           "contract_templates_enabled"
         ],
@@ -39411,6 +39757,9 @@
             "type": "boolean"
           },
           "proposals_enabled": {
+            "type": "boolean"
+          },
+          "rental_fees_enabled": {
             "type": "boolean"
           },
           "rental_months_enabled": {
@@ -42151,7 +42500,7 @@
       },
       "EntryDto": {
         "type": "object",
-        "description": "amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change",
+        "description": "amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan, commission or rental fee that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change",
         "required": [
           "id",
           "version",
@@ -42392,7 +42741,8 @@
           "charge",
           "loan",
           "commission",
-          "commission_share"
+          "commission_share",
+          "rental_fee"
         ]
       },
       "EntryReferenceDto": {
@@ -56026,6 +56376,168 @@
             "format": "int64"
           }
         }
+      },
+      "RentalFeeAnswerDto": {
+        "type": "string",
+        "enum": [
+          "discarded",
+          "to_review",
+          "already_recorded",
+          "resolved"
+        ]
+      },
+      "RentalFeeCountsDto": {
+        "type": "object",
+        "required": [
+          "to_review",
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "to_review": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "RentalFeeDto": {
+        "type": "object",
+        "description": "What one record of the months of a rental earned for the broker. Never the rent, a customer or an address. Amounts in cents. amount is what it is worth now, 0 when the record was removed; confirmed_amount is what it was worth when the person answered. status: to_review, discarded, confirmed, issue (confirmed, and amount is another one now) or cancelled (worth nothing before any answer, and in no view). kind, property_code, month and happened_on are null when the rental does not exist any more. book is null in a confirmed one when the person said that the money was already in the finance. entry_on is the day of its entry, null when there is none in the book",
+        "required": [
+          "id",
+          "status",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "book": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntryReferenceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmed_amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "entry_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "happened_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RentalFeeKindDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2027-01"
+          },
+          "property_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "IM-0042"
+          },
+          "reviewed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RentalFeeStatusDto"
+          }
+        }
+      },
+      "RentalFeeKindDto": {
+        "type": "string",
+        "enum": [
+          "administration",
+          "brokerage"
+        ]
+      },
+      "RentalFeeListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/RentalFeeCountsDto"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RentalFeeDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "RentalFeeResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RentalFeeDto"
+          }
+        }
+      },
+      "RentalFeeStatusDto": {
+        "type": "string",
+        "enum": [
+          "cancelled",
+          "to_review",
+          "discarded",
+          "confirmed",
+          "issue"
+        ]
       },
       "RentalFileKindDto": {
         "type": "string",

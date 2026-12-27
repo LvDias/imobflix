@@ -150,6 +150,8 @@ The module `properties` has two more, for the same dashboards:
 - `rental_month_numbers(pool)`: the same sums as `GET /properties/rental-months/summary`, from the same use case. It asks the same permissions, and an agency gets 404.
 - Neither goes through the routes, so whoever calls them checks `PROPERTIES_ENABLED` and `RENTAL_MONTHS_ENABLED`.
 
+For the finance, `rental_fees(pool, workspace_id, record_ids)` says what records of the months earned for the broker, and nothing of the rent or of anybody. It checks no permission (`finance-commissions.md`).
+
 ## Adding an area
 
 1. Folders of the area in `application/usecases/<area>`, `application/repositories/{traits,fakes}`, `infra/database/postgres_<area>_repository.rs`, `infra/http/<area>/mod.rs` with `router(&CustomersContext)` and `ApiDoc`.

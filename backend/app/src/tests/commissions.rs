@@ -41,7 +41,7 @@ pub(super) async fn business_book(router: &Router, session: &str) -> (Value, Val
     (id, income.unwrap()["id"].clone())
 }
 
-async fn give_access(pool: &PgPool, workspace_id: Uuid, book: &Value, member_id: Uuid) {
+pub(super) async fn give_access(pool: &PgPool, workspace_id: Uuid, book: &Value, member_id: Uuid) {
     let book_id: Uuid = book.as_str().unwrap().parse().unwrap();
     sqlx::query(
         "INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES ($1, $2, $3)",

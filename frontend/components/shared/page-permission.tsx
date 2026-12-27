@@ -73,6 +73,11 @@ export function RentalMonthsOnly({ children }: { children: React.ReactNode }) {
   );
 }
 
+// A part of Financeiro with a key of its own. The page itself asks for a company book.
+export function RentalFeesOnly({ children }: { children: React.ReactNode }) {
+  return <Allowed page={children} alone>{!useCurrentUser().data?.rental_fees_enabled && <TurnedOff />}</Allowed>;
+}
+
 // A part of Configurações with a key and a permission of its own, which PagePermission does not know.
 export function ContractTemplatesOnly({ children }: { children: React.ReactNode }) {
   const { data: user } = useCurrentUser();

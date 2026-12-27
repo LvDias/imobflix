@@ -50,6 +50,8 @@ const loseAccess = (client: QueryClient) =>
     currentUserKey,
     (user) => user && { ...user, workspace: { ...user.workspace, permissions: [] } },
   );
+const turnOnReviews = (client: QueryClient) =>
+  act(() => void client.setQueryData<object>(currentUserKey, (user) => user && { ...user, rental_fees_enabled: true }));
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 const amount = () => screen.getByLabelText("Valor");
 // The first field of its sheet has the focus from the start: a click in it only moves the caret.
@@ -212,6 +214,23 @@ describe("recording", () => {
     expect(screen.queryByText(/Financeiro|Comissões/)).not.toBeInTheDocument();
     await userEvent.selectOptions(reason, "Comissão da locação");
     expect(amount()).toHaveAccessibleDescription(expect.stringContaining(deal));
+  });
+
+  it("says that the fee waits in Financeiro, only with the reviews on", async () => {
+    const review = "Vai para Financeiro, em Taxas de aluguel, para você confirmar.";
+    const deal =
+      "Vai para Financeiro, em Taxas de aluguel. Se você fechou esta locação em Negócios, a comissão já está em Comissões: confirme só uma das duas.";
+    const month = paid({ way: "direct", feeToReceive: 25_000, brokerage: { missing: 250_000, fits: 0 } });
+    const { client } = record("fee", month, ["finance:access"]);
+    expect(screen.queryByText(review)).not.toBeInTheDocument();
+    turnOnReviews(client);
+    expect(await screen.findByText(review)).toBeInTheDocument();
+    expect(amount()).toHaveAccessibleDescription(expect.stringContaining(review));
+    await userEvent.click(screen.getByRole("radio", { name: "Comissão da locação" }));
+    expect(amount()).toHaveAccessibleDescription(expect.stringContaining(deal));
+    await userEvent.click(screen.getByRole("radio", { name: "Administração" }));
+    await press("Salvar taxa");
+    expect((await screen.findByText("Taxa registrada.")).closest("[data-sonner-toast]")).not.toHaveTextContent("Financeiro");
   });
 
   describe("the fee that nothing takes to Financeiro", () => {
@@ -450,9 +469,12 @@ describe("turning the control on", () => {
       way: "direct" as const,
       text: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato.",
     },
-  ])("says what goes to Financeiro ($way)", ({ way, text }) => {
-    show(<RentalControlForm {...ofRental} start={{ ...start, way }} save={save} />);
+  ])("says what goes to Financeiro ($way)", async ({ way, text }) => {
+    const { client } = show(<RentalControlForm {...ofRental} start={{ ...start, way }} save={save} />);
     expect(screen.getByText(text)).toBeInTheDocument();
+    turnOnReviews(client);
+    expect(await screen.findByText(/em Taxas de aluguel, e só (entram|entra) no livro quando você confirmar\.$/)).toBeInTheDocument();
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
   });
 
   it.each([

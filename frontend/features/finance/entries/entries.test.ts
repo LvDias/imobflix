@@ -86,6 +86,7 @@ describe("marks and suggestions", () => {
     expect(marksOf(entryOf("a", { origin: "charge", invoice_payment_id: "p" }))).toEqual(["Fatura paga", "Cobrança"]);
     expect(marksOf(entryOf("a", { origin: "transfer", has_hidden_side: true }))).toEqual([]);
     expect(marksOf(entryOf("a", { origin: "commission_share", is_linked: true }))).toEqual(["Repasse"]);
+    expect(marksOf(entryOf("a", { origin: "rental_fee" }))).toEqual(["Taxa de aluguel"]);
   });
 
   it("suggests categories only between a company and a personal book", () => {

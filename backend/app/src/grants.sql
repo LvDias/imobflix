@@ -118,6 +118,7 @@ GRANT SELECT, INSERT, UPDATE ON
     finance.invoice_moves,
     finance.opening_balances,
     finance.recurring_charges,
+    finance.rental_fees,
     finance.charge_payments,
     finance.charge_emails,
     finance.card_debts,

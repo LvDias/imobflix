@@ -40,6 +40,7 @@ const entityLabels: Record<string, string> = {
   "finance.asset": "Bem",
   "finance.statement_import": "Importação de extrato",
   "finance.commission": "Comissão",
+  "finance.rental_fee": "Taxa de aluguel",
   "finance.assistant_personal_books": "Financeiro pessoal na Ajuda com IA",
   "finance.assistant_consultation": "Consulta ao financeiro",
   workspace: "Conta",

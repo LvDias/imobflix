@@ -17,7 +17,8 @@ use finance::{FinanceContext, FinanceMembers};
 use serde_json::{Value, json};
 use shared_kernel::{
     Actor, AuditAction, AuditChanges, AuditEntry, Channel, ClientIp, DEAL_CLOSED, DEAL_REOPENED,
-    Encryption, InMemoryStorage, OutboxEvent, UseCaseError, WORKSPACE_CREATED, clock, outbox,
+    Encryption, InMemoryStorage, OutboxEvent, RENTAL_FEE_CHANGED, RENTAL_FEE_RECORDED,
+    UseCaseError, WORKSPACE_CREATED, clock, outbox,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -79,6 +80,7 @@ mod property_owners;
 mod property_rental_months;
 mod property_rentals;
 mod property_side_requests;
+mod rental_fees;
 mod rental_money;
 mod restore;
 mod restore_owners;
@@ -354,6 +356,7 @@ fn auth_config() -> AuthConfig {
         properties_enabled: true,
         developments_enabled: true,
         rental_months_enabled: true,
+        rental_fees_enabled: true,
         agency_properties_enabled: false,
         contract_templates_enabled: true,
         visits_enabled: false,

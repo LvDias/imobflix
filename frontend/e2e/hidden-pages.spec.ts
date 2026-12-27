@@ -2079,6 +2079,51 @@ test.describe("Financeiro left behind", () => {
     await expect(box).toHaveCount(0);
   });
 
+  test("the reviews of the fees turned off meanwhile take the page and its sheet away and say so", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-12-23T15:00:00Z") });
+    const fee: Schemas["RentalFeeDto"] = {
+      id: uuid("a1"),
+      status: "to_review",
+      kind: "administration",
+      property_code: "IM-0042",
+      month: "2026-11",
+      happened_on: "2026-12-10",
+      amount: 25_000,
+    };
+    const empty = { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: { to_review: 0, issues: 0 } };
+    await serve(page, {
+      reader: ana,
+      special: (path, method) => {
+        if (method !== "GET" || !path.startsWith("finance/")) return;
+        if (path === "finance/books") return { json: { data: books } };
+        if (path === "finance/commissions") return { json: empty };
+        if (path === "finance/rental-fees") {
+          return { json: { data: [fee], meta: { page: 1, per_page: 20, total: 1 }, counts: { to_review: 1, issues: 0 } } };
+        }
+        if (path === "finance/charge-notices") return { json: { data: [], meta: { page: 1, per_page: 5, total: 0 }, books: [] } };
+        if (path.endsWith("/catalog")) {
+          const categories = [{ id: uuid("a2"), name: "Outras receitas", group: "income", version: 1 }];
+          return { json: { data: { accounts: [], cards: [], categories, subcategories: [], ids_with_entries: [] } } };
+        }
+        return { status: 400, json: { error: { code: "error", field: null, message: "Erro" } } };
+      },
+    });
+    const now = { rental_fees_enabled: true };
+    await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, ...now } } }));
+    await page.goto("/financeiro/taxas-de-aluguel");
+    await page.getByRole("button", { name: /^Confirmar: Taxa de administração/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Confirmar taxa" });
+    await sheet.getByLabel("Categoria").selectOption("Outras receitas");
+    now.rental_fees_enabled = false;
+    const read = page.waitForResponse("**/api/me");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.clock.runFor(1_000);
+    await read;
+    await expect(title(page, "Página não encontrada")).toBeVisible();
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+    await expect(sheet).toHaveCount(0);
+  });
+
   test("a book lost meanwhile takes the text away and says so, also when its readings fail", async ({ page }) => {
     const { now, box, comeBack } = await leaveTyping(page);
     now.books = books.slice(0, 1);

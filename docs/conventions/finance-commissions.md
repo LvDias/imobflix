@@ -72,3 +72,16 @@ Specified in `docs/product/partner-share.md`. Another broker, always with a CREC
 - **Known limits:** one partner, and one payment, even when the commission comes in installments; a share typed or imported as a plain expense before is not found, and counts twice until it is cancelled; a category changed in Lançamentos while the form is open goes back to the one of the form.
 
 The system has no `Actor`, so a reopening is not audited here: `reopened_at` dates it, and who reopened is in the audit of the deal.
+
+## The fees of the rentals
+
+Specified in `docs/product/rentals-monthly.md`, 27.1 to 27.14: area `rental_fee`, table `finance.rental_fees`. What a rental earned for the broker waits for a person, who sends it to a company book. `finance::rental_fees_router` exists only with `RENTAL_FEES_ENABLED`, and answers 404 in an agency.
+
+- **The rent of others never enters.** `EarnedFee`, what the port `RentalFeeDirectory` answers, has no field for the rent, a charge, the late charges or a transfer, nor for a customer or an address. Do not add one.
+- **Only ids travel and stay.** `rental.fee_recorded` and `rental.fee_changed` carry `record_id`, `rental_id` and `property_id`. What a record is worth is asked of `properties::rental_fees` each time; `amount_cents` in the table is only what the person confirmed.
+- One review for each record: `(workspace_id, record_id)`. `recorded` starts it, and goes out only with the switch on. `changed` only looks again at one that exists, and goes out always.
+- **Both sides meet in the version.** `ReconcileRentalFeeUseCase` always raises it. A use case reads the review first and its worth after, so a change that arrives in between ends in 409 `conflict`.
+- States: `cancelled` (worth nothing before an answer, in no view), `to_review`, `discarded`, `confirmed` and `issue` (confirmed, and worth another amount now). An event never touches an entry: in an `issue` the person corrects the book and says so.
+- **A receipt removed and recorded again is another record.** While a fee of a rental is confirmed with an amount that is not the one of now, no other fee of that rental is confirmed: 409 `refused`. One that went to a removed book does not count.
+- The entry has `EntryOrigin::RentalFee(id)`, is settled, and is a plain one from then on: it is changed and removed in Lançamentos. The rental is not told.
+- **Known limits:** after the entry is removed in Lançamentos, the fee stays confirmed, without `entry_on`; and the refusal above may be about a fee in a book that this person cannot open.

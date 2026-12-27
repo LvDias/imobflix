@@ -63,6 +63,7 @@ export function renderSignedIn(
     departures_enabled: true,
     developments_enabled,
     rental_months_enabled,
+    rental_fees_enabled: false,
     visits_enabled,
     proposals_enabled,
     contract_templates_enabled,

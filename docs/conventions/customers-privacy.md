@@ -106,6 +106,10 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 - **Never automatic:** nothing anonymizes by date or in a migration.
 - Audit: a merge writes `updated` (`merged_contact_id`), `deleted` (`merged_into_id`) and one `updated` per deal; an export writes `revealed` when the data leaves the server, which means that it was asked for, not that a file was saved: the screen may still wait for "Baixar mesmo assim"; anonymizing writes `deleted` with `anonymized` and the ids; restoring writes `updated` with `restored`, without the name or a number.
 
+## The fee of a rental in Financeiro
+
+`finance.rental_fees` has only ids, a status and an amount of the broker, and the entry has the code of the property and the month. Nobody is named, so anonymizing a customer does not reach them, and they are in no export of a customer. With the whole account, they go with the rows of the finance (`erase-account.sql`).
+
 ## The partner of a commission
 
 The other broker of a sale (`finance-commissions.md`) is a person too, and is no customer: nothing above reaches them.
