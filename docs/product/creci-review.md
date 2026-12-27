@@ -85,10 +85,10 @@ Read on 2026-12-26. No broker was searched and no form was sent.
 | "Buscar uma inscrição" † | state and **exact** number, compared as in 19, of somebody already decided, to suspend. A number of their history finds them too, so changing it hides nobody | up to 20, by day |
 
 19. **In a case:** full name, professional name, CRECI number, state and type, CPF or CNPJ **masked**, profile photo, the day it was asked, history, and the link to the page of the council. And the signs, which never decide alone:
-    - "Outra pessoa já foi conferida com este número." † Same state, and same number without spaces, dots, case and the zeros on the left. Normal for a company; for a person, it asks for care.
-    - "Já recusamos ou suspendemos esta pessoa antes." †
+    - "Outra pessoa já foi conferida com este número." † Same state, and same number without spaces, dots, case and the zeros on the left. It counts who is checked with it, and who was ever suspended with it, also while they wait again. A number of only zeros is no number: it is the same as nobody's, and the search refuses it. Normal for a company; for a person, it asks for care.
+    - "Já recusamos ou suspendemos esta pessoa antes." † In this login, or in another one whose check has the same CPF or CNPJ, also while they wait. By the number it would accuse the owner of a number that somebody else used.
 20. **Never in the area:** e-mail, phone, address, bank data, accounts, customers, properties, finance, the CPF in full.
-21. **Nobody checks their own request.** The server refuses it and the database too, by a `CHECK`.
+21. **Nobody checks their own request.** The server refuses it and the database too, by a `CHECK`. **Nor through another login:** a check with the CPF or CNPJ of the profile, or of the individual account, of who decides is their own, to open the card and to decide. The server alone knows this one: the `CHECK` only sees the login. **Known limit:** somebody of the team with two logins and another document in both is not noticed.
 
 ### The card
 
@@ -118,7 +118,7 @@ There is **no internal note:** all that the team writes about a person, that per
 28. **Check again** uses the same form, without the card. Approving writes a new day; what is wrong is a suspension. **When we are late nothing leaves the air** [Q4]: the delay is ours, and the row says "Atrasada" †.
 29. **Suspending here is not suspending the account.** It ends the check, and with it what depends on it (section 4), until a new approval: criterion 33. The CRM goes on. Closing the whole account is still `docs/ops/suspend-account.md`, which this area cannot do. [R]
 30. After a refusal or a suspension **the broker may ask again.** A suspension made by mistake is undone by approving a new request. There is no "undo" button. [R]
-31. **Two people in the same case:** the decision carries `version` and compares the six data again with the profile locked. Approving also looks again for another person checked with the same number: one that appeared since the case was read is 409, by `same_number` of the body. An old version, or data that changed meanwhile, is 409 and writes nothing. **A suspension compares nothing:** it has no `version`, does not look at the six data, and repeated is the same suspension, without a second event nor a second notice. "Was ever approved" is read in the events, because `decision` is replaced. Otherwise the broker would stop it by changing one letter or by asking again.
+31. **Two people in the same case:** the decision carries `version` and compares the six data again with the profile locked. Approving also looks again for another person checked with the same number: one that appeared since the case was read is 409, by `same_number` of the body. An old version, or data that changed meanwhile, is 409 and writes nothing. **A 409 does not say that somebody else decided:** the answer to a decision may be lost on the way, and the same decision sent again is a 409 too. So the screen reads the case again before it says who decided, and the history of the case says it. **A suspension compares nothing:** it has no `version`, does not look at the six data, and repeated is the same suspension, without a second event nor a second notice. "Was ever approved" is read in the events, because `decision` is replaced. Otherwise the broker would stop it by changing one letter or by asking again.
 
 ## 4. What depends on being checked
 

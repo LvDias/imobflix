@@ -10,7 +10,7 @@ use crate::application::repositories::traits::platform_case_repository::{
     CaseFacts, PlatformCaseRepository,
 };
 use crate::enterprise::entities::StoredFile;
-use crate::enterprise::entities::creci_check::CreciCheckState;
+use crate::enterprise::entities::creci_check::{CreciCheckState, own_creci};
 use crate::enterprise::value_objects::RateLimit;
 
 /// The page draws it with 160 px, and some screens have three dots in each.
@@ -47,11 +47,9 @@ impl OpenPhotosUseCase {
     pub async fn card(&self, team: &SignedInUser, user_id: Uuid) -> Result<Vec<u8>, UseCaseError> {
         let cleaner = self.cleaner()?;
         self.count(self.cards_per_team_user, team).await?;
-        let team_user_id = team.user_id;
-        let choose = move |facts: CaseFacts| card_that_waits(facts, team_user_id);
         let (card, opened) = self
             .repository
-            .record_card_opened(user_id, team, &choose)
+            .record_card_opened(user_id, team, &card_that_waits)
             .await?;
         let photo = self.clean(cleaner, &card, CARD_WIDTH).await?;
         self.repository.record_card_shown(&opened).await?;
@@ -88,11 +86,9 @@ impl OpenPhotosUseCase {
     }
 }
 
-fn card_that_waits(facts: CaseFacts, team_user_id: Uuid) -> Result<StoredFile, UseCaseError> {
-    if facts.check.user_id == team_user_id {
-        return Err(UseCaseError::Refused(
-            "É o seu CRECI. Outra pessoa da equipe precisa conferir.".into(),
-        ));
+fn card_that_waits(facts: CaseFacts) -> Result<StoredFile, UseCaseError> {
+    if facts.is_own {
+        return Err(own_creci());
     }
     match (facts.state, facts.check.waiting) {
         (CreciCheckState::Waiting, Some(waiting)) => Ok(waiting.card),

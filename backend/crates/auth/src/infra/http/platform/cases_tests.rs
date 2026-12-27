@@ -707,24 +707,98 @@ async fn who_approves_saw_whether_the_number_is_repeated(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn two_numbers_of_only_zeros_are_not_the_same_number(pool: PgPool) {
+    let world = World::new(&pool).await;
+    let bruno = world.bruno().await;
+    let checked = world.asking(1, "000").await;
+    let suspended = world.asking(2, "00").await;
+    for person in [checked, suspended] {
+        bruno.check(person).await;
+    }
+    assert_eq!(bruno.suspend(suspended).await.status, 204);
+    let ana = world.asking(3, "0").await;
+    assert_eq!(bruno.case(ana).await["same_number"], false);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn who_was_suspended_is_noticed_in_another_login_also_while_waiting(pool: PgPool) {
+    let world = World::new(&pool).await;
+    let bruno = world.bruno().await;
+    let ana = world.asking(1, "12345").await;
+    bruno.check(ana).await;
+    assert_eq!(bruno.suspend(ana).await.status, 204);
+    let same_document = world.asking(2, "999").await;
+    let another = "UPDATE auth.broker_profiles SET document = '11144477735' WHERE user_id = $1";
+    let mut others = Vec::new();
+    for (place, number) in [(3, "012.345"), (4, "777"), (5, "888")] {
+        let person = world.broker(place, number).await;
+        world.run(another, person).await;
+        world.ask(person, 5).await;
+        others.push(person);
+    }
+    let [same_number, new_number, stranger] = others[..] else {
+        panic!("three people")
+    };
+    let signs = async |person: Uuid| {
+        let case = bruno.case(person).await;
+        let sign = |name: &str| case[name].as_bool().unwrap();
+        (sign("same_number"), sign("was_refused_or_suspended"))
+    };
+
+    // Suspended, then waiting, and then waiting with another number.
+    let change = "UPDATE auth.broker_profiles SET creci_number = '777' WHERE user_id = $1";
+    for step in 0..3 {
+        if step == 2 {
+            world.run(change, ana).await;
+        }
+        if step > 0 {
+            world.ask(ana, 0).await;
+        }
+        assert_eq!(signs(same_number).await, (true, false), "{step}");
+        assert_eq!(signs(same_document).await, (false, true), "{step}");
+        assert_eq!(signs(new_number).await, (step == 2, false), "{step}");
+        assert_eq!(signs(stranger).await, (false, false), "{step}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn nobody_decides_nor_opens_the_card_of_their_own_creci(pool: PgPool) {
     let world = World::new(&pool).await;
     let ana = world.asking(1, "12345").await;
-    let own = world.team(ana);
-    let case = own.case(ana).await;
-    assert_eq!(case["is_own"], true);
-    let list = own.get("?list=waiting").await.json();
-    assert_eq!(list["data"][0]["is_own"], true);
-
+    // Other logins of hers, known by the document of the profile and of the individual account.
+    let by_profile = insert_user(&pool, "outra@example.com", "62988880002").await;
+    let profile = "INSERT INTO auth.broker_profiles (user_id, document_type, document, created_at, updated_at) \
+        VALUES ($1, 'cpf', '52998224725', now(), now())";
+    world.run(profile, by_profile).await;
+    let by_account = insert_user(&pool, "mais.uma@example.com", "62988880003").await;
+    let owner = "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
+        SELECT gen_random_uuid(), id, $1, 'owner', now(), now() FROM auth.workspaces";
+    world.run(owner, by_account).await;
     let refused = (409, "refused".to_string());
-    assert_eq!(own.open_card(ana).await.error(), refused);
-    let answer = own.post(ana, "approval", approval(&case)).await;
-    assert_eq!(answer.error(), refused);
-    let answer = own.post(ana, "refusal", refusal(&case)).await;
-    assert_eq!(answer.error(), refused);
-    assert_eq!(own.suspend(ana).await.error(), refused);
+    for own in [ana, by_profile, by_account] {
+        let own = world.team(own);
+        let case = own.case(ana).await;
+        assert_eq!(case["is_own"], true);
+        let list = own.get("?list=waiting").await.json();
+        assert_eq!(list["data"][0]["is_own"], true);
+
+        assert_eq!(own.open_card(ana).await.error(), refused);
+        let answer = own.post(ana, "approval", approval(&case)).await;
+        assert_eq!(answer.error(), refused);
+        let answer = own.post(ana, "refusal", refusal(&case)).await;
+        assert_eq!(answer.error(), refused);
+        assert_eq!(own.suspend(ana).await.error(), refused);
+    }
     assert!(world.decisions(ana).await.is_empty());
     assert!(world.looks(ana).await.is_empty());
+
+    // Of the team, and with another document.
+    let bruno = world.bruno().await;
+    let another = "INSERT INTO auth.broker_profiles (user_id, document_type, document, created_at, updated_at) \
+        VALUES ($1, 'cpf', '11144477735', now(), now())";
+    world.run(another, bruno.user.user_id).await;
+    assert_eq!(bruno.case(ana).await["is_own"], false);
+    bruno.check(ana).await;
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -990,6 +1064,7 @@ async fn the_search_finds_who_was_decided_by_the_whole_number_also_an_old_one(po
         ("state=&number=777", "state"),
         ("state=GO&number=", "number"),
         ("state=GO&number=Ana", "number"),
+        ("state=GO&number=0.00-0", "number"),
     ] {
         let answer = bruno.get(&format!("/search?{query}")).await;
         assert_eq!(answer.error(), (422, field.into()), "{query}");

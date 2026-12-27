@@ -7,7 +7,7 @@ use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::traits::platform_case_repository::{
     CaseFacts, Decide, PlatformCaseRepository,
 };
-use crate::enterprise::entities::creci_check::Evidence;
+use crate::enterprise::entities::creci_check::{Evidence, own_creci};
 use crate::enterprise::value_objects::{CreciCheckReason, CreciCheckSource, RateLimit};
 
 pub struct ApproveCreciCheckRequest {
@@ -128,7 +128,13 @@ impl DecideCreciCheckUseCase {
                 clock::now(),
             )
             .await?;
-        self.repository.decide(user_id, team, decide).await
+        let of_somebody_else = |facts: CaseFacts| match facts.is_own {
+            true => Err(own_creci()),
+            false => decide(facts),
+        };
+        self.repository
+            .decide(user_id, team, &of_somebody_else)
+            .await
     }
 }
 

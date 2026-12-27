@@ -18,6 +18,7 @@ pub enum CheckList {
 pub struct PersonCheck {
     pub check: CreciCheck,
     pub state: CreciCheckState,
+    pub is_own: bool,
 }
 
 pub struct CheckPage {
@@ -38,9 +39,12 @@ pub enum CaseView {
 pub struct CaseFacts {
     pub check: CreciCheck,
     pub state: CreciCheckState,
-    /// Somebody else is checked with the same number in the same state.
+    /// Of who asks, also through another login: the document is the one of their profile or individual account.
+    pub is_own: bool,
+    /// Somebody else is checked, or was ever suspended, with the same number in the same state.
     pub same_number: bool,
     pub was_ever_approved: bool,
+    /// This person, in this login or in another one with the same document.
     pub was_refused_or_suspended: bool,
     /// When who asks opened the card of this person, the last time that the photo reached them.
     pub card_shown_at: Option<OffsetDateTime>,
@@ -73,6 +77,7 @@ pub trait PlatformCaseRepository: Send + Sync {
         list: CheckList,
         today: Date,
         page: PageRequest,
+        team: &SignedInUser,
     ) -> Result<CheckPage, UseCaseError>;
 
     /// `number` as `comparable_number` gives it. Only who was already decided, up to 20, the last decision first.

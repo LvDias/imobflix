@@ -34,6 +34,11 @@ impl SearchCreciChecksUseCase {
         let number =
             profile_text::code("number", Some(request.number), MAX_NUMBER, INVALID_NUMBER)?
                 .ok_or_else(|| UseCaseError::validation("number", INVALID_NUMBER))?;
+        // Only zeros is no number, and would find everybody who wrote one like it.
+        let number = comparable_number(&number);
+        if number.is_empty() {
+            return Err(UseCaseError::validation("number", INVALID_NUMBER));
+        }
         let _ = self
             .rate_limiter
             .reserve(
@@ -41,8 +46,6 @@ impl SearchCreciChecksUseCase {
                 clock::now(),
             )
             .await?;
-        self.repository
-            .search(&state, &comparable_number(&number), team)
-            .await
+        self.repository.search(&state, &number, team).await
     }
 }

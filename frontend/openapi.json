@@ -42423,7 +42423,7 @@
           },
           "same_number": {
             "type": "boolean",
-            "description": "Another person is checked with this number. Goes back in the approval."
+            "description": "Another person is checked, or was suspended, with this number. Goes back in the approval."
           },
           "state": {
             "type": "string",
@@ -42440,7 +42440,8 @@
             "description": "Goes back in the approval and in the refusal."
           },
           "was_refused_or_suspended": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "In this login, or in another one with the same document."
           }
         }
       },
@@ -42719,7 +42720,7 @@
           },
           "is_own": {
             "type": "boolean",
-            "description": "One of the person who asks has no link."
+            "description": "One of the person who asks, also through another login with the same document. It has no link."
           },
           "state": {
             "type": "string",
