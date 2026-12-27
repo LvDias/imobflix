@@ -50,7 +50,7 @@ Reminder messages, to the broker or to the customer; external calendar; route, m
 
 17. Who sees, edits and receives a visit is exactly as in a follow-up. Another account never sees any of it.
 18. The audit says who did what, which property by its id, and that the text or the note changed, never the words.
-19. The export of a customer has the visit and the note. Erasing a person erases the text and the note. Merging, restoring and the removal of a customer do as with follow-ups.
+19. The export of a customer has the visit and the note. Erasing a person erases the text and the note; the id of the property stays, on no screen. Merging, restoring and the removal of a customer do as with follow-ups.
 20. When a broker leaves with a customer, the visit goes with its text and note, without the link to the property, which stays with the agency.
 21. The chat reads a visit as a follow-up, without the note.
 

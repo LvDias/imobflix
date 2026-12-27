@@ -75,6 +75,11 @@ async fn a_visit_outlives_its_property_and_goes_with_the_data_of_the_customer(po
     .await
     .unwrap();
     assert!(!left.contains("reservada"), "{left}");
+    let kept: Option<Uuid> = sqlx::query_scalar("SELECT property_id FROM customers.follow_ups")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(kept.map(|id| id.to_string()).as_deref(), Some(property_id));
     app.close().await;
 }
 
