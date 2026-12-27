@@ -54,8 +54,11 @@ export function readTemplate(text: string): TemplatePiece[] {
     .map((piece) => ({ text: piece, field: piece.startsWith("{") ? fields.get(nameOf(piece.slice(1, -1))) : undefined }));
 }
 
+const isField = (typed: string) => /^\{[^\n]+\}$/.test(typed) && fields.has(nameOf(typed.slice(1, -1)));
+
+// Of a brace that is never closed, only the first word: nobody knows where the field was to end.
 export const unknownFields = (text: string) => [
-  ...new Set((text.match(/\{[^{}]*\}/g) ?? []).filter((typed) => typed.includes("\n") || !fields.has(nameOf(typed.slice(1, -1))))),
+  ...new Set((text.match(/\{[^{}]*\}|\{[^\S\n]*[^\s{}]+/g) ?? []).filter((typed) => !isField(typed))),
 ];
 
 export const holderOf = ({ role }: PersonField) => roleNames[role];
