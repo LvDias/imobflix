@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { isAnonymized, reachablePhone } from "@/features/customers/shared/api/use-lost-participants";
-import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
+import { roleLabelsOf } from "@/features/customers/shared/components/history-text";
 import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
@@ -196,7 +196,7 @@ function PartyRow({
           {is_main && <Badge variant="secondary">Principal</Badge>}
         </p>
         <p className="flex flex-wrap gap-x-3 text-muted-foreground">
-          <span>{partyRoleLabels[role]}</span>
+          <span>{roleLabelsOf(deal)[role]}</span>
           {whatsapp && !isAtTop && <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>}
         </p>
         {left_on && (

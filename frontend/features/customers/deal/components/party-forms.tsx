@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
-import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
+import { roleLabelsOf } from "@/features/customers/shared/components/history-text";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { maybeCustomer, maybeCustomerLate, PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
@@ -22,7 +22,8 @@ import { DealForm, type DealFormProps } from "./deal-sheet";
 
 export type Customer = { id: string; name: string };
 
-const roleOptions = Object.entries(partyRoleLabels).map(([value, label]) => ({ value, label }));
+const roleOptionsOf = (deal: DealFormProps["deal"]) =>
+  Object.entries(roleLabelsOf(deal)).map(([value, label]) => ({ value, label }));
 
 export const toPartyBody = (parties: DealParty[]) => parties.map(({ contact_id, role }) => ({ contact_id, role }));
 
@@ -54,7 +55,7 @@ export function PartyRoleForm({ contactId, ...props }: DealFormProps & { contact
           <RadioField
             {...field}
             legend="Papel no negócio"
-            options={roleOptions}
+            options={roleOptionsOf(deal)}
             onValueChange={onChange}
             error={fieldState.error?.message}
             className="gap-0"
@@ -223,7 +224,7 @@ export function NewPartyForm({
           <RadioField
             {...field}
             legend="Papel no negócio"
-            options={roleOptions}
+            options={roleOptionsOf(deal)}
             onValueChange={onChange}
             error={errors.role?.message}
             className="gap-0"

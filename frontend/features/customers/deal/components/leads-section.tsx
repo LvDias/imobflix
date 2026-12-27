@@ -20,16 +20,17 @@ import { formatDay, localDateTime } from "@/features/customers/shared/components
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
+import { isRental } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { Value, Values } from "@/features/customers/shared/components/values";
 import { useDealWrites, type Deal, type Lead } from "../api/use-deal";
-import { intentLabels, leadSchema } from "../schemas/deal";
+import { intentLabels, leadSchema, rentalIntentLabels } from "../schemas/deal";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
 import { canLinkProperty, PropertyLinkSheet } from "./property-link";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 
-const intentOptions = Object.entries(intentLabels).map(([value, label]) => ({ value, label }));
+const intentLabelsOf = (deal: Deal) => (isRental(deal) ? rentalIntentLabels : intentLabels);
 const utmFields = [
   { name: "utm_source", label: "Fonte (utm_source)" },
   { name: "utm_medium", label: "Mídia (utm_medium)" },
@@ -78,6 +79,7 @@ export function LeadsSection({
             <li key={lead.id} className="space-y-4 py-4 first:pt-0 last:pb-0">
               <LeadData
                 lead={lead}
+                wants={intentLabelsOf(deal)[lead.intent]}
                 person={
                   deal.parties.length > 1
                     ? deal.parties.find(({ contact_id }) => contact_id === lead.contact_id)?.name
@@ -125,10 +127,12 @@ export function LeadsSection({
 
 function LeadData({
   lead,
+  wants,
   person,
   onLink,
 }: {
   lead: Lead;
+  wants: string;
   person: string | undefined;
   onLink: ((opener: HTMLElement) => void) | undefined;
 }) {
@@ -139,7 +143,7 @@ function LeadData({
   return (
     <>
       <Values>
-        <Value label="Quer">{intentLabels[lead.intent]}</Value>
+        <Value label="Quer">{wants}</Value>
         {person && <Value label="Cliente">{person}</Value>}
         <Value label="Origem">{source ? sourceLabels[source] : "Não informada"}</Value>
         {lead.campaign && <Value label="Campanha">{lead.campaign}</Value>}
@@ -220,6 +224,7 @@ function PropertyOfInterest({ text }: { text: string }) {
 
 function LeadForm({ lead, ...props }: DealFormProps & { lead: Lead }) {
   const { updateLead } = useDealWrites(props.deal.id);
+  const intentOptions = Object.entries(intentLabelsOf(props.deal)).map(([value, label]) => ({ value, label }));
   const fromSite = lead.source === "site";
   const form = useForm<z.input<typeof leadSchema>, unknown, z.output<typeof leadSchema>>({
     resolver: zodResolver(leadSchema),

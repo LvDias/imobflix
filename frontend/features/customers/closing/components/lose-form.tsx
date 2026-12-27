@@ -9,7 +9,7 @@ import { FormSheetFooter, SheetPage } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Textarea } from "@/components/ui/textarea";
-import { lossReasonLabels } from "@/features/customers/shared/components/history-text";
+import { lossReasonsOf } from "@/features/customers/shared/components/history-text";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { deliveredText, departureText } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
@@ -22,8 +22,6 @@ import { lossSchema } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
 import { ChangedOnReturn, changedOnReturn, UnreadOnReturn } from "./unread-on-return";
 import { changedElsewhere, hasEnded, useEnding } from "./use-ending";
-
-const reasons = Object.entries(lossReasonLabels).map(([value, label]) => ({ value, label }));
 
 export function LoseForm({ deal, onFinished, onReload, onUnsure }: EndingFormProps) {
   const { lose } = useClosingWrites(deal.id);
@@ -72,6 +70,7 @@ export function LoseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPro
   const isUnknown = reads && (!loaded || mustRead);
   const isUnread = isUnknown || (reads && !isFresh);
   const checking = isUnread && query.isFetching;
+  const reasons = Object.entries(lossReasonsOf(deal)).map(([value, label]) => ({ value, label }));
   const reason = useWatch({ control, name: "reason" });
 
   async function readAgain(refused = wasRefused) {

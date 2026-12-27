@@ -7,6 +7,7 @@ import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
+import { isRental } from "@/features/customers/shared/components/history-text";
 import { takesData } from "@/features/customers/shared/components/hold";
 import { MoveSheet, type MoveChoice } from "@/features/customers/shared/components/move-sheet";
 import { isOpenStage, passage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
@@ -106,7 +107,7 @@ export function DealActions({
       )}
       {EndingSheet && isOpenStage(stage) && canClose && closedStage && (
         <Button className="h-11 md:h-9" onClick={(event) => start("close", closedStage, event.currentTarget)}>
-          Fechar negócio
+          {isRental(deal) ? "Marcar como alugado" : "Fechar negócio"}
         </Button>
       )}
       {stage.kind !== "closed" && (

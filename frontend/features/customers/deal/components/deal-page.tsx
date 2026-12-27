@@ -32,6 +32,7 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import type { DevelopmentSlots, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
+import { isRental } from "@/features/customers/shared/components/history-text";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
@@ -132,7 +133,7 @@ export function DealPage({
                   deal={deal}
                   customer={customer ?? ""}
                   stage={stage}
-                  stages={stages.data}
+                  stages={stages.data.filter((other) => isRental(other) === isRental(stage))}
                   EndingSheet={EndingSheet}
                   askFirst={askFirst}
                 />
@@ -213,7 +214,9 @@ function OpenDeal({
   const newParty = useSheet(partiesRef);
   const [first, setFirst] = useState<PropertyField>();
   const main = mainPartyOf(deal);
-  const { closed_on, id, linked_property: linked, missing, property_title } = deal;
+  const { closed_on, id, linked_property: linked, property_title } = deal;
+  const rental = isRental(deal);
+  const missing = rental ? undefined : deal.missing;
 
   function editProperty(opener: HTMLElement, field?: PropertyField) {
     setFirst(field);
@@ -258,7 +261,7 @@ function OpenDeal({
         <Alert role="note">
           <Lock aria-hidden />
           <AlertDescription className="text-foreground">
-            Negócio fechado em {formatDay(closed_on)}. Imóvel, valores e participantes estão bloqueados.
+            {rental ? "Negócio marcado como alugado" : "Negócio fechado"} em {formatDay(closed_on)}. Imóvel, valores e participantes estão bloqueados.
           </AlertDescription>
         </Alert>
       )}

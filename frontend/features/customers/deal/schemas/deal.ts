@@ -11,6 +11,7 @@ import type { DealParty, Lead } from "../api/use-deal";
 
 export const propertyUseLabels = { residential: "Residencial", commercial: "Comercial" };
 export const intentLabels = { buy: "Comprar", sell: "Vender" };
+export const rentalIntentLabels: typeof intentLabels = { buy: "Alugar", sell: "Colocar para alugar" };
 
 const partiesPerRole = 20;
 export const alreadyInDeal = "Esta pessoa já participa do negócio.";

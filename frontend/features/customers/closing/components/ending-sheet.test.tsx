@@ -2009,3 +2009,29 @@ describe("on a page left behind", () => {
     expect(screen.getByLabelText("Conte o que aconteceu")).toHaveValue("Outro motivo");
   });
 });
+
+describe("a rental", () => {
+  const rented = { ...card, funnel: "rent" as const };
+  beforeEach(() => {
+    deal = { ...ready, funnel: "rent", missing: { deal: [], contacts: [] } };
+  });
+
+  it("is marked as rented with only the day, and says what it does not register", async () => {
+    open("close", "fechado", [...everything, "finance:manage"], { shown: rented });
+    expect(await screen.findByRole("heading", { name: "Marcar negócio de Bia Inventada como alugado" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Título do imóvel")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Valor de venda em reais")).not.toBeInTheDocument();
+    expect(screen.getByText(/nenhuma comissão vai para o Financeiro/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Marcar como alugado" }));
+    expect(screen.queryByText("Falta para fechar")).not.toBeInTheDocument();
+    expect(await screen.findByText("Negócio marcado como alugado.")).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "close", body: { version: 4, closed_on: "2026-12-22", erasure_request_ids: [] } }]);
+    expect(screen.queryByText(/A comissão vai para o Financeiro/)).not.toBeInTheDocument();
+  });
+
+  it("is lost for having rented elsewhere", async () => {
+    open("lose", "perdido", everything, { shown: rented });
+    expect(await screen.findByRole("radio", { name: "Alugou com outra pessoa" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Comprou com outra pessoa" })).not.toBeInTheDocument();
+  });
+});
