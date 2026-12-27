@@ -656,13 +656,16 @@ const ofTheSite = /^\/api\/(site|public\/(sites|site-photos|site-portraits))(\/|
 /** Of our team and of no account. It is off here: `creci-check.spec.ts` turns it on and asks for all of it from outside the team. */
 const ofOurTeam = /^\/api\/platform\//;
 
+/** Off here: `catalogue.spec.ts` turns it on, with accounts that must not see each other's. */
+const ofTheCatalogue = /^\/api\/catalogue\//;
+
 /** Every reading of an account in the contract, with the records of the given one in the address. */
 function readings({ ids, book, personal }: Account) {
   const [year, month] = today.split("-").map(Number);
   const query = `year=${year}&month=${month}&view=to_review&per_page=100&company_book=${book}&personal_book=${personal}`;
   const missing: string[] = [];
   const found = Object.entries(openapi.paths).flatMap(([template, methods]) => {
-    if (!("get" in methods) || [ofThePerson, ofTheSite, ofOurTeam].some((others) => others.test(template))) return [];
+    if (!("get" in methods) || [ofThePerson, ofTheSite, ofOurTeam, ofTheCatalogue].some((others) => others.test(template))) return [];
     // The entry of the account was not paid with a card, so it has no invoice.
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
     const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts)
@@ -676,7 +679,7 @@ function readings({ ids, book, personal }: Account) {
     }
     const kind = template.endsWith("/rental-month-notices") ? "&kind=late" : "&kind=business";
     const owner = template.endsWith("/contact-documents") ? `&contact_id=${ids.contacts}` : "";
-    const balance = template.endsWith("/balance-check") ? `&date=${today}&amount=100` : "";
+    const balance = template.endsWith("/balance-check") ? `&date=${today}&amount=200` : "";
     const group = template === "/api/departure-preview/customers" ? "&group=goes" : "";
     return [{ template, path: `${path}?${query}${kind}${owner}${balance}${group}`, byAddress: template.includes("{") }];
   });
@@ -792,18 +795,18 @@ function writesWith(other: Account, active: Account): [string, string, object, n
   ];
 }
 
-test("the site of a broker and the area of our team are in the contract and answer as a route that does not exist", async ({ context }) => {
+test("the site of a broker, the area of our team and the catalogue are in the contract and answer as a route that does not exist", async ({ context }) => {
   await signUpOwner(context, "Ana");
   const unknown = await call(context, "GET", "/nope");
   expect(unknown.status).toBe(404);
   const { id } = await me(context);
   const readingsOf = (kind: RegExp) =>
     Object.entries(openapi.paths).flatMap(([template, methods]) => ("get" in methods && kind.test(template) ? [template] : []));
-  const [site, team] = [readingsOf(ofTheSite), readingsOf(ofOurTeam)];
-  expect([site.length, team.length]).toEqual([18, 5]);
-  for (const template of [...site, ...team]) {
+  const [site, team, catalogue] = [ofTheSite, ofOurTeam, ofTheCatalogue].map(readingsOf);
+  expect([site.length, team.length, catalogue.length]).toEqual([18, 5, 10]);
+  for (const template of [...site, ...team, ...catalogue]) {
     const path = template.replace("/api", "").replace("{user_id}", id).replace("{width}", "320").replace("{code}", "IM-0042").replace("{address}", "ana-exemplo")
-      .replace(/\{[^}]*\}/, randomUUID());
+      .replace(/\{[^}]*\}/g, randomUUID());
     expect(await call(context, "GET", path), template).toEqual(unknown);
   }
 });
@@ -817,10 +820,6 @@ test("nothing of one account shows or changes in another of the same person", as
   const agency = await fillAccount(context, "Boreal");
   expect(readings(own).missing).toEqual([
     "/api/assistant/conversations/{id}",
-    // Off in production: `catalogue.spec.ts` asks for the three from another account.
-    "/api/catalogue/desk/{property_id}",
-    "/api/catalogue/offers/{offer_id}",
-    "/api/catalogue/offers/{offer_id}/photos/{catalogue_key}/{width}",
     "/api/departure-preview/customers/{id}",
     "/api/finance/books/{book_id}/cards/{id}/invoices/{closing_on}",
     "/api/finance/books/{book_id}/confirmed-imports/{id}",
