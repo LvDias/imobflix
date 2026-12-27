@@ -17,7 +17,7 @@ concurrency:
 jobs:
   e2e-stack:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       DOCKER_BUILD_SUMMARY: "false"
@@ -67,7 +67,8 @@ jobs:
             web.cache-from=type=gha,scope=e2e-web
             web.cache-to=type=gha,scope=e2e-web,mode=max,ignore-error=true
       - run: make e2e-stack-up E2E_BUILD=
-      - run: make e2e-stack-run E2E_STACK_ARGS='--workers 2 --global-timeout 1200000'
+      # The scenes took up to 12.5 minutes, and that of the catalogue, which runs after them, may take 10 more.
+      - run: make e2e-stack-run E2E_STACK_ARGS='--workers 2 --global-timeout 1800000'
       - name: Departures and properties of an agency off, as in the site
         run: make e2e-stack-up e2e-stack-run E2E_BUILD= E2E_DEPARTURES=false
       - name: Service logs
