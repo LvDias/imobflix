@@ -354,6 +354,7 @@ fn the_version_of_the_consent_is_of_the_text_on_the_screen() {
         "../../../../../../../frontend/features/profile/components/creci-check-card.tsx"
     );
     assert!(screen.contains(&format!("description=\"{text}\"")));
+    assert!(screen.contains(&format!("consentVersion = {CONSENT_VERSION};")));
     let guide = include_str!("../../../../../../../docs/product/screens/creci-check.md");
     assert!(guide.contains(text));
 }

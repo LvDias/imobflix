@@ -80,6 +80,7 @@ async function openTeam(context: BrowserContext, { isInside = false } = {}) {
           next_check_on: "2027-06-25",
           same_number: true,
           was_refused_or_suspended: false,
+          same_document_refused: false,
           can_be_suspended: true,
           is_card_opened: team.looks > 0,
           history: [{ ...asked, event: "asked" }],

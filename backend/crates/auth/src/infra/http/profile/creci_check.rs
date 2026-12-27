@@ -85,11 +85,13 @@ fn parts(reason: Option<&Reason>) -> (Option<&'static str>, Option<String>) {
     )
 }
 
-/// The two versions that the screen shows: with another one, what would be compared is not what the person saw.
+/// What the screen shows: with another version, what would be compared, or was accepted, is not what the person saw.
 #[derive(Deserialize, ToSchema)]
 pub struct CreciCheckRequestBody {
     identification_version: i32,
     creci_version: i32,
+    /// Of the text of the question.
+    consent_version: i32,
 }
 
 #[utoipa::path(
@@ -103,7 +105,7 @@ pub struct CreciCheckRequestBody {
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "The review is off, or does not reach this person", body = ErrorBody),
-        (status = 409, description = "conflict: the profile was saved by another session. refused: already waiting or checked", body = ErrorBody),
+        (status = 409, description = "conflict: the profile was saved by another session. refused: already waiting or checked, or the text of the question is another", body = ErrorBody),
         (status = 422, description = "The first of the missing items, on its field", body = ErrorBody),
         (status = 429, description = "More than 5 requests today, with Retry-After", body = ErrorBody),
     )
@@ -131,6 +133,7 @@ pub(super) async fn request_creci_check(
     let request = AskCreciCheckRequest {
         profile: &view.profile,
         from,
+        consent_version: body.consent_version,
     };
     let check = state.ask_check.handle(&actor, &signed_in, request).await?;
     Ok(Json(ProfileResponse::new(view, Some(check))))

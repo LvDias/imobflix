@@ -7074,6 +7074,8 @@ export interface components {
             professional_name: string;
             /** @example not_found */
             reason?: string | null;
+            /** @description Another login with the same document, which may be of another person. */
+            same_document_refused: boolean;
             /** @description Another person is checked, or was suspended, with this number. Goes back in the approval. */
             same_number: boolean;
             /**
@@ -7088,7 +7090,7 @@ export interface components {
              * @description Goes back in the approval and in the refusal.
              */
             version: number;
-            /** @description In this login, or in another one with the same document. */
+            /** @description In this login. */
             was_refused_or_suspended: boolean;
         };
         CreciCaseEventDto: {
@@ -7172,8 +7174,13 @@ export interface components {
             data: components["schemas"]["CreciCheckRowDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description The two versions that the screen shows: with another one, what would be compared is not what the person saw. */
+        /** @description What the screen shows: with another version, what would be compared, or was accepted, is not what the person saw. */
         CreciCheckRequestBody: {
+            /**
+             * Format: int32
+             * @description Of the text of the question.
+             */
+            consent_version: number;
             /** Format: int32 */
             creci_version: number;
             /** Format: int32 */
@@ -31093,7 +31100,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the profile was saved by another session. refused: already waiting or checked */
+            /** @description conflict: the profile was saved by another session. refused: already waiting or checked, or the text of the question is another */
             409: {
                 headers: {
                     [name: string]: unknown;
