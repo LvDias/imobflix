@@ -9,6 +9,8 @@ use crate::enterprise::value_objects::{
 };
 
 const CHECK_AGAIN_AFTER: Duration = Duration::days(180);
+/// Of the text of the question before asking, in `creci-check-card.tsx`. Another text is another version.
+const CONSENT_VERSION: i32 = 1;
 const MESSAGE_CHARS: std::ops::RangeInclusive<usize> = 10..=300;
 
 /// What the others ask: whether this person takes part in what depends on the check.
@@ -447,6 +449,8 @@ pub struct CreciCheckEvent {
     pub creci_state: String,
     pub reason: Option<Reason>,
     pub source: Option<CreciCheckSource>,
+    /// Of the text that the person read. Only of asked.
+    pub consent_version: Option<i32>,
     pub session_id: Uuid,
     pub occurred_at: OffsetDateTime,
 }
@@ -468,13 +472,17 @@ impl CreciCheckEvent {
             creci_state: check.data.creci_state.clone(),
             reason: None,
             source: None,
+            consent_version: None,
             session_id,
             occurred_at: now,
         }
     }
 
     pub fn asked(check: &CreciCheck, session_id: Uuid, now: OffsetDateTime) -> Self {
-        Self::new(check, CreciCheckEventKind::Asked, None, session_id, now)
+        Self {
+            consent_version: Some(CONSENT_VERSION),
+            ..Self::new(check, CreciCheckEventKind::Asked, None, session_id, now)
+        }
     }
 
     pub fn card_opened(

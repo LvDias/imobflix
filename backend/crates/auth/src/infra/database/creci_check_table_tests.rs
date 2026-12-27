@@ -117,9 +117,10 @@ async fn an_event_says_who_did_it_and_nobody_acts_on_their_own(pool: PgPool) {
     let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
     let own = format!("'{ana}'");
     let event = async |team: &str, event: &str, reason: &str, message: &str, source: &str| {
+        // The version of the text that the person read, only when it was the person.
         let sql = format!(
             "INSERT INTO auth.creci_check_events VALUES (gen_random_uuid(), '{ana}', {team}, {event}, '00000', 'GO', \
-             {reason}, {message}, {source}, gen_random_uuid(), now())"
+             {reason}, {message}, {source}, CASE WHEN {event} = 'asked' THEN 1 END, gen_random_uuid(), now())"
         );
         answer(&pool, sql).await
     };
@@ -148,6 +149,14 @@ async fn an_event_says_who_did_it_and_nobody_acts_on_their_own(pool: PgPool) {
     ] {
         let code = event(who, what, reason, message, source).await;
         assert_eq!(code.as_deref(), Some("23514"), "{who} {what} {reason}");
+    }
+    for wrong in [
+        "consent_version = NULL WHERE event = 'asked'",
+        "consent_version = 1 WHERE event = 'card_opened'",
+    ] {
+        let changed = format!("UPDATE auth.creci_check_events SET {wrong}");
+        let code = answer(&pool, changed).await;
+        assert_eq!(code.as_deref(), Some("23514"), "{wrong}");
     }
 }
 

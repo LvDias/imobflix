@@ -342,3 +342,18 @@ fn a_reason_serves_for_its_decision_and_only_other_has_a_text() {
         assert_eq!(refused.as_deref(), field, "{decision:?} {code:?}");
     }
 }
+
+#[test]
+fn the_version_of_the_consent_is_of_the_text_on_the_screen() {
+    let text = "Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar nome, número, estado, tipo e \
+                situação com a consulta do conselho. Ela também vê a foto do seu perfil e parte do seu CPF ou CNPJ. \
+                Cada abertura da foto da carteira fica registrada, e você vê a data aqui.";
+    // With another text on the screen, both change here.
+    assert_eq!(CONSENT_VERSION, 1);
+    let screen = include_str!(
+        "../../../../../../../frontend/features/profile/components/creci-check-card.tsx"
+    );
+    assert!(screen.contains(&format!("description=\"{text}\"")));
+    let guide = include_str!("../../../../../../../docs/product/screens/creci-check.md");
+    assert!(guide.contains(text));
+}

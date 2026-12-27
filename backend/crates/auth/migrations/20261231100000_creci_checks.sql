@@ -86,10 +86,13 @@ CREATE TABLE auth.creci_check_events (
     )),
     message TEXT CHECK (char_length(message) BETWEEN 10 AND 300),
     source TEXT CHECK (source IN ('council_search', 'council_certificate', 'council_contact')),
+    -- The text that the person read when they asked for it.
+    consent_version INT,
     session_id UUID NOT NULL,
     occurred_at TIMESTAMPTZ NOT NULL,
     CHECK (team_user_id <> user_id),
     CHECK ((event = 'asked') = (team_user_id IS NULL)),
+    CHECK ((event = 'asked') = (consent_version IS NOT NULL)),
     CHECK ((event IN ('refused', 'suspended')) = (reason IS NOT NULL)),
     CHECK ((reason IS NOT DISTINCT FROM 'other') = (message IS NOT NULL)),
     CHECK ((event = 'approved') = (source IS NOT NULL)),

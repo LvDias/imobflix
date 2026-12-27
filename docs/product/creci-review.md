@@ -200,8 +200,10 @@ auth.creci_check_events                       -- only grows
   id UUID PK · user_id → auth.users (whose CRECI) · team_user_id NULL (null: the person)
   event TEXT CHECK (asked, card_opened, approved, refused, suspended)
   creci_number · creci_state · reason NULL · message NULL · source NULL
+  consent_version INT NULL                    -- only of asked: the text the person read, written by the server
   session_id UUID · occurred_at
   CHECK (team_user_id <> user_id) · CHECK ((event = 'asked') = (team_user_id IS NULL))
+  CHECK ((event = 'asked') = (consent_version IS NOT NULL))
   INDEX (user_id, occurred_at DESC, id DESC) · INDEX (team_user_id, occurred_at DESC, id DESC)
   INDEX (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'))   -- the search, by an old number
 

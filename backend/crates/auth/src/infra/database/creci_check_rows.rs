@@ -152,7 +152,7 @@ pub async fn insert_event(
 ) -> Result<(), UseCaseError> {
     sqlx::query(
         "INSERT INTO auth.creci_check_events (id, user_id, team_user_id, event, creci_number, creci_state, reason, message, \
-         source, session_id, occurred_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+         source, consent_version, session_id, occurred_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(event.id)
     .bind(event.user_id)
@@ -163,6 +163,7 @@ pub async fn insert_event(
     .bind(event.reason.as_ref().map(|reason| reason.code().as_str()))
     .bind(event.reason.as_ref().and_then(Reason::message))
     .bind(event.source.map(CreciCheckSource::as_str))
+    .bind(event.consent_version)
     .bind(event.session_id)
     .bind(event.occurred_at)
     .execute(conn)
@@ -176,7 +177,8 @@ pub async fn last_events(
     user_id: Uuid,
 ) -> Result<Vec<CreciCheckEvent>, UseCaseError> {
     let rows: Vec<EventRow> = sqlx::query_as(
-        "SELECT id, user_id, team_user_id, event, creci_number, creci_state, reason, message, source, session_id, occurred_at \
+        "SELECT id, user_id, team_user_id, event, creci_number, creci_state, reason, message, source, consent_version, \
+         session_id, occurred_at \
          FROM auth.creci_check_events WHERE user_id = $1 ORDER BY occurred_at DESC, id DESC LIMIT $2",
     )
     .bind(user_id)
@@ -328,6 +330,7 @@ struct EventRow {
     reason: Option<String>,
     message: Option<String>,
     source: Option<String>,
+    consent_version: Option<i32>,
     session_id: Uuid,
     occurred_at: OffsetDateTime,
 }
@@ -343,6 +346,7 @@ impl EventRow {
             creci_state: self.creci_state,
             reason: reason(self.reason, self.message)?,
             source: source(self.source)?,
+            consent_version: self.consent_version,
             session_id: self.session_id,
             occurred_at: self.occurred_at,
         })
