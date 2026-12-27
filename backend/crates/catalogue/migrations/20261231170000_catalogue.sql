@@ -53,6 +53,7 @@ CREATE TABLE catalogue.address_requests (
         status NOT IN ('released', 'ended')
         OR num_nulls(answered_at, answered_by_member_id, owner_agreed_version, released_until) = 0
     ),
+    CONSTRAINT address_requests_refused_has_answer CHECK (status <> 'refused' OR answered_at IS NOT NULL),
     CONSTRAINT address_requests_release_is_short CHECK (
         released_until IS NULL
         OR answered_at IS NOT NULL

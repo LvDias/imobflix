@@ -66,7 +66,14 @@ async fn the_database_refuses_a_request_that_does_not_make_sense(pool: PgPool) {
         ("reason = 'other'", "reason_check"),
         ("status = 'paused', asker_whatsapp = NULL", "status_check"),
         ("status = 'withdrawn'", "whatsapp_only_while_live"),
-        ("status = 'refused'", "whatsapp_only_while_live"),
+        (
+            "status = 'refused', answered_at = now()",
+            "whatsapp_only_while_live",
+        ),
+        (
+            "status = 'refused', asker_whatsapp = NULL",
+            "refused_has_answer",
+        ),
         ("expires_at = asked_at", "expires_after_asked"),
         ("end_cause = 'captor'", "end_has_cause"),
         (
