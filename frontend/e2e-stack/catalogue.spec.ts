@@ -264,7 +264,7 @@ test("a property is offered, found and asked for, and its address opens only whi
       await expect(asked(seen)).toContainText(`Não liberado em ${day()}. Você pode pedir de novo a partir de ${day(7)}.`);
       await expect(asked(seen).getByRole("button")).toHaveCount(0);
       const early = await call(bruno, "POST", `/catalogue/offers/${offer.id}/requests`, { reason: "visit", action_id: randomUUID() });
-      expect(early.status).toBe(422);
+      expect(early.status).toBe(409);
     });
 
     await test.step("released for 15 days, it opens on the last one, and not on the 16th", async () => {
