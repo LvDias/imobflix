@@ -209,8 +209,9 @@ struct CreciCaseDto {
     #[schema(example = "not_found")]
     reason: Option<&'static str>,
     message: Option<String>,
-    /// Another person is checked with this number. Goes back in the approval.
+    /// Another person is checked, or was suspended, with this number. Goes back in the approval.
     same_number: bool,
+    /// In this login, or in another one with the same document.
     was_refused_or_suspended: bool,
     /// Was approved some day, and is not suspended now.
     can_be_suspended: bool,

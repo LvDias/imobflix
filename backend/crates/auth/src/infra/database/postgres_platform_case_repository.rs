@@ -142,7 +142,9 @@ async fn facts(
     let check = compared.check.ok_or_else(not_found)?;
     let same_number = format!(
         "SELECT EXISTS (SELECT 1 FROM auth.creci_checks WHERE creci_state = $1 AND {COMPARABLE_NUMBER} = $2 \
-         AND user_id <> $3 AND decision = 'approved' AND asked_at IS NULL)"
+         AND user_id <> $3 AND (decision = 'suspended' OR (decision = 'approved' AND asked_at IS NULL))) \
+         OR EXISTS (SELECT 1 FROM auth.creci_check_events WHERE creci_state = $1 AND {COMPARABLE_NUMBER} = $2 \
+         AND user_id <> $3 AND event = 'suspended')"
     );
     let same_number: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(same_number))
         .bind(&check.data.creci_state)
@@ -156,12 +158,16 @@ async fn facts(
         Option<OffsetDateTime>,
     ) = sqlx::query_as(
         "SELECT coalesce(bool_or(event = 'approved'), false), \
-         coalesce(bool_or(event IN ('refused', 'suspended')), false), \
+         coalesce(bool_or(event IN ('refused', 'suspended')), false) OR EXISTS (SELECT 1 FROM auth.creci_checks c \
+         JOIN auth.creci_check_events e ON e.user_id = c.user_id AND e.event IN ('refused', 'suspended') \
+         WHERE c.user_id <> $1 AND (c.document_type, c.document) = ($3, $4)), \
          max(occurred_at) FILTER (WHERE event = 'card_shown' AND team_user_id = $2) \
          FROM auth.creci_check_events WHERE user_id = $1",
     )
     .bind(check.user_id)
     .bind(team_user_id)
+    .bind(check.data.document.document_type().as_str())
+    .bind(check.data.document.number())
     .fetch_one(conn)
     .await?;
     Ok(CaseFacts {

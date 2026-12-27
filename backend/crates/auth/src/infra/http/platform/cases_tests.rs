@@ -707,6 +707,47 @@ async fn who_approves_saw_whether_the_number_is_repeated(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn who_was_suspended_is_noticed_in_another_login_also_while_waiting(pool: PgPool) {
+    let world = World::new(&pool).await;
+    let bruno = world.bruno().await;
+    let ana = world.asking(1, "12345").await;
+    bruno.check(ana).await;
+    assert_eq!(bruno.suspend(ana).await.status, 204);
+    let same_document = world.asking(2, "999").await;
+    let another = "UPDATE auth.broker_profiles SET document = '11144477735' WHERE user_id = $1";
+    let mut others = Vec::new();
+    for (place, number) in [(3, "012.345"), (4, "777"), (5, "888")] {
+        let person = world.broker(place, number).await;
+        world.run(another, person).await;
+        world.ask(person, 5).await;
+        others.push(person);
+    }
+    let [same_number, new_number, stranger] = others[..] else {
+        panic!("three people")
+    };
+    let signs = async |person: Uuid| {
+        let case = bruno.case(person).await;
+        let sign = |name: &str| case[name].as_bool().unwrap();
+        (sign("same_number"), sign("was_refused_or_suspended"))
+    };
+
+    // Suspended, then waiting, and then waiting with another number.
+    let change = "UPDATE auth.broker_profiles SET creci_number = '777' WHERE user_id = $1";
+    for step in 0..3 {
+        if step == 2 {
+            world.run(change, ana).await;
+        }
+        if step > 0 {
+            world.ask(ana, 0).await;
+        }
+        assert_eq!(signs(same_number).await, (true, false), "{step}");
+        assert_eq!(signs(same_document).await, (false, true), "{step}");
+        assert_eq!(signs(new_number).await, (step == 2, false), "{step}");
+        assert_eq!(signs(stranger).await, (false, false), "{step}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn nobody_decides_nor_opens_the_card_of_their_own_creci(pool: PgPool) {
     let world = World::new(&pool).await;
     let ana = world.asking(1, "12345").await;

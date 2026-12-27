@@ -85,8 +85,8 @@ Read on 2026-12-26. No broker was searched and no form was sent.
 | "Buscar uma inscrição" † | state and **exact** number, compared as in 19, of somebody already decided, to suspend. A number of their history finds them too, so changing it hides nobody | up to 20, by day |
 
 19. **In a case:** full name, professional name, CRECI number, state and type, CPF or CNPJ **masked**, profile photo, the day it was asked, history, and the link to the page of the council. And the signs, which never decide alone:
-    - "Outra pessoa já foi conferida com este número." † Same state, and same number without spaces, dots, case and the zeros on the left. Normal for a company; for a person, it asks for care.
-    - "Já recusamos ou suspendemos esta pessoa antes." †
+    - "Outra pessoa já foi conferida com este número." † Same state, and same number without spaces, dots, case and the zeros on the left. It counts who is checked with it, and who was ever suspended with it, also while they wait again. Normal for a company; for a person, it asks for care.
+    - "Já recusamos ou suspendemos esta pessoa antes." † In this login, or in another one whose check has the same CPF or CNPJ, also while they wait. By the number it would accuse the owner of a number that somebody else used.
 20. **Never in the area:** e-mail, phone, address, bank data, accounts, customers, properties, finance, the CPF in full.
 21. **Nobody checks their own request.** The server refuses it and the database too, by a `CHECK`.
 

@@ -40932,7 +40932,7 @@
           },
           "same_number": {
             "type": "boolean",
-            "description": "Another person is checked with this number. Goes back in the approval."
+            "description": "Another person is checked, or was suspended, with this number. Goes back in the approval."
           },
           "state": {
             "type": "string",
@@ -40949,7 +40949,8 @@
             "description": "Goes back in the approval and in the refusal."
           },
           "was_refused_or_suspended": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "In this login, or in another one with the same document."
           }
         }
       },

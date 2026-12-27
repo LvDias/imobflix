@@ -38,9 +38,10 @@ pub enum CaseView {
 pub struct CaseFacts {
     pub check: CreciCheck,
     pub state: CreciCheckState,
-    /// Somebody else is checked with the same number in the same state.
+    /// Somebody else is checked, or was ever suspended, with the same number in the same state.
     pub same_number: bool,
     pub was_ever_approved: bool,
+    /// This person, in this login or in another one with the same document.
     pub was_refused_or_suspended: bool,
     /// When who asks opened the card of this person, the last time that the photo reached them.
     pub card_shown_at: Option<OffsetDateTime>,
