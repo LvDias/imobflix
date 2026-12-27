@@ -1,16 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { FormSheet } from "@/components/shared/form-sheet";
-import type { Book } from "../../shared/api/use-books";
 import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
 import type { Commission } from "../api/commissions";
-import { closedAgain, closedOnText, dealName } from "../texts";
-import { ReviewForm } from "./review-form";
+import { closedOnText, dealName } from "../texts";
 
 export type ShowFrom = (trigger: HTMLElement, commission: Commission) => void;
 
-export function useReviewSheet() {
+export function useCommissionSheet() {
   const [{ commission, opening }, setShown] = useState<{ commission?: Commission; opening: number }>({ opening: 0 });
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLElement>(null);
@@ -22,20 +20,22 @@ export function useReviewSheet() {
   return { commission, opening, open, showFrom, close: () => setOpen(false), triggerRef };
 }
 
-export function ReviewSheet({
+export function CommissionSheet({
   sheet: { commission, opening, open, close, triggerRef },
-  books,
+  title,
   headingRef,
+  children,
 }: {
-  sheet: ReturnType<typeof useReviewSheet>;
-  books: Book[];
+  sheet: ReturnType<typeof useCommissionSheet>;
+  title: string;
   headingRef: HeadingRef;
+  children: (commission: Commission) => React.ReactNode;
 }) {
-  if (!commission || books.length === 0) return null;
+  if (!commission) return null;
   const closedOn = closedOnText(commission);
   return (
     <FormSheet
-      title="Revisar comissão"
+      title={title}
       description={closedOn ?? dealName(commission)}
       open={open}
       startsAtTitle
@@ -46,8 +46,7 @@ export function ReviewSheet({
       }}
     >
       {closedOn && <p className="text-sm font-semibold wrap-anywhere">{dealName(commission)}</p>}
-      {commission.has_other_issue && <p className="text-sm">{closedAgain}</p>}
-      <ReviewForm key={opening} commission={commission} books={books} headingRef={headingRef} onClose={close} />
+      <Fragment key={opening}>{children(commission)}</Fragment>
     </FormSheet>
   );
 }

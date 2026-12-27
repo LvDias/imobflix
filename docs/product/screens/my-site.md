@@ -24,11 +24,12 @@ Prepare the site, see it as a visitor does, turn it on, and know at any moment w
 - Help: "Letras sem acento, números e hífen. De 3 a 40 caracteres."
 - Checked when leaving the field and when saving, never at each letter: "Este endereço está livre." / "Este endereço não está disponível. Tente outro." The same text for taken, reserved and already used by somebody.
 - Out of the rule: "Use só letras sem acento, números e hífen, sem começar nem terminar com hífen.", "Use de 3 a 40 caracteres.", "Use pelo menos uma letra." The answer has its place kept, so that leaving the field moves nothing.
+- Back in this step with an address already chosen: "O endereço antigo vai levar ao novo. Você pode mudar até 5 vezes por ano." Another one there counts.
 
 **Step 2, "Aparência"**
 
 - "Cor do site": 9 radios with the swatch and the name. Under them, "Como vai ficar": a small example with name, a button and a link in that colour.
-- "Foto": the one of the profile, "Usar no site" / "Não usar ainda". "Vamos fazer uma cópia sem os dados que o celular grava na foto, como o local." and "Quem já abriu o site pode ver a foto por até 1 hora." Without one in the profile: "Falta a foto no seu perfil." + "Ir para o perfil".
+- "Foto": the one of the profile, "Usar no site" / "Não usar ainda", with the photo itself under them. "Vamos fazer uma cópia sem os dados que o celular grava na foto, como o local." and "Quem já abriu o site pode ver a foto por até 1 hora." Without one in the profile: "Falta a foto no seu perfil." + "Ir para o perfil".
 - "Frase de abertura (opcional)": up to 120. "Exemplo: Ajudo famílias a encontrar a casa certa em Goiânia."
 - "Apresentação": the one of the profile, read only, + "Editar no perfil".
 
@@ -68,7 +69,7 @@ The list of "Imóveis no site", below, with "Pular por enquanto". At the end: "S
 | "Contato" | "Formulário ligado · (62) 99999-0000" | number, form, text of the consent, "Editar" |
 
 - **"Alterar" the address,** `FormSheet`: the field of step 1. "O endereço antigo vai levar ao novo. Você pode mudar até 5 vezes por ano." In the limit: "Você já mudou o endereço 5 vezes nos últimos 12 meses. Vai poder mudar de novo em {data}." A refusal of the limit is never told as an address already taken.
-- **The photo of the profile changed:** "A foto do seu perfil mudou. O site ainda mostra a anterior. Depois da troca, quem já abriu o site pode ver a anterior por até 1 hora." + "Usar a nova".
+- **The photo of the profile changed:** "A foto do seu perfil mudou. O site ainda mostra a anterior. Depois da troca, quem já abriu o site pode ver a anterior por até 1 hora.", the new photo, and "Usar a nova".
 - **The text of the consent changed:** "Quem já enviou continua com o texto que leu."
 
 **"Ligar site",** `ConfirmDialog`: "Ligar o seu site?", "Qualquer pessoa com o endereço vai ver o seu nome, o CRECI, a foto e {n} imóveis.", "Ligar". Without a property: "… e nenhum imóvel por enquanto." "a foto" only when the site has it. When something is missing the button gives its place to "Falta para ligar:" and the links: "Endereço", "Contato", each text with a mark left ("Texto da autorização, que ainda tem [seu contato]"), and the items of the profile. Solving one goes back to this block.
@@ -91,7 +92,7 @@ The list of "Imóveis no site", below, with "Pular por enquanto". At the end: "S
 | "Fora: sem autorização" | `TriangleAlert` | none, ended or expired in every purpose. One given only for the other purpose says it: "A autorização é só para venda." | "Ver autorização" |
 | "Fora: falta o arquivo assinado" | `TriangleAlert` | without the file **[confirmar]** | "Enviar arquivo" |
 | "Fora: sem preço", "Fora: sem foto" | `TriangleAlert` | in every purpose: without the sale price nor the rent | link to the section |
-| "Falta conferir" | `ListTodo` | texts not checked, or the neighbourhood or the city changed after the check. These come first in the list | "Conferir" |
+| "Falta conferir" | `ListTodo` | texts not checked, or the neighbourhood, the city or the state changed after the check. These come first in the list | "Conferir" |
 
 More than one reason: the first in this order, and "e mais 1" opens them all. In the last 7 days of an authorization, under the row: "Sai do site em 31/12/2026, quando a autorização vence.", and with another purpose that goes on, "O aluguel sai do site em 31/12/2026, quando a autorização vence."
 
@@ -101,19 +102,19 @@ More than one reason: the first in this order, and "e mais 1" opens them all. In
 
 **"Conferir textos e fotos",** `FormSheet`, wide from `lg`:
 
-1. "O público vê só o que está aqui." Then what is copied, to read: "Venda" with price, financing and exchange; "Aluguel" with the amount, guarantees and the day it is free; condominium fee and tax; areas, rooms and every other field that the site shows; neighbourhood and city. "Vem do imóvel. Mudou no imóvel, muda no site."
+1. "O público vê só o que está aqui e o dia em que o imóvel entrou no site." Then what is copied, to read: the type, "Reservado" when it is, "Venda" with price, financing and exchange; "Aluguel" with the amount, guarantees and the day it is free; condominium fee and tax; areas, rooms and every other field that the site shows; neighbourhood and city. "Vem do imóvel. Mudou no imóvel, muda no site." Saving before it is on the screen: "Os dados do imóvel ainda não apareceram. Espere, ou tente de novo acima, antes de salvar."
 2. "Título no site": starts empty, with the automatic one under it: "Sem título próprio, aparece: Apartamento de 3 quartos, Setor Exemplo."
 3. "Descrição no site": starts with the one of the property.
-4. "Fotos": all marked but the ones marked as failed or still being prepared; the caption of each one in a field. "Tire fotos com pessoas, placas, documentos ou o número do imóvel." One without an image cannot be chosen, and says so.
+4. "Fotos": all marked but the ones marked as failed or still being prepared; the caption of each one in a field. "Tire fotos com pessoas, placas, documentos, o nome do condomínio ou o número do imóvel. Abra a foto para ver no tamanho do site." Each one opens in another tab in the largest size of the site. Their addresses are read again before the 10 minutes end, or when a photo fails after them, and nothing typed is lost. One without an image cannot be chosen, and says so. Neither can one that does not open: "A foto 2 não abriu, e fica fora do site se você salvar assim. Para tentar de novo, feche e abra esta conferência." The row then says that it is not on the site.
 5. When something was found: "Confira antes de publicar:", the sentence of the server, as "Os textos parecem ter: telefone “(62) 99999-0000”. Confira antes de salvar.", and "Se estiver certo, marque de novo que você conferiu e salve." The mark is cleared. The same texts pass the second time, and other ones are looked at again. Never blocks.
-6. Checkbox, not ticked: "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário." Not ticked: "Marque que você conferiu."
+6. Checkbox, not ticked: "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel." Not ticked: "Marque que você conferiu."
 7. "Salvar e pôr no site". Already there: "Salvar".
 
 - **With the catalogue open for the account** (`catalogue_enabled`, switched off today), and a property that is also for sale, the same sheet goes in steps and asks "Onde aparece", "Quem vê no catálogo" and "Autorização do proprietário": `catalogue-offer.md`, "One decision for each step". Its fields are then "Título" and "Descrição", because they serve both places. Without it, nothing here changes.
 - **"O texto do imóvel mudou depois que você conferiu o do site.":** the one of the property under "No imóvel", and the one of the site in its field above, with "Usar o do imóvel" and "Manter o do site".
 - **"2 fotos novas não estão no site.":** + "Conferir".
 
-**In the record of the property** the row "Site" † says "No site" or the reason, with "Abrir em Meu site". In "Localização", of one that is on the site, before saving: "Ao salvar o bairro ou a cidade, este imóvel sai do site até alguém conferir os textos e as fotos de novo." After it, "Este imóvel saiu do site, porque o bairro ou a cidade mudou. Ele volta quando os textos e as fotos forem conferidos." + "Conferir textos e fotos" (`/meu-site?conferir={id}`), or "Quem pode conferir: {nomes}." for whoever may not.
+**In the record of the property** the row "Site" † says "No site" or the reason, with "Abrir em Meu site". In "Localização", of one that is on the site, before saving: "Ao salvar o bairro, a cidade ou o estado, este imóvel sai do site até alguém conferir os textos e as fotos de novo." After it, "Este imóvel saiu do site, porque o bairro, a cidade ou o estado mudou. Ele volta quando os textos e as fotos forem conferidos." + "Conferir textos e fotos" (`/meu-site?conferir={id}`, which leaves the address when the sheet closes, so that the same link opens it again), or "Quem pode conferir: {nomes}." for whoever may not.
 
 ## 4. Preview (`/meu-site/previa`)
 
@@ -143,5 +144,6 @@ Only with the site on and something off that was chosen, in one purpose or in bo
 
 - The state of the site is a text beside the icon, announced politely when it changes.
 - Swatches are radios with the name of the colour; the colour alone never says anything.
+- Each button of a row has the code of the property in its name.
 - After "Tirar do site", the focus goes to the next row; after closing a sheet, to what opened it.
 - "Copiar endereço": "Copiado", politely.

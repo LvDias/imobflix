@@ -20,6 +20,7 @@ import { OfferForm } from "@/components/shared/listing-copy/offer-form";
 import type { Preview } from "@/components/shared/listing-copy/offer-review";
 import { useDeskDraft, useMayOffer } from "@/components/shared/listing-copy/use-desk";
 import { useOwnProperty } from "@/components/shared/listing-copy/use-own-property";
+import { photosLast, useSeenPhotos } from "@/components/shared/listing-copy/use-seen-photos";
 import { RecordBlock } from "@/components/shared/record-block";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
@@ -50,13 +51,15 @@ function FormOfBoth(props: Props & { Preview: Preview }) {
 
 // The catalogue answers 404 to who does not take part.
 function SaleForm(props: Props & { Preview: Preview }) {
-  const { error } = useDeskDraft(props.id);
-  return error instanceof ApiError && error.status === 404 ? <SiteForm {...props} /> : <OfferForm {...props} />;
+  const { data, error } = useDeskDraft(props.id);
+  // Read again under a form that is open, it does not take away what was typed.
+  return !data && error instanceof ApiError && error.status === 404 ? <SiteForm {...props} /> : <OfferForm {...props} />;
 }
 
 function SiteForm({ id, onSaved, titleRef }: Props) {
   const { reloadDraft } = useSiteWrites();
   const query = useListingDraft(id);
+  const { dataUpdatedAt } = query;
   const [turn, setTurn] = useState(0);
   return (
     <RecordBlock query={query} headingRef={titleRef} what="este imóvel">
@@ -65,6 +68,10 @@ function SiteForm({ id, onSaved, titleRef }: Props) {
           key={turn}
           draft={draft}
           onSaved={onSaved}
+          // After the computer slept. A photo that fails with a new address is not asked for again and again.
+          onPhotoError={() => {
+            if (Date.now() - dataUpdatedAt > photosLast) void query.refetch({ cancelRefetch: false });
+          }}
           onReload={async () => {
             await reloadDraft(id);
             setTurn((last) => last + 1);
@@ -75,9 +82,24 @@ function SiteForm({ id, onSaved, titleRef }: Props) {
   );
 }
 
-function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved: () => void; onReload: () => Promise<unknown> }) {
+function DraftForm({
+  draft: current,
+  onSaved,
+  onReload,
+  onPhotoError,
+}: {
+  draft: ListingDraft;
+  onSaved: () => void;
+  onReload: () => Promise<unknown>;
+  onPhotoError: () => void;
+}) {
   const { saveListing } = useSiteWrites();
-  const { is_chosen: isOnSite, property_id: id, site_description, site_title, version } = draft;
+  // As it was opened: read again under the form, a newer version would go with the texts of the one before.
+  const [draft] = useState(current);
+  const seen = useSeenPhotos(draft.photos, current.photos, onPhotoError);
+  const { is_chosen: isOnSite, property_id: id, site_description, site_title, source_hash, version } = draft;
+  const isCopiedRead = useOwnProperty(id).data !== undefined;
+  const [isEarly, setEarly] = useState(false);
   const [failure, setFailure] = useState<Error>();
   const [found, setFound] = useState<Finding>();
   const ref = useRef<HTMLFormElement>(null);
@@ -90,9 +112,12 @@ function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved:
 
   async function save(values: CheckedCopy) {
     setFailure(undefined);
+    // Who saves says that everything the public will see was read.
+    setEarly(!isCopiedRead);
+    if (!isCopiedRead) return;
     const texts = textsOf(values);
     try {
-      await saveListing(id, version, { ...copyToSave(values), accepts_findings: found?.texts === texts });
+      await saveListing(id, version, { source_hash, ...copyToSave(values, seen.seenIds), accepts_findings: found?.texts === texts });
     } catch (error) {
       if (saidLate(error)) return;
       if (error instanceof ApiError && error.status === 422 && error.detail?.field === "accepts_findings") {
@@ -123,7 +148,7 @@ function DraftForm({ draft, onSaved, onReload }: { draft: ListingDraft; onSaved:
         {failure && (
           <SaveFailure error={failure} unconfirmed={maybeDone(failure, "o imóvel foi para o site", "confira na lista antes de repetir")} onReload={onReload} />
         )}
-        <CopyFields property={draft} serves="site" isOnSite found={found} />
+        <CopyFields property={draft} seen={seen} serves="site" isOnSite isEarly={isEarly && !isCopiedRead} found={found} />
         <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
           {isOnSite ? "Salvar" : "Salvar e pôr no site"}
         </FormSheetFooter>

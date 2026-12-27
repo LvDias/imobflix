@@ -111,6 +111,7 @@ fn draft(offer: DeskOffer) -> DeskDraft {
         has_askers: false,
         has_changed_text: false,
         new_photos: 0,
+        source_hash: "x".into(),
     }
 }
 

@@ -48,6 +48,7 @@ e2e-run:
 	@set -e; cd frontend; \
 	if curl -s -o /dev/null http://localhost:$(E2E_PORT)/; then echo "port $(E2E_PORT) is in use, set E2E_PORT" >&2; exit 1; fi; \
 	cp -R .next/static .next/standalone/.next/; \
+	cp -R public .next/standalone/; \
 	PORT=$(E2E_PORT) HOSTNAME=localhost API_INTERNAL_URL=http://localhost:$(E2E_PORT)/api-de-exemplo node .next/standalone/server.js & pid=$$!; \
 	trap 'kill $$pid 2>/dev/null || true' EXIT; \
 	tries=0; until curl -fs -o /dev/null http://localhost:$(E2E_PORT)/; do \

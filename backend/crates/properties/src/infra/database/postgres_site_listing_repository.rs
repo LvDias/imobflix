@@ -13,10 +13,10 @@ use super::site_listing_copy::{PUBLIC, is_offered, name_offer_photos, public};
 use super::site_listing_gate::{Gate, HAS_HOLD, SHOWN};
 use super::write_door::{WriteDoor, lock_property};
 use crate::application::repositories::traits::{
-    DraftPhoto, FoundListings, ListingAddress, ListingCard, ListingCounts, ListingDraft,
-    ListingFacets, ListingFilter, ListingRow, ListingRowFilter, ListingSort, MAX_HIGHLIGHTS,
-    MAX_LISTINGS, PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms, ShownCounts,
-    SiteListing, SiteListingChange, SiteListingRepository, SitePhoto,
+    DraftPhoto, FoundListings, KeyedPhoto, ListingAddress, ListingCard, ListingCounts,
+    ListingDraft, ListingFacets, ListingFilter, ListingRow, ListingRowFilter, ListingSort,
+    MAX_HIGHLIGHTS, MAX_LISTINGS, PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms,
+    ShownCounts, ShownPhoto, SiteListing, SiteListingChange, SiteListingRepository, SitePhoto,
 };
 use crate::application::scope::Writer;
 use crate::enterprise::entities::{Photo, automatic_title};
@@ -207,6 +207,21 @@ struct SitePhotoRow {
     version_heights: Vec<i32>,
 }
 
+impl From<SitePhotoRow> for SitePhoto {
+    fn from(row: SitePhotoRow) -> Self {
+        let sizes = row.version_widths.iter().zip(&row.version_heights);
+        let sizes = sizes.map(|(width, height)| PhotoVersion {
+            width: width.unsigned_abs(),
+            height: height.unsigned_abs(),
+        });
+        Self {
+            public_key: row.public_key,
+            caption: row.caption,
+            sizes: sizes.collect(),
+        }
+    }
+}
+
 /// In the order of each property.
 async fn photos_of(
     conn: &mut PgConnection,
@@ -225,16 +240,8 @@ async fn photos_of(
     .await?;
     let mut photos: HashMap<Uuid, Vec<SitePhoto>> = HashMap::new();
     for row in rows {
-        let sizes = row.version_widths.iter().zip(&row.version_heights);
-        let sizes = sizes.map(|(width, height)| PhotoVersion {
-            width: width.unsigned_abs(),
-            height: height.unsigned_abs(),
-        });
-        photos.entry(row.property_id).or_default().push(SitePhoto {
-            public_key: row.public_key,
-            caption: row.caption,
-            sizes: sizes.collect(),
-        });
+        let of_property = photos.entry(row.property_id).or_default();
+        of_property.push(row.into());
     }
     Ok(photos)
 }
@@ -366,10 +373,14 @@ const PANEL: &str = "p.id AS property_id, p.code_number, l.title, p.category, p.
      (SELECT count(*) FROM properties.photos ph WHERE (thing.is_chosen OR EXISTS (SELECT 1 \
          FROM properties.catalogue_offers o WHERE o.workspace_id = p.workspace_id AND o.property_id = p.id)) \
        AND ph.workspace_id = p.workspace_id \
-       AND ph.property_id = p.id AND ph.status = 'ready' AND ph.created_at > l.checked_at \
+       AND ph.property_id = p.id AND ph.status = 'ready' AND ph.id <> ALL (l.seen_photo_ids) \
        AND NOT EXISTS (SELECT 1 FROM properties.site_listing_photos sp WHERE sp.photo_id = ph.id)) \
        AS new_photos, \
      coalesce(l.version, 0) AS version";
+
+/// Of the texts of the property that a check is made from, and that nothing else would tell that changed.
+const SOURCE_HASH: &str = "encode(sha256(convert_to(\
+     jsonb_build_array(p.description, p.state, p.city, p.district)::text, 'UTF8')), 'hex')";
 
 impl PanelRow {
     fn automatic_title(&self) -> Result<String, UseCaseError> {
@@ -527,6 +538,28 @@ pub(super) async fn held(
     }
 }
 
+/// With the property locked. A place or a text that changed after it was read was not checked by who saves.
+async fn same_source(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    change: &SiteListingChange,
+) -> Result<(), UseCaseError> {
+    let sql = format!(
+        "SELECT {SOURCE_HASH} = $3 FROM properties.properties p \
+         WHERE p.workspace_id = $1 AND p.id = $2"
+    );
+    let is_same: bool = sqlx::query_scalar(AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(change.property_id)
+        .bind(&change.source_hash)
+        .fetch_one(conn)
+        .await?;
+    match is_same {
+        true => Ok(()),
+        false => Err(UseCaseError::Conflict("site_listing".into())),
+    }
+}
+
 /// The texts and the photos of the copy, and whether it is on the site. The property is already locked. The photos that
 /// stay keep their addresses while the copy was on the site or is offered in the catalogue.
 ///
@@ -553,10 +586,14 @@ pub(super) async fn write_copy(
             return Err(UseCaseError::Refused(FULL.into()));
         }
     }
+    same_source(conn, workspace_id, change).await?;
     let sql = format!(
         "INSERT INTO properties.site_listings AS l (property_id, workspace_id, title, description, \
-         is_chosen, is_checked, checked_at, checked_by_member_id, source_text_hash, published_at, changed_at, version, {}) \
+         is_chosen, is_checked, checked_at, checked_by_member_id, seen_photo_ids, source_text_hash, published_at, \
+         changed_at, version, {}) \
          SELECT p.id, p.workspace_id, $3, $4, $7, true, now(), $5, \
+         ARRAY (SELECT ph.id FROM properties.photos ph WHERE ph.workspace_id = $1 AND ph.property_id = $2 \
+           AND ph.status = 'ready' AND ph.id = ANY ($8)), \
          sha256(convert_to(coalesce(p.description, ''), 'UTF8')), now(), now(), 1, {} \
          FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2 \
          ON CONFLICT (property_id) DO UPDATE SET title = excluded.title, \
@@ -564,6 +601,7 @@ pub(super) async fn write_copy(
          highlight_position = CASE WHEN excluded.is_chosen THEN l.highlight_position END, \
          checked_at = CASE WHEN $6 THEN l.checked_at ELSE excluded.checked_at END, \
          checked_by_member_id = CASE WHEN $6 THEN l.checked_by_member_id ELSE excluded.checked_by_member_id END, \
+         seen_photo_ids = CASE WHEN $6 THEN l.seen_photo_ids ELSE excluded.seen_photo_ids END, \
          source_text_hash = CASE WHEN $6 THEN l.source_text_hash ELSE excluded.source_text_hash END, \
          published_at = CASE WHEN l.is_chosen THEN l.published_at ELSE excluded.published_at END, \
          changed_at = CASE WHEN l.is_chosen AND l.title IS NOT DISTINCT FROM excluded.title \
@@ -581,6 +619,7 @@ pub(super) async fn write_copy(
         .bind(change.member_id)
         .bind(change.keeps_new_photos)
         .bind(is_on_site)
+        .bind(&change.seen_photo_ids)
         .execute(&mut *conn)
         .await?;
     if write_photos(conn, workspace_id, change, was_chosen || is_offered).await? {
@@ -832,6 +871,59 @@ impl SiteListingRepository for PostgresSiteListingRepository {
             .collect()
     }
 
+    async fn keyed_photos(
+        &self,
+        workspace_id: Uuid,
+        public_keys: &[Uuid],
+    ) -> Result<Vec<KeyedPhoto>, UseCaseError> {
+        #[derive(sqlx::FromRow)]
+        struct Row {
+            #[sqlx(flatten)]
+            photo: SitePhotoRow,
+            code_number: i32,
+            title: Option<String>,
+            category: String,
+            bedrooms: Option<i16>,
+            district: String,
+            city: String,
+            is_shown: bool,
+        }
+        let gate = Gate {
+            with_the_rest: false,
+            today: "$2",
+        };
+        let sql = format!(
+            "SELECT chosen.property_id, chosen.public_key, chosen.caption, ph.version_widths, ph.version_heights, \
+             l.code_number, l.title, l.category, l.bedrooms, l.district, l.city, \
+             {SHOWN} AND ph.status = 'ready' AS is_shown FROM {} \
+             JOIN properties.site_listing_photos chosen \
+               ON chosen.workspace_id = p.workspace_id AND chosen.property_id = p.id \
+             JOIN properties.photos ph ON ph.id = chosen.photo_id \
+             WHERE p.workspace_id = $1 AND chosen.public_key = ANY ($3) AND thing.is_here",
+            gate.joined()
+        );
+        let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(today())
+            .bind(public_keys)
+            .fetch_all(&self.pool)
+            .await?;
+        let photos = rows.into_iter().map(|row| {
+            let category = category(&row.category)?;
+            let automatic = || automatic_title(category, row.bedrooms, &row.district, &row.city);
+            let title = row.title.clone().unwrap_or_else(automatic);
+            Ok(KeyedPhoto {
+                public_key: row.photo.public_key,
+                code_number: row.code_number,
+                shown: row.is_shown.then(|| ShownPhoto {
+                    title,
+                    photo: row.photo.into(),
+                }),
+            })
+        });
+        photos.collect()
+    }
+
     async fn account_of_photo(&self, public_key: Uuid) -> Result<Option<Uuid>, UseCaseError> {
         let account = sqlx::query_scalar(
             "SELECT workspace_id FROM properties.site_listing_photos WHERE public_key = $1",
@@ -957,6 +1049,7 @@ impl SiteListingRepository for PostgresSiteListingRepository {
             bedrooms: Option<i16>,
             district: String,
             city: String,
+            source_hash: String,
         }
         #[derive(sqlx::FromRow)]
         struct Row {
@@ -969,17 +1062,19 @@ impl SiteListingRepository for PostgresSiteListingRepository {
         let Some(row) = panel_row(&mut tx, workspace_id, property_id).await? else {
             return Ok(None);
         };
-        let texts: Texts = sqlx::query_as(
+        let sql = format!(
             "SELECT l.title, CASE WHEN l.property_id IS NULL THEN p.description ELSE l.description END \
-               AS description, p.description AS property_description, p.category, p.bedrooms, p.district, p.city \
+               AS description, p.description AS property_description, p.category, p.bedrooms, p.district, p.city, \
+               {SOURCE_HASH} AS source_hash \
              FROM properties.properties p LEFT JOIN properties.site_listings l \
                ON l.workspace_id = p.workspace_id AND l.property_id = p.id \
-             WHERE p.workspace_id = $1 AND p.id = $2",
-        )
-        .bind(workspace_id)
-        .bind(property_id)
-        .fetch_one(&mut *tx)
-        .await?;
+             WHERE p.workspace_id = $1 AND p.id = $2"
+        );
+        let texts: Texts = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(property_id)
+            .fetch_one(&mut *tx)
+            .await?;
         let sql = format!(
             "SELECT {}, sp.photo_id IS NOT NULL AS is_chosen, \
              CASE WHEN sp.photo_id IS NULL THEN ph.caption ELSE sp.caption END AS site_caption \
@@ -1012,6 +1107,7 @@ impl SiteListingRepository for PostgresSiteListingRepository {
             description: texts.description,
             property_description: texts.property_description,
             photos: photos.collect::<Result<_, UseCaseError>>()?,
+            source_hash: texts.source_hash,
         }))
     }
 

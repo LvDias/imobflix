@@ -22,6 +22,7 @@ import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
+import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
@@ -29,6 +30,7 @@ import {
   useBirthdays,
   useFollowUpsForHome,
   useFirstFollowUp,
+  useNewLeads,
   useStoppedDeals,
 } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
@@ -243,19 +245,23 @@ function useRoutine(total: number | undefined) {
 
 const lateItems = 3;
 
-export function TodayBlock() {
+export function TodayBlock({ PropertySearch }: { PropertySearch?: PropertySlots["Search"] }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useFollowUpsForHome();
   const source = useFollowUpSource();
   // By the day and not by being late: what had an hour that has just passed is still of today.
-  const today = query.data?.filter(({ due_on }) => due_on >= businessDate()).slice(0, homeItems) ?? [];
+  const ofToday = query.data?.filter(({ due_on }) => due_on >= businessDate()) ?? [];
+  // Somebody waits for the broker in each visit: none is cut.
+  const visits = ofToday.filter(({ visit }) => visit);
+  const others = ofToday.filter(({ visit }) => !visit).slice(0, Math.max(homeItems - visits.length, 0));
+  const today = [...visits, ...others];
   const late = query.data?.filter(({ due_on }) => due_on < businessDate()).slice(0, lateItems) ?? [];
   const more = (query.data?.length ?? 0) - today.length - late.length;
   const { count, hidden } = useRoutine(query.data?.length);
   const next = useFirstFollowUp(count === 0 && !hidden);
   if (hidden) return null;
   return (
-    <FollowUpProvider source={source}>
+    <FollowUpProvider source={source} PropertySearch={PropertySearch}>
       <HomeBlock
         title="Para hoje"
         count={count === 0 && next.isPending ? undefined : count}
@@ -292,6 +298,52 @@ export function TodayBlock() {
         </ul>
       </HomeBlock>
     </FollowUpProvider>
+  );
+}
+
+function waitingText(since: string, now: number) {
+  const minutes = Math.floor((now - Date.parse(since)) / 60_000);
+  if (minutes < 1) return "Espera há menos de 1 minuto";
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  const [count, unit] = days ? [days, "dia"] : hours ? [hours, "hora"] : [minutes, "minuto"];
+  return `Espera há ${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+// Above the work of the day, and only with somebody in it. Its failure shows, unlike the notices beside it: nobody would
+// know that a person waits.
+export function NewLeadsBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const { data: user } = useCurrentUser();
+  const leads = useNewLeads(user?.workspace?.permissions.includes("customer:read") ?? false);
+  if (!leads.data?.total && !hasFailed(leads)) return <NoticeWait query={leads} />;
+  return (
+    <HomeBlock title="Contatos novos pelo site" count={leads.data?.total} empty="" query={leads} headingRef={headingRef}>
+      <p className="text-sm text-muted-foreground">Anote a conversa ou marque um follow-up, e a pessoa sai daqui.</p>
+      <ul ref={listRef} className="divide-y">
+        {leads.data?.rows.map((deal) => (
+          <li key={deal.id} tabIndex={-1} className="space-y-1 py-3 text-sm">
+            <p className="text-base font-semibold wrap-anywhere md:text-sm">{deal.waiting_name ?? deal.customer.name}</p>
+            <p>
+              <DealLink
+                deal={{ id: deal.id, property_title: deal.property_title || `Negócio de ${deal.customer.name}` }}
+              />
+            </p>
+            {deal.waiting_since && (
+              <p className="inline-flex items-center gap-1 text-warning">
+                <Hourglass className="size-4 shrink-0" aria-hidden />
+                {/* The same list read again draws the block again only because of this time. */}
+                {waitingText(deal.waiting_since, leads.dataUpdatedAt)}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <LoadMore query={leads} listRef={listRef}>
+        Mostrar mais
+      </LoadMore>
+    </HomeBlock>
   );
 }
 

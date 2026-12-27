@@ -253,13 +253,16 @@ impl Scene {
             photo_id: photo.photo.record().id,
             caption: None,
         });
+        let photos: Vec<ChosenPhoto> = photos.collect();
         SaveOfferRequest {
             copy: SaveSiteListingRequest {
                 property_id: id,
                 version: draft.row.row.version,
+                source_hash: draft.copy.source_hash,
                 title: None,
                 description: Some("Claro e ventilado.".into()),
-                photos: photos.collect(),
+                seen_photo_ids: photos.iter().map(|photo| photo.photo_id).collect(),
+                photos,
                 is_checked: true,
                 accepts_findings: false,
                 keeps_new_photos: false,
@@ -733,9 +736,9 @@ async fn the_offer_asks_for_the_mark_about_the_authorization_and_stops_at_200(po
          SELECT uuidv7(), $1, uuidv7(), 1000 + n, uuidv7(), 'sale', 'house', 'available', 'Casa Inventada', false, \
          '{}', 'GO', 'Goiânia', 'Centro', '{}', 1, now(), now() FROM generate_series(1, 199) AS n",
         "INSERT INTO properties.site_listings (property_id, workspace_id, code_number, is_chosen, is_checked, \
-         checked_at, checked_by_member_id, source_text_hash, category, guarantees, state, city, district, \
+         checked_at, checked_by_member_id, seen_photo_ids, source_text_hash, category, guarantees, state, city, district, \
          published_at, changed_at, version) \
-         SELECT id, workspace_id, code_number, false, true, now(), id, sha256('a'), category, '{}', state, city, \
+         SELECT id, workspace_id, code_number, false, true, now(), id, '{}', sha256('a'), category, '{}', state, city, \
          district, now(), now(), 1 FROM properties.properties WHERE workspace_id = $1 AND code_number > 1000",
         "INSERT INTO properties.catalogue_offers (id, workspace_id, property_id, audience, \
          partners_authorization_id, partners_file_key, partners_confirmed_at, partners_confirmed_by_member_id, \

@@ -121,7 +121,8 @@ NOT_NEEDED = {
         "DELETE FROM properties.authorizations",
     ],
     (AFTER, OPEN): [],
-    (AFTER, HAS_NO_PLACE): [],
+    # For when the API does not enter by itself.
+    (AFTER, HAS_NO_PLACE): ["docker logs --tail 50"],
     (SUSPENSION, FIND_IT): [],
     (SUSPENSION, SEE_IT): [],
     (SUSPENSION, SUSPEND): [],
@@ -135,7 +136,7 @@ NOT_NEEDED = {
 USED = {
     (PLAIN, ON): ["curl -fsSL -o backup.sh", "RESTIC_REPOSITORY=", "./backup.sh init"],
     (PLAIN, RESTORE): [
-        "./backup.sh restore latest",
+        "./backup.sh restore <id>",
         "psql -U imobflix -d postgres -l",
         "ALTER DATABASE imobflix RENAME TO imobflix_before",
         "RENAME TO imobflix_failed_",
@@ -181,7 +182,7 @@ USED = {
     (DEPLOY, CHECK): ["AS rewrites_audit"],
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
     (AFTER, HAS_NO_PLACE): ["SELECT id, suspended_at", "SET suspended_at = NULL", "imobflix_app NOLOGIN", "imobflix_app LOGIN",
-                            "SELECT rolcanlogin"],
+                            "SELECT rolcanlogin", "{{.State.Health.Status}}"],
     (SUSPENSION, FIND_IT): ["FROM auth.users"],
     (SUSPENSION, SEE_IT): ["ROLLBACK;"],
     (SUSPENSION, SUSPEND): ["echo APPLIED"],
@@ -1554,8 +1555,8 @@ class Offer:
         week = "now(), now() + interval '7 days', 0, 0, 0, 1"
         psql(f"""
             INSERT INTO properties.site_listings (property_id, workspace_id, code_number, is_chosen, is_checked, checked_at,
-                checked_by_member_id, source_text_hash, category, guarantees, state, city, district, published_at, changed_at, version)
-            SELECT id, workspace_id, code_number, false, true, now(), gen_random_uuid(), sha256('text'), category, '{{}}', state, city,
+                checked_by_member_id, seen_photo_ids, source_text_hash, category, guarantees, state, city, district, published_at, changed_at, version)
+            SELECT id, workspace_id, code_number, false, true, now(), gen_random_uuid(), '{{}}', sha256('text'), category, '{{}}', state, city,
                 district, now(), now(), 1 FROM properties.properties WHERE id = '{house}';
             INSERT INTO properties.catalogue_offers (id, workspace_id, property_id, audience, partners_authorization_id, partners_file_key,
                 partners_confirmed_at, partners_confirmed_by_member_id, offered_at, offered_by_member_id, version)
@@ -1813,7 +1814,7 @@ def go_back_after_a_departure(terminal, account, agency, copy):
 
 
 def use_this_copy(copy):
-    """`latest` may be the current state: the guide says to use the ID."""
+    """The ID of the copy, in the place of `<id>`."""
     text, commands = GUIDES[PLAIN][RESTORE]
     GUIDES[PLAIN][RESTORE] = (text, [re.sub(r"(\./backup\.sh restore) \S+", rf"\1 {copy}", command) for command in commands])
 
@@ -2150,6 +2151,9 @@ def go_back_to_before_the_column(terminal, held, copy):
         deploying.kill()
         sys.exit("the Deploy did not end after the API could enter")
     print(f"the first Deploy {'ended in an error: pressed again' if ended else 'went on by itself'}", flush=True)
+    # Docker waits up to a minute between two starts, with the container `unhealthy`, and a Deploy in that time ends at once.
+    expect_later(lambda: terminal.run(AFTER, HAS_NO_PLACE, "{{.State.Health.Status}}").strip(), "healthy", "the API enters by itself",
+                 seconds=300)
     # It is also what presses Deploy again.
     open_again(terminal, SimpleNamespace(ana=held.caio))
     held.expect_shut("after going back to before the column")
@@ -2172,9 +2176,9 @@ def restore_with_an_account_suspended(terminal, held, copy):
     throw_away_the_database_of_before(terminal, PLAIN, RESTORE)
 
 
-def expect_later(read, wanted, what):
-    """For what a Deploy does: up to two minutes."""
-    for _ in range(120):
+def expect_later(read, wanted, what, seconds=120):
+    """For what a Deploy does."""
+    for _ in range(seconds):
         if read() == wanted:
             break
         time.sleep(1)

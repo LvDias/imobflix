@@ -196,6 +196,13 @@
   }
 }
 
+/* Hides during the delay of the animation, which reduced motion keeps: below, it only shortens the duration. */
+@keyframes hidden-at-first {
+  from {
+    visibility: hidden;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

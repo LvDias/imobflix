@@ -57,13 +57,15 @@ GRANT SELECT, INSERT ON customers.lead_form_consents TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (ended_at, ended_by_member_id) ON customers.hold_facts TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, answered_at, answered_by_member_id)
     ON customers.ownership_requests TO imobflix_app;
-GRANT SELECT, INSERT, UPDATE (contact_id, previous_value, fields, occurred_at, seen_at, emailed_on)
+GRANT SELECT, INSERT, DELETE, UPDATE (contact_id, previous_value, fields, occurred_at, seen_at, emailed_on)
     ON customers.owner_notices TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, contest_until, contested_at, contested_by_member_id, contest_reason,
     attach_until, term_told_at, attachment_key, attachment_sha256, attached_at, attached_by_member_id,
     retained_until, closed_at, cancelled_by_member_id, question_since, question_told_on, items_since, items_told_on,
     closing_refused_at, closing_refused_by_member_id, departed_at, agreed_at)
     ON customers.erasure_requests TO imobflix_app;
+GRANT SELECT, INSERT, DELETE, UPDATE (contact_id, referrer_id, note, invalidated_at, invalid_reason, has_other_author, version)
+    ON customers.referrals TO imobflix_app;
 GRANT SELECT ON customers.erased_accounts TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON customers.confirmed_erasures TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (confirmed_at, confirmed_by_member_id) ON customers.erasure_closings TO imobflix_app;
@@ -92,6 +94,7 @@ GRANT SELECT, INSERT, UPDATE (customer_name, note, told_on, answer, answered_at,
     refuse_reason, waits_for_copy) ON customers.broker_requests TO imobflix_app;
 GRANT DELETE ON customers.departure_fields, customers.departure_files TO imobflix_app;
 GRANT SELECT, INSERT ON customers.departure_follow_ups TO imobflix_app;
+GRANT SELECT, INSERT, DELETE ON customers.departure_referrals TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (content, arrived_at, erased_at, told_days, refused_since, warned_on,
     documents_erased_on, erased_blocks) ON customers.departure_packages TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (attempts, next_attempt_at, sent_at, provider_worked)
@@ -200,6 +203,7 @@ GRANT SELECT, INSERT, DELETE ON properties.catalogue_audiences, properties.catal
 GRANT SELECT, INSERT, UPDATE (epoch, epoch_cause) ON properties.catalogue_accesses TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON sites.sites TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (is_current) ON sites.addresses TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON sites.templates TO imobflix_app;
 -- Written only by who erases an account.
 GRANT SELECT ON sites.retired_addresses TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (partner_whatsapp, rules_version, rules_accepted_at, rules_accepted_by_member_id, version)

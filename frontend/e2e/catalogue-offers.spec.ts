@@ -11,7 +11,7 @@ type Draft = Schemas["CatalogueDeskDto"];
 const picture = "/icon.svg";
 const path = "/imoveis/catalogo/meus";
 const id = (index: number) => `0193e0a0-0000-7000-8000-c${String(index).padStart(11, "0")}`;
-const checked = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário.";
+const checked = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel.";
 const partners = "A autorização assinada permite que outros corretores ofereçam este imóvel.";
 
 const row = (index: number, more: Partial<Row> = {}): Row => ({
@@ -48,6 +48,7 @@ const free = row(8, { offer_id: null, audience: null, is_shown: false, holds: ["
 
 const draftOf = (given: Row): Draft => ({
   ...given,
+  source_hash: "lido",
   automatic_title: given.title,
   copy_title: null,
   copy_description: "Apartamento claro, com sol da manhã.",
@@ -187,6 +188,8 @@ async function choose(page: Page) {
   await main(page).getByRole("button", { name: "Pôr um imóvel" }).click();
   await sheetOf(page).getByRole("button", { name: /^Escolher/ }).click();
   await expect(step(page, "Textos e fotos")).toBeVisible();
+  // Nothing goes on before the data of the property are on the screen.
+  await expect(sheetOf(page).getByText("Tipo", { exact: true })).toBeVisible();
 }
 
 for (const width of [360, 1280]) {

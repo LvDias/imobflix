@@ -10,7 +10,13 @@ import type { components } from "@/lib/api/schema";
 type Schemas = components["schemas"];
 export type MySite = Schemas["MySiteDto"];
 export type Template = Schemas["SiteTemplateDto"];
+export type OwnTemplate = Schemas["SiteOwnTemplateDto"];
 export type ReadyLook = Schemas["SiteReadyLookDto"];
+export type Choice = { ready: ReadyLook; template_id?: undefined } | { template_id: string; ready?: undefined };
+// What the steps of "Criar modelo" make, before it has a name.
+export type Draft = Schemas["PreviewSiteDraftBody"];
+
+export const keyOf = ({ ready, template_id }: Partial<Schemas["SiteLookOriginDto"]>) => ready ?? template_id ?? "";
 
 // Everything of the own site starts with this key: a change of its look also changes the preview.
 const siteKey = ["my-site"];
@@ -30,7 +36,7 @@ export const templatesQuery = queryOptions({
   queryFn: async () => {
     const { data, error, response } = await api.GET("/api/site/templates");
     if (!data) throw new ApiError(response, error);
-    return data.data.ready;
+    return data.data;
   },
 });
 
@@ -96,4 +102,42 @@ export function useChangeLook() {
 export function useUndoLook() {
   const client = useQueryClient();
   return useMutation({ networkMode: "always", mutationFn: (version: number) => undo(client, version) });
+}
+
+// Without `editing`, a new one. What the site says of its template is read again before it ends.
+export function useSaveTemplate() {
+  const client = useQueryClient();
+  return async (body: Schemas["SaveSiteTemplateBody"], editing?: Pick<OwnTemplate, "id" | "version">) => {
+    try {
+      const { data, error, response } = editing
+        ? await api.PUT("/api/site/templates/{id}", {
+            params: { path: { id: editing.id } },
+            body: { ...body, version: editing.version },
+          })
+        : await api.POST("/api/site/templates", { body });
+      if (!data) throw new ApiError(response, error);
+      await readAgain(client);
+      return data.data;
+    } catch (failure) {
+      void readAgain(client);
+      throw failure;
+    }
+  };
+}
+
+export function useDeleteTemplate() {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async ({ id, version }: Pick<OwnTemplate, "id" | "version">) => {
+      try {
+        const { error, response } = await api.DELETE("/api/site/templates/{id}", {
+          params: { path: { id }, query: { version } },
+        });
+        if (!response.ok) throw new ApiError(response, error);
+      } finally {
+        void readAgain(client);
+      }
+    },
+  });
 }

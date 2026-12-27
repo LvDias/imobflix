@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { useOpenFollowUps } from "../api/use-open-follow-ups";
 import { FollowUpItem } from "./follow-up-item";
-import { NewFollowUpButton } from "./follow-ups";
+import { NewFollowUpButton, NewVisitButton } from "./follow-ups";
 import { LoadMore } from "./load-more";
 import { RecordBlock } from "./record-block";
 import { RecordSection } from "./record-section";
@@ -20,7 +20,12 @@ export function FollowUpsBlock({
   const listRef = useRef<HTMLUListElement>(null);
   const query = useOpenFollowUps(place);
   return (
-    <RecordSection {...section} headingRef={headingRef} action={<NewFollowUpButton variant="outline" />}>
+    <RecordSection {...section} headingRef={headingRef} action={
+        <div className="flex flex-wrap gap-2">
+          <NewFollowUpButton variant="outline" />
+          <NewVisitButton variant="outline" />
+        </div>
+      }>
       <RecordBlock query={query} headingRef={headingRef}>
         {({ rows }) =>
           rows.length === 0 ? (

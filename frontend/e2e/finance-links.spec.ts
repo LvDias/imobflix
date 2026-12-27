@@ -139,6 +139,7 @@ const commissions: Schemas["CommissionListResponse"] = {
   data: [
     {
       id: marketing,
+      version: 1,
       status: "confirmed",
       deal: { id: marketing, property_title: "Casa Exemplo", buyer_name: null, can_open: true },
       closed_on: "2026-12-20",

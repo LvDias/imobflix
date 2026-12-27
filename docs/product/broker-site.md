@@ -197,11 +197,11 @@ The counts beside the options are of the purpose chosen. There is no free text s
 
 "At once" is the next request: nothing of an HTML page is stored on the way (criterion 36). A page already open stays on the screen of the visitor.
 
-20. **Texts of the listing.** On choosing a property, the broker reads what will appear: title, description and the caption of each photo. The description starts with the internal one, **to be checked**, and nothing goes out without "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário." † The mark stores who and when. **With the catalogue open for the account** (`catalogue.md`, criterion 14), the same sheet also asks where it appears: "No meu site", "No catálogo" or both. Taking it out of one does not take it out of the other.
+20. **Texts of the listing.** On choosing a property, the broker reads what will appear: title, description and the caption of each photo. The description starts with the internal one, **to be checked**, and nothing goes out without "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel." † The mark stores who and when. **With the catalogue open for the account** (`catalogue.md`, criterion 14), the same sheet also asks where it appears: "No meu site", "No catálogo" or both. Taking it out of one does not take it out of the other.
     - Later changes of the internal text do **not** go to the site. The row says "O texto do imóvel mudou depois que você conferiu o do site." † with "Ver a diferença".
     - A photo added later stays out until chosen: "2 fotos novas não estão no site." † A photo removed leaves at once.
-    - **Another neighbourhood or city takes the check back:** the property is out until somebody reads the texts and the photos again. "Localização" warns before saving, and the property then has the way to the check, or the names of who can do it.
-    - A description with "R$" and a number has the warning that exists. With an amount in reais, the street, number or CEP of that property, or something like a phone, e-mail or document, the server refuses the first time and says what was found. The mark is cleared, and the same texts are accepted when they are marked and sent again. It never blocks: the search may be wrong.
+    - **Another neighbourhood, city or state takes the check back:** the property is out until somebody reads the texts and the photos again. "Localização" warns before saving, and the property then has the way to the check, or the names of who can do it.
+    - A description with "R$" and a number has the warning that exists. With an amount in reais, the street, number, CEP, condominium, block or unit of that property, or something like a phone, e-mail or document, the server refuses the first time and says what was found. The mark is cleared, and the same texts are accepted when they are marked and sent again. It never blocks: the search may be wrong.
 21. **Reserved** goes on with the mark "Reservado", and its button is "Quero saber se voltar". [R] **[Q3]**
 
 ## 3. "Meu site" in the panel
@@ -263,7 +263,8 @@ properties.site_listings
   property_id UUID PK · workspace_id · code_number
   title TEXT ≤200 NULL (null: automatic) · description TEXT ≤5000
   highlight_position SMALLINT 1..6 NULL, unique in the account
-  is_chosen BOOLEAN · is_checked BOOLEAN · checked_at · checked_by_member_id · source_text_hash BYTEA
+  is_chosen BOOLEAN · is_checked BOOLEAN · checked_at · checked_by_member_id · seen_photo_ids UUID[]
+  source_text_hash BYTEA
   category · sale_price_cents · accepts_financing · accepts_exchange
   condominium_fee_cents · property_tax_cents · property_tax_period
   private_area · total_area · bedrooms · suites · bathrooms · parking_spaces
@@ -287,7 +288,8 @@ customers.site_lead_notices
 
 - `changed_at` moves only when something public changes. It is the `lastmod` of the sitemap.
 - `source_text_hash` is of the internal description at the check: it only tells that it changed.
-- `checked_at` also tells which photos are new. A property that only comes back, by "Desfazer", keeps the one of before (`keeps_new_photos`).
+- The draft of the check has `source_hash`, of the description, the state, the city and the district of the property that were read. It is not stored: saving sends it back, and another one now is 409. `version` alone says nothing of a property that was never chosen, nor of the internal description.
+- `seen_photo_ids` has the photos that the person could see at the check, chosen or not: any other one that is ready is new, also one that was still being prepared, or that was sent while the check was open. A property that only comes back, by "Desfazer", keeps the ones of before (`keeps_new_photos`).
 - Three migrations, one for each module, all `20261230100000`. The one of `customers` begins with `SET LOCAL lock_timeout = '3s';`. **Only additions:** the previous version of the API goes on reading everything.
 - **Refresh of the copy:** one function of `properties`, called by the only repository method that changes these columns, in its transaction. Statuses changed by a rental, a departure or an erasure need no refresh: the gate reads the property.
 - Locks: the listing is always taken after its property, and nothing is locked after it. ADR 0004 gets one line.
@@ -384,7 +386,7 @@ Panel, with `Actor` and `workspace:write`:
 ### Backup, return and erasure
 
 - **A return that cannot read the database of before** turns every site off with the reason "restore", since nobody knows which one was off or what was taken off it. The panel says it, and the broker turns it on after checking.
-- **A return that reads it** leaves each site as it is now: one that is on stays on, because nothing of it was lost. A property whose neighbourhood or city came back different waits for the check.
+- **A return that reads it** leaves each site as it is now: one that is on stays on, because nothing of it was lost. A property whose neighbourhood, city or state came back different waits for the check.
 - **An address is never free because of a return:** `docs/ops/` brings all of them back, and `reserve-site-addresses` holds the ones of accounts that were lost.
 - **An account with a site is only erased after `erase-site`,** which leaves the hash of each address and nothing else.
 
@@ -505,7 +507,9 @@ Each one is already in the text above or in the screens. Reversible, and waiting
 - The order of the highlights reads every property chosen, 100 at a time. When that fails, the screen says so and offers to try again.
 - "Ligar imóvel", in a deal, searches the whole text of the interest: with "(o anúncio já tinha mudado)" it may find nothing. The link of the code may open an empty list, when the property was removed.
 - The consent keeps the WhatsApp that was put in it. Changing the number later does not change it.
-- "Conferir textos e fotos" does not repeat the text of the site beside the one of the property: it is in the field above. The type of the property appears only inside the automatic title.
+- "Conferir textos e fotos" does not repeat the text of the site beside the one of the property: it is in the field above.
+- The search for the condominium, the block and the unit looks for what is in the fields of the property. It does not find a name written in another way, a unit that is only a letter, nor what is only in the complement: whoever reads the text takes it out.
+- A profile photo changed on another device while "Aparência" is open is only told after the page reads the profile again.
 - Whoever leaves the first time at step 4 comes back to the page, not to the step.
 - With text at 200%, the longest problem of the address may take a third line and push what is below.
 

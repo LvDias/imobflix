@@ -48,7 +48,7 @@ After saving: "Modelo salvo.", "Usar no meu site" and "Agora não".
 
 - **"Apagar",** `ConfirmDialog`: "Apagar o modelo {nome}?", "Não dá para desfazer.", "Apagar". In use: "O seu site continua como está. Não dá para desfazer."
 - Changed, and the site has the one of before: "Seu site usa a versão anterior." + "Atualizar o site", with the same question of "Usar no meu site".
-- In use and deleted: the row says "Modelo próprio, já apagado da lista" + "Salvar como modelo".
+- In use and deleted: the row says "Modelo próprio, já apagado da lista" + "Salvar como modelo". One that is there and cannot be read: "Modelo próprio, que não deu para ler", with the same button.
 
 ## After a restore
 
@@ -62,6 +62,7 @@ The block of the state says it for the whole site (`my-site.md`, section 2): "O 
 | Reading failed | "Não foi possível carregar os modelos." + "Tentar novamente" |
 | The saved one cannot be read | above the thumbnails and in the row "Modelo": "Não deu para ler o modelo salvo no seu site, e por isso ele aparece com o modelo Vitrine. Se você trocar, não dá para voltar ao que estava salvo." † |
 | No own one | "Você ainda não criou um modelo.", "Comece de um pronto e mude o que quiser.", "Criar modelo" |
+| An own one that cannot be read | its name, "Não deu para ler este modelo. Você só pode apagar." + "Apagar" |
 | 20 own ones | "Você já tem 20 modelos. Apague um para criar outro." |
 | Repeated name | "Você já tem um modelo com este nome." |
 | 409 | the shared text and "Recarregar"; what was changed stays on the screen |
@@ -75,3 +76,15 @@ The block of the state says it for the whole site (`my-site.md`, section 2): "O 
 - "Subir" and "Descer" have the name of the part, keep the focus, and say the new place: "Busca, 2 de 5". The first has no "Subir" and the last no "Descer".
 - A step begins with the focus on its title. The preview opens with the focus on its bar, and closing it gives the focus back to the thumbnail.
 - Each target has 44 px. At 320 px with text at 200%, the thumbnails are one in a row.
+
+## What M2 does in another way
+
+- **"O que aparece?"** has a checkbox in each row: the app has no switch.
+- **Only "Subir" and "Descer":** dragging would need a new dependency.
+- **Targets** have 44 px on a phone and 36 px from `md`, as in the rest of the app. "Subir" and "Descer" have 44 px always.
+- **"Ver imóveis"** goes to "Imóveis no site", in "Meu site", and appears when it is known which property left.
+- **"Escolher outra"** opens "Editar modelo". When the own one was deleted, it opens "Salvar como modelo", with what the site has.
+- **Changed in another tab,** "Recarregar" takes the newer template and puts back only what was changed here. If it was deleted: "Este modelo foi apagado. Se você salvar, ele vira um modelo novo." If it is there and cannot be read any more: "Não deu para ler como este modelo está agora. Se você salvar, ele vira um modelo novo."
+- **A link of the preview of a draft, opened in another tab,** shows the same page of the site as it is: the arrangement is only in the tab of the form.
+- **A photo of a property taken off the site** does not come back by itself when the property is chosen again (`../site-templates.md`, section 3).
+- **"Modelos" and the row** say "Seu site usa a versão anterior deste modelo. “Atualizar o site” também põe de volta a cor do modelo." The server does not keep the colour that was copied, so this also appears when the template has only another name and the site has another colour.

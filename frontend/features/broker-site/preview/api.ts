@@ -1,13 +1,23 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import type { ListingsQuery } from "../api/read-site";
-import { previewKey, type ReadyLook } from "../templates/api";
+import { previewKey, type Choice, type Draft } from "../templates/api";
 
-export const previewQuery = (ready?: ReadyLook) =>
+export const previewQuery = (choice?: Choice) =>
   queryOptions({
-    queryKey: [...previewKey, "site", ready ?? null],
+    queryKey: [...previewKey, "site", choice ?? null],
     queryFn: async () => {
-      const { data, error, response } = await api.GET("/api/site/preview", { params: { query: { ready } } });
+      const { data, error, response } = await api.GET("/api/site/preview", { params: { query: choice } });
+      if (!data) throw new ApiError(response, error);
+      return data.data;
+    },
+  });
+
+export const draftQuery = (draft: Draft) =>
+  queryOptions({
+    queryKey: [...previewKey, "draft", draft],
+    queryFn: async () => {
+      const { data, error, response } = await api.POST("/api/site/preview", { body: draft });
       if (!data) throw new ApiError(response, error);
       return data.data;
     },

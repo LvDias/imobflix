@@ -7,11 +7,12 @@ use properties::{PropertiesContext, PublishedListings, SiteListingUseCases};
 use shared_kernel::{Actor, PageRequest, UseCaseError};
 use sites::{
     AreaUnit, Broker, BrokerCreci, BrokerDirectory, Category, DraftPhoto, Guarantee, Highlights,
-    ImageSize, ListingAddress, ListingCard, ListingCounts, ListingDesk, ListingDraft,
+    ImageSize, KeyedPhoto, ListingAddress, ListingCard, ListingCounts, ListingDesk, ListingDraft,
     ListingFacets, ListingFilter, ListingPage, ListingRow, ListingRowFilter, ListingSort,
     MissingItem, PlaceCount, PortraitPreparer, PreparedImage, PropertyHold, PropertyTax, Purpose,
-    PurposeHold, PurposeState, RentTerms, SaleTerms, SaveListing, ShownCounts, SiteListing,
-    SiteListings, SitePhoto, SitePorts, SiteSwitches, SitesContext, TaxPeriod, TemporaryImage,
+    PurposeHold, PurposeState, RentTerms, SaleTerms, SaveListing, ShownCounts, ShownPhoto,
+    SiteListing, SiteListings, SitePhoto, SitePorts, SiteSwitches, SitesContext, TaxPeriod,
+    TemporaryImage,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -192,6 +193,23 @@ impl SiteListings for ListingsOfSites {
             .collect())
     }
 
+    async fn keyed_photos(
+        &self,
+        workspace_id: Uuid,
+        public_keys: &[Uuid],
+    ) -> Result<Vec<KeyedPhoto>, UseCaseError> {
+        let found = self.0.keyed_photos(workspace_id, public_keys).await?;
+        let photos = found.into_iter().map(|found| KeyedPhoto {
+            public_key: found.public_key,
+            code_number: found.code_number,
+            shown: found.shown.map(|shown| ShownPhoto {
+                title: shown.title,
+                photo: photo(shown.photo),
+            }),
+        });
+        Ok(photos.collect())
+    }
+
     async fn account_of_photo(&self, public_key: Uuid) -> Result<Option<Uuid>, UseCaseError> {
         self.0.account_of_photo(public_key).await
     }
@@ -252,6 +270,7 @@ impl ListingDesk for DeskOfSites {
                     caption: shown.caption,
                 })
                 .collect(),
+            source_hash: found.draft.source_hash,
         })
     }
 
@@ -260,6 +279,7 @@ impl ListingDesk for DeskOfSites {
         let request = properties::SaveSiteListingRequest {
             property_id: listing.property_id,
             version: listing.version,
+            source_hash: listing.source_hash,
             title: listing.title,
             description: listing.description,
             photos: photos
@@ -270,6 +290,7 @@ impl ListingDesk for DeskOfSites {
                 .collect(),
             is_checked: listing.is_checked,
             accepts_findings: listing.accepts_findings,
+            seen_photo_ids: listing.seen_photo_ids,
             keeps_new_photos: listing.keeps_new_photos,
         };
         let view = self.0.save.handle(actor, request).await?;

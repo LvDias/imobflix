@@ -66,6 +66,7 @@ const entityLabels: Record<string, string> = {
   catalogue_participation: "Participação no catálogo",
   catalogue_offer: "Imóvel no catálogo",
   catalogue_request: "Pedido de endereço",
+  site_template: "Modelo do site",
   development: "Empreendimento",
   developer: "Construtora",
   floor_plan: "Planta",

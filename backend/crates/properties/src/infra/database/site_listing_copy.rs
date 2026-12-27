@@ -79,13 +79,14 @@ pub fn public(table: &str) -> String {
 
 /// Called by who changes these columns, in the same transaction and with the property locked. Without a change that
 /// the public sees, nothing is written. A place that was typed again is a text that nobody checked, on the site or not:
-/// the property leaves the site until it is, and a form that was open does not check it.
+/// the property leaves the site until it is. A form that was open does not check it, neither of a property that has no
+/// row yet: `source_hash`.
 pub async fn refresh(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     property_id: Uuid,
 ) -> Result<(), UseCaseError> {
-    let is_new = "(l.city, l.district) IS DISTINCT FROM (p.city, p.district)";
+    let is_new = "(l.state, l.city, l.district) IS DISTINCT FROM (p.state, p.city, p.district)";
     let sql = format!(
         "UPDATE properties.site_listings l SET ({}) = ROW ({}), changed_at = now(), \
          is_checked = l.is_checked AND NOT {is_new}, \

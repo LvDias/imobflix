@@ -76,13 +76,14 @@ impl StuckProperty {
 
 #[async_trait]
 pub trait WaitingMailer: Send + Sync {
-    /// On the day of the departure. It never speaks of a term.
+    /// On the day of the departure. `last_day`: of the first documents to be erased, only while a routine does it.
     async fn tell_who_left(
         &self,
         id: Uuid,
         user_id: Uuid,
         customers: i64,
         has_properties: bool,
+        last_day: Option<Date>,
     ) -> Result<(), UseCaseError>;
     /// A customer who left with them asked the agency for something.
     async fn tell_of_request(&self, email: &RequestEmail) -> Result<(), UseCaseError>;

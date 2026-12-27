@@ -6,6 +6,7 @@ import type { components } from "@/lib/api/schema";
 import { changedByOffer, deskDraftKey, offerKey } from "@/lib/catalogue-keys";
 import { useCurrentUser } from "@/lib/session";
 import { hasPage, type DeskDraft, type DeskRow } from "./holds";
+import type { renewsPhotos } from "./use-seen-photos";
 
 type Schemas = components["schemas"];
 export type OfferChange = Omit<Schemas["SaveCatalogueOfferBody"], "version">;
@@ -18,13 +19,15 @@ export function useMayOffer() {
 }
 
 // Each reading is written in the audit, so it is read when the sheet opens, and not at each return to the window.
-export const useDeskDraft = (id: string) =>
+// `renewal`: while its photos are on the screen, also for their addresses.
+export const useDeskDraft = (id: string, renewal?: typeof renewsPhotos) =>
   useQuery({
     queryKey: deskDraftKey(id),
     queryFn: ({ signal }) =>
       answer(api.GET("/api/catalogue/desk/{property_id}", { params: { path: { property_id: id } }, signal })),
     staleTime: Infinity,
     gcTime: 0,
+    ...renewal,
   });
 
 // Of one that is there already: the page says since when, and the draft does not.

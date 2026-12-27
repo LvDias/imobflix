@@ -335,8 +335,9 @@ impl Scene {
         assert_eq!(status, 200, "{draft}");
         let draft = &draft["data"];
         let photos = draft["photos"].as_array().unwrap().iter();
+        let seen: Vec<_> = photos.clone().map(|photo| &photo["photo_id"]).collect();
         let photos = photos.map(|photo| json!({ "photo_id": photo["photo_id"], "caption": null }));
-        json!({ "version": draft["version"], "title": "Apartamento claro", "description": null,
+        json!({ "version": draft["version"], "source_hash": draft["source_hash"], "seen_photo_ids": seen, "title": "Apartamento claro", "description": null,
             "photos": photos.collect::<Vec<_>>(), "is_checked": true, "is_on_site": false, "is_in_catalogue": true,
             "audience": if readers.is_some() { "chosen" } else { "everyone" },
             "readers": readers.unwrap_or_else(|| json!([])), "confirms_partners": true })

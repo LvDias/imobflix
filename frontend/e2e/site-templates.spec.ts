@@ -3,7 +3,7 @@ import type { FrameLocator, Page } from "@playwright/test";
 import { noticeTexts } from "../features/broker-site/templates/words";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
-import { openOwnSite } from "./site-templates-api";
+import { openOwnSite, ownId, ownTemplate } from "./site-templates-api";
 import { templates } from "./site-templates-looks";
 import { expect, test } from "./test";
 
@@ -348,7 +348,7 @@ test("only the preview asks for the font of the names in the panel", async ({ pa
 });
 
 test("the row “Modelo” is closed, says what does not appear, and goes back", async ({ page, context }) => {
-  const { sent } = await openOwnSite(context, { has_previous_look: true, look_notices: [{ kind: "few_listings" }, { kind: "no_areas" }] });
+  const { sent } = await openOwnSite(context, { has_previous_look: true, look_notices: [{ kind: "few_listings", code: null }, { kind: "no_areas", code: null }] });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/componentes/modelo-do-site");
   const row = page.getByRole("region", { name: "Modelo" });
@@ -364,7 +364,7 @@ test("the row “Modelo” is closed, says what does not appear, and goes back",
   expect(sent).toEqual([{ path: "/api/site/look/undo", body: { version: 4 } }]);
 });
 
-const everyNotice = (Object.keys(noticeTexts) as (keyof typeof noticeTexts)[]).map((kind) => ({ kind }));
+const everyNotice = (Object.keys(noticeTexts) as (keyof typeof noticeTexts)[]).map((kind) => ({ kind, code: kind.endsWith("_left") ? "IM-0042" : null }));
 
 async function openRowWithEveryNotice(page: Page) {
   await page.goto("/componentes/modelo-do-site");
@@ -391,4 +391,182 @@ test("the open row “Modelo” with every notice loses nothing with large text"
   await openOwnSite(context, { has_previous_look: true, look_notices: everyNotice });
   await openRowWithEveryNotice(page);
   await expectNothingLost(page);
+});
+
+const sheet = (page: Page) => page.getByRole("dialog").first();
+const step = (page: Page, name: string) => sheet(page).getByRole("heading", { name });
+const next = (page: Page) => sheet(page).getByRole("button", { name: "Continuar" }).click();
+const own = [ownTemplate(0), ownTemplate(1, { name: "Apartamentos no centro", accent: "red" })];
+
+test("“Criar modelo” one step at a time, with the preview of what is not saved, and then in the site", async ({ page, context }) => {
+  const { sent } = await openOwnSite(context);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(choice);
+  await expect(page.getByText("Você ainda não criou um modelo.")).toBeVisible();
+  await page.getByRole("button", { name: "Criar modelo" }).click();
+  await expect(step(page, "De onde começar?")).toBeVisible();
+  await expectAccessible(page, 360);
+  await sheet(page).getByRole("radio", { name: "Apresentação" }).check();
+  await next(page);
+
+  await expect(step(page, "O que aparece?")).toBeFocused();
+  await expectAccessible(page, 360);
+  await sheet(page).getByRole("checkbox", { name: "Onde atende" }).uncheck();
+  await next(page);
+
+  await expect(step(page, "Em que ordem?")).toBeFocused();
+  await expectAccessible(page, 360);
+  await expect(sheet(page).getByRole("button", { name: "Subir Sobre você" })).toHaveCount(0);
+  await expect(sheet(page).getByRole("button", { name: "Descer Contato" })).toHaveCount(0);
+  await sheet(page).getByRole("button", { name: "Subir Destaques" }).press("Enter");
+  // Now it is the first one.
+  await expect(sheet(page).getByRole("button", { name: "Descer Destaques" })).toBeFocused();
+  await expect(sheet(page).getByText("Destaques, 2 de 4")).toBeAttached();
+  await next(page);
+
+  await expect(step(page, "Tamanho dos destaques")).toBeFocused();
+  await expectAccessible(page, 360);
+  await sheet(page).getByRole("radio", { name: "Em lista" }).check();
+  await next(page);
+
+  await expect(step(page, "Cor e imagens")).toBeFocused();
+  await sheet(page).getByRole("radio", { name: "Vermelho" }).check();
+  const opening = sheet(page).getByRole("radiogroup", { name: "Imagem da abertura" });
+  await expect(opening.getByRole("radio", { name: "Capa do primeiro destaque" })).toHaveCount(0);
+  await sheet(page).getByRole("radiogroup", { name: "Imagem da página Contato" }).getByRole("radio", { name: "Escolher de um imóvel" }).check();
+  await next(page);
+  await expect(sheet(page).getByText("Escolha uma foto.")).toBeVisible();
+  await sheet(page).getByRole("button", { name: /Apartamento de 3 suítes/ }).click();
+  await sheet(page).getByRole("button", { name: "Sala" }).click();
+  await expect(sheet(page).getByRole("img", { name: "Foto escolhida" })).toBeVisible();
+  await expect(sheet(page).getByText("Escolha uma foto.")).toHaveCount(0);
+  await expectAccessible(page, 360);
+
+  // The links go on inside, and closing gives back every choice.
+  await sheet(page).getByRole("button", { name: "Ver prévia" }).click();
+  const bar = page.getByRole("group", { name: "Prévia. Só você vê esta página." });
+  await expect(bar).toBeFocused();
+  await expect(use(page)).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Páginas do site" }).getByRole("link", { name: "Contato" }).click();
+  await expect(h1(page)).toContainText("Ana Exemplo");
+  await expect(page).toHaveURL(/\/meu-site\/modelos\?novo=1$/);
+  await expectAccessible(page, 360);
+  await bar.getByRole("button", { name: "Fechar" }).click();
+  await expect(sheet(page).getByRole("button", { name: "Ver prévia" })).toBeFocused();
+  await next(page);
+
+  await expect(step(page, "Nome do modelo")).toBeFocused();
+  await sheet(page).getByLabel("Nome").fill("Casas de campo");
+  await expectAccessible(page, 360);
+  expect(sent).toEqual([]);
+  await sheet(page).getByRole("button", { name: "Salvar modelo" }).click();
+  await expect(step(page, "Modelo salvo.")).toBeFocused();
+  await expectAccessible(page, 360);
+  const look = {
+    opening: templates[1].look.opening,
+    home: [{ block: "highlights", size: "list", up_to: 3 }, { block: "about" }, { block: "contact" }],
+    contact_page: { picture: { source: "photo", key: "IM-0042-1" } },
+  };
+  expect(sent).toEqual([{ path: "/api/site/templates", body: { name: "Casas de campo", accent: "red", look } }]);
+  await use(page).click();
+  await expect(page.getByText("Modelo trocado.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(thumbnail(page, "Casas de campo")).toHaveAccessibleName(/ No seu site$/);
+  expect(sent.at(-1)).toEqual({ path: "/api/site/look", body: { version: 4, template_id: ownId(0) } });
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const width of [320, 360, 768, 1280]) {
+    test(`the own templates and the list of their steps are accessible at ${width}, ${colorScheme}`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await openOwnSite(context, {}, own);
+      await page.goto(choice);
+      await page.getByRole("button", { name: "Mais ações Casas de campo" }).click();
+      await expectAccessible(page, width);
+      await expectDrawings(page, 6);
+      await page.getByRole("button", { name: "Editar Casas de campo" }).click();
+      await expectAccessible(page, width);
+      for (const title of ["O que aparece?", "Em que ordem?", "Tamanho dos destaques", "Cor e imagens", "Nome do modelo"]) {
+        await sheet(page).getByRole("button", { name: new RegExp(`^${title.replace("?", "\\?")}`) }).click();
+      }
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("the own templates and their steps lose nothing with large text", async ({ page, context }) => {
+  await largeText(page);
+  await openOwnSite(context, {}, own);
+  await page.goto(choice);
+  await page.getByRole("button", { name: "Mais ações Apartamentos no centro" }).click();
+  await expectNothingLost(page);
+  await page.getByRole("button", { name: "Criar modelo" }).click();
+  const forward = sheet(page).getByRole("button", { name: "Continuar" });
+  for (const title of ["De onde começar?", "O que aparece?", "Em que ordem?", "Tamanho dos destaques", "Cor e imagens"]) {
+    await expect(step(page, title)).toBeVisible();
+    await expectNothingLost(page, forward);
+    await forward.click();
+  }
+  await expect(step(page, "Nome do modelo")).toBeVisible();
+  await expectNothingLost(page, sheet(page).getByRole("button", { name: "Salvar modelo" }));
+});
+
+test("leaving with something changed asks first, and without it closes", async ({ page, context }) => {
+  await openOwnSite(context, {}, own);
+  await page.goto(choice);
+  await page.getByRole("button", { name: "Mais ações Casas de campo" }).click();
+  const edit = page.getByRole("button", { name: "Editar Casas de campo" });
+  await edit.click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await sheet(page).getByRole("button", { name: /^O que aparece\?/ }).click();
+  await sheet(page).getByRole("checkbox", { name: "Busca" }).check();
+  await page.keyboard.press("Escape");
+  const question = page.getByRole("alertdialog", { name: "Descartar o que você mudou?" });
+  await question.getByRole("button", { name: "Descartar" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("the site keeps the version it has until “Atualizar o site”, and also after the template is deleted", async ({ page, context }) => {
+  const used = { look: own[0].look, look_name: own[0].name, own_template_state: "current", accent: "blue" } as const;
+  const { sent } = await openOwnSite(context, used, own);
+  await page.goto(choice);
+  await page.getByRole("button", { name: "Mais ações Casas de campo" }).click();
+  await page.getByRole("button", { name: "Editar Casas de campo" }).click();
+  await sheet(page).getByRole("button", { name: /^Cor e imagens/ }).click();
+  await sheet(page).getByRole("radio", { name: "Roxo" }).check();
+  await sheet(page).getByRole("button", { name: "Salvar modelo" }).click();
+  await sheet(page).getByRole("button", { name: "Agora não" }).click();
+  await expect(page.getByText("Seu site usa a versão anterior deste modelo.")).toBeVisible();
+  await page.getByRole("button", { name: "Atualizar o site" }).click();
+  await expect(page.getByText("Seu site usa a versão anterior deste modelo.")).toHaveCount(0);
+  await expect(thumbnail(page, "Casas de campo")).toBeFocused();
+  expect(sent.map(({ path }) => path)).toEqual([`/api/site/templates/${ownId(0)}`, "/api/site/look"]);
+
+  await page.getByRole("button", { name: "Apagar Casas de campo" }).click();
+  const question = page.getByRole("alertdialog", { name: "Apagar o modelo Casas de campo?" });
+  await expect(question).toContainText("O seu site continua como está. Não dá para desfazer.");
+  await question.getByRole("button", { name: "Apagar" }).click();
+  await expect(page.getByText("Modelo apagado.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Seus modelos" })).toBeFocused();
+  await expect(thumbnail(page, "Casas de campo")).toHaveCount(0);
+
+  await page.goto("/componentes/modelo-do-site");
+  const row = page.getByRole("region", { name: "Modelo" });
+  await row.getByRole("button").click();
+  await expect(row).toContainText("Modelo próprio, já apagado da lista");
+  await row.getByRole("link", { name: "Salvar como modelo" }).click();
+  await expect(page.getByRole("dialog", { name: "Salvar como modelo" })).toBeVisible();
+});
+
+test("a chosen photo that left says so where it was chosen", async ({ page, context }) => {
+  const look = { ...own[0].look, contact_page: { picture: { source: "photo", key: "IM-0042-1" } as const } };
+  await openOwnSite(context, {}, [ownTemplate(0, { look })]);
+  await context.route("**/api/site/preview/photos/**", (route) => route.fulfill({ status: 404 }));
+  await page.goto(`${choice}?editar=${ownId(0)}`);
+  await sheet(page).getByRole("button", { name: /^Cor e imagens/ }).click();
+  await expect(sheet(page).getByText("Esta foto saiu do site. Escolha outra.")).toBeVisible();
 });

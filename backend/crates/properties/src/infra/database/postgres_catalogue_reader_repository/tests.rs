@@ -34,10 +34,10 @@ const SCENE: &str = "\
       'MARCA arquivo', 'signed/' || n, 'application/pdf', 10, now(), pg_temp.id(n), now() \
       FROM generate_series(:from, :to) n; \
     INSERT INTO properties.site_listings (property_id, workspace_id, code_number, title, description, is_chosen, \
-      is_checked, checked_at, checked_by_member_id, source_text_hash, category, sale_price_cents, rent_cents, \
-      guarantees, private_area, bedrooms, parking_spaces, state, city, district, published_at, changed_at, version) \
-      SELECT pg_temp.id(n), :a, n, 'Casa ' || n, 'Clara e ventilada.', false, true, now(), pg_temp.id(n), sha256('x'), \
-      'house', n * 1000, 987654, '{deposit}', 1000 - n, n % 5, n % 3, 'GO', :c, 'Bairro ' || n % 3, now(), now(), 1 \
+      is_checked, checked_at, checked_by_member_id, seen_photo_ids, source_text_hash, category, sale_price_cents, \
+      rent_cents, guarantees, private_area, bedrooms, parking_spaces, state, city, district, published_at, changed_at, version) \
+      SELECT pg_temp.id(n), :a, n, 'Casa ' || n, 'Clara e ventilada.', false, true, now(), pg_temp.id(n), '{}', \
+      sha256('x'), 'house', n * 1000, 987654, '{deposit}', 1000 - n, n % 5, n % 3, 'GO', :c, 'Bairro ' || n % 3, now(), now(), 1 \
       FROM generate_series(:from, :to) n; \
     INSERT INTO properties.site_listing_photos (public_key, workspace_id, property_id, photo_id, caption) \
       SELECT pg_temp.id(n), :a, pg_temp.id(n), pg_temp.id(n), 'Sala' FROM generate_series(:from, :to) n; \
@@ -631,7 +631,7 @@ async fn every_column_was_decided_for_another_account(pool: PgPool) {
              condominium_fee_cents property_tax_cents property_tax_period private_area total_area bedrooms suites \
              bathrooms parking_spaces rooms floors built_in furnished private_bathroom state city district",
             "is_chosen is_checked highlight_position checked_at checked_by_member_id published_at changed_at version \
-             source_text_hash rent_cents guarantees available_from property_id workspace_id",
+             seen_photo_ids source_text_hash rent_cents guarantees available_from property_id workspace_id",
         ),
         (
             "o",

@@ -368,8 +368,8 @@ fn copied(code: u32, account: Uuid) -> String {
          '{id}', '{id}', '{id}', 1, 1, 'preparing', 'image/jpeg', sha256('{id}'), 10, 0, '{{}}', '{{}}', 0, now(), \
          now(), now()); \
          INSERT INTO properties.site_listings (property_id, workspace_id, code_number, is_chosen, is_checked, checked_at, \
-         checked_by_member_id, source_text_hash, category, guarantees, state, city, district, published_at, changed_at, \
-         version) VALUES ('{id}', '{account}', {code}, false, true, now(), '{id}', sha256('x'), 'house', '{{}}', 'GO', \
+         checked_by_member_id, seen_photo_ids, source_text_hash, category, guarantees, state, city, district, published_at, \
+         changed_at, version) VALUES ('{id}', '{account}', {code}, false, true, now(), '{id}', '{{}}', sha256('x'), 'house', '{{}}', 'GO', \
          'Cidade', 'Bairro', now(), now(), 1); \
          INSERT INTO properties.site_listing_photos (public_key, workspace_id, property_id, photo_id) \
          VALUES ('{id}', '{account}', '{id}', '{id}')"

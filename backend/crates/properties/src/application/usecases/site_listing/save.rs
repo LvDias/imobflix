@@ -14,6 +14,8 @@ const DESCRIPTION: usize = 5000;
 pub struct SaveSiteListingRequest {
     pub property_id: Uuid,
     pub version: i64,
+    /// The one of the draft that the person read.
+    pub source_hash: String,
     pub title: Option<String>,
     pub description: Option<String>,
     pub photos: Vec<ChosenPhoto>,
@@ -21,6 +23,7 @@ pub struct SaveSiteListingRequest {
     pub is_checked: bool,
     /// The person read what was found, and it is right as it is.
     pub accepts_findings: bool,
+    pub seen_photo_ids: Vec<Uuid>,
     pub keeps_new_photos: bool,
 }
 
@@ -86,15 +89,20 @@ pub(in crate::application::usecases) async fn check_copy(
             street: data.street.as_deref(),
             street_number: data.number.as_deref(),
             zip_code: data.zip_code.as_deref(),
+            condominium: data.condominium_name.as_deref(),
+            block: data.block.as_deref(),
+            unit: data.unit.as_deref(),
         };
         refuse_findings(texts.chain(captions), own)?;
     }
     Ok(SiteListingChange {
         property_id: request.property_id,
         version: request.version,
+        source_hash: request.source_hash,
         title,
         description,
         photos,
+        seen_photo_ids: request.seen_photo_ids,
         keeps_new_photos: request.keeps_new_photos,
         member_id: desk.member_id(actor).await?,
     })

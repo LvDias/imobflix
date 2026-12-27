@@ -1,7 +1,6 @@
 "use client";
 
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { usePathname, useSearchParams } from "next/navigation";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { retryAdvice } from "@/components/shared/failure-text";
@@ -13,12 +12,14 @@ import { ListPage } from "../components/list-page";
 import { NoSuchPage } from "../components/no-such-page";
 import { PropertyGone, PropertyPage } from "../components/property-page";
 import { SiteFrame } from "../components/site-frame";
+import { useSitePathname, useSiteSearch } from "../components/site-place";
 import { SiteProblem } from "../components/site-problem";
 import { codeOf, siteLinks, type SiteLinks } from "../links";
 import { onlyKnown, readFilters, toApiQuery } from "../list-query";
+import type { Draft } from "../templates/api";
 import type { Site } from "../types";
 import { readPreviewAddress } from "./address";
-import { previewListingQuery, previewListingsQuery, previewQuery } from "./api";
+import { draftQuery, previewListingQuery, previewListingsQuery, previewQuery } from "./api";
 
 type PageProps = { site: Site; links: SiteLinks };
 
@@ -56,7 +57,7 @@ function Home({ site, links }: PageProps) {
 }
 
 function List({ site, links }: PageProps) {
-  const asked = readFilters(Object.fromEntries(useSearchParams()));
+  const asked = readFilters(Object.fromEntries(useSiteSearch()));
   const first = useQuery(previewListingsQuery(toApiQuery(asked)));
   // A filter that this site does not have is ignored: then it is another reading.
   const filters = first.data ? onlyKnown(asked, first.data.facets) : asked;
@@ -84,10 +85,7 @@ function Page({ path, ...props }: PageProps & { path: string }) {
   return slug ? <Property {...props} slug={slug} /> : <SiteProblem problem="missing" />;
 }
 
-// The pages of the public, with the own data, also while the site is off.
-export function PreviewPage() {
-  const { ready, base, path } = readPreviewAddress(usePathname());
-  const reading = useQuery(previewQuery(ready));
+function Pages({ reading, base, path }: { reading: UseQueryResult<Site>; base: string; path: string }) {
   const site = reading.data;
   if (!site) return <Waiting readings={[reading]} />;
   const links = siteLinks(base);
@@ -96,4 +94,17 @@ export function PreviewPage() {
       <Page site={site} links={links} path={path} />
     </SiteFrame>
   );
+}
+
+// The pages of the public, with the own data, also while the site is off.
+export function PreviewPage() {
+  const { choice, ...place } = readPreviewAddress(useSitePathname());
+  const reading = useQuery(previewQuery(choice));
+  return <Pages reading={reading} {...place} />;
+}
+
+export function DraftPages({ draft, base }: { draft: Draft; base: string }) {
+  const pathname = useSitePathname();
+  const reading = useQuery(draftQuery(draft));
+  return <Pages reading={reading} base={base} path={pathname.slice(base.length)} />;
 }

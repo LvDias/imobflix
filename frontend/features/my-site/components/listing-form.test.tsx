@@ -59,16 +59,19 @@ it("sends what it always sent, while the catalogue is off", async () => {
   );
   renderAs(<Form />, { catalogue_enabled: false, site_enabled: true });
   await userEvent.click(await screen.findByRole("checkbox", { name: checkLabel }));
+  await screen.findByText("Tipo");
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent).toEqual([
     {
       version: 3,
+      source_hash: "lido",
       title: null,
       description: "Sol da manhã.",
       photos: draft().photos.map(({ caption, photo_id }) => ({ caption, photo_id })),
       is_checked: true,
       accepts_findings: false,
+      seen_photo_ids: draft().photos.map(({ photo_id }) => photo_id),
     },
   ]);
   expect(catalogueRequests()).toEqual([]);

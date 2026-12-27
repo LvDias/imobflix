@@ -11,6 +11,7 @@ Applies to every Phase 2 screen, on top of `access-shared.md` (voice, form behav
 | `Lead` | "interesse" ("Dados do interesse") | "lead" in screens; "leads" stays only in Plano e uso |
 | `Stage` | "etapa" | "coluna", except in keyboard help |
 | `FollowUp` | "follow-up"; the earliest open one, "próxima ação" | "ação" alone: it is also a source |
+| `FollowUp` with `visit` | "visita" | "compromisso", "agendamento" |
 | `Label` | "etiqueta" | "tag" |
 | Person in charge | "responsável" | "dono" |
 | `fee` | "honorários" | "comissão" (that belongs to Financeiro) |

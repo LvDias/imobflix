@@ -11,13 +11,15 @@ import { RecordBlock } from "@/components/shared/record-block";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
-import { CopyFields } from "./copy-fields";
+import { CopyFields, notRead } from "./copy-fields";
 import { copyToSave, copyValues, textsOf, type Finding } from "./copy-schema";
 import { blockOf, holdWords, type DeskDraft, type DeskRow } from "./holds";
 import { AudienceFields, NoAuthorization, PartnersFields, PlacesFields } from "./offer-fields";
 import { OfferReview, type Preview } from "./offer-review";
 import { crecisOf, offerSchema, type CheckedOffer, type OfferValues } from "./offer-schema";
 import { useDeskDraft, useDeskWrites } from "./use-desk";
+import { useOwnProperty } from "./use-own-property";
+import { photosLast, renewsPhotos, useSeenPhotos } from "./use-seen-photos";
 
 type Part = "readers" | "partners";
 type Props = {
@@ -45,7 +47,9 @@ export function OfferForm({
   titleRef: React.RefObject<HTMLElement | null>;
 }) {
   const { reloadDraft } = useDeskWrites();
-  const query = useDeskDraft(id);
+  // One block shows no photo.
+  const query = useDeskDraft(id, props.only ? undefined : renewsPhotos);
+  const { dataUpdatedAt } = query;
   const [turn, setTurn] = useState(0);
   return (
     <RecordBlock query={query} headingRef={titleRef} what="este imóvel">
@@ -57,6 +61,10 @@ export function OfferForm({
             key={turn}
             {...props}
             draft={draft}
+            // After the computer slept. A photo that fails with a new address is not asked for again and again.
+            onPhotoError={() => {
+              if (Date.now() - dataUpdatedAt > photosLast) void query.refetch({ cancelRefetch: false });
+            }}
             onReload={async () => {
               await reloadDraft(id);
               setTurn((last) => last + 1);
@@ -93,15 +101,20 @@ function toastOf(draft: DeskDraft, { is_in_catalogue, is_on_site }: CheckedOffer
 }
 
 function DraftForm({
-  draft,
+  draft: current,
   onSaved,
   onReload,
+  onPhotoError,
   Preview,
   isOffering = false,
   only,
-}: Props & { draft: DeskDraft; onReload: () => Promise<unknown> }) {
+}: Props & { draft: DeskDraft; onReload: () => Promise<unknown>; onPhotoError: () => void }) {
+  // As it was opened: read again under the form, a newer version would go with the texts of the one before.
+  const [draft] = useState(current);
+  const seen = useSeenPhotos(draft.photos, current.photos, onPhotoError);
+  const isCopiedRead = useOwnProperty(draft.property_id).data !== undefined;
   const { save: saveOffer } = useDeskWrites();
-  const { audience: wasSeenBy, holds, is_on_site: wasOnSite, property_id: id, version } = draft;
+  const { audience: wasSeenBy, holds, is_on_site: wasOnSite, property_id: id, source_hash, version } = draft;
   // A save says that the texts were checked, so while they wait for it nobody saves without seeing them.
   const part = holds.includes("not_checked") ? undefined : only;
   const hasAuthorization = !holds.some(isWithoutAuthorization);
@@ -133,9 +146,7 @@ function DraftForm({
     {
       title: "Textos e fotos",
       fields: ["title", "description", "photos", "is_checked"],
-      content: (
-        <CopyFields property={draft} serves="both" isOnSite={wasOnSite} found={found} />
-      ),
+      content: <CopyFields property={draft} seen={seen} serves="both" isOnSite={wasOnSite} found={found} />,
     },
     { title: "Onde aparece", fields: ["is_on_site", "is_in_catalogue"], content: <PlacesFields draft={draft} /> },
     ...(isInCatalogue ? [readers, ...(asksPartners ? [partners] : [])] : []),
@@ -148,7 +159,12 @@ function DraftForm({
   const review: FormStep = {
     title: "Como os outros vão ver",
     // Drawn from what is in the form, so only when the person gets there.
-    content: isReviewing && <OfferReview draft={draft} Preview={Preview} />,
+    content: isReviewing && (
+      <OfferReview
+        draft={{ ...draft, photos: seen.photos.map((photo) => (seen.isSeen(photo) ? photo : { ...photo, images: [] })) }}
+        Preview={Preview}
+      />
+    ),
   };
 
   async function save(values: CheckedOffer) {
@@ -158,7 +174,8 @@ function DraftForm({
     let saved: DeskRow;
     try {
       saved = await saveOffer(id, version, {
-        ...copyToSave(values),
+        source_hash,
+        ...copyToSave(values, seen.seenIds),
         is_on_site,
         is_in_catalogue,
         audience,
@@ -191,6 +208,15 @@ function DraftForm({
   }
 
   const submit = () => form.handleSubmit(save, () => steps.showProblem())();
+  function goOn() {
+    if (part || isCopiedRead) {
+      void steps.submit(submit);
+      return;
+    }
+    // Who saves the texts says that everything the others will see was read.
+    form.setError("is_checked", { message: notRead });
+    steps.showProblem();
+  }
   const goesToCatalogue = isInCatalogue && !wasSeenBy;
   const goesToSite = isOnSite && !wasOnSite;
   const saveLabel =
@@ -212,7 +238,7 @@ function DraftForm({
         className="space-y-6"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!isSubmitting) void steps.submit(submit);
+          if (!isSubmitting) goOn();
         }}
       >
         {failure && (

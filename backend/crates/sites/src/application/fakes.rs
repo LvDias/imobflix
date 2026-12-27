@@ -11,10 +11,10 @@ use uuid::Uuid;
 use super::door::SiteSwitches;
 use super::ports::{
     AreaUnit, Broker, BrokerCreci, BrokerDirectory, Category, FormSettings, Highlights, ImageSize,
-    ListingAddress, ListingCard, ListingCounts, ListingDesk, ListingDraft, ListingFacets,
-    ListingFilter, ListingPage, ListingRow, ListingRowFilter, PortraitPreparer, PreparedImage,
-    Purpose, RentTerms, SaleTerms, SaveFormSettings, SaveListing, ShownCounts, ShownForm, SiteForm,
-    SiteLead, SiteListing, SiteListings, SitePhoto,
+    KeyedPhoto, ListingAddress, ListingCard, ListingCounts, ListingDesk, ListingDraft,
+    ListingFacets, ListingFilter, ListingPage, ListingRow, ListingRowFilter, PortraitPreparer,
+    PreparedImage, Purpose, RentTerms, SaleTerms, SaveFormSettings, SaveListing, ShownCounts,
+    ShownForm, ShownPhoto, SiteForm, SiteLead, SiteListing, SiteListings, SitePhoto,
 };
 use crate::enterprise::entities::Site;
 use crate::enterprise::value_objects::{SiteAddress, WhatsApp};
@@ -148,6 +148,8 @@ pub struct World {
     pub brokers: Mutex<HashMap<Uuid, Broker>>,
     pub profile_photo: Mutex<Option<Vec<u8>>>,
     pub listings: Mutex<Vec<(Uuid, SiteListing)>>,
+    /// Of the properties that left the site.
+    pub held_photos: Mutex<Vec<(Uuid, KeyedPhoto)>>,
     pub asked: Mutex<Vec<(ListingFilter, PageRequest)>>,
     pub forms: Mutex<HashMap<Uuid, FormSettings>>,
     pub leads: Mutex<Vec<(Uuid, SiteLead, ClientIp)>>,
@@ -308,6 +310,30 @@ impl SiteListings for World {
             changed_at: listing.changed_at,
         });
         Ok(addresses.collect())
+    }
+
+    async fn keyed_photos(
+        &self,
+        workspace_id: Uuid,
+        public_keys: &[Uuid],
+    ) -> Result<Vec<KeyedPhoto>, UseCaseError> {
+        let shown = self.of(workspace_id).into_iter().flat_map(|listing| {
+            let photos = listing.photos.into_iter();
+            photos.map(move |photo| KeyedPhoto {
+                public_key: photo.public_key,
+                code_number: listing.card.code_number,
+                shown: Some(ShownPhoto {
+                    title: listing.card.title.clone(),
+                    photo,
+                }),
+            })
+        });
+        let held = self.held_photos.lock().unwrap();
+        let held = held.iter().filter(|(account, _)| *account == workspace_id);
+        let all = shown.chain(held.map(|(_, photo)| photo.clone()));
+        Ok(all
+            .filter(|photo| public_keys.contains(&photo.public_key))
+            .collect())
     }
 
     async fn account_of_photo(&self, public_key: Uuid) -> Result<Option<Uuid>, UseCaseError> {

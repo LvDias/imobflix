@@ -83,11 +83,11 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
 **First empty `KEEP_DAYS` in `backup.env`, or the next run may delete the copy you need;** put the number back only after the restore is checked. Then, if the site still answers, run `./backup.sh` to keep the current state, and write down the ID of the copy you want, because `latest` is now the current state.
 
-1. Get the copy. It needs free disk for one more copy of everything (`df -h /`). `latest` is the last one; for another, use its ID from `./backup.sh snapshots`:
+1. Get the copy. It needs free disk for one more copy of everything (`df -h /`). Take its ID from `./backup.sh snapshots`; to go back because of an update, it is the copy made **before** the update. Do not use `latest`: if you ran `./backup.sh` just now, it is the current state.
 
    ```
    cd /opt/imobflix-backup
-   ./backup.sh restore latest --target /work/restored
+   ./backup.sh restore <id> --target /work/restored
    cd restored
    ```
 
@@ -224,7 +224,12 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
                 UPDATE customers.departure_package_deals d SET content = NULL FROM over
                  WHERE d.departure_id = over.departure_id AND d.deal_id = over.deal_id AND d.arrived_as IS NOT NULL AND d.content IS NOT NULL)
             DELETE FROM customers.departure_package_deals d USING over
-             WHERE d.departure_id = over.departure_id AND d.deal_id = over.deal_id AND d.arrived_as IS NULL;')
+             WHERE d.departure_id = over.departure_id AND d.deal_id = over.deal_id AND d.arrived_as IS NULL;'),
+       (6, 'DO $do$ BEGIN
+                IF to_regclass(''customers.departure_referrals'') IS NOT NULL THEN
+                    DELETE FROM customers.departure_referrals WHERE departure_id = %1$L AND %2$L IN (contact_id, referrer_id);
+                END IF;
+            END $do$;')
      ) step (position, command) ORDER BY step.position;
    SELECT 'SELECT ''CHECKED'';';
    SQL
@@ -288,7 +293,9 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    **Only if it stays, erase what nothing cleans.** An account that has neither a property nor a development in the restored database is not cleaned: if this step did not replace the files, delete its folder `property-photos` by hand. With a development and no property, **leave that folder alone:** it has the images of the development, and the API cleans it. In an account without a property, delete `property-documents`, `property-authorizations` and `property-rentals` by hand, also when it has a development. In an account without any customer there, not even a removed one, delete `contact-documents` and `erasure-requests` by hand, which has the written requests to erase.
 
-7. **Leave `DEPARTURE_PACKAGES_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off until step 8 is done**, even if they were on: by every agency, and also by the individual accounts of the brokers. With the first, the API would deliver customers who were erased after the copy, or deliver again the ones already received, and end by the term a hold that somebody had already released or closed. With the second, the agency would lose its copy while what is outside was not checked again. With the third, an individual account created after the copy is lost, and the API would erase the documents of customers who wait for somebody who had already created it. As soon as it starts, the API also erases the files, of customers and of who waits after a departure, that no row of the restored database points to: decide before this whether to go back to `imobflix_before`. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4. `DEPARTURES_ENABLED` stays as it was: access can always be ended, and the customers wait hidden.
+7. **Going back because of an update? Before pressing Deploy, choose as the Git ref the commit that was on the air when the copy was made.** With the new one still chosen, the Deploy works, but the new version comes back with the old data and updates the database again: the previous version then refuses it, and this restore has to be done again. It is the commit that `next-deploy.md` has you write down before the update. **Never choose one from before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7).
+
+   **Leave `DEPARTURE_PACKAGES_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off until step 8 is done**, even if they were on: by every agency, and also by the individual accounts of the brokers. With the first, the API would deliver customers who were erased after the copy, or deliver again the ones already received, and end by the term a hold that somebody had already released or closed. With the second, the agency would lose its copy while what is outside was not checked again. With the third, an individual account created after the copy is lost, and the API would erase the documents of customers who wait for somebody who had already created it. As soon as it starts, the API also erases the files, of customers and of who waits after a departure, that no row of the restored database points to: decide before this whether to go back to `imobflix_before`. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4. `DEPARTURES_ENABLED` stays as it was: access can always be ended, and the customers wait hidden.
 8. The same day:
    - tell each account that had something in the catalogue that its offers are out until it confirms them, in "Meus no catálogo", and that whoever had a released address has to ask again. Nobody else can confirm them;
    - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again. For one that another person brought, the screen offers the request to erase instead: open it, and that person has the whole term again. The ones that step 4 also shows as `erased, asked in the agency` or `erased, passed on by the broker` are not there: see the items below. It also empties their properties, which came back hidden, and erases the authorizations that only they gave: a property of theirs shared with another owner stays. Do it before anything else: until then, a property shared with another owner still shows the name and WhatsApp of who was erased. One whom the 5 years of a closed deal or of a sale still keep is refused (409), and no routine tries again: the agency writes down the day and comes back then;

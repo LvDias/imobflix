@@ -113,6 +113,13 @@ pub trait PropertyDirectory: Send + Sync {
     /// Removed ones too, and only the ones that the person sees whole now.
     async fn names(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<PropertyName>, UseCaseError>;
 
+    /// The same of every one that `find` answers to this person, also the ones they see only in the overview.
+    async fn overviewed(
+        &self,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<Vec<PropertyName>, UseCaseError>;
+
     /// Removed ones too. None when it is of another account, properties are turned off or the person does not see it.
     async fn find(
         &self,

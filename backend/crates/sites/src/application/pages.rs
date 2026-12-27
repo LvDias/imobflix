@@ -61,7 +61,12 @@ impl SitePages {
     pub async fn home(&self, site: &Site, broker: &Broker) -> Result<ShownHome, UseCaseError> {
         let counts = self.listings.counts(site.workspace_id).await?;
         let mut highlights = self.listings.highlights(site.workspace_id).await?;
-        let look = arrange(site, broker, &counts, &mut highlights);
+        let keys = site.look.photo_keys();
+        let photos = match keys.is_empty() {
+            true => Vec::new(),
+            false => self.listings.keyed_photos(site.workspace_id, &keys).await?,
+        };
+        let look = arrange(site, broker, &counts, &mut highlights, &photos);
         Ok(ShownHome {
             counts,
             highlights,

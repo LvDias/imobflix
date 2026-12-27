@@ -10,8 +10,18 @@ use crate::application::pages::{
 };
 use crate::application::portraits::{ImageRoom, PortraitFiles};
 use crate::application::ports::{ShownForm, SiteForm, SiteListings};
-use crate::application::repositories::traits::SiteRepository;
-use crate::enterprise::value_objects::ReadyLook;
+use crate::application::repositories::traits::{SiteRepository, TemplateRepository};
+use crate::application::usecases::site::change_look::ChosenTemplate;
+use crate::application::usecases::template::own_template;
+use crate::enterprise::value_objects::{Accent, Look};
+
+pub enum PreviewedLook {
+    /// The one that the site has.
+    OfTheSite,
+    Template(ChosenTemplate),
+    /// Not saved yet. A photo that is not on the site is missing in it, as it would be in a site.
+    Draft(Look, Accent),
+}
 
 pub struct SitePreview {
     pub own: OwnSite,
@@ -23,6 +33,7 @@ pub struct SitePreview {
 pub struct PreviewUseCase {
     pub door: PanelDoor,
     pub sites: Arc<dyn SiteRepository>,
+    pub templates: Arc<dyn TemplateRepository>,
     pub pages: SitePages,
     pub forms: Arc<dyn SiteForm>,
     pub listings: Arc<dyn SiteListings>,
@@ -35,11 +46,20 @@ impl PreviewUseCase {
     pub async fn home(
         &self,
         actor: &Actor,
-        ready: Option<ReadyLook>,
+        look: PreviewedLook,
     ) -> Result<SitePreview, UseCaseError> {
         let mut own = self.open(actor).await?;
-        if let Some(ready) = ready {
-            own.site.look = ready.look();
+        match look {
+            PreviewedLook::OfTheSite => {}
+            PreviewedLook::Template(ChosenTemplate::Ready(ready)) => own.site.look = ready.look(),
+            PreviewedLook::Template(ChosenTemplate::Own(id)) => {
+                let template = own_template(self.templates.as_ref(), actor, id).await?;
+                own.site = own.site.with_template(&template);
+            }
+            PreviewedLook::Draft(look, accent) => {
+                own.site.look = look;
+                own.site.accent = accent;
+            }
         }
         let home = self.pages.home(&own.site, &own.broker).await?;
         Ok(SitePreview {

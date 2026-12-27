@@ -6,8 +6,8 @@ use shared_kernel::{Storage, UseCaseError};
 
 use super::plain_logs::logs_of;
 use super::properties::body as property_body;
-use super::property_owners::takes_the_role;
-use super::sites::{any_body, visit};
+use super::property_owners::{contact, set_owners, takes_the_role};
+use super::sites::{any_body, arrangement, visit};
 use super::*;
 use crate::property_members::properties_context;
 use crate::site_lead_mailer::EmailSiteLeadMailer;
@@ -103,9 +103,11 @@ async fn publish(
     let key = format!("property-photos/{photo}/320.webp");
     let put = storage.put(ana.workspace_id, &key, vec![7], "image/webp");
     put.await.unwrap();
-    let listing = json!({ "version": 0, "title": "Apartamento claro", "description": null,
-        "photos": [{ "photo_id": photo, "caption": null }], "is_checked": true, "accepts_findings": false });
     let uri = format!("/api/site/listings/{id}");
+    let (_, draft) = get_as(router, session, &uri).await;
+    let listing = json!({ "version": 0, "source_hash": draft["data"]["source_hash"], "title": "Apartamento claro",
+        "description": null, "photos": [{ "photo_id": photo, "caption": null }], "is_checked": true,
+        "accepts_findings": false });
     let (status, saved) = call(router, session, "PUT", &uri, listing).await;
     assert_eq!(status, 200, "{saved}");
     id
@@ -647,5 +649,185 @@ async fn a_closed_site_costs_what_costs_one_that_never_existed(pool: PgPool) {
         assert_eq!(status_of(&visited, SITE).await, 200, "{open}");
     }
     one.close().await;
+    app.close().await;
+}
+
+const MARK: &str = "PRIVADO7";
+
+/// Writes the mark in every column of text that no page of the site should show, and answers which ones took it.
+async fn marked(pool: &PgPool) -> Vec<String> {
+    let columns: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT table_schema || '.' || table_name, column_name::text, data_type::text FROM information_schema.columns \
+         WHERE table_schema || '.' || table_name IN ('auth.broker_profiles', 'auth.workspaces', 'customers.contacts', \
+           'properties.properties', 'properties.photos', 'properties.documents', 'properties.authorizations', \
+           'sites.templates') \
+         AND (data_type = 'text' OR data_type = 'ARRAY' AND udt_name = '_text') AND is_generated = 'NEVER' \
+         AND (table_name <> 'broker_profiles' OR column_name NOT IN ('professional_name', 'creci_number', 'creci_state', \
+           'cities', 'neighborhoods', 'specialties', 'languages', 'presentation'))",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let mut taken = Vec::new();
+    for (table, column, kind) in columns {
+        let value = if kind == "ARRAY" {
+            format!("ARRAY['{MARK}']")
+        } else {
+            format!("'{MARK}'")
+        };
+        let sql = format!("UPDATE {table} SET {column} = {value}");
+        match sqlx::query(sqlx::AssertSqlSafe(sql)).execute(pool).await {
+            Ok(done) => {
+                assert!(done.rows_affected() > 0, "{table} is empty");
+                taken.push(format!("{table}.{column}"));
+            }
+            // A closed list of options, which has no text of anybody.
+            Err(error) => {
+                let code = error.as_database_error().and_then(|error| error.code());
+                assert_eq!(code.as_deref(), Some("23514"), "{table}.{column}: {error}");
+            }
+        }
+    }
+    let links = json!([{ "network": "instagram", "address": MARK }]);
+    sqlx::query("UPDATE auth.broker_profiles SET social_links = $1")
+        .bind(links)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE auth.users SET name = $1")
+        .bind(MARK)
+        .execute(pool)
+        .await
+        .unwrap();
+    taken
+}
+
+#[sqlx::test(migrations = false)]
+async fn no_template_shows_anything_private_and_the_data_of_a_property_is_the_same_in_all(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    complete_profile(&pool, &ana).await;
+    let storage = Arc::new(InMemoryStorage::default());
+    let router = router_with(&app, &storage, true, ana.workspace_id);
+    let session = ana.sign_in(&router).await;
+    open_site(&router, &session).await;
+    let id = publish(&pool, (&router, &storage), &session, &ana).await;
+    let (_, saved) = get_as(&router, &session, &format!("/api/properties/{id}")).await;
+    let version = saved["data"]["version"].as_i64().unwrap();
+    let rui = json!({ "name": "Rui Inventado", "whatsapp": "62900000008", "source": "capture" });
+    let rui = contact(&router, &session, rui).await;
+    let set = set_owners(&router, &session, &id.to_string(), (version, &[&rui])).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    let document = "INSERT INTO properties.documents (id, workspace_id, property_id, kind, file_name, storage_key, \
+         content_type, size_bytes, sent_by_member_id, created_at) \
+         VALUES ($1, $2, $3, 'other', 'a.pdf', 'a', 'application/pdf', 10, $1, now())";
+    let document = sqlx::query(document)
+        .bind(Uuid::now_v7())
+        .bind(ana.workspace_id);
+    document.bind(id).execute(&pool).await.unwrap();
+
+    let (key, photo, file): (Uuid, Uuid, Uuid) = sqlx::query_as(
+        "SELECT c.public_key, p.id, p.file_id FROM properties.site_listing_photos c \
+         JOIN properties.photos p ON p.id = c.photo_id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut look = arrangement();
+    look["opening"]["picture"] = json!({ "source": "photo", "key": key });
+    look["contact_page"]["picture"] = json!({ "source": "photo", "key": key });
+    let template = json!({ "name": "Meu modelo", "accent": "blue", "look": look });
+    let (status, own) = call(&router, &session, "POST", "/api/site/templates", template).await;
+    assert_eq!(status, 201, "{own}");
+    let own = own["data"]["id"].as_str().unwrap().to_string();
+
+    let taken = marked(&pool).await;
+    for column in [
+        "auth.broker_profiles.full_name",
+        "auth.broker_profiles.document",
+        "auth.broker_profiles.street",
+        "auth.broker_profiles.phones",
+        "customers.contacts.name",
+        "customers.contacts.notes",
+        "properties.properties.street",
+        "properties.properties.private_notes",
+        "properties.documents.file_name",
+        "properties.authorizations.given_to",
+        "sites.templates.name",
+    ] {
+        assert!(taken.iter().any(|one| one == column), "{column} {taken:?}");
+    }
+
+    let user_id = ana.user_id;
+    let hidden = [ana.workspace_id, user_id, id, photo, file].map(|id| id.to_string());
+    let mut data_of_each = Vec::new();
+    for chosen in [
+        json!({ "ready": "showcase" }),
+        json!({ "ready": "portrait" }),
+        json!({ "ready": "direct" }),
+        json!({ "ready": "districts" }),
+        json!({ "template_id": own }),
+    ] {
+        let (_, site) = get_as(&router, &session, "/api/site").await;
+        let mut body = chosen.clone();
+        body["version"] = site["data"]["version"].clone();
+        let (status, saved) = call(&router, &session, "PUT", "/api/site/look", body).await;
+        assert_eq!(status, 200, "{saved}");
+        let mut data = Vec::new();
+        // Without /sitemap: this site is not for search engines, and it answers 404.
+        for path in ["", "/listings", "/listings/IM-0001"] {
+            let (status, page) = get_as(&router, "", &format!("{SITE}{path}")).await;
+            assert_eq!(status, 200, "{chosen} {path} {page}");
+            let text = page.to_string();
+            assert!(!text.contains(MARK), "{chosen} {path} {text}");
+            for id in hidden.iter().chain([&own, &rui]) {
+                assert!(!text.contains(id), "{chosen} {path} {id} {text}");
+            }
+            if path.is_empty() {
+                let picture = &page["data"]["look"]["opening"]["picture"];
+                let has_photo = picture.to_string().contains(&key.to_string());
+                assert_eq!(has_photo, chosen["template_id"] == json!(own), "{picture}");
+                data.push(page["data"]["highlights"].clone());
+            } else {
+                data.push(page);
+            }
+        }
+        data_of_each.push(data);
+    }
+    for data in &data_of_each {
+        assert_eq!(*data, data_of_each[0]);
+    }
+
+    let seen = async |key: Uuid| {
+        let mut look = look.clone();
+        look["opening"]["picture"]["key"] = json!(key);
+        let draft = json!({ "accent": "blue", "look": look });
+        let (status, page) = call(&router, &session, "POST", "/api/site/preview", draft).await;
+        assert_eq!(status, 200, "{page}");
+        let text = page.to_string();
+        assert!(!text.contains(MARK), "{text}");
+        for id in hidden.iter().chain([&own, &rui]) {
+            assert!(!text.contains(id), "{id} {text}");
+        }
+        page["data"]["look"]["opening"]["picture"].clone()
+    };
+    assert!(seen(key).await.to_string().contains(&key.to_string()));
+    // The id of the photo in the panel is not the one of its public copy.
+    assert_eq!(seen(photo).await, Value::Null);
+
+    // With a text that waits for the broker, its photo is not public.
+    sqlx::query("UPDATE properties.site_listings SET is_checked = false")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(seen(key).await, Value::Null);
+    let (_, site) = get_as(&router, "", SITE).await;
+    assert_eq!(site["data"]["look"]["opening"]["picture"], Value::Null);
+    let template = json!({ "name": "Outro modelo", "accent": "blue", "look": look });
+    let (status, refused) = call(&router, &session, "POST", "/api/site/templates", template).await;
+    assert_eq!(status, 422, "{refused}");
+    assert_eq!(refused["error"]["field"], "opening_picture");
     app.close().await;
 }

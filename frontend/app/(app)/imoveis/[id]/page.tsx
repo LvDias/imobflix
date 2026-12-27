@@ -13,6 +13,7 @@ import { SiteSection } from "@/features/my-site/components/site-section";
 import { HeaderAction } from "./header-action";
 import { Notices } from "./notices";
 import { SendProperty } from "./send-property";
+import { TopReadings } from "./top-readings";
 
 export const metadata: Metadata = { title: "Imóvel" };
 
@@ -82,7 +83,16 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Suspense>
       {params.then(({ id }) => (
-        <PropertyPage key={id} id={id} extra={extra} deals={deals} Notice={Notices} Captor={CaptorActions} Send={SendProperty} />
+        <PropertyPage
+          key={id}
+          id={id}
+          extra={extra}
+          deals={deals}
+          Notice={Notices}
+          Captor={CaptorActions}
+          Send={SendProperty}
+          TopReadings={TopReadings}
+        />
       ))}
     </Suspense>
   );

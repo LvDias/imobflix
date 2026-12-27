@@ -117,6 +117,7 @@ test("a property is offered, found and asked for, and its address opens only whi
       const next = () => sheet.getByRole("button", { name: "Continuar" }).click();
       await sheet.getByLabel("Título", { exact: true }).fill(title);
       await sheet.getByLabel("Descrição", { exact: true }).fill("Sol da manhã e quintal.");
+      await expect(sheet.getByText("Tipo", { exact: true })).toBeVisible();
       await sheet.getByRole("checkbox", { name: /^Conferi os textos e as fotos/ }).check();
       await expectWhole(ofAna);
       await next();

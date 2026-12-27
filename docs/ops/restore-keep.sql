@@ -455,6 +455,9 @@ DO $$ BEGIN
         SELECT workspace_id, deal_id, closing_id, contact_id, recorded_at FROM kept_owners ON CONFLICT DO NOTHING;
     END IF;
 END $$;
+-- Who referred each customer, as it is now: one removed or erased after the backup does not come back.
+CALL pg_temp.replace_rows('customers.referrals',
+    'EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id) AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.referrer_id)');
 DO $$ BEGIN
     IF to_regclass('customers.ownership_requests') IS NOT NULL THEN
         DELETE FROM customers.ownership_requests;
@@ -523,6 +526,9 @@ DO $$ BEGIN
             DELETE FROM customers.departure_packages;
             DELETE FROM customers.departure_follow_ups;
         END IF;
+        IF to_regclass('customers.departure_referrals') IS NOT NULL THEN
+            DELETE FROM customers.departure_referrals;
+        END IF;
         IF to_regclass('customers.departure_losses') IS NOT NULL THEN
             DELETE FROM customers.departure_losses;
         END IF;
@@ -570,6 +576,7 @@ CALL pg_temp.replace_rows('customers.departure_packages');
 CALL pg_temp.replace_rows('customers.departure_package_files');
 CALL pg_temp.replace_rows('customers.departure_package_fields');
 CALL pg_temp.replace_rows('customers.departure_package_deals');
+CALL pg_temp.replace_rows('customers.departure_referrals');
 -- Whoever was told stays told, and the documents erased at the end of the term stay erased.
 CALL pg_temp.replace_rows('customers.departure_wait_emails');
 DO $$ BEGIN
@@ -968,7 +975,7 @@ BEGIN
                AND NOT EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
         END IF;
         -- What is on the site is what is on it now: nothing taken off comes back. What it shows of a property follows the
-        -- property, and one whose district or city is not the one checked is to be checked again.
+        -- property, and one whose district, city or state is not the one checked is to be checked again.
         IF to_regclass('properties.site_listings') IS NOT NULL THEN
             -- Before the copies, whose key does not close an offer.
             IF to_regclass('properties.catalogue_offers') IS NOT NULL THEN
@@ -988,7 +995,7 @@ BEGIN
                     p.available_from, p.condominium_fee_cents, p.property_tax_cents, p.property_tax_period, p.private_area, p.total_area,
                     p.bedrooms, p.suites, p.bathrooms, p.parking_spaces, p.rooms, p.floors, p.built_in, p.furnished, p.private_bathroom,
                     p.state, p.city, p.district, l.is_chosen AND p.deleted_at IS NULL, CASE WHEN p.deleted_at IS NULL THEN l.highlight_position END,
-                    l.is_checked AND p.deleted_at IS NULL AND (l.city, l.district) = (p.city, p.district), l.version + 1, now())
+                    l.is_checked AND p.deleted_at IS NULL AND (l.state, l.city, l.district) = (p.state, p.city, p.district), l.version + 1, now())
               FROM properties.properties p WHERE p.id = l.property_id;
             -- The offers of the catalogue as they are now: one taken out does not show again, nor to who left its audience.
             CALL pg_temp.replace_rows('properties.catalogue_offers', 'EXISTS (SELECT 1 FROM properties.site_listings l WHERE l.property_id = w.property_id)');
@@ -1197,6 +1204,13 @@ UNION ALL
 SELECT 'deal closed after the backup', t.id FROM customers.deals t JOIN was_customers.deals w ON w.id = t.id
  WHERE w.closed_on IS NOT NULL AND t.deleted_at IS NULL AND (t.closed_on IS DISTINCT FROM w.closed_on
     OR (to_jsonb(t) ? 'closing_id' AND to_jsonb(t) ->> 'closing_id' IS DISTINCT FROM w.closing_id::text))
+UNION ALL
+-- Either of the versions may not have the partner of a commission.
+SELECT 'commission with a partner taken out or changed after the backup', t.id
+  FROM finance.commissions t JOIN was_finance.commissions w ON w.id = t.id
+ WHERE to_jsonb(t) ->> 'partner_name' IS NOT NULL
+   AND (to_jsonb(w) ->> 'partner_name', to_jsonb(w) ->> 'partner_creci', to_jsonb(w) ->> 'partner_creci_state')
+    IS DISTINCT FROM (to_jsonb(t) ->> 'partner_name', to_jsonb(t) ->> 'partner_creci', to_jsonb(t) ->> 'partner_creci_state')
 UNION ALL
 SELECT 'authorization left without who gave it', id FROM signerless_authorizations
 UNION ALL

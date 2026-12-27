@@ -509,6 +509,7 @@ async fn each_side_reads_only_its_own_column(pool: PgPool) {
         has_askers: true,
         has_changed_text: false,
         new_photos: 0,
+        source_hash: "x".into(),
     };
     scene.catalogue.desk.lock().unwrap().push((a.id, draft));
 

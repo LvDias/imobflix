@@ -3,7 +3,8 @@
     "name": "Vitrine",
     "look": {
       "from": {
-        "ready": "showcase"
+        "ready": "showcase",
+        "template_id": null
       },
       "opening": {
         "size": "large",
@@ -38,7 +39,8 @@
     "name": "Apresentação",
     "look": {
       "from": {
-        "ready": "portrait"
+        "ready": "portrait",
+        "template_id": null
       },
       "opening": {
         "size": "large",
@@ -73,7 +75,8 @@
     "name": "Busca primeiro",
     "look": {
       "from": {
-        "ready": "direct"
+        "ready": "direct",
+        "template_id": null
       },
       "opening": {
         "size": "small",
@@ -101,7 +104,8 @@
     "name": "Bairros",
     "look": {
       "from": {
-        "ready": "districts"
+        "ready": "districts",
+        "template_id": null
       },
       "opening": {
         "size": "small",

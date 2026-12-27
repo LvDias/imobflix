@@ -50,6 +50,18 @@ describe("a price list", () => {
     expect(problems(more)).toEqual([[field, message]]);
   });
 
+  it("takes the highest amounts of the API, and refuses one cent more before saving", () => {
+    const most = "999.999.999,99";
+    const above = "1.000.000.000,00";
+    const withPrices = (a: typeof full) => problems({ prices: { a, b: noPrice } });
+    expect(withPrices({ price: most, down: most, installment: most })).toBeUndefined();
+    expect(withPrices({ price: above, down: above, installment: above })).toEqual([
+      ["prices.a.price", "Informe um valor maior que zero, até R$ 999.999.999,99."],
+      ["prices.a.down", "Informe um valor de zero até R$ 999.999.999,99."],
+      ["prices.a.installment", "Informe um valor de zero até R$ 999.999.999,99."],
+    ]);
+  });
+
   it("needs no price when the ones it has are of removed floor plans", () => {
     const empty = values({ prices: { a: noPrice, b: noPrice } });
     expect(priceListSchema(ids, false).safeParse(empty).success).toBe(true);

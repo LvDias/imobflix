@@ -1,4 +1,5 @@
 import { notifyManager, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { photosLast, renewsPhotos } from "@/components/shared/listing-copy/use-seen-photos";
 import { readAgain } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
@@ -21,8 +22,6 @@ const highlightsKey = [...listingsKey, "highlights"];
 
 export const maxHighlights = 6;
 export const maxListings = 200;
-// The addresses of the photos last 10 minutes.
-const photosLast = 8 * 60_000;
 
 export function useSiteAccess() {
   const { data: user } = useCurrentUser();
@@ -97,13 +96,14 @@ export const useListingOf = ({ code, id }: { code: string; id: string }, enabled
 const readDraft = (id: string, signal?: AbortSignal) =>
   answer(api.GET("/api/site/listings/{property_id}", { params: { path: { property_id: id } }, signal }));
 
-// Each reading is written in the audit, so it is read when the sheet opens, and not at each return to the window.
+// Each reading is written in the audit, so it is read when the sheet opens, and again only for the addresses of the photos.
 export const useListingDraft = (id: string) =>
   useQuery({
     queryKey: [...siteKey, "draft", id],
     queryFn: ({ signal }) => readDraft(id, signal),
     staleTime: Infinity,
     gcTime: 0,
+    ...renewsPhotos,
   });
 
 export const checkAddress = async (address: string) =>
@@ -174,9 +174,10 @@ export function useSiteWrites() {
     // With the texts and the photos that were checked before it was taken off. False, and nothing sent, when they changed
     // since the answer of taking it off: nobody here read what would be published.
     async putBack({ property_id: id, version }: Listing) {
-      const { has_changed_text, photos, site_description, site_title, version: current } = await readDraft(id);
+      const { has_changed_text, photos, site_description, site_title, source_hash, version: current } = await readDraft(id);
       if (current !== version || has_changed_text) return false;
       await saveListing(id, version, {
+        source_hash,
         title: site_title ?? null,
         description: site_description ?? null,
         photos: photos.filter(({ is_chosen }) => is_chosen).map(({ caption, photo_id }) => ({ caption, photo_id })),

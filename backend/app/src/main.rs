@@ -170,6 +170,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     settings::log(
         &config.auth,
         config.departures,
+        config.referrals_enabled,
+        config.owner_notice_retention,
         &config.photo_space,
         chat.is_some(),
         &config.sites,
@@ -246,6 +248,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         storage,
         site_form_limits: SiteFormLimits::default(),
         departures: config.departures,
+        referrals_enabled: config.referrals_enabled,
+        visits_enabled: auth.visits_enabled(),
+        owner_notice_retention: config.owner_notice_retention,
     };
     routines::start(
         "security notices",

@@ -10,10 +10,10 @@ pub use application::ports::{
     OwnerDirectory, PhotoSpace, RevealLimit, SpaceAlert, SpaceWarning, UnseenPerson,
 };
 pub use application::repositories::traits::{
-    ChosenPhoto, DraftPhoto, FoundListings, ListingAddress, ListingCard, ListingCounts,
+    ChosenPhoto, DraftPhoto, FoundListings, KeyedPhoto, ListingAddress, ListingCard, ListingCounts,
     ListingDraft, ListingFacets, ListingFilter, ListingRow, ListingRowFilter, ListingSort,
-    PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms, ShownCounts, SiteListing,
-    SitePhoto,
+    PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms, ShownCounts, ShownPhoto,
+    SiteListing, SitePhoto,
 };
 pub use application::scope::CatalogueViewer;
 pub use application::usecases::property::numbers::{
@@ -58,8 +58,8 @@ pub use infra::database::ownership::{
 pub use infra::database::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, NamedCustomer,
     OwnerLock, deal_copy, developer_names, development_copy, hold_development, hold_property,
-    hold_property_owners, linked_floor_plans, named_properties, property_owners,
-    refuse_own_properties,
+    hold_property_owners, linked_floor_plans, named_properties, overviewed_properties,
+    property_owners, refuse_own_properties,
 };
 // Of the catalogue between brokers, whole: each side is written in its own files.
 pub use application::usecases::{catalogue_desk, catalogue_reader};

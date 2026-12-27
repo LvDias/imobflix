@@ -1,4 +1,5 @@
 pub mod arrival;
+pub mod referrals;
 pub mod request;
 pub mod term;
 
@@ -49,6 +50,11 @@ struct PackagedFollowUp {
     due_on: Date,
     due_time: Option<Time>,
     completed_at: Option<OffsetDateTime>,
+    /// Missing in a package made before visits existed.
+    #[serde(default)]
+    is_visit: bool,
+    #[serde(default)]
+    note: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
@@ -289,7 +295,8 @@ pub async fn insert(
         history: history(conn, departed, None, broker, false, &listed).await?,
         // The text may name who is left out of the deal.
         follow_ups: sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT d.deal_id, f.deal_id AS of_deal_id, f.action, f.due_on, f.due_time, f.completed_at \
+            "SELECT d.deal_id, f.deal_id AS of_deal_id, f.action, f.due_on, f.due_time, f.completed_at, \
+             f.is_visit, f.note \
              FROM customers.departure_follow_ups l JOIN customers.follow_ups f \
              ON f.workspace_id = l.workspace_id AND f.id = l.follow_up_id \
              LEFT JOIN customers.departure_deals d ON d.departure_id = l.departure_id \
@@ -1291,8 +1298,8 @@ mod tests {
         let own_id = Uuid::now_v7();
         sqlx::query(
             "WITH follow_up AS (INSERT INTO customers.follow_ups (id, workspace_id, contact_id, action, due_on, \
-             action_id, action_user_id, created_at, updated_at) \
-             VALUES ($1, $2, $3, 'Ligar com calma', '2027-01-10', $1, $1, now(), now()) RETURNING id) \
+             action_id, action_user_id, is_visit, property_id, note, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'Ligar com calma', '2027-01-10', $1, $1, true, $1, 'Levar a chave', now(), now()) RETURNING id) \
              INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id) \
              SELECT $2, $4, id FROM follow_up",
         )
@@ -1306,10 +1313,12 @@ mod tests {
         for contact in [&left.ana, &left.bia] {
             left.copy(&pool, contact).await;
         }
-        // The code of the attempt belongs to the request, and not to the follow-up that arrives.
+        // The code of the attempt belongs to the request, and not to the follow-up that arrives. The property of a
+        // visit stays in the agency.
         let codes = async || -> Vec<(bool, bool)> {
             sqlx::query_as(
-                "SELECT action_id IS NULL, action_user_id IS NULL FROM customers.follow_ups \
+                "SELECT action_id IS NULL AND property_id IS NULL, \
+                 action_user_id IS NULL AND is_visit AND note = 'Levar a chave' FROM customers.follow_ups \
                  WHERE workspace_id = $1 AND action = 'Ligar com calma'",
             )
             .bind(own_id)
@@ -1579,6 +1588,180 @@ mod tests {
                 (vec!["Da Bia".to_owned(), "Do negócio".to_owned()], 1)
             };
             assert_eq!(arrived, expected, "erases first: {erases_first}");
+        }
+    }
+
+    /// Without their deal: only the referral, of Bia by Ana, joins them.
+    async fn joined_by_a_referral(pool: &PgPool) -> Left {
+        let left = left(pool).await;
+        for sql in [
+            "DELETE FROM customers.departure_files WHERE workspace_id = $1",
+            "DELETE FROM customers.activities WHERE workspace_id = $1",
+            "DELETE FROM customers.deal_parties WHERE workspace_id = $1",
+        ] {
+            let sql = sqlx::query(sql).bind(left.workspace_id);
+            sql.execute(pool).await.unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO customers.referrals (workspace_id, contact_id, referrer_id, recorded_at, recorded_by_user_id) \
+             VALUES ($1, $2, $3, now(), $4)",
+        )
+        .bind(left.workspace_id)
+        .bind(left.bia.id())
+        .bind(left.ana.id())
+        .bind(left.broker)
+        .execute(pool)
+        .await
+        .unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        let departure = (left.workspace_id, left.departure_id);
+        let both = [&left.ana, &left.bia].map(Contact::id);
+        referrals::insert(&mut conn, &encryption(), departure, left.broker, &both)
+            .await
+            .unwrap();
+        for contact in [&left.ana, &left.bia] {
+            left.copy(pool, contact).await;
+        }
+        left
+    }
+
+    /// The referrals that arrived in the individual account `own_id`, and the ones still on the way.
+    async fn referrals_there(pool: &PgPool, left: &Left, own_id: Uuid) -> (i64, i64) {
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM customers.referrals WHERE workspace_id = $1), \
+             (SELECT count(*) FROM customers.departure_referrals WHERE workspace_id = $2)",
+        )
+        .bind(own_id)
+        .bind(left.workspace_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_two_of_a_referral_arriving_at_the_same_time_bring_it(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for ana_first in [true, false] {
+            let left = joined_by_a_referral(&pool).await;
+            let own_id = Uuid::now_v7();
+            let (one, other) = match ana_first {
+                true => (&left.ana, &left.bia),
+                false => (&left.bia, &left.ana),
+            };
+            let mut first = pool.begin().await.unwrap();
+            left.arrive(&mut first, one, own_id).await;
+            let second = async {
+                let mut tx = pool.begin().await.unwrap();
+                left.arrive(&mut tx, other, own_id).await;
+                tx.commit().await.unwrap();
+            };
+            tokio::join!(second, commit_when_awaited(&pool, first));
+            let there = referrals_there(&pool, &left, own_id).await;
+            assert_eq!(there, (1, 1), "Ana first: {ana_first}");
+        }
+    }
+
+    /// The agency already erased its copy of Bia, and erases the one of Ana, who arrived, while Bia arrives.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_term_and_an_arrival_at_the_same_time_leave_no_referral_on_the_way(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for erases_first in [true, false] {
+            let left = joined_by_a_referral(&pool).await;
+            let own_id = Uuid::now_v7();
+            assert_eq!(by_the_term(&pool, left.of(&left.bia)).await, Some(0));
+            let mut first = pool.begin().await.unwrap();
+            left.arrive(&mut first, &left.ana, own_id).await;
+            first.commit().await.unwrap();
+
+            let mut first = pool.begin().await.unwrap();
+            if erases_first {
+                erase(
+                    &mut first,
+                    &*no_properties(),
+                    left.workspace_id,
+                    left.ana.id(),
+                    &[],
+                    Cause::Term,
+                    clock::now(),
+                )
+                .await
+                .unwrap();
+                let arrive = async {
+                    let mut tx = pool.begin().await.unwrap();
+                    left.arrive(&mut tx, &left.bia, own_id).await;
+                    tx.commit().await.unwrap();
+                };
+                tokio::join!(arrive, commit_when_awaited(&pool, first));
+            } else {
+                left.arrive(&mut first, &left.bia, own_id).await;
+                let erased = by_the_term(&pool, left.of(&left.ana));
+                let (erased, ()) = tokio::join!(erased, commit_when_awaited(&pool, first));
+                assert_eq!(erased, Some(0));
+            }
+            let there = referrals_there(&pool, &left, own_id).await;
+            assert_eq!(there, (1, 0), "erases first: {erases_first}");
+        }
+    }
+
+    /// Ana, who referred Bia, is erased in the individual account while Bia arrives there.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_erasure_there_and_an_arrival_at_the_same_time_leave_no_referral_on_the_way(
+        pool: PgPool,
+    ) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for erases_first in [true, false] {
+            let left = joined_by_a_referral(&pool).await;
+            let own_id = Uuid::now_v7();
+            let mut conn = pool.acquire().await.unwrap();
+            left.arrive(&mut conn, &left.ana, own_id).await;
+            let ana_there: Uuid =
+                sqlx::query_scalar("SELECT id FROM customers.contacts WHERE workspace_id = $1")
+                    .bind(own_id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(referrals_there(&pool, &left, own_id).await, (0, 1));
+
+            let mut first = pool.begin().await.unwrap();
+            if erases_first {
+                let cause = Cause::Request {
+                    reach: Reach::Everything,
+                    knows_already: &[],
+                };
+                erase(
+                    &mut first,
+                    &*no_properties(),
+                    own_id,
+                    ana_there,
+                    &[],
+                    cause,
+                    clock::now(),
+                )
+                .await
+                .unwrap();
+                let arrive = async {
+                    let mut tx = pool.begin().await.unwrap();
+                    left.arrive(&mut tx, &left.bia, own_id).await;
+                    tx.commit().await.unwrap();
+                };
+                tokio::join!(arrive, commit_when_awaited(&pool, first));
+            } else {
+                left.arrive(&mut first, &left.bia, own_id).await;
+                let repository =
+                    PostgresPrivacyRepository::new(pool.clone(), encryption(), no_properties());
+                let author = actor(own_id, &[]);
+                let audit = |erased: &Erased| contact_anonymized(&author, ana_there, erased);
+                let (scope, name) = (Scope::everything_in(own_id), "Ana Inventada");
+                let shown = ShownToErase::default();
+                let anonymize =
+                    repository.anonymize(scope, ana_there, name, &shown, clock::now(), &audit);
+                let (result, ()) = tokio::join!(anonymize, commit_when_awaited(&pool, first));
+                assert!(matches!(result.unwrap(), AnonymizeResult::Anonymized(_)));
+            }
+            // Bia keeps that somebody referred her when she arrived before the erasure.
+            let expected = if erases_first { (0, 0) } else { (1, 0) };
+            let there = referrals_there(&pool, &left, own_id).await;
+            assert_eq!(there, expected, "erases first: {erases_first}");
         }
     }
 

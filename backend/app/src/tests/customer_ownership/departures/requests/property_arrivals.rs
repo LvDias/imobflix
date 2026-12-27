@@ -602,7 +602,11 @@ async fn the_page_says_the_day_of_the_documents_only_while_the_term_runs(pool: P
     let asked = Asked::with_a_whole_property(pool).await;
     let auth = auth_context(asked.app.clone(), Arc::default(), Arc::default());
     let mut context = customers_context(&asked.app, &auth);
-    context.departures.waits = true;
+    context.departures = customers::DepartureSwitches {
+        packages: true,
+        originals: true,
+        waits: true,
+    };
     let with_term = http::router(
         asked.app.clone(),
         auth,

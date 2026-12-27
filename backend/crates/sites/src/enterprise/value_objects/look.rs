@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 /// The templates of the product. A new version of one does not change a site that uses it: the site has its copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -15,6 +16,11 @@ pub enum ReadyLook {
 #[serde(rename_all = "snake_case")]
 pub enum LookOrigin {
     Ready(ReadyLook),
+    /// Of the account, and in which version it was copied.
+    Own {
+        id: Uuid,
+        version: i64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +30,8 @@ pub enum Picture {
     Portrait,
     /// The cover of the first highlight.
     FirstHighlight,
+    /// One chosen for the site, by its public key. Whether it appears is decided at each reading.
+    Photo { key: Uuid },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,15 +177,33 @@ impl Look {
             && self.home.iter().all(is_counted)
     }
 
-    pub fn name(&self) -> &'static str {
-        let LookOrigin::Ready(ready) = self.from;
-        ready.name()
-    }
-
     /// For the audit, which never has a name that somebody typed.
     pub fn key(&self) -> &'static str {
-        let LookOrigin::Ready(ready) = self.from;
-        ready.as_str()
+        match self.from {
+            LookOrigin::Ready(ready) => ready.as_str(),
+            LookOrigin::Own { .. } => "own",
+        }
+    }
+
+    pub fn has_highlights(&self) -> bool {
+        let is_one = |block: &HomeBlock| matches!(block, HomeBlock::Highlights { .. });
+        self.home.iter().any(is_one)
+    }
+
+    /// The photos of properties, by their public keys.
+    pub fn photo_keys(&self) -> Vec<Uuid> {
+        let pictures = [self.opening.picture, self.contact_page.picture].into_iter();
+        let keys = pictures.filter_map(|picture| match picture {
+            Some(Picture::Photo { key }) => Some(key),
+            _ => None,
+        });
+        keys.collect()
+    }
+
+    /// Whether the pages are arranged in the same way, whatever template each one came from.
+    pub fn is_arranged_as(&self, other: &Self) -> bool {
+        (&self.opening, &self.home, &self.contact_page)
+            == (&other.opening, &other.home, &other.contact_page)
     }
 }
 

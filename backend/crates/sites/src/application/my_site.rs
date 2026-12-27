@@ -8,9 +8,12 @@ use super::door::{OwnSite, is_open};
 use super::look::LookNotice;
 use super::pages::SitePages;
 use super::ports::{Broker, ListingCounts, ListingDesk, SiteForm};
-use super::repositories::traits::SiteRepository;
+use super::repositories::traits::{SiteRepository, TemplateRepository};
 use crate::enterprise::entities::Site;
-use crate::enterprise::value_objects::SiteAddress;
+use crate::enterprise::value_objects::{LookOrigin, SiteAddress};
+
+const DELETED: &str = "Modelo próprio, já apagado da lista";
+const UNREADABLE: &str = "Modelo próprio, que não deu para ler";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SiteState {
@@ -19,8 +22,20 @@ pub enum SiteState {
     Closed,
 }
 
+/// What became of the own template that the site has a copy of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopyState {
+    Current,
+    Changed,
+    /// Or it cannot be read any more: the site can only be saved as another one.
+    Deleted,
+}
+
 pub struct MySite {
     pub site: Site,
+    pub look_name: String,
+    /// `None` with a ready template.
+    pub copy_state: Option<CopyState>,
     pub broker: Broker,
     pub state: SiteState,
     pub suggested_address: Option<SiteAddress>,
@@ -44,6 +59,7 @@ impl MySite {
 #[derive(Clone)]
 pub struct MySiteDesk {
     sites: Arc<dyn SiteRepository>,
+    templates: Arc<dyn TemplateRepository>,
     forms: Arc<dyn SiteForm>,
     listings: Arc<dyn ListingDesk>,
     pages: SitePages,
@@ -53,6 +69,7 @@ pub struct MySiteDesk {
 impl MySiteDesk {
     pub fn new(
         sites: Arc<dyn SiteRepository>,
+        templates: Arc<dyn TemplateRepository>,
         forms: Arc<dyn SiteForm>,
         listings: Arc<dyn ListingDesk>,
         pages: SitePages,
@@ -60,6 +77,7 @@ impl MySiteDesk {
     ) -> Self {
         Self {
             sites,
+            templates,
             forms,
             listings,
             pages,
@@ -76,7 +94,10 @@ impl MySiteDesk {
             true if is_open(&site, &broker, has_active_form) => SiteState::On,
             true => SiteState::Closed,
         };
+        let (look_name, copy_state) = self.name_of_look(&site).await?;
         Ok(MySite {
+            look_name,
+            copy_state,
             state,
             suggested_address: self.suggest(&site, &broker).await?,
             address_changes_left: site.address_changes_left(now),
@@ -88,6 +109,31 @@ impl MySiteDesk {
             site,
             broker,
         })
+    }
+
+    async fn name_of_look(&self, site: &Site) -> Result<(String, Option<CopyState>), UseCaseError> {
+        let (id, version) = match site.look.from {
+            LookOrigin::Ready(ready) => return Ok((ready.name().into(), None)),
+            LookOrigin::Own { id, version } => (id, version),
+        };
+        let Some(template) = self.templates.find(site.workspace_id, id).await? else {
+            let is_there = self.templates.version_of(site.workspace_id, id).await?;
+            let name = if is_there.is_some() {
+                UNREADABLE
+            } else {
+                DELETED
+            };
+            return Ok((name.into(), Some(CopyState::Deleted)));
+        };
+        // Another name alone is not another version. The colour that was copied is not kept, so one that the site
+        // changed since then also counts here, and updating puts the one of the template back: the screen says so.
+        let is_same = template.version == version
+            || template.look.is_arranged_as(&site.look) && template.accent == site.accent;
+        let state = match is_same {
+            true => CopyState::Current,
+            false => CopyState::Changed,
+        };
+        Ok((template.name, Some(state)))
     }
 
     pub async fn has_active_form(&self, site: &Site) -> Result<bool, UseCaseError> {

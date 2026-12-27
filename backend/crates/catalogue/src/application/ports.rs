@@ -409,8 +409,10 @@ pub struct DeskDraft {
     pub has_askers: bool,
     /// The text of the property changed after the one of the copy was checked.
     pub has_changed_text: bool,
-    /// Added after the last check, and out of the copy.
+    /// Not seen at the last check, and out of the copy.
     pub new_photos: u32,
+    /// Of what was read of the property. The save sends it back, and with another one now it is a conflict.
+    pub source_hash: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -423,11 +425,14 @@ pub struct ChosenPhoto {
 pub struct SaveOffer {
     pub property_id: Uuid,
     pub version: i64,
+    pub source_hash: String,
     pub title: Option<String>,
     pub description: Option<String>,
     pub photos: Vec<ChosenPhoto>,
     pub is_checked: bool,
     pub accepts_findings: bool,
+    /// The photos that the person could see, chosen or not. Any other one is told as new.
+    pub seen_photo_ids: Vec<Uuid>,
     pub keeps_new_photos: bool,
     pub is_on_site: bool,
     /// `None`: out of the catalogue.

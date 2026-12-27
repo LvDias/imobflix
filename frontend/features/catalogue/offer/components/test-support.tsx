@@ -46,6 +46,7 @@ export const row = (data: Partial<Row> = {}): Row => ({
 
 export const draft = (data: Partial<Draft> = {}): Draft => ({
   ...row(),
+  source_hash: "lido",
   automatic_title: "Apartamento de 3 quartos, Setor Bueno",
   copy_title: null,
   copy_description: "Sol da manhã.",
@@ -88,7 +89,7 @@ export function serveDesk({ offered = [], others = [], opened = draft() }: { off
     http.put("*/api/catalogue/desk/:id", async ({ request }) => {
       const body = (await request.json()) as Saved;
       sent.push({ what: "save", body });
-      if (body.version !== state.opened.version) return refuse(409, "Mudou", null, "conflict");
+      if (body.version !== state.opened.version || body.source_hash !== state.opened.source_hash) return refuse(409, "Mudou", null, "conflict");
       return HttpResponse.json({ data: row({ version: body.version + 1 }) });
     }),
     http.delete("*/api/catalogue/desk/:id", ({ params, request }) => {
@@ -169,5 +170,5 @@ export const nextStep = async (place: Place, title: string) => {
   await waitFor(() => expect(place.getByRole("heading", { level: 3, name: title })).toHaveFocus());
 };
 
-export const checkLabel = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário.";
+export const checkLabel = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel.";
 export const partnersLabel = "A autorização assinada permite que outros corretores ofereçam este imóvel.";

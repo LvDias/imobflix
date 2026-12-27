@@ -13,6 +13,8 @@ CREATE TABLE properties.site_listings (
     is_checked BOOLEAN NOT NULL,
     checked_at TIMESTAMPTZ NOT NULL,
     checked_by_member_id UUID NOT NULL,
+    -- The photos that the person could see at the check, chosen or not. One that got ready later is not here.
+    seen_photo_ids UUID[] NOT NULL,
     source_text_hash BYTEA NOT NULL CHECK (octet_length(source_text_hash) = 32),
     category TEXT NOT NULL,
     sale_price_cents BIGINT,

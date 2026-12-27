@@ -132,3 +132,17 @@ export function TemplateDrawing({ look, accent, className }: { look: Look; accen
     </span>
   );
 }
+
+// Of a size of the highlights, for who chooses it.
+export function HighlightsDrawing({ size }: { size: "first_large" | "equal" | "list" }) {
+  return (
+    <span aria-hidden className="site block min-h-0! w-full border bg-background p-1.5">
+      <Block block="highlights" size={size} up_to={3} />
+    </span>
+  );
+}
+
+// Light also in the dark theme, as the site is.
+export function AccentDrawing({ accent }: { accent: Site["accent"] }) {
+  return <span aria-hidden className="site block size-6 min-h-0! rounded-full border" style={{ background: accents[accent] }} />;
+}

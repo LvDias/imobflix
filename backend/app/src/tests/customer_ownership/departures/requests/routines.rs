@@ -143,13 +143,13 @@ async fn the_e_mail_of_the_departure_has_another_id_with_another_text_or_address
     let (id, bia) = (Uuid::now_v7(), asked.people[1].user_id);
     let mailer = asked.mailer();
     for (customers, has_properties) in [(2, true), (2, true), (2, false), (1, true)] {
-        let told = mailer.tell_who_left(id, bia, customers, has_properties);
+        let told = mailer.tell_who_left(id, bia, customers, has_properties, None);
         told.await.unwrap();
     }
     asked
         .run("UPDATE auth.users SET email = 'outra@example.com' WHERE email = 'bia@example.com'")
         .await;
-    mailer.tell_who_left(id, bia, 2, true).await.unwrap();
+    mailer.tell_who_left(id, bia, 2, true, None).await.unwrap();
     let sent = asked.emails.sent();
     let mut ids: Vec<Uuid> = sent.iter().rev().take(5).map(|email| email.id).collect();
     assert_eq!(ids[3], ids[4], "the same text is sent only once");
@@ -248,6 +248,100 @@ async fn the_e_mail_of_the_term_has_another_id_with_another_text(pool: PgPool) {
         "{subject}"
     );
     assert!(ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2]);
+}
+
+/// Bia left two agencies, one of them 10 days before.
+#[sqlx::test(migrations = false)]
+async fn the_e_mail_of_the_departure_says_the_first_last_day_only_while_the_term_is_on(
+    pool: PgPool,
+) {
+    let asked = Asked::begin(pool, 2).await;
+    let bia = &asked.people[1];
+    let now = clock::now();
+    let ago = |days| now - time::Duration::days(days);
+    let moved = sqlx::query("UPDATE customers.departures SET user_id = $1").bind(bia.user_id);
+    moved.execute(&asked.pool).await.unwrap();
+    for (person, left_at) in asked.people[1..].iter().zip([ago(0), ago(10)]) {
+        let moved = sqlx::query(
+            "UPDATE customers.departure_contacts SET left_at = $2 WHERE departure_id = \
+             (SELECT d.id FROM customers.departures d JOIN auth.members m ON m.id = d.member_id WHERE m.user_id = $1)",
+        );
+        let moved = moved.bind(person.user_id).bind(left_at);
+        let moved = moved.execute(&asked.pool).await.unwrap();
+        assert_eq!(moved.rows_affected(), 1);
+    }
+    let told = async |originals, waits| {
+        asked
+            .run("UPDATE customers.departures SET told_at = NULL, next_tell_at = NULL")
+            .await;
+        let context = CustomersContext {
+            departures: DepartureSwitches {
+                packages: true,
+                originals,
+                waits,
+            },
+            ..asked.context.clone()
+        };
+        let notices = customers::departure_notices(&context, Arc::new(asked.mailer()));
+        notices.handle(now).await.unwrap();
+        asked.emails.sent().pop().unwrap().text
+    };
+    let account = "https://imobflix.example/criar-conta?tipo=individual\n\n\
+         O Imobflix nunca pede sua senha ou código por e-mail.\n";
+    let waits = "Você saiu de uma imobiliária, e 2 clientes que você trouxe esperam por você no Imobflix.\n\n";
+    let off = format!("{waits}Para receber, crie a sua conta individual. É grátis:\n{account}");
+    let until = |left_at| {
+        let day = clock::business_date(left_at) + time::Duration::days(90);
+        let month = u8::from(day.month());
+        format!(
+            "{waits}Para receber tudo, crie a sua conta individual até o fim do dia {:02}/{month:02}/{}. Depois, \
+             os documentos e arquivos dos clientes podem ser apagados, e não dá para desfazer. A conta é grátis:\n{account}",
+            day.day(),
+            day.year()
+        )
+    };
+    for (originals, waits) in [(false, false), (true, false), (false, true)] {
+        assert_eq!(told(originals, waits).await, off);
+    }
+    assert_eq!(told(true, true).await, until(ago(10)), "before the copy");
+    asked.copy().await;
+    assert_eq!(told(true, true).await, until(ago(10)));
+
+    // The first one still waits, without documents.
+    asked
+        .run(
+            "UPDATE customers.departure_packages SET documents_erased_on = now()::date, erased_blocks = '{}' WHERE departure_id = \
+             (SELECT departure_id FROM customers.departure_contacts ORDER BY left_at LIMIT 1)",
+        )
+        .await;
+    assert_eq!(told(true, true).await, until(ago(0)));
+
+    // Warned 8 days ago, the term of the first one ended yesterday. The routine did not erase the documents yet.
+    asked
+        .run("UPDATE customers.departure_packages SET documents_erased_on = NULL, erased_blocks = NULL")
+        .await;
+    for (over, expected) in [(1_i64, until(ago(0))), (2, off)] {
+        let first =
+            "SELECT departure_id FROM customers.departure_contacts ORDER BY left_at LIMIT $1";
+        for (sql, day) in [
+            (
+                "UPDATE customers.departure_packages SET warned_on = $2::date, told_days = 7",
+                clock::business_date(ago(8)),
+            ),
+            (
+                "UPDATE customers.departure_contacts SET left_at = $2::date",
+                clock::business_date(ago(100)),
+            ),
+        ] {
+            let sql = format!("{sql} WHERE departure_id IN ({first})");
+            let sql = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(over).bind(day);
+            assert_eq!(
+                sql.execute(&asked.pool).await.unwrap().rows_affected(),
+                over as u64
+            );
+        }
+        assert_eq!(told(true, true).await, expected, "{over} over");
+    }
 }
 
 /// In the e-mail of the departure and in the one of the term, never how many nor which.

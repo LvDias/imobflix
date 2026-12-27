@@ -132,6 +132,15 @@ pub struct DealCardDto {
     /// Only in listDeals with contact_id: the role of that customer in this deal.
     #[serde(skip_serializing_if = "Option::is_none")]
     contact_role: Option<PartyRoleDto>,
+    /// Only in listDeals with new_leads: who wrote at waiting_since, who may not be the main customer of the deal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    waiting_name: Option<String>,
+    /// Only in listDeals with new_leads: when the person wrote, the first time that nobody acted on.
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    waiting_since: Option<OffsetDateTime>,
     is_late: bool,
     #[schema(example = 9)]
     stopped_days: Option<i64>,
@@ -168,6 +177,8 @@ impl From<CardView> for DealCardDto {
             possible_duplicate: card.possible_duplicate,
             held_until: card.held_until.map(|date| date.to_string()),
             contact_role: card.contact_role.map(Into::into),
+            waiting_name: card.waiting_name,
+            waiting_since: card.waiting_since,
             is_late: view.is_late,
             stopped_days: view.stopped_days,
             updated_at: card.updated_at,
@@ -355,6 +366,9 @@ struct LinkedPropertyDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_removed: bool,
+    /// Only when true: it waits to leave with its broker, and nothing new takes it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    is_leaving: bool,
     /// The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any.
     lacks_owner_in_deal: Option<bool>,
     /// Only in an agency: the name of who captured the property, when they do not see this deal and follow its stage. Null when nobody does.
@@ -374,6 +388,7 @@ impl LinkedPropertyDto {
             id: property.id,
             code: property.code,
             is_removed: property.is_removed,
+            is_leaving: property.is_leaving,
             captor_follows,
         }
     }
@@ -665,6 +680,7 @@ pub struct ListDealsQuery {
     pub development_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped: Option<bool>,
+    pub new_leads: Option<bool>,
     #[param(inline)]
     pub sort: Option<DealSortDto>,
 }
@@ -725,6 +741,7 @@ pub enum DealSortDto {
     Board,
     LongestStopped,
     OpenFirst,
+    LongestWaiting,
 }
 
 impl From<DealSortDto> for DealSort {
@@ -737,6 +754,7 @@ impl From<DealSortDto> for DealSort {
             DealSortDto::Board => Self::Board,
             DealSortDto::LongestStopped => Self::LongestStopped,
             DealSortDto::OpenFirst => Self::OpenFirst,
+            DealSortDto::LongestWaiting => Self::LongestWaiting,
         }
     }
 }

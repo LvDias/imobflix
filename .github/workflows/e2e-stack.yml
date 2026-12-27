@@ -75,6 +75,9 @@ jobs:
         run: make e2e-stack-run E2E_STACK_ARGS='--project catalogue --no-deps --output test-results/catalogue'
       - name: Departures and properties of an agency off, as in the site
         run: make e2e-stack-up e2e-stack-run E2E_BUILD= E2E_DEPARTURES=false
+      # The last one: it leaves the stack without the site.
+      - name: The site stops by itself while people open pages
+        run: python3 -B .github/scripts/web_stop_test.py
       - name: Service logs
         if: failure()
         run: |

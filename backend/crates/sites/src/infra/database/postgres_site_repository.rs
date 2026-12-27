@@ -7,50 +7,19 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::stored_look::{read_look, read_previous, store_look, store_previous};
 use crate::application::repositories::traits::SiteRepository;
-use crate::enterprise::entities::{OffReason, Portrait, PortraitSize, PreviousLook, Site};
-use crate::enterprise::value_objects::{Accent, Look, SiteAddress, WhatsApp};
+use crate::enterprise::entities::{OffReason, Portrait, PortraitSize, Site};
+use crate::enterprise::value_objects::{Accent, SiteAddress, WhatsApp};
 
 const SELECT: &str = "SELECT s.*, (SELECT c.address FROM sites.addresses c \
      WHERE c.site_id = s.id AND c.is_current) AS address FROM sites.sites s";
-/// It goes up only when an old look could be read wrong.
-const LOOK_FORMAT: u32 = 1;
 const RETIRED_ADDRESS: &str = "sites.retired_addresses";
 
 #[derive(Serialize, Deserialize)]
 struct StoredSize {
     width: u32,
     height: u32,
-}
-
-fn store_look(look: &Look) -> Result<Value, UseCaseError> {
-    let mut stored = serde_json::to_value(look)
-        .map_err(|error| UseCaseError::Internal(format!("a look of a site: {error}")))?;
-    stored["format"] = LOOK_FORMAT.into();
-    Ok(stored)
-}
-
-fn store_previous(previous: &PreviousLook) -> Result<Value, UseCaseError> {
-    let mut stored = store_look(&previous.look)?;
-    stored["accent"] = previous.accent.as_str().into();
-    Ok(stored)
-}
-
-/// `None` for one of a later version of the product.
-fn read_look(mut stored: Value) -> Option<Look> {
-    let format = stored.as_object_mut()?.remove("format")?;
-    let look: Look = serde_json::from_value(stored.clone()).ok()?;
-    // `deny_unknown_fields` does not see the ones of a block or a picture without fields of its own.
-    let is_whole = serde_json::to_value(&look).is_ok_and(|known| known == stored);
-    (format == LOOK_FORMAT && is_whole && look.is_sound()).then_some(look)
-}
-
-fn read_previous(mut stored: Value) -> Option<PreviousLook> {
-    let accent = stored.as_object_mut()?.remove("accent")?;
-    Some(PreviousLook {
-        accent: Accent::parse(accent.as_str()?)?,
-        look: read_look(stored)?,
-    })
 }
 
 #[derive(sqlx::FromRow)]
@@ -134,8 +103,8 @@ impl PostgresSiteRepository {
     }
 }
 
-/// Everything of an account that is erased. Of its addresses only a hash stays, so that an old link never opens the
-/// site of somebody else. The files are of `erase_portraits`.
+/// Everything of an account that is erased, also the templates that it made. Of its addresses only a hash stays, so that
+/// an old link never opens the site of somebody else. The files are of `erase_portraits`.
 pub async fn erase_site(
     conn: &mut PgConnection,
     encryption: &Encryption,

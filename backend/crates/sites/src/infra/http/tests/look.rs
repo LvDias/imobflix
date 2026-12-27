@@ -9,10 +9,10 @@ use crate::application::ports::ImageSize;
 use crate::enterprise::entities::{Portrait, PortraitSize, Site};
 use crate::enterprise::value_objects::ReadyLook;
 
-const SITE: &str = "/public/sites/ana-exemplo";
+pub const SITE: &str = "/public/sites/ana-exemplo";
 const OF_THE_SCENES: &str = include_str!("../../../../../../../frontend/e2e/site-templates.json");
 
-fn put_listings(scene: &Scene, count: i32, width: u32) {
+pub fn put_listings(scene: &Scene, count: i32, width: u32) {
     scene.world.listings.lock().unwrap().clear();
     for code_number in 1..=count {
         let mut one = listing(code_number, sale(), rent());
@@ -23,7 +23,7 @@ fn put_listings(scene: &Scene, count: i32, width: u32) {
     }
 }
 
-fn put_portrait(scene: &Scene, is_there: bool) {
+pub fn put_portrait(scene: &Scene, is_there: bool) {
     let portrait = is_there.then(|| Portrait {
         key: Uuid::nil(),
         source: "photos/first.jpg".into(),
@@ -36,16 +36,16 @@ fn put_portrait(scene: &Scene, is_there: bool) {
     scene.sites.put(Site { portrait, ..site });
 }
 
-async fn choose(scene: &Scene, version: i64, ready: ReadyLook) -> Value {
+pub async fn choose(scene: &Scene, version: i64, ready: ReadyLook) -> Value {
     let body = json!({ "version": version, "ready": ready.as_str() });
     scene.as_ana("PUT", "/site/look", body).await.data()
 }
 
-async fn look(scene: &Scene) -> Value {
+pub async fn look(scene: &Scene) -> Value {
     scene.read(SITE).await.data()["look"].clone()
 }
 
-fn blocks(look: &Value) -> Vec<&str> {
+pub fn blocks(look: &Value) -> Vec<&str> {
     let blocks = look["home"].as_array().unwrap().iter();
     blocks
         .map(|block| block["block"].as_str().unwrap())
@@ -59,7 +59,7 @@ fn size_of_the_highlights(look: &Value) -> &Value {
 }
 
 /// Of which property it is, `portrait` or `none`.
-fn whose(picture: &Value) -> String {
+pub fn whose(picture: &Value) -> String {
     match (picture, picture["listing"]["slug"].as_str()) {
         (Value::Null, _) => "none".into(),
         (_, None) => "portrait".into(),
@@ -283,6 +283,8 @@ async fn the_same_template_again_saves_nothing_and_an_old_page_is_refused() {
         json!({ "version": 2 }),
         json!({ "version": 2, "ready": "districts", "look": { "home": [] } }),
         json!({ "version": 2, "ready": "districts", "html": "<b>" }),
+        json!({ "version": 2, "ready": "districts", "template_id": Uuid::nil() }),
+        json!({ "version": 2, "template_id": "outro" }),
     ] {
         let refused = scene.as_ana("PUT", "/site/look", body.clone()).await;
         assert_eq!(refused.error().0, 422, "{body}");

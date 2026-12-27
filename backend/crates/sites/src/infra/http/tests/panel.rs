@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use shared_kernel::{AuditEntry, Storage, UseCaseError};
 use uuid::Uuid;
 
-use super::{Scene, every_route};
+use super::{Scene, every_route, template};
 use crate::application::fakes::{actor_with, address, listing, owner, sale};
 use crate::application::portraits::ImageRoom;
 use crate::application::ports::MissingItem;
@@ -75,12 +75,15 @@ async fn who_may_not_take_care_of_the_account_changes_and_reads_nothing() {
     let body = json!({
         "version": 1, "headline": null, "accent": "blue", "whatsapp": null, "address": "outro",
         "is_on": false, "is_used": false, "is_active": false, "consent_text": "x", "policy_url": null,
-        "title": null, "description": null, "photos": [], "is_checked": true, "property_ids": [],
+        "source_hash": "x", "title": null, "description": null, "photos": [], "is_checked": true, "property_ids": [],
     });
     // The ones that refuse a field of another route.
     let body_of = |path: &str| match path {
         "/site/look?version=1" => json!({ "version": 1, "ready": "direct" }),
         "/site/look/undo?version=1" => json!({ "version": 1 }),
+        "/site/preview?version=1" => template::draft(),
+        "/site/templates?version=1" => template::body("Meu modelo"),
+        path if path.starts_with("/site/templates/") => template::changed(1, "Meu modelo"),
         _ => body.clone(),
     };
     let panel = |routes: Vec<(String, String)>| {
@@ -100,7 +103,7 @@ async fn who_may_not_take_care_of_the_account_changes_and_reads_nothing() {
         assert_eq!(refused.error().1, "forbidden", "{method} {path}");
         visited += 1;
     }
-    assert_eq!(visited, 21);
+    assert_eq!(visited, 25);
     scene.world.brokers.lock().unwrap().remove(&scene.ana);
     for (method, path) in panel(every_route()) {
         let path = with_query(path);
@@ -111,6 +114,7 @@ async fn who_may_not_take_care_of_the_account_changes_and_reads_nothing() {
     }
     assert_eq!(scene.sites.site(scene.ana), before);
     assert!(scene.sites.take_events().is_empty());
+    assert!(scene.templates.all().is_empty());
     assert!(scene.world.desk_calls.lock().unwrap().is_empty());
 }
 
@@ -386,7 +390,7 @@ async fn a_text_that_waits_for_the_broker_never_reaches_the_public() {
         ),
     ] {
         let mut listing = json!({
-            "version": 0, "title": null, "description": null, "photos": [], "is_checked": true
+            "version": 0, "source_hash": "x", "title": null, "description": null, "photos": [], "is_checked": true
         });
         listing[field] = value;
         let path = format!("/site/listings/{}", Uuid::now_v7());
@@ -482,7 +486,7 @@ async fn the_properties_of_the_panel_go_to_their_port() {
     let id = Uuid::now_v7();
     let one = format!("/site/listings/{id}");
     let listing = json!({
-        "version": 0, "title": null, "description": null, "photos": [], "is_checked": true
+        "version": 0, "source_hash": "x", "title": null, "description": null, "photos": [], "is_checked": true
     });
     let empty = scene.as_ana("GET", "/site/listings", json!({})).await;
     assert_eq!(empty.json()["meta"]["per_page"], 20);

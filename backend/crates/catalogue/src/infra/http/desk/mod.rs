@@ -146,8 +146,10 @@ pub struct CatalogueDeskDto {
     has_askers: bool,
     /// The text of the property changed after the one of the copy was checked.
     has_changed_text: bool,
-    /// Added after the last check, and out of the copy.
+    /// Not seen at the last check, and out of the copy.
     new_photos: u32,
+    /// Of the texts and the place of the property that were read here. Saving sends it back.
+    source_hash: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -181,6 +183,8 @@ pub struct ChosenCataloguePhotoBody {
 )]
 pub struct SaveCatalogueOfferBody {
     version: i64,
+    /// The one that was read with the texts. The property changed after it: conflict.
+    source_hash: String,
     #[serde(deserialize_with = "Option::deserialize")]
     #[schema(required, max_length = 200)]
     title: Option<String>,
@@ -191,6 +195,9 @@ pub struct SaveCatalogueOfferBody {
     is_checked: bool,
     #[serde(default)]
     accepts_findings: bool,
+    /// The photos that were shown to be chosen, also the ones left out. Any other one is told as new when it is ready.
+    #[serde(default)]
+    seen_photo_ids: Vec<Uuid>,
     /// It only comes back as it was: the photos that came after the last check go on being new.
     #[serde(default)]
     keeps_new_photos: bool,

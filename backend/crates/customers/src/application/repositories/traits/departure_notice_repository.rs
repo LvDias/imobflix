@@ -3,6 +3,8 @@ use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::enterprise::entities::WaitingTerm;
+
 /// Someone who left and was not told yet about every customer who waits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Untold {
@@ -21,6 +23,9 @@ pub struct Untold {
 #[async_trait]
 pub trait DepartureNoticeRepository: Send + Sync {
     async fn untold(&self) -> Result<Vec<Untold>, UseCaseError>;
+
+    /// Of the documents that wait for this person, in every departure. Who was not copied yet counts too.
+    async fn terms_of(&self, user_id: Uuid) -> Result<Vec<WaitingTerm>, UseCaseError>;
 
     /// False when it is not time to try again, or another server is sending it.
     async fn claim(&self, user_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError>;

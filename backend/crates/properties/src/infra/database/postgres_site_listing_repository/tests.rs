@@ -190,25 +190,44 @@ impl Scene {
         .unwrap();
     }
 
-    fn request(property_id: Uuid, version: i64, photos: &[Uuid]) -> SaveSiteListingRequest {
-        let photos = photos.iter().map(|&photo_id| ChosenPhoto {
+    fn request(property_id: Uuid, version: i64, ids: &[Uuid]) -> SaveSiteListingRequest {
+        let photos = ids.iter().map(|&photo_id| ChosenPhoto {
             photo_id,
             caption: None,
         });
         SaveSiteListingRequest {
             property_id,
             version,
+            // Of now, unless the test says another one: see `try_save`.
+            source_hash: String::new(),
             title: None,
             description: Some("Claro e ventilado.".into()),
             photos: photos.collect(),
             is_checked: true,
             accepts_findings: false,
+            seen_photo_ids: ids.to_vec(),
             keeps_new_photos: false,
         }
     }
 
     async fn save(&self, request: SaveSiteListingRequest) -> ListingRowView {
-        self.panel.save.handle(&self.ana, request).await.unwrap()
+        self.try_save(request).await.unwrap()
+    }
+
+    async fn try_save(
+        &self,
+        mut request: SaveSiteListingRequest,
+    ) -> Result<ListingRowView, UseCaseError> {
+        if request.source_hash.is_empty() {
+            request.source_hash = self.source_hash(request.property_id).await;
+        }
+        self.panel.save.handle(&self.ana, request).await
+    }
+
+    async fn source_hash(&self, id: Uuid) -> String {
+        let sql = format!("SELECT {SOURCE_HASH} FROM properties.properties p WHERE p.id = $1");
+        let hash = sqlx::query_scalar(AssertSqlSafe(sql)).bind(id);
+        hash.fetch_one(&self.api.pool).await.unwrap()
     }
 
     /// For sale and for rent, with one photo, and on the site when `purposes` are authorized.
@@ -523,17 +542,49 @@ async fn undoing_the_removal_keeps_the_new_photos_as_new(pool: PgPool) {
     let id = scene.property(json!({})).await;
     let photo = scene.photo(id).await;
     scene.save(Scene::request(id, 0, &[photo])).await;
-    scene.photo(id).await;
+    let late = scene.photo(id).await;
     for (version, keeps_new_photos, new_photos) in [(1, true, 1), (3, false, 0)] {
         let off = scene.panel.take_off.handle(&scene.ana, id, version).await;
         off.unwrap();
         let request = Scene::request(id, version + 1, &[photo]);
         let back = SaveSiteListingRequest {
+            seen_photo_ids: vec![photo, late],
             keeps_new_photos,
             ..request
         };
         assert_eq!(scene.save(back).await.row.new_photos, new_photos);
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_the_photos_that_were_seen_at_the_check_are_not_new(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.property(json!({})).await;
+    let [chosen, left_out, preparing, late] = [
+        scene.photo(id).await,
+        scene.photo(id).await,
+        scene.photo(id).await,
+        scene.photo(id).await,
+    ];
+    let wait = "UPDATE properties.photos SET status = 'preparing', version_widths = '{}', \
+                version_heights = '{}' WHERE id = $1";
+    scene.run(wait, preparing).await;
+    // `late` was sent while the check was open: nobody says that it was seen. The one without an image is not believed.
+    let request = SaveSiteListingRequest {
+        seen_photo_ids: vec![chosen, left_out, preparing],
+        ..Scene::request(id, 0, &[chosen])
+    };
+    assert_eq!(scene.save(request).await.row.new_photos, 1);
+    let ready = "UPDATE properties.photos SET status = 'ready', version_widths = '{320}', \
+                 version_heights = '{240}' WHERE id = $1";
+    scene.run(ready, preparing).await;
+    assert_eq!(scene.row(id).await.new_photos, 2);
+
+    let request = SaveSiteListingRequest {
+        seen_photo_ids: vec![chosen, left_out, preparing, late],
+        ..Scene::request(id, 1, &[chosen])
+    };
+    assert_eq!(scene.save(request).await.row.new_photos, 0);
 }
 
 #[sqlx::test(migrations = false)]
@@ -622,6 +673,7 @@ async fn a_public_text_that_changes_has_to_be_checked_again(pool: PgPool) {
     for (version, place) in [
         (2, json!({ "district": "Rua Inventada, 12" })),
         (4, json!({ "city": "Outra Cidade" })),
+        (6, json!({ "city": "Outra Cidade", "state": "SP" })),
     ] {
         scene.change(id, place).await;
         assert_eq!(scene.open(id).await, (false, false));
@@ -634,6 +686,47 @@ async fn a_public_text_that_changes_has_to_be_checked_again(pool: PgPool) {
         assert!(matches!(old, Err(UseCaseError::Conflict(_))));
         scene.save(Scene::request(id, version, &[photo])).await;
         assert_eq!(scene.open(id).await, (true, true));
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_check_that_was_open_does_not_accept_a_property_that_changed(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    for is_there in [false, true] {
+        for change in [
+            json!({ "district": "Setor Inventado" }),
+            json!({ "city": "Anápolis" }),
+            json!({ "state": "SP" }),
+            json!({ "description": "Texto corrigido do imóvel." }),
+        ] {
+            let id = scene.property(json!({})).await;
+            let photo = scene.photo(id).await;
+            if is_there {
+                scene.save(Scene::request(id, 0, &[photo])).await;
+            }
+            let read = scene.panel.get_draft.handle(&scene.ana, id).await.unwrap();
+            let same = json!({ "sale_price_cents": 70_000_000, "private_notes": "outro segredo" });
+            scene.change(id, same).await;
+            assert_eq!(scene.source_hash(id).await, read.draft.source_hash);
+
+            scene.change(id, change.clone()).await;
+            let kept = scene.row(id).await.has_changed_text;
+            let request = |source_hash, version| SaveSiteListingRequest {
+                source_hash,
+                ..Scene::request(id, version, &[photo])
+            };
+            let version = scene.row(id).await.version;
+            let old = request(read.draft.source_hash, version);
+            let old = scene.try_save(old).await.err();
+            assert!(
+                matches!(old, Some(UseCaseError::Conflict(_))),
+                "{is_there} {change}"
+            );
+            assert_eq!(scene.is_kept(id).await, is_there);
+            assert_eq!(scene.row(id).await.has_changed_text, kept);
+            let new = request(scene.source_hash(id).await, version);
+            assert!(scene.save(new).await.row.is_chosen);
+        }
     }
 }
 
@@ -731,10 +824,76 @@ async fn every_column_of_the_property_was_decided(pool: PgPool) {
     assert_eq!(of_property.len(), PUBLIC.len() + PRIVATE.len());
 
     let own = "property_id workspace_id title description highlight_position is_chosen is_checked checked_at \
-        checked_by_member_id source_text_hash published_at changed_at version";
+        checked_by_member_id seen_photo_ids source_text_hash published_at changed_at version";
     let of_listing: BTreeSet<String> = columns("site_listings").await.into_iter().collect();
     let expected = PUBLIC.into_iter().chain(own.split_whitespace());
     assert_eq!(of_listing, expected.map(String::from).collect());
+}
+
+/// A template keeps only the key, and what it says is decided at each reading.
+#[sqlx::test(migrations = false)]
+async fn a_photo_kept_by_its_key_appears_only_while_its_property_does(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.listed(&["sale"]).await;
+    let key = scene.found(id).await.unwrap().photos[0].public_key;
+    let keyed = async |account: Uuid| {
+        let keys = [key, Uuid::new_v4()];
+        scene.public.keyed_photos(account, &keys).await.unwrap()
+    };
+    let shown = keyed(scene.account()).await;
+    assert_eq!(shown.len(), 1);
+    assert_eq!(
+        (shown[0].public_key, shown[0].code_number),
+        (key, scene.code(id).await)
+    );
+    let photo = shown[0].shown.clone().unwrap().photo;
+    assert_eq!(photo, scene.found(id).await.unwrap().photos[0]);
+    assert!(keyed(Uuid::now_v7()).await.is_empty());
+
+    scene.status(id, "off_market").await;
+    let held = keyed(scene.account()).await;
+    assert_eq!((held.len(), held[0].shown.is_none()), (1, true));
+    assert_eq!(held[0].code_number, shown[0].code_number);
+    scene.status(id, "available").await;
+    assert!(keyed(scene.account()).await[0].shown.is_some());
+
+    let uri = format!("/properties/{id}?version={}", scene.version(id).await);
+    let removed = scene.api.call(&scene.ana, "DELETE", &uri, vec![]).await;
+    assert!(removed.0 < 300, "{}", removed.1);
+    assert!(keyed(scene.account()).await.is_empty());
+}
+
+/// Not checked, it is out for a while. Taken off, its old addresses never open again, and so neither does the key in a template.
+#[sqlx::test(migrations = false)]
+async fn a_photo_comes_back_after_a_check_and_not_after_leaving_the_site(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.listed(&["sale"]).await;
+    let first = scene.found(id).await.unwrap().photos[0].public_key;
+    let keyed = async |key: Uuid| {
+        let photos = scene.public.keyed_photos(scene.account(), &[key]).await;
+        let photos = photos.unwrap();
+        photos.first().map(|photo| photo.shown.is_some())
+    };
+    scene.change(id, json!({ "city": "Outra Cidade" })).await;
+    assert_eq!(keyed(first).await, Some(false));
+    scene.check_again(id).await;
+    assert_eq!(keyed(first).await, Some(true));
+
+    let photo: Uuid = sqlx::query_scalar("SELECT photo_id FROM properties.site_listing_photos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let version = scene.row(id).await.version;
+    let off = scene.panel.take_off.handle(&scene.ana, id, version).await;
+    let off = off.unwrap().row.version;
+    assert_eq!(keyed(first).await, Some(false));
+    scene.save(Scene::request(id, off, &[photo])).await;
+    let second = scene.found(id).await.unwrap().photos[0].public_key;
+    assert_ne!(second, first);
+    assert_eq!(
+        (keyed(first).await, keyed(second).await),
+        (None, Some(true))
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -865,15 +1024,15 @@ async fn the_lists_filter_count_and_order_by_purpose(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn what_is_saved_was_checked(pool: PgPool) {
     let scene = Scene::new(&pool).await;
-    let id = scene.property(json!({})).await;
+    let door = json!({ "condominium_name": "Residencial das Flores Inventadas", "block": "B", "unit": "1203" });
+    let id = scene.property(door).await;
     let photo = scene.photo(id).await;
     let other = scene.property(json!({})).await;
     let foreign = scene.photo(other).await;
     let refused = async |change: fn(&mut SaveSiteListingRequest, Uuid)| {
         let mut request = Scene::request(id, 0, &[photo]);
         change(&mut request, foreign);
-        let saved = scene.panel.save.handle(&scene.ana, request).await;
-        field(saved.unwrap_err())
+        field(scene.try_save(request).await.unwrap_err())
     };
     assert_eq!(
         refused(|request, _| request.is_checked = false).await,
@@ -890,6 +1049,16 @@ async fn what_is_saved_was_checked(pool: PgPool) {
         request.photos[0].caption = Some("Vista da Rua das Palmeiras Inventadas".into())
     });
     assert_eq!(caption.await, "accepts_findings");
+    for text in [
+        "No Residencial das Flores Inventadas",
+        "Fica no bloco B",
+        "Apto 1203",
+    ] {
+        let mut request = Scene::request(id, 0, &[photo]);
+        request.description = Some(text.into());
+        let refused = scene.try_save(request).await.err().unwrap();
+        assert_eq!(field(refused), "accepts_findings", "{text}");
+    }
     let mut request = Scene::request(id, 0, &[photo]);
     request.title = Some("Ligue (62) 99999-0000".into());
     request.description = Some("Ou 62 3222-0000, por R$ 650.000.".into());
@@ -1030,12 +1199,14 @@ async fn a_copy_written_without_the_site_is_not_on_it(pool: PgPool) {
         let change = SiteListingChange {
             property_id: id,
             version,
+            source_hash: scene.source_hash(id).await,
             title: Some("Só no catálogo".into()),
             description: None,
             photos: vec![ChosenPhoto {
                 photo_id: photo,
                 caption: None,
             }],
+            seen_photo_ids: vec![photo],
             keeps_new_photos: false,
             member_id: Uuid::now_v7(),
         };

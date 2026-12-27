@@ -2,16 +2,20 @@
 publish_rehearsal.py <folder of the version on the air>, as root.
 
 The version on the air creates the database and people use it by the API. Then only the migration of this version runs,
-and every column of before must have the same rows. The API of before, still running, must read the same. Then the rest
-is published, with every switch off: the rows must be the same after its routines, and so must the pages that each person
-reads, whole. At the end PROPERTIES_ENABLED is turned on as `deploy.md` says, off and on again, each time by a Deploy.
+and every column of before must have the same rows. The API of before, which was running all along, must read the same and
+go on writing. Then the version of before is started again over the new database, as in going back only by the Git ref:
+with a new migration it must refuse the database and not start, and without one it must work. Then the rest is published,
+with every switch off: the rows must be the same after its routines, and so must the pages that each person reads, whole.
+At the end PROPERTIES_ENABLED is turned on as `deploy.md` says, off and on again, each time by a Deploy.
 All the data is invented.
 
 Limits: the database is small, so the time of the migration is the one of a site with few accounts. The pages are not
 opened, only the API. It runs as development, only so that the codes go to Mailpit. The tables printed as empty prove
-nothing about their rows. The routines are only what runs when the API starts: the alert of the queue waits 10 minutes.
+nothing about their rows, and with no new migration that part proves only that none ran. The routines are only what runs
+when the API starts: the alert of the queue waits 10 minutes.
 With PROPERTIES_ENABLED off, every route of the properties, of the months and of the agencies' properties is the same 404.
 """
+import glob
 import hashlib
 import json
 import os
@@ -23,14 +27,15 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import restore_rehearsal as rehearsal
-from restore_rehearsal import Agency, Person, ROOT, WORK, container, expect, expect_that, key, new_cnpj, new_cpf, pdf, psql, shell
+from restore_rehearsal import Agency, Person, ROOT, WORK, container, expect, key, new_cnpj, new_cpf, pdf, psql, shell
 
 SITE_FOLDER = f"{WORK}/site"
 ADDRESS = {"zip_code": "74000000", "street": "Rua Inventada", "number": "10", "district": "Centro", "city": "Goiânia", "state": "GO"}
-# By the name in the board of Ana, in its order: what the migration must write.
+# By the name in the board of Ana, in its order. A stage with another name keeps its simple one, and a new stage
+# starts with the one of the stage before it.
 SIMPLE = {
-    "Novo": "received", "Em contato": "in_contact", "Vistoria marcada": "in_contact", "Proposta": "proposal",
-    "Reunião com o banco": "proposal", "Papelada": "documentation", "Entrega das chaves": "documentation",
+    "Novo": "received", "Em contato": "in_contact", "Vistoria marcada": "visit", "Proposta": "proposal",
+    "Reunião com o banco": "documentation", "Papelada": "documentation", "Entrega das chaves": "documentation",
     "Fechado": "closed", "Perdido": "not_advanced",
 }
 
@@ -217,10 +222,39 @@ def migrate():
     return (end - start).total_seconds()
 
 
+def create_stage(person, name):
+    """And reads it back."""
+    names = [stage["name"] for stage in person.ok("GET", "/stages")]
+    person.ok("POST", "/stages", {"name": name})
+    expect([stage["name"] for stage in person.ok("GET", "/stages")], [*names[:-2], name, *names[-2:]],
+           f"it creates the stage {name}, and reads it back")
+
+
+def start_the_version_of_before(published, new, ana, before):
+    """What going back only by the Git ref does, without the copy of the database."""
+    print("\n=== The version of before, started again over the new database", flush=True)
+    use_version(published, "imobflix-api:published")
+    if new:
+        refused = subprocess.run(rehearsal.compose_command(*rehearsal.DEPLOYED, folder=SITE_FOLDER)).returncode
+        log = subprocess.run(["docker", "logs", container("imobflix-migrate")], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
+        print(log[-3000:], flush=True)
+        running = shell("docker", "inspect", "-f", "{{.State.Running}}", container("imobflix-api")).strip()
+        expect((refused != 0, "was previously applied but is missing" in log, running), (True, True, "false"),
+               "with a new migration, it refuses the database and the API does not start")
+    else:
+        rehearsal.deploy(SITE_FOLDER)
+        expect_same_pages("Ana", ana, before)
+    use_version(ROOT, "imobflix-api:e2e")
+
+
 def simple_stages(person):
     """In the order of the board."""
     rows = psql(f"SELECT name, simple_stage FROM customers.stages WHERE workspace_id = '{person.workspace}' AND deleted_at IS NULL ORDER BY position")
     return [tuple(row.split("|")) for row in rows.split("\n")]
+
+
+def migrations_in(folder):
+    return {os.path.relpath(file, folder) for file in glob.glob(f"{folder}/backend/**/migrations/*.sql", recursive=True)}
 
 
 def versions():
@@ -314,7 +348,8 @@ def main():
     seconds = migrate()
     after = rows_of(tables)
     expect_same_rows(rows, after, f"the migration kept every row, in the columns of before, of the {len(rows) - len(empty)} tables that have rows")
-    expect_that(versions() > had, f"{versions() - had} migrations ran")
+    new = migrations_in(ROOT) - migrations_in(published)
+    expect(versions() - had, len(new), f"the migrations that the version on the air does not have ran: {len(new)}")
     print(f"MEASURED: the migration took {seconds:.1f} s, with {sum(int(row.split('|')[0]) for row in rows.values())} rows", flush=True)
     expect(simple_stages(ana), list(SIMPLE.items()), "each stage of Ana has the right simple stage")
     standard = [("Novo", "received"), ("Em contato", "in_contact"), ("Visita", "visit"), ("Proposta", "proposal"),
@@ -324,8 +359,12 @@ def main():
     print("\n=== The API of before, over the new database", flush=True)
     for name, person in people.items():
         expect_same_pages(name, person, before[name])
-    expect(ana.call("POST", "/stages", {"name": "Pós-venda"})[0], 500, "it cannot create a stage")
-    expect_same_rows(rows, rows_of(tables), "and nothing of it was saved", ROUTINES)
+    expect_same_rows(rows, rows_of(tables), "and reading changed no row", ROUTINES)
+    create_stage(ana, "Assinatura")
+    # From here on, what must stay the same has this stage too.
+    rows = rows_at_rest(tables)
+    before = {name: read(person) for name, person in people.items()}
+    start_the_version_of_before(published, new, ana, before["Ana"])
 
     print("\n=== The rest of the version, with every switch off", flush=True)
     rehearsal.deploy(SITE_FOLDER)
@@ -346,7 +385,8 @@ def main():
     nina = ana.customer("Nina Inventada")
     deal(ana, nina, "Terreno Inventado")
     ana.ok("POST", "/stages", {"name": "Pós-venda"})
-    expect(simple_stages(ana)[-3], ("Pós-venda", "documentation"), "Ana goes on using it: a customer, a deal and a stage")
+    expect(simple_stages(ana)[-4:-2], [("Assinatura", "documentation"), ("Pós-venda", "documentation")],
+           "Ana goes on using it: a customer, a deal and a stage, after the one of the version of before")
     ana.sign_in()
     expect(ana.ok("GET", f"/contacts/{nina}")["name"], "Nina Inventada", "and signs in again")
     eva = Person()

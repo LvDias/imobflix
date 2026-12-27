@@ -70,7 +70,7 @@ Decided at each reading, in the server, and the same in every template. **Never 
 | Fewer than 4 properties | no search |
 | No presentation, no areas | the block does not appear |
 
-The choice stays kept: when the photo or the property is back, it appears again. In "Meu site" a line says what is not appearing and why.
+The choice stays kept: when the property is back after a hold, such as an authorization that ended or a text to check, the photo appears again. **After "Tirar do site" it does not:** choosing the property again gives its photos new keys, and the broker chooses the photo again in the template. Keeping the old keys would open their old public addresses again. In "Meu site" a line says what is not appearing and why.
 
 ## 4. Choosing, undoing, deleting
 
@@ -126,6 +126,10 @@ sites.templates                 the own ones
 | `PUT /api/site/look` | `version` and one of: `ready`, `template_id` | M1 |
 | `POST /api/site/look/undo` | `version` | M1 |
 | `POST /api/site/templates`, `PUT`, `DELETE /api/site/templates/{id}` | own ones: name and arrangement; `version` in the last two | M2 |
+| `GET /api/site/templates` | `+ unreadable`: the own ones that this version cannot read, which can only be deleted | M2 |
+| `GET /api/site/preview` | `ready` or `template_id` | M1, M2 |
+| `POST /api/site/preview` | an arrangement that is still being made: nothing is saved | M2 |
+| `MySiteDto` | `+ own_template_state`: whether the own one in use is the same, has changed or was deleted. `look_notices` have the code of the property that left | M2 |
 
 - `PUT /api/site` does not change: colour, phrase and WhatsApp go on there.
 - The photo of the broker has copies of 160 and 480 px. A large opening needs one of 960 px, when the original has it.

@@ -26,8 +26,9 @@ export const newSite: Schemas["MySiteDto"] = {
   listings: { chosen: 0, shown: 0, shown_for_sale: 0, shown_for_rent: 0, with_hold: 0, waiting_check: 0 },
   is_indexed: false,
   turned_on_at: null,
-  look: { from: { ready: "showcase" }, home: [], opening: { picture: null, size: "large" }, contact_page: { picture: null } },
+  look: { from: { ready: "showcase", template_id: null }, home: [], opening: { picture: null, size: "large" }, contact_page: { picture: null } },
   look_name: "Vitrine",
+  own_template_state: null,
   look_notices: [],
   is_look_unreadable: false,
   has_previous_look: false,
@@ -90,6 +91,7 @@ export const listing = (data: Partial<Schemas["MySiteListingRowDto"]> = {}): Sch
 
 export const draft = (data: Partial<Schemas["MySiteListingDto"]> = {}): Schemas["MySiteListingDto"] => ({
   ...listing(),
+  source_hash: "lido",
   automatic_title: "Apartamento de 3 quartos, Setor Exemplo",
   site_title: null,
   site_description: "Sol da manhã.",
@@ -137,7 +139,10 @@ export function serveSite({ site: given = readySite, form: givenForm = readyForm
       const body = (await request.json()) as { version: number };
       sent.push({ what, body });
       if (body.version !== site.version) return refuse(409, "Mudou", null, "conflict");
-      site = { ...site, ...change(body as never), version: site.version + 1 };
+      const next = { ...site, ...change(body as never) };
+      if (next.address_changes_left < 0) return refuse(409, "Você já mudou o endereço 5 vezes nos últimos 12 meses.", null, "refused");
+      // As the API: the version only moves when something changed.
+      if (JSON.stringify(next) !== JSON.stringify(site)) site = { ...next, version: site.version + 1 };
       return HttpResponse.json({ data: site });
     });
   server.use(
@@ -147,7 +152,12 @@ export function serveSite({ site: given = readySite, form: givenForm = readyForm
       headline,
       whatsapp: whatsapp?.replace("+", "") ?? null,
     })),
-    save("/address", ({ address }: Schemas["ChangeSiteAddressBody"]) => ({ address, suggested_address: null })),
+    save("/address", ({ address }: Schemas["ChangeSiteAddressBody"]) => ({
+      address,
+      suggested_address: null,
+      // The first choice is not a change.
+      address_changes_left: site.address_changes_left - (site.address && site.address !== address ? 1 : 0),
+    })),
     save("/portrait", ({ is_used }: Schemas["SetSitePortraitBody"]) => ({
       portrait: is_used ? { images: [{ url: "/api/site/preview/portrait/160", width: 160, height: 160 }], is_outdated: false } : null,
     })),

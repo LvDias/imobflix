@@ -77,6 +77,17 @@ pub enum HistoryChange {
     DealEdited {
         fields: Vec<String>,
     },
+    /// The ids, never the names, of who referred the customer before and after. No screen shows the reason.
+    ReferralChanged {
+        contact_id: Uuid,
+        referrer_ids: Vec<Uuid>,
+        reason: Option<String>,
+    },
+    ReferralRemoved {
+        contact_id: Uuid,
+        referrer_ids: Vec<Uuid>,
+        reason: Option<String>,
+    },
 }
 
 impl fmt::Debug for HistoryChange {
@@ -100,6 +111,8 @@ impl fmt::Debug for HistoryChange {
             Self::ContactMerged { .. } => "ContactMerged",
             Self::ContactAssigned { .. } => "ContactAssigned",
             Self::DealEdited { .. } => "DealEdited",
+            Self::ReferralChanged { .. } => "ReferralChanged",
+            Self::ReferralRemoved { .. } => "ReferralRemoved",
         })
     }
 }

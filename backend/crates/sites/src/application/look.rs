@@ -1,4 +1,6 @@
-use super::ports::{Broker, Highlights, ListingCard, ShownCounts, SitePhoto};
+use uuid::Uuid;
+
+use super::ports::{Broker, Highlights, KeyedPhoto, ListingCard, ShownCounts, SitePhoto};
 use crate::enterprise::entities::{Portrait, Site};
 use crate::enterprise::value_objects::{HighlightsSize, HomeBlock, OpeningSize, Picture};
 
@@ -37,13 +39,32 @@ pub enum ShownBlock {
 
 /// Why something of the look does not appear now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LookNotice {
+pub enum LookNoticeKind {
     NoPortrait,
+    OpeningPhotoLeft,
+    ContactPhotoLeft,
+    OpeningInHighlights,
     NoListings,
     FewListings,
     SmallFirstPhoto,
     NoPresentation,
     NoAreas,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LookNotice {
+    pub kind: LookNoticeKind,
+    /// The property of a photo that left. `None` when it was removed, or its photos were chosen again.
+    pub code_number: Option<i32>,
+}
+
+impl From<LookNoticeKind> for LookNotice {
+    fn from(kind: LookNoticeKind) -> Self {
+        Self {
+            kind,
+            code_number: None,
+        }
+    }
 }
 
 /// The look with only what there is to show, at this reading.
@@ -56,44 +77,105 @@ pub struct ShownLook {
     pub notices: Vec<LookNotice>,
 }
 
-/// `highlights` stays with as many as the look shows.
+enum Kept {
+    Shown(ShownPicture),
+    /// With the number of its property, when there is one.
+    Left(Option<i32>),
+}
+
+fn kept(photos: &[KeyedPhoto], key: Uuid) -> Kept {
+    let found = photos.iter().find(|photo| photo.public_key == key);
+    let shown = found.and_then(|found| Some((found.code_number, found.shown.clone()?)));
+    match shown {
+        Some((code_number, shown)) => Kept::Shown(ShownPicture::Listing {
+            code_number,
+            title: shown.title,
+            cover: shown.photo,
+        }),
+        None => Kept::Left(found.map(|found| found.code_number)),
+    }
+}
+
+/// `highlights` stays with as many as the look shows. `photos` are the ones of `Look::photo_keys`, read now.
 pub fn arrange(
     site: &Site,
     broker: &Broker,
     counts: &ShownCounts,
     highlights: &mut Highlights,
+    photos: &[KeyedPhoto],
 ) -> ShownLook {
+    use LookNoticeKind::{
+        ContactPhotoLeft, FewListings, NoAreas, NoListings, NoPortrait, NoPresentation,
+        OpeningInHighlights, OpeningPhotoLeft, SmallFirstPhoto,
+    };
     let look = &site.look;
     let own = || site.portrait.clone().map(ShownPicture::Portrait);
     let first = || highlights.items.first().map(ShownPicture::of_listing);
-    let has_highlights = |block: &HomeBlock| matches!(block, HomeBlock::Highlights { .. });
+    let shown_up_to = look.home.iter().find_map(|block| match block {
+        HomeBlock::Highlights { up_to, .. } => Some(usize::from(*up_to)),
+        _ => None,
+    });
+    let highlighted = highlights.items.iter().take(shown_up_to.unwrap_or(0));
+    let highlighted: Vec<i32> = highlighted.map(|card| card.code_number).collect();
+    let mut notices: Vec<LookNotice> = Vec::new();
+    let mut left = |kind, code_number| notices.push(LookNotice { kind, code_number });
     // A property is in the home once, and the highlights are its place.
     let opening_picture = match look.opening.picture {
-        Some(Picture::FirstHighlight) if !look.home.iter().any(has_highlights) => {
-            first().or_else(own)
+        Some(Picture::FirstHighlight) if !look.has_highlights() => first().or_else(own),
+        Some(Picture::FirstHighlight) => {
+            if !highlighted.is_empty() {
+                left(OpeningInHighlights, None);
+            }
+            own()
         }
-        Some(_) => own(),
+        Some(Picture::Photo { key }) => match kept(photos, key) {
+            Kept::Shown(ShownPicture::Listing { code_number, .. })
+                if highlighted.contains(&code_number) =>
+            {
+                left(OpeningInHighlights, None);
+                own()
+            }
+            Kept::Shown(picture) => Some(picture),
+            // Never the first highlight in its place.
+            Kept::Left(code_number) => {
+                left(OpeningPhotoLeft, code_number);
+                own()
+            }
+        },
+        Some(Picture::Portrait) => own(),
         None => None,
     };
     let contact_picture = match look.contact_page.picture {
         Some(Picture::Portrait) => own().or_else(first),
         Some(Picture::FirstHighlight) => first().or_else(own),
+        Some(Picture::Photo { key }) => match kept(photos, key) {
+            Kept::Shown(picture) => Some(picture),
+            Kept::Left(code_number) => {
+                left(ContactPhotoLeft, code_number);
+                first().or_else(own)
+            }
+        },
         None => None,
     };
-    let mut notices = Vec::new();
     let mut home = Vec::new();
-    let mut shown_up_to = None;
     for block in &look.home {
         match *block {
-            HomeBlock::Search if counts.total == 0 => notices.push(LookNotice::NoListings),
+            HomeBlock::Search if counts.total == 0 => {
+                notices.push(NoListings.into());
+                // They say that new ones come soon, also in a look without them.
+                if shown_up_to.is_none() {
+                    home.push(ShownBlock::Highlights {
+                        size: HighlightsSize::Equal,
+                    });
+                }
+            }
             HomeBlock::Search if counts.total < LEAST_FOR_A_SEARCH => {
-                notices.push(LookNotice::FewListings);
+                notices.push(FewListings.into());
             }
             HomeBlock::Search => home.push(ShownBlock::Search),
-            HomeBlock::Highlights { size, up_to } => {
-                shown_up_to = Some(usize::from(up_to));
+            HomeBlock::Highlights { size, .. } => {
                 if counts.total == 0 {
-                    notices.push(LookNotice::NoListings);
+                    notices.push(NoListings.into());
                 }
                 let is_small = highlights.items.first().is_some_and(is_small);
                 let size = match size {
@@ -101,7 +183,7 @@ pub fn arrange(
                         HighlightsSize::Equal
                     }
                     HighlightsSize::FirstLarge if is_small => {
-                        notices.push(LookNotice::SmallFirstPhoto);
+                        notices.push(SmallFirstPhoto.into());
                         HighlightsSize::Equal
                     }
                     size => size,
@@ -109,11 +191,11 @@ pub fn arrange(
                 home.push(ShownBlock::Highlights { size });
             }
             HomeBlock::About if broker.presentation.is_none() => {
-                notices.push(LookNotice::NoPresentation);
+                notices.push(NoPresentation.into());
             }
             HomeBlock::About => home.push(ShownBlock::About),
             HomeBlock::Areas if broker.cities.is_empty() && broker.neighborhoods.is_empty() => {
-                notices.push(LookNotice::NoAreas);
+                notices.push(NoAreas.into());
             }
             HomeBlock::Areas => home.push(ShownBlock::Areas),
             HomeBlock::Contact => home.push(ShownBlock::Contact),
@@ -121,13 +203,13 @@ pub fn arrange(
     }
     let chosen = [look.opening.picture, look.contact_page.picture];
     if site.portrait.is_none() && chosen.contains(&Some(Picture::Portrait)) {
-        notices.insert(0, LookNotice::NoPortrait);
+        notices.insert(0, NoPortrait.into());
     }
     // Two blocks may have the same reason, and not one after the other.
     let mut said = Vec::new();
     notices.retain(|notice| {
-        let is_new = !said.contains(notice);
-        said.push(*notice);
+        let is_new = !said.contains(&notice.kind);
+        said.push(notice.kind);
         is_new
     });
     if let Some(up_to) = shown_up_to {
@@ -154,6 +236,7 @@ mod tests {
 
     use super::*;
     use crate::application::fakes::{broker, listing, rent, sale};
+    use crate::application::ports::ShownPhoto;
     use crate::enterprise::entities::PortraitSize;
     use crate::enterprise::value_objects::{Look, ReadyLook};
 
@@ -168,6 +251,35 @@ mod tests {
         }
     }
 
+    /// Of the property with this number.
+    fn key(code_number: i32) -> Uuid {
+        Uuid::from_u128(code_number.unsigned_abs().into())
+    }
+
+    fn photo_of(code_number: i32) -> Option<Picture> {
+        Some(Picture::Photo {
+            key: key(code_number),
+        })
+    }
+
+    /// Number 99 left the site, and nothing is known of any other one that is not there.
+    fn photos(highlights: &Highlights) -> Vec<KeyedPhoto> {
+        let shown = highlights.items.iter().map(|card| KeyedPhoto {
+            public_key: card.cover.public_key,
+            code_number: card.code_number,
+            shown: Some(ShownPhoto {
+                title: card.title.clone(),
+                photo: card.cover.clone(),
+            }),
+        });
+        let left = KeyedPhoto {
+            public_key: key(99),
+            code_number: 99,
+            shown: None,
+        };
+        shown.chain([left]).collect()
+    }
+
     /// Of a site with `count` properties, all of them highlights.
     fn shown(look: &Look, has_portrait: bool, count: i32) -> (ShownLook, Vec<i32>) {
         let site = Site {
@@ -178,14 +290,19 @@ mod tests {
         let mut highlights = Highlights {
             are_chosen: true,
             items: (1..=count)
-                .map(|code_number| listing(code_number, sale(), rent()).card)
+                .map(|code_number| {
+                    let mut card = listing(code_number, sale(), rent()).card;
+                    card.cover.public_key = key(code_number);
+                    card
+                })
                 .collect(),
         };
+        let photos = photos(&highlights);
         let counts = ShownCounts {
             total: u64::try_from(count).unwrap(),
             purposes: Vec::new(),
         };
-        let shown = arrange(&site, &broker(), &counts, &mut highlights);
+        let shown = arrange(&site, &broker(), &counts, &mut highlights, &photos);
         let codes = highlights.items.iter().map(|card| card.code_number);
         (shown, codes.collect())
     }
@@ -206,7 +323,14 @@ mod tests {
                 .wrapping_add(1_442_695_040_888_963_407);
             usize::try_from((state >> 33) % under).unwrap()
         };
-        let pictures = [None, Some(Picture::Portrait), Some(Picture::FirstHighlight)];
+        let pictures = [
+            None,
+            Some(Picture::Portrait),
+            Some(Picture::FirstHighlight),
+            photo_of(1),
+            photo_of(5),
+            photo_of(99),
+        ];
         let mut looks = Vec::new();
         while looks.len() < count {
             let sizes = [
@@ -231,8 +355,8 @@ mod tests {
             }
             let mut look = Look::default();
             look.opening.size = [OpeningSize::Large, OpeningSize::Small][next(2)];
-            look.opening.picture = pictures[next(3)];
-            look.contact_page.picture = pictures[next(3)];
+            look.opening.picture = pictures[next(6)];
+            look.contact_page.picture = pictures[next(6)];
             look.home = home;
             looks.push(look);
         }
@@ -266,16 +390,18 @@ mod tests {
 
     #[test]
     fn each_reason_is_said_once_whatever_the_order_of_the_blocks() {
-        let mut look = Look::default();
-        look.home = vec![
-            HomeBlock::Search,
-            HomeBlock::Areas,
-            HomeBlock::Highlights {
-                size: HighlightsSize::Equal,
-                up_to: 3,
-            },
-            HomeBlock::Contact,
-        ];
+        let look = Look {
+            home: vec![
+                HomeBlock::Search,
+                HomeBlock::Areas,
+                HomeBlock::Highlights {
+                    size: HighlightsSize::Equal,
+                    up_to: 3,
+                },
+                HomeBlock::Contact,
+            ],
+            ..Look::default()
+        };
         let site = Site {
             look,
             portrait: Some(portrait()),
@@ -292,8 +418,9 @@ mod tests {
             are_chosen: false,
             items: Vec::new(),
         };
-        let shown = arrange(&site, &nowhere, &counts, &mut none);
-        assert_eq!(shown.notices, [LookNotice::NoListings, LookNotice::NoAreas]);
+        let shown = arrange(&site, &nowhere, &counts, &mut none, &[]);
+        let kinds: Vec<_> = shown.notices.iter().map(|notice| notice.kind).collect();
+        assert_eq!(kinds, [LookNoticeKind::NoListings, LookNoticeKind::NoAreas]);
     }
 
     #[test]
@@ -343,5 +470,105 @@ mod tests {
                 "{picture:?} {has_portrait} {count}"
             );
         }
+    }
+
+    #[test]
+    fn a_chosen_photo_appears_while_its_property_does_and_only_once_in_the_home() {
+        use LookNoticeKind::{ContactPhotoLeft, OpeningInHighlights, OpeningPhotoLeft};
+        let mut with_three = ReadyLook::Portrait.look();
+        with_three.contact_page.picture = None;
+        let mut without = with_three.clone();
+        without.home = vec![HomeBlock::Contact];
+        let seen = |look: &Look, has_portrait: bool| {
+            let (shown, _) = shown(look, has_portrait, 6);
+            let pictures = [&shown.opening_picture, &shown.contact_picture];
+            let said = shown.notices.iter();
+            let said = said.map(|notice| (notice.kind, notice.code_number));
+            (
+                pictures.map(|picture| whose(picture.as_ref())),
+                said.collect::<Vec<_>>(),
+            )
+        };
+        for (home, code_number, with_portrait, alone, said) in [
+            (&without, 1, Some(1), Some(1), None),
+            (&with_three, 5, Some(5), Some(5), None),
+            (
+                &with_three,
+                3,
+                Some(0),
+                None,
+                Some((OpeningInHighlights, None)),
+            ),
+            (
+                &without,
+                99,
+                Some(0),
+                None,
+                Some((OpeningPhotoLeft, Some(99))),
+            ),
+            (&without, 50, Some(0), None, Some((OpeningPhotoLeft, None))),
+        ] {
+            let mut look = home.clone();
+            look.opening.picture = photo_of(code_number);
+            let said: Vec<_> = said.into_iter().collect();
+            for (has_portrait, opening) in [(true, with_portrait), (false, alone)] {
+                let expected = ([opening, None], said.clone());
+                assert_eq!(seen(&look, has_portrait), expected, "{code_number}");
+            }
+        }
+
+        // The page Contato is another one: the highlights are not in it.
+        for (code_number, picture, said) in
+            [(1, 1, None), (99, 1, Some((ContactPhotoLeft, Some(99))))]
+        {
+            let mut look = with_three.clone();
+            look.opening.picture = None;
+            look.contact_page.picture = photo_of(code_number);
+            let expected = ([None, Some(picture)], said.into_iter().collect());
+            assert_eq!(seen(&look, true), expected);
+        }
+    }
+
+    #[test]
+    fn without_any_property_a_look_of_any_order_says_so_once() {
+        let mut look = Look {
+            home: vec![HomeBlock::Search, HomeBlock::Contact],
+            ..Look::default()
+        };
+        let expected = [
+            ShownBlock::Highlights {
+                size: HighlightsSize::Equal,
+            },
+            ShownBlock::Contact,
+        ];
+        assert_eq!(shown(&look, true, 0).0.home, expected);
+        assert_eq!(shown(&look, true, 1).0.home, [ShownBlock::Contact]);
+
+        look.home = vec![
+            HomeBlock::Search,
+            HomeBlock::About,
+            HomeBlock::Highlights {
+                size: HighlightsSize::Equal,
+                up_to: 3,
+            },
+            HomeBlock::Contact,
+        ];
+        let site = Site {
+            look,
+            portrait: Some(portrait()),
+            ..Site::not_saved(Uuid::nil(), Uuid::nil(), OffsetDateTime::UNIX_EPOCH)
+        };
+        let mut nobody = broker();
+        nobody.presentation = None;
+        let mut none = Highlights {
+            are_chosen: false,
+            items: Vec::new(),
+        };
+        let shown = arrange(&site, &nobody, &ShownCounts::default(), &mut none, &[]);
+        let kinds: Vec<_> = shown.notices.iter().map(|notice| notice.kind).collect();
+        assert_eq!(
+            kinds,
+            [LookNoticeKind::NoListings, LookNoticeKind::NoPresentation]
+        );
     }
 }

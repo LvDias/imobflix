@@ -41,7 +41,7 @@ const DECIDED: [(&str, &[Decision]); 31] = [
         "deal_copies.rs",
         &[
             ("deal_copy", 2, HIDES),
-            ("named_properties", 1, HIDES),
+            ("named", 1, HIDES),
             ("hold_property", 1, REFUSES),
             ("property_owners", 1, HIDES),
             (
@@ -407,15 +407,17 @@ const DECIDED: [(&str, &[Decision]); 31] = [
             ("covers", 3, LISTED),
             ("lock_listings", 1, SITE),
             ("held", 1, HELD),
+            ("same_source", 1, HELD),
             ("write_photos", 3, HELD),
             (
                 "account_of_photo",
                 1,
                 "says only the account, and shown_photo hides it",
             ),
+            ("keyed_photos", 2, HIDES),
             ("shown_photo", 2, HIDES),
             ("draft", 2, LISTED),
-            ("write_copy", 3, HELD),
+            ("write_copy", 4, HELD),
             ("take_off", 1, HELD),
             ("highlight", 2, SITE),
         ],

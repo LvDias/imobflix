@@ -1043,13 +1043,21 @@ describe("features, location and texts", () => {
     expect(sent[0]).toMatchObject({ method: "PATCH", body: { district: "Bairro Corrigido" } });
   });
 
-  it("says that the property leaves the site, only when the district or the city changes", async () => {
-    open({ site: { is_checked: true, can_check: true, checkers: [] } });
+  it("says that the property leaves the site, only when the district, the city or the state changes", async () => {
+    const { client } = open({ site: { is_checked: true, can_check: true, checkers: [] } });
+    const leaves = () => within(dialog).queryByText(/este imóvel sai do site até alguém conferir/);
     const dialog = await edit("Localização");
     await retype(within(dialog).getByLabelText("Número"), "11");
     expect(within(dialog).queryByText(/este imóvel sai do site/)).not.toBeInTheDocument();
     await retype(within(dialog).getByLabelText("Bairro"), "Bairro Corrigido");
-    expect(within(dialog).getByText(/este imóvel sai do site até alguém conferir/)).toBeInTheDocument();
+    // An account that may not have a site any more.
+    expect(leaves()).not.toBeInTheDocument();
+    act(() => void client.setQueryData(currentUserKey, (user: object) => ({ ...user, site_enabled: true })));
+    await waitFor(() => expect(leaves()).toBeInTheDocument());
+    await retype(within(dialog).getByLabelText("Bairro"), flat.district);
+    expect(leaves()).not.toBeInTheDocument();
+    await retype(within(dialog).getByLabelText("Estado (UF)"), "sp");
+    expect(leaves()).toBeInTheDocument();
   });
 
   // In a town with a single postal code, only the street tells two apart.

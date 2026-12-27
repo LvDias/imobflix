@@ -342,6 +342,7 @@ impl OfferDesk for DeskOfProperties {
             has_askers: found.has_askers,
             has_changed_text: found.copy.row.has_changed_text,
             new_photos: found.copy.row.new_photos,
+            source_hash: found.copy.source_hash,
         })
     }
 
@@ -369,6 +370,7 @@ impl OfferDesk for DeskOfProperties {
             copy: SaveSiteListingRequest {
                 property_id: offer.property_id,
                 version: offer.version,
+                source_hash: offer.source_hash,
                 title: offer.title,
                 description: offer.description,
                 photos: photos
@@ -379,6 +381,7 @@ impl OfferDesk for DeskOfProperties {
                     .collect(),
                 is_checked: offer.is_checked,
                 accepts_findings: offer.accepts_findings,
+                seen_photo_ids: offer.seen_photo_ids,
                 keeps_new_photos: offer.keeps_new_photos,
             },
             is_on_site: offer.is_on_site,

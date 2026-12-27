@@ -43,6 +43,8 @@ export function LookForm({ site, broker, ...place }: FormPlace & { site: MySite;
   const { control, register } = form;
   const { errors } = form.formState;
   const accent = useWatch({ control, name: "accent" });
+  // What "Usar no site" shows: the copy that is there, until "Usar a nova" of the page.
+  const photo = site.portrait?.images[0]?.url ?? broker.photo_url;
 
   async function save({ headline, portrait, ...values }: z.output<typeof lookSchema>) {
     const { version, whatsapp } = saved.current;
@@ -83,7 +85,12 @@ export function LookForm({ site, broker, ...place }: FormPlace & { site: MySite;
           control={control}
           name="portrait"
           render={({ field: { onChange, ...field } }) => (
-            <RadioField {...field} legend="Foto" help={photoLate} options={photoChoices} onValueChange={onChange} className="gap-0" />
+            <div className="space-y-3">
+              <RadioField {...field} legend="Foto" help={photoLate} options={photoChoices} onValueChange={onChange} className="gap-0" />
+              {/* The browser asks the storage directly: the image cache of Next would keep a copy. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {photo && <img src={photo} alt="Foto para o site" className="size-20 rounded-md object-cover" />}
+            </div>
           )}
         />
       ) : (

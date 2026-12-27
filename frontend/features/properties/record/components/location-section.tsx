@@ -11,6 +11,7 @@ import { FormField } from "@/components/shared/form-field";
 import { formatZipCode } from "@/components/shared/zip-code";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useCurrentUser } from "@/lib/session";
 import { findMatches, usePlaces, usePropertyWrites, type PropertyMatch } from "../../shared/api/use-properties";
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
 import { hasField } from "../../shared/fields";
@@ -92,7 +93,9 @@ function LocationForm(props: PropertyFormProps) {
   }
 
   const [district, typedCity] = useWatch({ control, name: ["district", "city"] });
-  const isMoved = district.trim() !== property.district || typedCity.trim() !== property.city;
+  // The property goes on saying it after the account may not have a site any more.
+  const hasSite = useCurrentUser().data?.site_enabled;
+  const isMoved = district.trim() !== property.district || typedCity.trim() !== property.city || state.trim().toUpperCase() !== property.state;
 
   const field = (name: keyof LocationValues, label: string, help?: string) => (
     <FormField key={name} label={label} help={help} error={formState.errors[name]?.message}>
@@ -110,9 +113,9 @@ function LocationForm(props: PropertyFormProps) {
       saveLabel={matches.length > 0 ? "Salvar mesmo assim" : undefined}
       notice={
         <>
-          {property.site?.is_checked && isMoved && (
+          {hasSite && property.site?.is_checked && isMoved && (
             <p role="status" className="text-sm">
-              Ao salvar o bairro ou a cidade, este imóvel sai do site até alguém conferir os textos e as fotos de novo.
+              Ao salvar o bairro, a cidade ou o estado, este imóvel sai do site até alguém conferir os textos e as fotos de novo.
             </p>
           )}
           {matches.length > 0 && <SameAddress matches={matches} />}

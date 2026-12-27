@@ -1,16 +1,21 @@
 import { http, HttpResponse } from "msw";
 import { useRef } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { staleVersion } from "@/components/shared/messages";
+import { photosLast } from "@/components/shared/listing-copy/use-seen-photos";
 import { flat } from "@/features/properties/shared/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { useMySite } from "../api/use-my-site";
 import { ListingsSection } from "./listings-section";
 import { draft, listing, page, refuse, renderPanel, serveSite, takenOff } from "./test-support";
+
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 
 type Listing = components["schemas"]["MySiteListingRowDto"];
 type Draft = components["schemas"]["MySiteListingDto"];
@@ -49,7 +54,7 @@ function open({ chosen = [], others, checking }: { chosen?: Listing[]; others?: 
     http.put("*/api/site/listings/:id", async ({ params, request }) => {
       const body = (await request.json()) as components["schemas"]["SaveMySiteListingBody"];
       sent.push({ what: `PUT ${String(params.id).slice(-2)}`, body });
-      if (body.version !== given.version) return refuse(409, "Mudou", null, "conflict");
+      if (body.version !== given.version || body.source_hash !== given.source_hash) return refuse(409, "Mudou", null, "conflict");
       return HttpResponse.json({ data: listing({ property_id: String(params.id), version: given.version + 1 }) });
     }),
     http.delete("*/api/site/listings/:id", ({ params, request }) => {
@@ -67,6 +72,7 @@ function open({ chosen = [], others, checking }: { chosen?: Listing[]; others?: 
 }
 
 beforeEach(() => {
+  replace.mockClear();
   sent = [];
   given = draft();
 });
@@ -74,7 +80,9 @@ afterEach(() => void toast.dismiss());
 
 const click = async (name: string | RegExp, within_: ReturnType<typeof within> = screen) =>
   userEvent.click(await within_.findByRole("button", { name }));
-const check = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário.";
+// Nothing is saved before the data of the property are on the screen.
+const read = (sheet: ReturnType<typeof within>) => sheet.findByText("Tipo");
+const check = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel.";
 
 describe("choosing", () => {
   it("shows why the ones that may not go cannot be marked, and checks the marked ones one by one", async () => {
@@ -105,6 +113,7 @@ describe("choosing", () => {
     expect(checking.getByText("1 de 2")).toBeInTheDocument();
     // Never chosen before: every photo starts marked.
     expect(await checking.findByRole("checkbox", { name: "Mostrar a foto 1" })).toBeChecked();
+    await read(checking);
     await click("Salvar e pôr no site", checking);
     expect(await checking.findByText("Marque que você conferiu.")).toBeInTheDocument();
     expect(sent).toEqual([]);
@@ -112,22 +121,98 @@ describe("choosing", () => {
     await click("Salvar e pôr no site", checking);
     expect(await checking.findByText("2 de 2")).toBeInTheDocument();
     await waitFor(() => expect(checking.getByRole("heading", { name: "Conferir textos e fotos" })).toHaveFocus());
+    await read(checking);
     await userEvent.click(await checking.findByRole("checkbox", { name: check }));
     await click("Salvar e pôr no site", checking);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(sent.map(({ what }) => what)).toEqual(["PUT f1", "PUT f2"]);
     expect(sent[0].body).toEqual({
       version: 0,
+      source_hash: "lido",
       title: null,
       description: "Sol da manhã.",
       photos: given.photos.map(({ caption, photo_id }) => ({ photo_id, caption })),
       is_checked: true,
       accepts_findings: false,
+      seen_photo_ids: given.photos.map(({ photo_id }) => photo_id),
     });
   });
 });
 
 describe("checking the texts", () => {
+  it("does not publish what was read before the property changed, and shows what is there now", async () => {
+    const free = { version: 0, is_chosen: false };
+    given = draft(free);
+    open({ checking: listing().property_id });
+    const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    await read(sheet);
+    await userEvent.click(await sheet.findByRole("checkbox", { name: check }));
+    given = draft({ ...free, source_hash: "mudou", site_description: "Texto corrigido." });
+    await click("Salvar e pôr no site", sheet);
+    expect(await sheet.findByText(staleVersion)).toBeInTheDocument();
+    expect(sent[0].body).toMatchObject({ version: 0, source_hash: "lido" });
+    await click("Recarregar", sheet);
+    await waitFor(() => expect(sheet.getByRole("textbox", { name: "Descrição no site" })).toHaveValue("Texto corrigido."));
+    expect(sheet.getByRole("checkbox", { name: check })).not.toBeChecked();
+  });
+
+  it("saves with the version that the texts were read with, also when the draft is read again under the form", async () => {
+    const { client } = open({ chosen: [listing()], checking: listing().property_id });
+    const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    await read(sheet);
+    await userEvent.click(await sheet.findByRole("checkbox", { name: check }));
+    given = draft({ version: 4, site_description: "Texto de outro aparelho.", photos: draft().photos.toReversed() });
+    await act(() => client.refetchQueries({ queryKey: ["my-site", "draft"] }));
+    await click("Salvar", sheet);
+    expect(await sheet.findByText(staleVersion)).toBeInTheDocument();
+    expect(sent[0].body).toMatchObject({ version: 3, description: "Sol da manhã." });
+    await click("Recarregar", sheet);
+    await waitFor(() => expect(sheet.getByRole("textbox", { name: "Descrição no site" })).toHaveValue("Texto de outro aparelho."));
+  });
+
+  it("never opens with the data of the property that were read before", async () => {
+    open({ chosen: [listing({ has_changed_text: true })] });
+    await click(/Ver a diferença/);
+    expect(await within(await screen.findByRole("dialog")).findByText(flat.district)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    let answer = () => {};
+    const isAsked = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get("*/api/properties/:id", async () => {
+        await isAsked;
+        return HttpResponse.json({ data: { ...flat, district: "Setor Novo" } });
+      }),
+    );
+    await click(/Ver a diferença/);
+    const sheet = within(await screen.findByRole("dialog"));
+    await sheet.findByRole("textbox", { name: "Descrição no site" });
+    expect(sheet.queryByText(flat.district)).not.toBeInTheDocument();
+    answer();
+    expect(await sheet.findByText("Setor Novo")).toBeInTheDocument();
+  });
+
+  it("reads the addresses of the photos again on coming back to the tab only after they ended", async () => {
+    let reads = 0;
+    open({ chosen: [listing()], checking: listing().property_id });
+    server.use(
+      http.get("*/api/site/listings/:id", () => {
+        reads += 1;
+        const photos = draft().photos.map((photo) => ({ ...photo, images: [{ ...photo.images[0], url: `https://arquivos.exemplo/leitura-${reads}` }] }));
+        return HttpResponse.json({ data: draft({ photos }) });
+      }),
+    );
+    const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    const image = await sheet.findByRole("img", { name: "Foto 1 de 2" });
+    const comeBack = () => act(async () => void fireEvent(document, new Event("visibilitychange", { bubbles: true })));
+    await comeBack();
+    expect(reads).toBe(1);
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + photosLast + 1);
+    onTestFinished(() => now.mockRestore());
+    await comeBack();
+    await waitFor(() => expect(image).toHaveAttribute("src", "https://arquivos.exemplo/leitura-2"));
+  });
+
   it("shows what was found, asks for the check again, and accepts only the same texts", async () => {
     open({ chosen: [listing()], checking: listing().property_id });
     const findings = "Os textos parecem ter: telefone “(62) 99999-0000”. Confira antes de salvar.";
@@ -142,6 +227,7 @@ describe("checking the texts", () => {
       }),
     );
     const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    await read(sheet);
     const mark = await sheet.findByRole("checkbox", { name: check });
     const description = sheet.getByRole("textbox", { name: "Descrição no site" });
     await userEvent.click(mark);
@@ -172,7 +258,9 @@ describe("checking the texts", () => {
   });
 });
 
-it("opens the check of each property that the address asks for", async () => {
+it("opens the check of each property that the address asks for, also the same one again", async () => {
+  window.history.replaceState(null, "", "/meu-site");
+  onTestFinished(() => window.history.replaceState(null, "", "/"));
   const { client, rerender } = open({ chosen: [listing(), house], checking: listing().property_id });
   const seen: string[] = [];
   server.use(
@@ -184,13 +272,22 @@ it("opens the check of each property that the address asks for", async () => {
   await screen.findByRole("dialog", { name: "Conferir textos e fotos" });
   await userEvent.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  rerender(
-    <QueryClientProvider client={client}>
-      <Section checking={house.property_id} />
-    </QueryClientProvider>,
-  );
+  // Without it, the same property, asked for again, would be the address that is already there.
+  expect(replace).toHaveBeenCalledExactlyOnceWith("/meu-site", { scroll: false });
+  const go = (checking?: string) =>
+    rerender(
+      <QueryClientProvider client={client}>
+        <Section checking={checking} />
+      </QueryClientProvider>,
+    );
+  go();
+  go(listing().property_id);
+  await screen.findByRole("dialog", { name: "Conferir textos e fotos" });
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  go(house.property_id);
   expect(await screen.findByRole("dialog", { name: "Conferir textos e fotos" })).toBeInTheDocument();
-  await waitFor(() => expect(seen).toEqual(["f1", "f2"]));
+  await waitFor(() => expect(seen).toEqual(["f1", "f1", "f2"]));
 });
 
 it("does not send a photo without an image, and shows the refusal of the photos", async () => {
@@ -209,21 +306,45 @@ it("does not send a photo without an image, and shows the refusal of the photos"
     ),
   );
   const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+  await read(sheet);
   await userEvent.click(await sheet.findByRole("checkbox", { name: check }));
   await click("Salvar", sheet);
   expect((await sheet.findByText(why)).closest("[tabindex]")).toHaveFocus();
-  expect(sent[0].body).toMatchObject({ photos: [{ photo_id: ready.photo_id, caption: ready.caption }] });
+  expect(sent[0].body).toMatchObject({
+    photos: [{ photo_id: ready.photo_id, caption: ready.caption }],
+    seen_photo_ids: [ready.photo_id],
+  });
+});
+
+it("does not save before the data of the property were on the screen", async () => {
+  open({ chosen: [listing()], checking: listing().property_id });
+  let isDown = true;
+  server.use(http.get("*/api/properties/:id", () => (isDown ? refuse(500) : HttpResponse.json({ data: flat }))));
+  const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+  await sheet.findByText("Não foi possível carregar os dados do imóvel.");
+  await userEvent.click(sheet.getByRole("checkbox", { name: check }));
+  await click("Salvar", sheet);
+  const why = /Os dados do imóvel ainda não apareceram/;
+  expect((await sheet.findByText(why)).closest("[tabindex]")).toHaveFocus();
+  expect(sent).toEqual([]);
+  isDown = false;
+  await click("Tentar novamente", sheet);
+  await waitFor(() => expect(sheet.queryByText(why)).not.toBeInTheDocument());
+  await click("Salvar", sheet);
+  await waitFor(() => expect(sent).toHaveLength(1));
 });
 
 it("shows, before the check, everything of the property that the site shows", async () => {
   open({ chosen: [listing()], checking: listing().property_id });
   server.use(
     http.get("*/api/properties/:id", () =>
-      HttpResponse.json({ data: { ...flat, category: "office", rooms: 2, floors: 1, built_in: 2015, furnished: false, private_bathroom: true } }),
+      HttpResponse.json({ data: { ...flat, category: "office", status: "reserved", rooms: 2, floors: 1, built_in: 2015, furnished: false, private_bathroom: true } }),
     ),
   );
   const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
   const valueOf = async (label: string) => (await sheet.findByText(label)).nextElementSibling?.textContent;
+  expect(await valueOf("Tipo")).toBe("Sala");
+  expect(await valueOf("Situação")).toBe("Reservado");
   expect(await valueOf("Salas")).toBe("2");
   expect(await valueOf("Andares do imóvel")).toBe("1");
   expect(await valueOf("Ano de construção")).toBe("2015");
@@ -231,11 +352,58 @@ it("shows, before the check, everything of the property that the site shows", as
   expect(await valueOf("Banheiro privativo")).toBe("Sim");
 });
 
+it("renews the addresses of the photos when they are over, and keeps what was typed", async () => {
+  const { client } = open({ chosen: [listing()], checking: listing().property_id });
+  const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+  const title = await sheet.findByRole("textbox", { name: "Título no site" });
+  await userEvent.type(title, "Casa clara");
+  const photo = () => sheet.getByRole("img", { name: "Foto 1 de 2" });
+  const images = [{ url: "https://arquivos.exemplo/renovada", width: 320, height: 240 }];
+  given = draft({ photos: draft().photos.toReversed().map((each) => ({ ...each, images })) });
+  const key = ["my-site", "draft", listing().property_id];
+  await act(async () => {
+    client.setQueryData(key, (old: Draft) => ({ ...old }), { updatedAt: Date.now() - 11 * 60_000 });
+    // The screen hears of it in a timer.
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  fireEvent.error(photo());
+  await waitFor(() => expect(photo()).toHaveAttribute("src", "https://arquivos.exemplo/renovada"));
+  expect(title).toHaveValue("Casa clara");
+  expect(sheet.getByRole("textbox", { name: "Legenda da foto 1 (opcional)" })).toHaveValue("Sala");
+});
+
+it("does not publish a photo that did not open, nor counts it as seen", async () => {
+  const { client } = open({ chosen: [listing()], checking: listing().property_id });
+  const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+  await read(sheet);
+  fireEvent.error(await sheet.findByRole("img", { name: "Foto 2 de 2" }));
+  expect(await sheet.findByText(/^A foto 2 não abriu, e fica fora do site se você salvar assim\./)).toBeInTheDocument();
+  expect(sheet.queryByRole("checkbox", { name: "Mostrar a foto 2" })).not.toBeInTheDocument();
+  // Its address is still good.
+  expect(client.isFetching({ queryKey: ["my-site", "draft"] })).toBe(0);
+  await userEvent.click(sheet.getByRole("checkbox", { name: check }));
+  await click("Salvar", sheet);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  const [opened] = draft().photos;
+  expect(sent[0].body).toMatchObject({ photos: [{ photo_id: opened.photo_id, caption: opened.caption }], seen_photo_ids: [opened.photo_id] });
+});
+
+it("opens each photo in the size that the public sees", async () => {
+  const sizes = [320, 1920].map((width) => ({ url: `https://arquivos.exemplo/foto-${width}`, width, height: width }));
+  given = draft({ photos: draft().photos.map((photo) => ({ ...photo, images: sizes })) });
+  open({ chosen: [listing()], checking: listing().property_id });
+  const photo = await screen.findByRole("link", { name: /^Foto 1 de 2/ });
+  expect(photo).toHaveAttribute("href", "https://arquivos.exemplo/foto-1920");
+  expect(photo).toHaveAttribute("target", "_blank");
+});
+
 describe("a property on the site", () => {
   it("is taken off, with the way back while its text is the checked one", async () => {
+    const [shown, leftOut] = draft().photos;
+    given = draft({ site_title: "Casa clara", photos: [shown, { ...leftOut, is_chosen: false }] });
     open({ chosen: [listing(), house] });
     await click("Mais ações de IM-0042");
-    await userEvent.click((await screen.findAllByRole("button", { name: "Tirar do site" }))[0]);
+    await click("Tirar do site IM-0042");
     expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
     expect(screen.getByText("Quem já abriu o site pode ver a foto por até 1 hora.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Casa Exemplo").closest("li")).toHaveFocus());
@@ -243,8 +411,17 @@ describe("a property on the site", () => {
     expect(await screen.findByText("Imóvel de volta ao site.")).toBeInTheDocument();
     expect(sent.map(({ what }) => what)).toEqual(["DELETE f1", "PUT f1"]);
     expect(sent[0].body).toBe("3");
-    // The photos that came after the check are still to be seen.
-    expect(sent[1].body).toMatchObject({ is_checked: true, keeps_new_photos: true });
+    expect(sent[1].body).toEqual({
+      version: 4,
+      source_hash: "lido",
+      title: "Casa clara",
+      description: "Sol da manhã.",
+      photos: [{ photo_id: shown.photo_id, caption: "Sala" }],
+      is_checked: true,
+      accepts_findings: true,
+      // The photos that came after the check are still to be seen.
+      keeps_new_photos: true,
+    });
   });
 
   it.each<[string, number, string[] | undefined, string | undefined]>([
@@ -257,7 +434,7 @@ describe("a property on the site", () => {
     const first = { ...house, highlight_position: 1 };
     open({ chosen: [first, listing({ highlight_position: 2 }), ...more] });
     await click("Mais ações de IM-0042");
-    await click("Tirar do site");
+    await click("Tirar do site IM-0042");
     expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
     server.use(http.get("*/api/site/listings", () => page([first, listing(), ...more])));
     await click("Desfazer");
@@ -272,7 +449,7 @@ describe("a property on the site", () => {
   ])("does not come back with a text that was %s after it left", async (_where, change) => {
     open({ chosen: [listing(), house] });
     await click("Mais ações de IM-0042");
-    await userEvent.click((await screen.findAllByRole("button", { name: "Tirar do site" }))[0]);
+    await click("Tirar do site IM-0042");
     expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
     given = change();
     await click("Desfazer");
@@ -283,7 +460,7 @@ describe("a property on the site", () => {
   it("does not come back by the notice when nobody read the text that is there now", async () => {
     open({ chosen: [listing({ has_changed_text: true })] });
     await click("Mais ações de IM-0042");
-    await click("Tirar do site");
+    await click("Tirar do site IM-0042");
     expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
   });
@@ -292,7 +469,7 @@ describe("a property on the site", () => {
     open({ chosen: [listing()] });
     server.use(http.delete("*/api/site/listings/:id", () => HttpResponse.error()));
     await click("Mais ações de IM-0042");
-    await click("Tirar do site");
+    await click("Tirar do site IM-0042");
     expect(await screen.findByText(/Não deu para confirmar se o imóvel saiu do site/)).toBeInTheDocument();
     expect(screen.queryByText("Imóvel fora do site.")).not.toBeInTheDocument();
   });
@@ -328,10 +505,10 @@ describe("a property on the site", () => {
     );
     await click("Mais ações de IM-0042");
     expect(await screen.findByText("Não foi possível carregar os destaques.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pôr em destaque" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pôr em destaque IM-0042" })).not.toBeInTheDocument();
     isDown = false;
     await click("Tentar novamente");
-    await click("Pôr em destaque");
+    await click("Pôr em destaque IM-0042");
     await waitFor(() => expect(sent).toEqual([{ what: "highlights", body: ["f1"] }]));
   });
 

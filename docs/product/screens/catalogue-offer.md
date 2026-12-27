@@ -44,7 +44,7 @@ Only while some offer waits (criterion 42). A block above the list, with `Triang
 
 A list with search and "Só os que podem ir ao catálogo", on; the others say why and have no button. Choosing one opens the sheet, one property at a time.
 
-The sheet is "Conferir textos e fotos" of `my-site.md`, with the same fields, warnings and "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário." It has three more blocks:
+The sheet is "Conferir textos e fotos" of `my-site.md`, with the same fields, warnings and "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel." It has three more blocks:
 
 **"Onde aparece"**
 
@@ -97,6 +97,7 @@ The sheet is one form, sent once, at the end (`FormSteps`). A step that has noth
 9. "Meu site" reads the catalogue only with `catalogue_enabled`. With it off, the sheet is the one of before, with the same requests. Also for a property only for rent, and when the account does not take part (404). The purpose is read first: the reading of the catalogue is written in the audit.
 10. In "Pôr um imóvel" the box "No catálogo" comes marked. In "Meu site", only for one never published. The confirmation of step 4 is never marked before.
 11. **What changed in the property since the last check** is told in "Textos e fotos", also of one that is only in the catalogue: "O texto do imóvel mudou depois que você conferiu. O que os outros veem está no campo acima." † with "Usar o do imóvel" and "Manter o de cima" †, and "2 fotos novas ainda não aparecem para os outros." †
+12. **Only what was seen is published,** as in "Meu site". A photo that did not open is left out and goes on being told as new: "A foto 2 não abriu, e não aparece para os outros se você salvar assim. Para tentar de novo, feche e abra esta conferência." † "Continuar" waits for the data of the property to be on the screen, with the sentence of `my-site.md`. A property that changed after it was read is the 409 of item 6.
 
 ## 3. In the record of the property
 

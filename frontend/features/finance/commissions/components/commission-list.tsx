@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Ban, CircleAlert, Undo2 } from "lucide-react";
+import { cn } from "cn";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Money } from "@/components/shared/money-text";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -12,12 +13,30 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { shownDate } from "../../shared/periods";
-import { discardCommission, resolveCommission, restoreCommission, type Commission } from "../api/commissions";
-import { closedAgain, cameDifferent, closedOnText, dealName, receivedText, shownPercentage } from "../texts";
-import type { ShowFrom } from "./review-sheet";
+import {
+  discardCommission,
+  isInBook,
+  removeCommissionPartner,
+  resolveCommission,
+  restoreCommission,
+  undoCommissionPartnerSettlement,
+  type Commission,
+} from "../api/commissions";
+import {
+  closedAgain,
+  cameDifferent,
+  closedOnText,
+  dealName,
+  passingText,
+  receivedText,
+  removalOfPartner,
+  shownPercentage,
+} from "../texts";
+import type { ShowFrom } from "./commission-sheet";
 import { useReviewStep, type ReviewStep } from "./use-review-step";
 
-type RowProps = { commission: Commission; headingRef: HeadingRef; onReview?: ShowFrom };
+type Shows = { onReview?: ShowFrom; onPartner: ShowFrom; onPassOn: ShowFrom };
+type RowProps = Shows & { commission: Commission; headingRef: HeadingRef };
 type Take = ReturnType<typeof useReviewStep>["take"];
 
 const actionClass = "h-11 max-md:w-full md:h-9 aria-disabled:opacity-50";
@@ -60,36 +79,43 @@ export function CommissionList({
   );
 }
 
-function CommissionCard({ commission, headingRef, onReview }: RowProps) {
-  const { rowRef, take, pending } = useReviewStep<HTMLLIElement>(headingRef);
+function CommissionCard({ commission, ...props }: RowProps) {
+  const { rowRef, take, pending } = useReviewStep<HTMLLIElement>(props.headingRef);
   return (
     <li ref={rowRef} tabIndex={-1} className="space-y-3 rounded-xl border bg-card p-4 text-sm">
       <div className="space-y-1">
         <DealName commission={commission} />
         <Details commission={commission} />
+        <PartnerDetails commission={commission} />
       </div>
       <Amounts commission={commission} />
       <div className="flex flex-col gap-2 empty:hidden">
-        <Actions commission={commission} headingRef={headingRef} onReview={onReview} take={take} pending={pending} />
+        <Actions {...props} commission={commission} rowRef={rowRef} take={take} pending={pending} />
       </div>
     </li>
   );
 }
 
-function CommissionRow({ commission, headingRef, onReview }: RowProps) {
-  const { rowRef, take, pending } = useReviewStep<HTMLTableRowElement>(headingRef);
+function CommissionRow({ commission, ...props }: RowProps) {
+  const { rowRef, take, pending } = useReviewStep<HTMLTableRowElement>(props.headingRef);
   return (
     <TableRow ref={rowRef} tabIndex={-1}>
       <TableCell className="space-y-1 py-3 pl-4 align-top whitespace-normal">
         <DealName commission={commission} />
         <Details commission={commission} />
+        <PartnerDetails commission={commission} />
       </TableCell>
       <TableCell className="py-3 text-right align-top">
         <Amounts commission={commission} />
       </TableCell>
       <TableCell className="w-px py-3 pr-4 align-top">
-        <div className="flex flex-col items-stretch gap-2 empty:hidden xl:flex-row xl:justify-end">
-          <Actions commission={commission} headingRef={headingRef} onReview={onReview} take={take} pending={pending} />
+        <div
+          className={cn(
+            "flex flex-col items-stretch gap-2 empty:hidden",
+            commission.status === "to_review" && "xl:flex-row xl:justify-end",
+          )}
+        >
+          <Actions {...props} commission={commission} rowRef={rowRef} take={take} pending={pending} />
         </div>
       </TableCell>
     </TableRow>
@@ -126,11 +152,14 @@ function Details({ commission }: { commission: Commission }) {
       );
     case "issue": {
       const linked = issue_reason === "transfer";
+      const passedOn = issue_reason === "passed_on";
       return (
         <>
           <p className="flex items-start gap-1.5 font-semibold">
             <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-            {linked ? "Negócio reaberto com parcela ligada a uma transferência" : "Negócio reaberto depois do recebimento"}
+            {linked && "Negócio reaberto com parcela ligada a uma transferência"}
+            {passedOn && "Negócio reaberto depois do repasse ao parceiro"}
+            {!linked && !passedOn && "Negócio reaberto depois do recebimento"}
           </p>
           <p className="text-muted-foreground">
             {linked
@@ -169,6 +198,36 @@ function Details({ commission }: { commission: Commission }) {
   }
 }
 
+function PartnerDetails({ commission: { partner } }: { commission: Commission }) {
+  if (!partner) return null;
+  return (
+    <>
+      <p className="wrap-anywhere">
+        Parceiro: {partner.name}, CRECI-{partner.creci_state} {partner.creci}
+      </p>
+      <p className="text-muted-foreground tabular-nums">{passingText(partner)}</p>
+    </>
+  );
+}
+
+function PartnerAmounts({ commission }: { commission: Commission }) {
+  const { partner } = commission;
+  if (!partner || partner.status === "cancelled") return null;
+  return (
+    <>
+      <p>
+        Parte do parceiro: <Money cents={partner.share} className="font-semibold md:block" />
+      </p>
+      <p>
+        Sua parte: <Money cents={partner.own} className="font-semibold md:block" />
+      </p>
+      {cameDifferent(commission) && (
+        <p className="text-muted-foreground whitespace-normal">“Sua parte” é sobre o valor confirmado, não sobre o recebido.</p>
+      )}
+    </>
+  );
+}
+
 function Amounts({ commission }: { commission: Commission }) {
   const { status, issue_reason, fee, fee_percentage, sale_value, amount, entries } = commission;
   if (status === "issue") {
@@ -182,6 +241,7 @@ function Amounts({ commission }: { commission: Commission }) {
         <p>
           Ainda aguardando: <Money cents={entries.pending} className="font-semibold md:block" />
         </p>
+        <PartnerAmounts commission={commission} />
       </div>
     );
   }
@@ -195,6 +255,7 @@ function Amounts({ commission }: { commission: Commission }) {
           Recebido: <Money cents={entries.received} className="font-semibold md:block" />
         </p>
       )}
+      <PartnerAmounts commission={commission} />
       {status === "to_review" && (
         <p className="text-muted-foreground tabular-nums">
           {shownPercentage(fee_percentage)} de <Money cents={sale_value} />
@@ -205,15 +266,18 @@ function Amounts({ commission }: { commission: Commission }) {
 }
 
 const steps = {
-  discard: { send: discardCommission, done: "Comissão descartada.", was: "foi descartada" },
-  resolve: { send: resolveCommission, done: "Pendência resolvida.", was: "foi marcada como resolvida" },
-  restore: { send: restoreCommission, done: "Comissão de volta em A revisar.", was: "foi restaurada" },
+  discard: { send: ({ id }: Commission) => discardCommission(id), done: "Comissão descartada.", was: "foi descartada" },
+  resolve: { send: ({ id }: Commission) => resolveCommission(id), done: "Pendência resolvida.", was: "foi marcada como resolvida" },
+  restore: { send: ({ id }: Commission) => restoreCommission(id), done: "Comissão de volta em A revisar.", was: "foi restaurada" },
+  undoPassing: { send: undoCommissionPartnerSettlement, done: "Repasse desfeito.", was: "teve o repasse desfeito" },
+  removePartner: { send: removeCommissionPartner, done: removalOfPartner.done, was: "ficou sem o parceiro" },
 };
 
-const stepOf = ({ id, closed_on }: Commission, name: keyof typeof steps): ReviewStep => {
+const stepOf = (commission: Commission, name: keyof typeof steps): ReviewStep => {
+  const { id, closed_on } = commission;
   const { send, done, was } = steps[name];
   const what = `a comissão do negócio fechado em ${shownDate(closed_on)} ${was}`;
-  return { run: () => send(id), done, key: `${name}-${id}`, what };
+  return { run: () => send(commission), done, key: `${name}-${id}`, what };
 };
 
 // Until the list is read again the step would be sent once more, or be lost: the button says that it waits, and asks nothing.
@@ -239,7 +303,56 @@ function StepButton({
   );
 }
 
-function Actions({ commission, headingRef, onReview, take, pending }: RowProps & { take: Take; pending: boolean }) {
+// `rowRef`: a question whose row stays gives the focus back to it, and not to the heading, when its button left.
+type ActionProps = RowProps & { rowRef: React.RefObject<HTMLElement | null>; take: Take; pending: boolean };
+
+function PartnerActions({ commission, rowRef, onPartner, onPassOn, take, pending }: ActionProps) {
+  const { partner } = commission;
+  const name = dealName(commission);
+  if (!isInBook(commission)) return null;
+  if (partner?.status === "settled") {
+    return (
+      <ConfirmDialog
+        trigger={
+          <StepButton variant="outline" label={`Desfazer repasse de ${name}`} pending={pending}>
+            Desfazer repasse
+          </StepButton>
+        }
+        title="Desfazer o repasse?"
+        description="O valor volta para A repassar. O dinheiro que você já pagou não muda."
+        confirmLabel="Desfazer repasse"
+        onConfirm={() => void take(stepOf(commission, "undoPassing"))}
+        headingRef={rowRef}
+      />
+    );
+  }
+  const partnerLabel = partner ? "Mudar parceiro" : "Dividir com parceiro";
+  return (
+    <>
+      {partner && (
+        <Button
+          variant="outline"
+          className={actionClass}
+          aria-label={`Marcar como repassado: ${name}`}
+          onClick={(event) => onPassOn(event.currentTarget, commission)}
+        >
+          Marcar como repassado
+        </Button>
+      )}
+      <Button
+        variant="outline"
+        className={actionClass}
+        aria-label={`${partnerLabel}: ${name}`}
+        onClick={(event) => onPartner(event.currentTarget, commission)}
+      >
+        {partnerLabel}
+      </Button>
+    </>
+  );
+}
+
+function Actions(props: ActionProps) {
+  const { commission, headingRef, rowRef, onReview, take, pending } = props;
   const { href } = useFinanceAddress();
   const { id, status, book } = commission;
   const name = dealName(commission);
@@ -297,11 +410,17 @@ function Actions({ commission, headingRef, onReview, take, pending }: RowProps &
             onConfirm={() => void take(stepOf(commission, "resolve"))}
             headingRef={headingRef}
           />
+          <PartnerActions {...props} />
         </>
       );
     case "confirmed":
     case "resolved":
-      return entriesLink;
+      return (
+        <>
+          {entriesLink}
+          <PartnerActions {...props} />
+        </>
+      );
     case "discarded":
       return (
         <StepButton
@@ -314,6 +433,21 @@ function Actions({ commission, headingRef, onReview, take, pending }: RowProps &
         </StepButton>
       );
     case "reopened":
-      return null;
+      return (
+        commission.partner && (
+          <ConfirmDialog
+            trigger={
+              <StepButton variant="outline" label={`Tirar parceiro de ${name}`} pending={pending}>
+                {removalOfPartner.label}
+              </StepButton>
+            }
+            title={removalOfPartner.title}
+            description={removalOfPartner.description}
+            confirmLabel={removalOfPartner.confirmLabel}
+            onConfirm={() => void take(stepOf(commission, "removePartner"))}
+            headingRef={rowRef}
+          />
+        )
+      );
   }
 }

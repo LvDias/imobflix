@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { businessDate, formatDay } from "@/components/shared/business-date";
@@ -44,6 +44,8 @@ async function openNew(more = {}) {
   await press(/^Escolher/, await sheetOf("Pôr um imóvel"));
   const sheet = await sheetOf("Conferir textos e fotos");
   await sheet.findByRole("checkbox", { name: checkLabel });
+  // Nothing goes on before the data of the property are on the screen.
+  await sheet.findByText("Tipo");
   return { ...desk, sheet };
 }
 
@@ -87,9 +89,12 @@ describe("offering", () => {
     expect(sent.map(({ body }) => body)).toEqual([
       {
         version: 0,
+        source_hash: "lido",
         title: "Perto do parque",
         description: "Sol da manhã.",
         photos: [{ photo_id: draft().photos[0].photo_id, caption: "Sala" }],
+        // Also the one that was left out: it is not told as new.
+        seen_photo_ids: draft().photos.map(({ photo_id }) => photo_id),
         is_checked: true,
         is_on_site: false,
         is_in_catalogue: true,
@@ -132,6 +137,7 @@ describe("offering", () => {
     await press(/^Escolher/, await sheetOf("Pôr um imóvel"));
     const again = await sheetOf("Conferir textos e fotos");
     await userEvent.click(await again.findByRole("checkbox", { name: checkLabel }));
+    await again.findByText("Tipo");
     await nextStep(again, "Onde aparece");
     expect(again.getByText("Não pode ir ao catálogo agora: sem autorização de venda.")).toBeInTheDocument();
     expect(again.queryByRole("checkbox", { name: "No catálogo" })).not.toBeInTheDocument();
@@ -165,6 +171,42 @@ describe("offering", () => {
     expect(sheet.getByText("Etapa 1 de 5")).toBeInTheDocument();
     await reachTheEnd();
     await waitFor(() => expect(bodies.map(({ accepts_findings }) => accepts_findings)).toEqual([false, true]));
+  });
+});
+
+describe("what was not seen", () => {
+  it("goes on only with the data of the property on the screen", async () => {
+    serveDesk({ others: [row(neverOffered)], opened: draft(neverOffered) });
+    let isDown = true;
+    server.use(http.get("*/api/properties/:id", () => (isDown ? refuse(500) : HttpResponse.json({ data: flat }))));
+    renderAs(<OffersPage />);
+    await press("Pôr um imóvel");
+    await press(/^Escolher/, await sheetOf("Pôr um imóvel"));
+    const sheet = await sheetOf("Conferir textos e fotos");
+    await userEvent.click(await sheet.findByRole("checkbox", { name: checkLabel }));
+    await press("Continuar", sheet);
+    expect(await sheet.findByText(/Os dados do imóvel ainda não apareceram/)).toBeInTheDocument();
+    expect(sheet.getByText(/^Etapa 1 de/)).toBeInTheDocument();
+    isDown = false;
+    await press("Tentar novamente", sheet);
+    await sheet.findByText("Tipo");
+    await nextStep(sheet, "Onde aparece");
+  });
+
+  it("does not offer a photo that did not open, nor counts it as seen", async () => {
+    const { sent, sheet } = await openNew();
+    fireEvent.error(sheet.getByRole("img", { name: "Foto 2 de 2" }));
+    expect(await sheet.findByText(/^A foto 2 não abriu, e não aparece para os outros se você salvar assim\./)).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("checkbox", { name: checkLabel }));
+    await nextStep(sheet, "Onde aparece");
+    await userEvent.click(sheet.getByRole("checkbox", { name: "No catálogo" }));
+    await press("Salvar e pôr no site", sheet);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const [opened] = draft().photos;
+    expect(sent[0].body).toMatchObject({
+      photos: [{ photo_id: opened.photo_id, caption: opened.caption }],
+      seen_photo_ids: [opened.photo_id],
+    });
   });
 });
 

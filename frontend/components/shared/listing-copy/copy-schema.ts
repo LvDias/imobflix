@@ -33,10 +33,14 @@ export const copyValues = ({ description, photos, title, version }: Copy): CopyV
   is_checked: false,
 });
 
-export const copyToSave = ({ description, is_checked, photos, title }: CheckedCopy) => ({
+// `seenIds`: one without an image, or that did not open, was not offered, and the list goes on telling of it.
+export const copyToSave = ({ description, is_checked, photos, title }: CheckedCopy, seenIds: string[]) => ({
   title: title || null,
   description: description || null,
-  photos: photos.filter(({ is_chosen }) => is_chosen).map(({ caption, photo_id }) => ({ photo_id, caption: caption || null })),
+  photos: photos
+    .filter(({ is_chosen, photo_id }) => is_chosen && seenIds.includes(photo_id))
+    .map(({ caption, photo_id }) => ({ photo_id, caption: caption || null })),
+  seen_photo_ids: seenIds,
   is_checked,
 });
 

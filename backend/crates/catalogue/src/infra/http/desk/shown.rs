@@ -73,6 +73,7 @@ impl From<ShownDraft> for CatalogueDeskDto {
             has_askers: draft.has_askers,
             has_changed_text: draft.has_changed_text,
             new_photos: draft.new_photos,
+            source_hash: draft.source_hash,
         }
     }
 }
@@ -98,11 +99,13 @@ impl SaveCatalogueOfferBody {
             offer: SaveOffer {
                 property_id,
                 version: self.version,
+                source_hash: self.source_hash,
                 title: self.title,
                 description: self.description,
                 photos: photos.collect(),
                 is_checked: self.is_checked,
                 accepts_findings: self.accepts_findings,
+                seen_photo_ids: self.seen_photo_ids,
                 keeps_new_photos: self.keeps_new_photos,
                 is_on_site: self.is_on_site,
                 audience: None,

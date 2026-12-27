@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sqlx::types::time::OffsetDateTime;
 use sqlx::{Connection, Row};
 
-use super::customer_ownership::{agency, member_of, wait_for_locks};
+use super::customer_ownership::{agency, member_of, register, wait_for_locks};
 use super::site_forms::create_form;
 use super::*;
 
@@ -699,6 +699,7 @@ const STAYS: &[&str] = &[
     "customers.ownership_requests.from_member_id",
     "customers.ownership_requests.requested_by_member_id",
     "customers.ownership_requests.to_member_id",
+    "customers.referrals.recorded_by_user_id",
     "finance.actions.user_id",
     "finance.book_access.member_id",
     "finance.charge_emails.user_id",
@@ -1318,4 +1319,41 @@ async fn an_account_that_a_restore_left_without_its_owner_is_closed_and_erased_t
         .unwrap();
     assert_eq!(name, "Conta removida");
     assert_eq!(members_in(&pool, bia.workspace_id).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_referrals_of_an_erased_account_are_counted_and_go_and_the_others_stay(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    for person in [&ana, &bia] {
+        let session = person.sign_in(&router).await;
+        let rosa = register(&router, &session, "Rosa Indica", None).await;
+        for name in ["Davi Chega", "Lia Chega"] {
+            let referred = register(&router, &session, name, None).await;
+            let uri = format!("/api/contacts/{referred}/referral");
+            let body = json!({ "referrer_id": rosa, "note": "Vizinha dela" });
+            let (status, answer) = call(&router, &session, "PUT", &uri, body).await;
+            assert_eq!(status, 204, "{answer}");
+        }
+    }
+    change(&pool, "UPDATE kernel.outbox SET processed_at = now()").await;
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    let before = whole_database(&pool).await;
+    assert_eq!(before["customers.referrals"].len(), 4);
+
+    let erase = script("erase", &ana, ASKED);
+    for sql in [preview(&erase), erase.clone()] {
+        assert_eq!(shown(&pool, sql, "customers.referrals").await, Some(2));
+    }
+
+    let left = &whole_database(&pool).await["customers.referrals"];
+    let of_bia = |row: &&Value| row["workspace_id"] == json!(bia.workspace_id);
+    let kept: Vec<&Value> = before["customers.referrals"]
+        .iter()
+        .filter(of_bia)
+        .collect();
+    assert_eq!(left.iter().collect::<Vec<_>>(), kept);
+    app.close().await;
 }

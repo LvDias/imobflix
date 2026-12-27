@@ -1,8 +1,8 @@
 //! The routes of the sites as `http` serves them, with the real database of the sites and nothing behind the ports.
 
 use ::sites::{
-    Broker, BrokerCreci, BrokerDirectory, FormSettings, Highlights, ListingAddress, ListingCard,
-    ListingCounts, ListingDesk, ListingDraft, ListingFilter, ListingPage, ListingRow,
+    Broker, BrokerCreci, BrokerDirectory, FormSettings, Highlights, KeyedPhoto, ListingAddress,
+    ListingCard, ListingCounts, ListingDesk, ListingDraft, ListingFilter, ListingPage, ListingRow,
     ListingRowFilter, PortraitPreparer, PreparedImage, SaveFormSettings, SaveListing, ShownCounts,
     ShownForm, SiteForm, SiteLead, SiteListing, SiteListings, SitePorts, SiteSwitches,
     SitesContext,
@@ -94,6 +94,10 @@ impl SiteListings for Ports {
     }
 
     async fn addresses(&self, _: Uuid) -> Result<Vec<ListingAddress>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn keyed_photos(&self, _: Uuid, _: &[Uuid]) -> Result<Vec<KeyedPhoto>, UseCaseError> {
         Ok(Vec::new())
     }
 
@@ -206,13 +210,29 @@ fn context(
     }
 }
 
+pub(super) fn arrangement() -> Value {
+    json!({
+        "opening": { "size": "small", "picture": null },
+        "home": [{ "block": "search" }, { "block": "contact" }],
+        "contact_page": { "picture": null },
+    })
+}
+
 /// With what every route of the panel asks for: each one takes its part, and the ones of the look refuse the rest.
 pub(super) fn any_body(path: &str) -> Value {
     match path {
         "/api/site/look" => json!({ "version": 1, "ready": "direct" }),
         "/api/site/look/undo" => json!({ "version": 1 }),
+        "/api/site/preview" => json!({ "accent": "blue", "look": arrangement() }),
+        "/api/site/templates" => {
+            json!({ "name": "Meu modelo", "accent": "blue", "look": arrangement() })
+        }
+        path if path.starts_with("/api/site/templates/") => {
+            json!({ "version": 1, "name": "Meu modelo", "accent": "blue", "look": arrangement() })
+        }
         _ => json!({
             "version": 1, "address": "bia-exemplo", "is_on": true, "is_used": true, "headline": null, "accent": "blue",
+            "source_hash": "x",
             "whatsapp": null, "property_ids": [], "title": null, "description": null, "photos": [], "is_checked": true,
             "is_active": true, "consent_text": "Autorizo o contato.", "notice": null, "policy_url": null,
         }),
