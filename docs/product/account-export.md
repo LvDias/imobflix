@@ -103,6 +103,10 @@ Before the password: "**Não inclui** imóveis, finanças, arquivos, fotos, hist
 | Already one | Já estamos preparando um arquivo desta conta. |
 | Third of the day | Esta conta já pediu 2 arquivos hoje. Tente de novo amanhã. |
 | Gone | Este arquivo não existe mais. Peça outro. |
+| Opened | Arquivo baixado. |
+| No answer to the request | Não deu para confirmar se o pedido foi feito. Verifique sua conexão e toque em Cancelar para ver a situação antes de repetir. |
+| No answer to the download | O arquivo não chegou. Tente de novo. |
+| The hours of wait | Disponível a partir de 25/12/2026 14:05. Sua senha, e-mail ou celular mudou há pouco, e esperamos um dia para proteger os seus dados. |
 | Somebody erased since | Um cliente foi apagado, ou pediu para ser, depois que este arquivo foi feito. Peça outro. |
 
 The e-mail: subject "Alguém pediu uma cópia da sua conta no Imobflix"; "Uma cópia dos clientes e negócios da sua conta no Imobflix foi pedida em {when}. O arquivo só abre com a sua senha."; the same advice as in "Uma cópia dos seus dados foi baixada".
