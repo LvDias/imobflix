@@ -235,17 +235,24 @@ for (const width of [360, 1280]) {
   }
 }
 
-test("takes one out with the keyboard, and the focus goes to the next", async ({ page }) => {
-  await serve(page, { catalogue_enabled: true });
-  await open(page, 1280);
-  await main(page).getByRole("button", { name: "Mais ações de IM-0001" }).press("Enter");
-  await main(page).getByRole("button", { name: "Tirar do catálogo IM-0001" }).press("Enter");
-  const question = page.getByRole("alertdialog");
-  await expect(question.getByText("Outros corretores deixam de ver agora.", { exact: false })).toBeVisible();
-  await question.getByRole("button", { name: "Tirar do catálogo" }).press("Enter");
-  await expect(page.getByText("Imóvel fora do catálogo.")).toBeVisible();
-  await expect(main(page).getByRole("list", { name: "Meus no catálogo" }).locator("> li").first()).toBeFocused();
-});
+for (const leaves of ["at once", "after the list is read again"]) {
+  test(`takes one out with the keyboard, and the focus goes to the next, with a question that leaves ${leaves}`, async ({ page }) => {
+    await serve(page, { catalogue_enabled: true });
+    await open(page, 1280);
+    await main(page).getByRole("button", { name: "Mais ações de IM-0001" }).press("Enter");
+    await main(page).getByRole("button", { name: "Tirar do catálogo IM-0001" }).press("Enter");
+    const question = page.getByRole("alertdialog");
+    await expect(question.getByText("Outros corretores deixam de ver agora.", { exact: false })).toBeVisible();
+    if (leaves !== "at once") {
+      await page.addStyleTag({
+        content: "@keyframes slow{to{opacity:0}} [role=alertdialog][data-state=closed]{animation:slow 1.5s !important}",
+      });
+    }
+    await question.getByRole("button", { name: "Tirar do catálogo" }).press("Enter");
+    await expect(page.getByText("Imóvel fora do catálogo.")).toBeVisible();
+    await expect(main(page).getByRole("list", { name: "Meus no catálogo" }).locator("> li").first()).toBeFocused();
+  });
+}
 
 test("after a restore, one button confirms the ones to everybody", async ({ page }) => {
   const waiting = { is_shown: false, holds: ["restored" as const], restored_from: "2027-01-09T06:00:00Z" };
