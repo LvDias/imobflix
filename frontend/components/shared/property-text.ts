@@ -21,6 +21,36 @@ export const guaranteeLabels: Record<Schemas["PropertyGuaranteeDto"], string> = 
   capitalization_bond: "Título de capitalização",
 };
 
+export const categoryLabels: Record<Schemas["PropertyCategoryDto"], string> = {
+  apartment: "Apartamento",
+  studio: "Studio",
+  flat: "Flat",
+  loft: "Loft",
+  penthouse: "Cobertura",
+  house: "Casa",
+  townhouse: "Sobrado",
+  condominium_house: "Casa em condomínio",
+  office: "Sala",
+  store: "Loja",
+  floor_slab: "Laje",
+  commercial_point: "Ponto comercial",
+  lot: "Lote",
+  land: "Terreno",
+  smallholding: "Chácara",
+  country_place: "Sítio",
+  farm: "Fazenda",
+};
+
+export const categoryGroups: { label: string; categories: Schemas["PropertyCategoryDto"][] }[] = [
+  {
+    label: "Residencial",
+    categories: ["apartment", "studio", "flat", "loft", "penthouse", "house", "townhouse", "condominium_house"],
+  },
+  { label: "Comercial", categories: ["office", "store", "floor_slab", "commercial_point"] },
+  { label: "Terreno", categories: ["lot", "land"] },
+  { label: "Rural", categories: ["smallholding", "country_place", "farm"] },
+];
+
 export function propertyPrices({
   purpose,
   sale_price_cents: sale,

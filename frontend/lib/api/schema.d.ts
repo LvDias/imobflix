@@ -644,6 +644,22 @@ export interface paths {
         patch: operations["assignContactLabels"];
         trace?: never;
     };
+    "/api/contacts/{id}/matching-properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMatchingProperties"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/merge": {
         parameters: {
             query?: never;
@@ -702,6 +718,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reviewOwnership"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/property-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertySearch"];
+        put: operations["savePropertySearch"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4055,6 +4087,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/{id}/matching-contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMatchingContacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}/overview": {
         parameters: {
             query?: never;
@@ -6311,6 +6359,7 @@ export interface components {
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
             properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
             property_authorizations?: components["schemas"]["ExportedDto_ExportedAuthorizationDto"][];
+            property_search?: components["schemas"]["PropertySearchDto"] | null;
             referral?: components["schemas"]["ExportedReferralDto"] | null;
             /** @description The customers that the person referred, without their names. */
             referrals_made?: components["schemas"]["ExportedMadeReferralDto"][];
@@ -6635,6 +6684,7 @@ export interface components {
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             properties_enabled: boolean;
+            property_match_enabled?: boolean;
             rental_months_enabled: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
             visits_enabled?: boolean;
@@ -8735,6 +8785,45 @@ export interface components {
             /** @example 67 */
             ending?: string | null;
         };
+        MatchingContactDto: {
+            /** Format: uuid */
+            contact_id: string;
+            name: string;
+            /** @description The property satisfies every field that is filled: each one is a reason. */
+            search: components["schemas"]["PropertySearchDto"];
+        };
+        MatchingContactListResponse: {
+            data: components["schemas"]["MatchingContactDto"][];
+            /** @description False when the property is not available now. Nobody is listed or counted then. */
+            is_available: boolean;
+            meta: components["schemas"]["PageMeta"];
+        };
+        MatchingPropertyDto: {
+            /** Format: int32 */
+            bedrooms?: number | null;
+            category: components["schemas"]["SearchedCategoryDto"];
+            city: string;
+            /** @example IM-0042 */
+            code: string;
+            district: string;
+            /** Format: uuid */
+            id: string;
+            is_for_rent: boolean;
+            is_for_sale: boolean;
+            /**
+             * Format: int64
+             * @description Without condomínio and IPTU.
+             */
+            rent_cents?: number | null;
+            /** Format: int64 */
+            sale_price_cents?: number | null;
+            state: string;
+            title: string;
+        };
+        MatchingPropertyListResponse: {
+            data: components["schemas"]["MatchingPropertyDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         /** @description For owner and admin of the agency. */
         MemberDepartureDto: {
             /** Format: int64 */
@@ -10517,6 +10606,32 @@ export interface components {
         PropertyResponse: {
             data: components["schemas"]["PropertyDto"];
         };
+        /** @description What a customer looks for. Every field is optional, and none is a free text. With nothing filled, or only the purpose, it matches nothing */
+        PropertySearchDto: {
+            /** Format: int32 */
+            bedrooms_from?: number | null;
+            /** @description Any of them. */
+            categories: components["schemas"]["SearchedCategoryDto"][];
+            city?: string | null;
+            /** @description Any of them, of that city. */
+            districts: string[];
+            /**
+             * Format: int64
+             * @description Of the sale or of the rent, by the purpose, which it needs.
+             */
+            price_from_cents?: number | null;
+            /** Format: int64 */
+            price_to_cents?: number | null;
+            purpose?: components["schemas"]["SearchPurposeDto"] | null;
+            /**
+             * @description Goes with the city.
+             * @example GO
+             */
+            state?: string | null;
+        };
+        PropertySearchResponse: {
+            data?: components["schemas"]["StoredPropertySearchDto"] | null;
+        };
         /** @enum {string} */
         PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners" | "registry_number" | "captor" | "side";
         /** @description belongs_to is the side asked. captor is who captured the property when it was asked. A name is null when the person left the account. answered_by is null too while it is open, and when it was cancelled because the data of the owner was erased */
@@ -11426,6 +11541,14 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
+        SavePropertySearchBody: {
+            search: components["schemas"]["PropertySearchDto"];
+            /**
+             * Format: int64
+             * @description Of the search on the screen. Null when there was none.
+             */
+            version?: number | null;
+        };
         SaveReferralBody: {
             note?: string | null;
             /** @description Required to change who referred. It is erased with the note. */
@@ -11468,6 +11591,10 @@ export interface components {
             /** @description A whole CPF, CNPJ or WhatsApp. */
             number: string;
         };
+        /** @enum {string} */
+        SearchPurposeDto: "sale" | "rent";
+        /** @enum {string} */
+        SearchedCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
         SecondStepDto: {
             /** Format: int64 */
             recovery_codes_left?: number | null;
@@ -11866,6 +11993,11 @@ export interface components {
             /** @example identification */
             step: string;
             /** Format: int32 */
+            version: number;
+        };
+        StoredPropertySearchDto: {
+            search: components["schemas"]["PropertySearchDto"];
+            /** Format: int64 */
             version: number;
         };
         SubcategoryDto: {
@@ -15517,6 +15649,67 @@ export interface operations {
             };
         };
     };
+    listMatchingProperties: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The available properties that the reader sees and that satisfy every field filled in what the customer looks for, the last changed first. Empty with nothing filled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingPropertyListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the match with properties is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     mergeContacts: {
         parameters: {
             query?: never;
@@ -15773,6 +15966,124 @@ export interface operations {
             };
             /** @description Not found, or a contact of the agency */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertySearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the customer looks for. data is null when nothing was ever recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertySearchResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the match with properties is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    savePropertySearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePropertySearchBody"];
+            };
+        };
+        responses: {
+            /** @description Records, changes or empties what the customer looks for. What is already stored is accepted again, whatever the version */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the match with properties is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: somebody changed it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field purpose: a price without it; state or city: one without the other, or a district without a city; districts: more than 10; bedrooms_from; price_from_cents; price_to_cents: below the lowest */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32703,6 +33014,67 @@ export interface operations {
                 };
             };
             /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listMatchingContacts: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customers that the reader sees in the list of customers and whose search this property satisfies. meta.total counts only them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingContactListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the match with properties is off */
             404: {
                 headers: {
                     [name: string]: unknown;

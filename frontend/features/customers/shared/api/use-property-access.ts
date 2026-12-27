@@ -21,5 +21,7 @@ export function usePropertyAccess() {
     canReadDevelopments: canRead && Boolean(user?.developments_enabled),
     canWrite: Boolean(user?.can_register_properties),
     seesOnlySome,
+    // What a customer looks for is compared with them.
+    matchesCustomers: canRead && Boolean(user?.property_match_enabled),
   };
 }

@@ -78,7 +78,7 @@ function Actions({ start }: { start?: Person }) {
   return <PrivacyActions contact={bia} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />;
 }
 
-const open = (start?: Person, kind?: "individual" | "agency", withProperties = false) =>
+const open = (start?: Person, kind?: "individual" | "agency", withProperties = false, matchesProperties?: boolean) =>
   renderSignedIn(
     <>
       <ErasureWatch>
@@ -89,6 +89,10 @@ const open = (start?: Person, kind?: "individual" | "agency", withProperties = f
     withProperties ? [...owner, "property:read"] : owner,
     kind,
     withProperties,
+    false,
+    false,
+    undefined,
+    matchesProperties,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 
@@ -262,6 +266,19 @@ describe("merging", () => {
     expect(says(screen.getByRole("region", { name: "Resultado" }))).toBe(has_referrals);
     await press("Unir cadastros");
     expect(says(await screen.findByRole("alertdialog"))).toBe(has_referrals);
+  });
+
+  it.each([
+    [true, "says before and in the question which search stays"],
+    [undefined, "says nothing of a search while it is off"],
+  ])("with the match with properties %s, %s", async (isOn) => {
+    open(undefined, undefined, true, isOn);
+    await toResult();
+    const text = "Se os dois tiverem o que procuram preenchido, fica o do cadastro mantido.";
+    const says = (element: HTMLElement) => Boolean(element.textContent?.includes(text));
+    expect(says(screen.getByRole("region", { name: "Resultado" }))).toBe(Boolean(isOn));
+    await press("Unir cadastros");
+    expect(says(await screen.findByRole("alertdialog"))).toBe(Boolean(isOn));
   });
 
   it("shows who stays, sends the versions that were shown and reloads the page", async () => {

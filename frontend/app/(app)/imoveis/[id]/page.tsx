@@ -4,10 +4,12 @@ import { CreateDeal, DealCounts, PropertyDeals } from "@/features/customers/boar
 import { AuthorizationSection } from "@/features/customers/properties/components/authorization-section";
 import { CaptorActions } from "@/features/customers/properties/components/captor-actions";
 import { FilesSection } from "@/features/customers/properties/components/files-section";
+import { MatchingContacts } from "@/features/customers/properties/components/matching-contacts";
 import { OwnersSection } from "@/features/customers/properties/components/owners-section";
 import { RegistryNumberSection } from "@/features/customers/properties/components/registry-number-section";
 import { RentalSection } from "@/features/customers/properties/components/rental-section";
 import { PropertyPage, type ExtraSection } from "@/features/properties/record/components/property-page";
+import { DealsOfTeam } from "./deals-of-team";
 import { HeaderAction } from "./header-action";
 import { Notices } from "./notices";
 import { SendProperty } from "./send-property";
@@ -15,7 +17,7 @@ import { TopReadings } from "./top-readings";
 
 export const metadata: Metadata = { title: "Imóvel" };
 
-const deals = { Create: HeaderAction, CreateOfTeam: CreateDeal, OfTeam: PropertyDeals, Counts: DealCounts };
+const deals = { Create: HeaderAction, CreateOfTeam: CreateDeal, OfTeam: DealsOfTeam, Counts: DealCounts };
 
 const extra: ExtraSection[] = [
   {
@@ -39,6 +41,13 @@ const extra: ExtraSection[] = [
     permission: "customer:read",
     staysErased: true,
     Content: PropertyDeals,
+  },
+  {
+    id: "quem-procura",
+    title: "Quem procura um imóvel como este",
+    group: "people",
+    permission: "customer:read",
+    Content: MatchingContacts,
   },
   {
     id: "locacao",
