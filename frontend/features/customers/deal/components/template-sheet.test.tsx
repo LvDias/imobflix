@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
+import { freezePage } from "@/components/shared/freeze-page";
 import { bia as biaContact } from "@/features/customers/contacts/components/test-support";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
@@ -165,4 +166,13 @@ it("says that nothing is blank when every field was filled", async () => {
   const sheet = await choose();
   expect(await sheet.findByText("Nenhum campo em branco.")).toBeInTheDocument();
   expect(sheet.queryByText(/não existe/)).not.toBeInTheDocument();
+});
+
+it("leaves nothing of the text for paper in the page that stays after a change of account", async () => {
+  templates = [{ ...template, text: "Cláusula para {comprador}" }];
+  const sheet = await choose();
+  await sheet.findByRole("button", { name: "Imprimir" });
+  expect(onPaper()).toHaveTextContent("Cláusula para Bia Inventada");
+  const copy = freezePage().copies.find((node) => node.matches("[data-print]"));
+  expect(copy).toBeEmptyDOMElement();
 });

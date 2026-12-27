@@ -14,7 +14,8 @@ export function PrintCopy({ children }: { children: React.ReactNode }) {
   }, []);
   return createPortal(
     <div ref={ref} className="hidden">
-      {children}
+      {/* The page that stays after a change of account is made of what is in here, and must not keep this. */}
+      <div data-not-copied>{children}</div>
     </div>,
     document.body,
   );
