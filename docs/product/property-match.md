@@ -56,7 +56,7 @@ A note from 0 to 100, or any order by how well it fits; almost matches; messages
 ### The data of the person
 
 16. It is personal data, typed by the broker, only for this search [confirmar: legal basis, the same of the record]. It is never used for anything else.
-17. **Export:** whole, in `property_search`. **Erasure:** deleted, with the customer. **Merge:** the kept record stays with its own; without one, or with one that has nothing filled, it takes the one of the other; the one that does not stay is deleted. The sheet says so before.
+17. **Export:** whole, in `property_search`. **Erasure:** deleted, with the customer. **Merge:** the kept record stays with its own when it matches something (criterion 7); otherwise the more filled of the two stays, and the one of the kept record when both are alike: one with only comprar or alugar never deletes a complete one; the one that does not stay is deleted. The sheet says so before.
 18. **Removing** a customer keeps the search, out of every list, and restoring brings it back.
 19. **Departure of a broker** [R]: it goes with their customer only when nobody else wrote in it, as a referral. Otherwise it stays in the copy of the agency until that copy is erased, and does not arrive.
 20. **Closing the account** deletes it. **Going back to a backup** keeps the ones of now: one emptied or erased since does not come back.
@@ -64,11 +64,11 @@ A note from 0 to 100, or any order by how well it fits; almost matches; messages
 
 ### Cost
 
-22. With 10,000 customers with a search and 2,000 properties in one account, each list answers in less than one second in the database of the tests. `property_searches_city_idx` finds the searches of a city; the properties use the index that the list already has.
+22. With 10,000 customers with a search and 2,000 properties in one account, each list answers in less than one second in the database of the tests. `property_searches_city_idx` finds the searches of a city. No index of the properties has the city: one that begins with the account finds them, and every property of the account is compared.
 
 ### Switch
 
-23. With `PROPERTY_MATCH_ENABLED` off, or in an account without properties, nothing new shows, `/api/me` has no `property_match_enabled`, and the four routes answer 404. Turning it off erases nothing, and what is stored is still exported and erased.
+23. With `PROPERTY_MATCH_ENABLED` off, or in an account without properties, nothing new shows, `/api/me` has no `property_match_enabled`, and the four routes answer 404. Turning it off erases nothing, and what is stored is still exported and erased. With it off, a merge also keeps one search (17), and the sheet does not say so.
 
 ## To confirm with Luan
 
