@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use axum::body::{Body, to_bytes};
@@ -428,6 +429,76 @@ async fn without_the_record_there_is_no_photo_and_without_the_photo_the_record_s
     // Never the bytes as they were stored.
     world.context.photo_cleaner = None;
     assert_eq!(world.team(bruno).open_card(ana).await.status, 500);
+}
+
+/// Counts the files that were read and not cleaned yet.
+struct CountedPhotos {
+    files: Arc<dyn Storage>,
+    in_memory: AtomicUsize,
+    most: AtomicUsize,
+}
+
+#[async_trait]
+impl Storage for CountedPhotos {
+    async fn put(&self, _: Uuid, _: &str, _: Vec<u8>, _: &str) -> Result<(), UseCaseError> {
+        unreachable!()
+    }
+
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        let now = self.in_memory.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most.fetch_max(now, Ordering::SeqCst);
+        self.files.read(workspace_id, key).await
+    }
+
+    async fn presigned_get(
+        &self,
+        _: Uuid,
+        _: &str,
+        _: std::time::Duration,
+    ) -> Result<String, UseCaseError> {
+        unreachable!()
+    }
+
+    async fn delete(&self, _: Uuid, _: &str) -> Result<(), UseCaseError> {
+        unreachable!()
+    }
+
+    async fn list(&self, _: Uuid, _: &str) -> Result<Vec<String>, UseCaseError> {
+        unreachable!()
+    }
+}
+
+#[async_trait]
+impl PhotoCleaner for CountedPhotos {
+    async fn clean(&self, photo: Vec<u8>, _: u32) -> Result<Vec<u8>, UseCaseError> {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        self.in_memory.fetch_sub(1, Ordering::SeqCst);
+        Ok(photo)
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn no_photo_is_read_while_another_is_being_opened(pool: PgPool) {
+    let mut world = World::new(&pool).await;
+    let photos = Arc::new(CountedPhotos {
+        files: world.context.storage.clone(),
+        in_memory: AtomicUsize::new(0),
+        most: AtomicUsize::new(0),
+    });
+    world.context.storage = photos.clone();
+    world.context.photo_cleaner = Some(photos.clone());
+    let bruno = world.bruno().await;
+    let ana = world.asking(1, "12345").await;
+    let photo = format!("/{ana}/photo");
+    let answers = tokio::join!(
+        bruno.open_card(ana),
+        bruno.get(&photo),
+        bruno.open_card(ana),
+        bruno.get(&photo),
+    );
+    let answers = [answers.0, answers.1, answers.2, answers.3];
+    assert_eq!(answers.map(|answer| answer.status), [200; 4]);
+    assert_eq!(photos.most.load(Ordering::SeqCst), 1);
 }
 
 /// Holds each photo until the test lets it go.
@@ -880,6 +951,7 @@ async fn each_person_of_the_team_has_a_limit_of_each_thing_in_an_hour(pool: PgPo
     limits.creci_cases_per_team_user = one("creci_cases_per_team_user");
     limits.creci_searches_per_team_user = one("creci_searches_per_team_user");
     limits.cards_opened_per_team_user = one("cards_opened_per_team_user");
+    limits.creci_photos_per_team_user = one("creci_photos_per_team_user");
     limits.creci_decisions_per_team_user = one("creci_decisions_per_team_user");
     let ana = world.asking(1, "12345").await;
     let bruno = world.bruno().await;
@@ -889,6 +961,7 @@ async fn each_person_of_the_team_has_a_limit_of_each_thing_in_an_hour(pool: PgPo
     for (method, path, body, first) in [
         ("GET", ana.to_string(), Value::Null, 200),
         ("GET", "search?state=GO&number=1".into(), Value::Null, 200),
+        ("GET", format!("{ana}/photo"), Value::Null, 200),
         ("POST", format!("{ana}/card-views"), Value::Null, 200),
         ("POST", format!("{ana}/suspension"), never_approved, 409),
     ] {

@@ -22447,6 +22447,16 @@
               }
             }
           },
+          "429": {
+            "description": "More than 60 photos in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "502": {
             "description": "Storage unavailable",
             "content": {

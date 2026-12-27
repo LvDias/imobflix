@@ -95,7 +95,7 @@ Read on 2026-12-26. No broker was searched and no form was sent.
 22. **Only in a waiting request.** Not when checking again, not in the search: there the page of the council is enough.
 23. **One look, one record.** `POST …/card-views` writes `card_opened`, with who, whose, when and in which session, **and only then** reads the photo. Without the record there is no photo. If the storage fails afterwards, the record stays: it says more than what happened, never less. **It proves no look by itself:** a second event, `card_shown`, is written when the clean photo is ready, before its bytes are answered, and without it there is no photo either. It has the moment of its `card_opened`, so that a photo that took long does not prove the card that took its place. It is in no list, not even the one of the broker: there it would be the same look twice.
 24. **The photo comes in the answer itself,** not as a signed link: a link works for anyone who receives it, and its address has the id of the account. The same goes for the profile photo. **Both leave without their metadata,** turned the right way up: a photo of a phone says where it was taken. The stored file does not change. One that cannot be read is a 422 on `card`. It is not kept by the page, and closing the case drops it. Nothing stops a photo of the screen: the area says that each look is recorded. [R]
-25. Up to **30 looks, 30 searches, 60 opened cases and 30 decisions an hour** for each person of the team. Without the last one, a stolen entry could take every site down in minutes.
+25. Up to **30 looks, 30 searches, 60 opened cases, 60 profile photos and 30 decisions an hour** for each person of the team. Without the last one, a stolen entry could take every site down in minutes.
 
 ### The decision
 
@@ -242,7 +242,7 @@ auth.notices.kind  + 'creci_check_ended'
 - **For who is of the team,** the routes start closed while there are new Terms to accept (`terms_routes.rs`), without a new line there. `channel_routes.rs` does not close them, because it only looks at `Actor`: the gate refuses by itself any `Actor` that is not of the web. Who is not of the team gets the 404 before that.
 - **The database down** is a 404 here too, for who is of the team and for who is not. An unknown address never asks the database, so a 500 would say that the area is there. The page finds out by `GET /api/me`.
 - **The photos are cleaned** by the port `PhotoCleaner`, which `app` gives to `auth` with `properties::prepare_portrait`: WebP, turned the right way up, never larger than the file.
-- The photo goes through the memory of the API, up to 10 MB each. They are opened one at a time for the whole team, because a large one takes some 200 MB: the others wait, and nobody can forget it, because the wait is inside `PhotosWithoutMetadata`.
+- The photo goes through the memory of the API, up to 10 MB each. They are read and opened one at a time for the whole team, because a large one takes some 200 MB when it is opened. `OpenPhotosUseCase` holds the turn from before the file is read until it is clean, so that who waits has no file in the memory. `PhotosWithoutMetadata` has a turn of its own too: whoever gives up in the middle leaves the first one, and the photo that is being opened goes on until the end.
 
 ## 6. Personal data
 

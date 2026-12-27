@@ -11,6 +11,7 @@ use shared_kernel::{
     ErrorBody, FilePreview, FileType, PageMeta, SignedInUser, UseCaseError, clock,
 };
 use time::{Date, OffsetDateTime};
+use tokio::sync::Semaphore;
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
@@ -82,6 +83,8 @@ pub fn router(context: &AuthContext) -> Router {
             photo_cleaner: context.photo_cleaner.clone(),
             rate_limiter: context.rate_limiter.clone(),
             cards_per_team_user: limits.cards_opened_per_team_user,
+            photos_per_team_user: limits.creci_photos_per_team_user,
+            turn: Semaphore::new(1),
         }),
         decide: Arc::new(DecideCreciCheckUseCase {
             repository,
@@ -488,15 +491,17 @@ async fn get_creci_check(
         (status = 403, description = "platform_entry_required, two_factor_required or terms_outdated", body = ErrorBody),
         (status = 404, description = "Not of our team, somebody who never asked, or without a photo", body = ErrorBody),
         (status = 422, description = "The photo cannot be read", body = ErrorBody),
+        (status = 429, description = "More than 60 photos in an hour, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
     )
 )]
 async fn get_creci_check_photo(
     State(state): State<CasesState>,
+    team: SignedInUser,
     user_id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, UseCaseError> {
     let user_id = person(user_id)?;
-    Ok(webp(state.photos.profile_photo(user_id).await?))
+    Ok(webp(state.photos.profile_photo(&team, user_id).await?))
 }
 
 #[utoipa::path(
