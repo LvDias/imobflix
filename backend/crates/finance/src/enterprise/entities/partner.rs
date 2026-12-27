@@ -2,6 +2,7 @@ use std::fmt;
 
 use rust_decimal::{Decimal, RoundingStrategy};
 use shared_kernel::UseCaseError;
+use time::Date;
 
 use crate::enterprise::value_objects::{Amount, text};
 
@@ -36,6 +37,8 @@ pub struct Partner {
     /// None when the share was typed as an amount.
     pub percentage: Option<Decimal>,
     pub share: Amount,
+    /// The day it was planned for, only while it is passed on: the entry then has the real day.
+    pub planned_on: Option<Date>,
 }
 
 impl Partner {
@@ -65,6 +68,7 @@ impl Partner {
             creci_state: data.creci_state,
             percentage,
             share,
+            planned_on: None,
         })
     }
 }

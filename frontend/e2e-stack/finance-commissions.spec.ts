@@ -236,3 +236,75 @@ test("a commission is discarded and restored, and parts that do not add up ask b
   await expect(heading(page, "Confirmadas", 2)).toBeVisible();
   await expect(region(page, "Confirmadas").getByText("0 de 2 recebidas")).toBeVisible();
 });
+
+test("a commission is divided with a partner, passed on and undone, and reopening the deal cancels both sides", async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const id = await closedDeal(context, 1_000_000);
+  const [{ id: commission }] = await commissions(context, "to_review");
+  await send(context, "POST", `/finance/commissions/${commission}/confirmation`, {
+    book: company.id,
+    category: company.category("Vendas diretas"),
+    amount: 1_000_000,
+    date: "2026-11-30",
+    installments: 1,
+  });
+  const read = async () => {
+    const entries = await get<Entry[]>(context, `/finance/books/${company.id}/entries?commission=${commission}`);
+    return entries.map(({ origin, status, amount, date }) => `${origin} ${status} ${amount} ${date}`).sort();
+  };
+  const income = (status: string) => `commission ${status} 1000000 2026-11-30`;
+  const expectNovember = async (lines: Record<string, [string, string]>) => {
+    await page.goto(place("", company, november));
+    await expect.poll(() => statement(page, "Novembro de 2026")).toMatchObject(lines);
+  };
+
+  await test.step("the share is one expense that waits", async () => {
+    await openList(page, "confirmadas", deal);
+    await button(page, `Dividir com parceiro: ${deal}`).click();
+    const form = dialog(page, "Dividir com parceiro");
+    await expect(form.getByLabel("Categoria do gasto")).toHaveValue(company.category("Pessoas"));
+    await form.getByLabel("Nome do parceiro").fill("Corretora Inventada");
+    await form.getByLabel("Número do CRECI").fill("12345-F");
+    await form.getByLabel("Estado do CRECI").selectOption("GO");
+    await form.getByLabel("Parte do parceiro em %").fill("40");
+    await form.getByLabel("Repassar em").fill("2026-11-28");
+    await form.getByRole("button", { name: "Salvar parceiro" }).click();
+    await expect(page.getByText("A repassar, previsto para 28/11/2026")).toBeVisible();
+    await expect(page.getByText(/^Sua parte: R\$\s6\.000,00$/)).toBeVisible();
+    expect(await read()).toEqual([income("pending"), "commission_share pending 400000 2026-11-28"]);
+    await expectNovember({ Receitas: ["10.000,00", "0,00"], Gastos: ["-4.000,00", "0,00"], Resultado: ["6.000,00", "0,00"] });
+  });
+
+  await test.step("it is passed on with the real day, and undoing gives the planned day back", async () => {
+    await openList(page, "confirmadas", deal);
+    await button(page, `Marcar como repassado: ${deal}`).click();
+    const form = dialog(page, "Marcar como repassado");
+    await form.getByLabel("Data do repasse").fill("2026-11-25");
+    await form.getByRole("button", { name: "Marcar como repassado" }).click();
+    await expect(page.getByText("Repassado em 25/11/2026")).toBeVisible();
+    expect(await read()).toEqual([income("pending"), "commission_share settled 400000 2026-11-25"]);
+    await expectNovember({ Gastos: ["-4.000,00", "-4.000,00"], Resultado: ["6.000,00", "-4.000,00"] });
+
+    await openList(page, "confirmadas", deal);
+    await button(page, `Desfazer repasse de ${deal}`).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Desfazer repasse" }).click();
+    await expect(page.getByText("A repassar, previsto para 28/11/2026")).toBeVisible();
+    expect(await read()).toEqual([income("pending"), "commission_share pending 400000 2026-11-28"]);
+  });
+
+  await test.step("reopening the deal cancels the income and the share, and the entry leads to the partner", async () => {
+    await reopenOnScreen(page, id);
+    await openList(page, "encerradas", /Os lançamentos passaram para Cancelado\.$/);
+    expect(await read()).toEqual([income("cancelled"), "commission_share cancelled 400000 2026-11-28"]);
+    await page.goto(place("/lancamentos", company, { comissao: commission }));
+    await button(page, /^Repasse da comissão: Casa Inventada/).click();
+    await page.getByRole("link", { name: "abra a comissão" }).click();
+    await button(page, `Tirar parceiro de ${deal}`).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Tirar parceiro" }).click();
+    await expect(page.getByText("Parceiro retirado.")).toBeVisible();
+    await expect(page.getByText(/Corretora Inventada/)).toHaveCount(0);
+    expect(await read()).toEqual([income("cancelled")]);
+  });
+});

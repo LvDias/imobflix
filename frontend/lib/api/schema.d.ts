@@ -25359,7 +25359,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The expense waits again, without an account */
+            /** @description The expense waits again, on the planned day and without an account */
             200: {
                 headers: {
                     [name: string]: unknown;

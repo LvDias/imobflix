@@ -4,7 +4,7 @@ use time::macros::date;
 use super::*;
 use crate::application::usecases::commission::review::ReviewStep;
 use crate::application::usecases::commission::scene::{Scene, closed_deal, field, status};
-use crate::enterprise::entities::ShareInput;
+use crate::enterprise::entities::{ClosedDeal, ShareInput};
 use crate::enterprise::value_objects::{Amount, CommissionIssue, CommissionStatus};
 
 fn partner(share: ShareInput) -> PartnerData {
@@ -178,9 +178,15 @@ async fn what_was_passed_on_changes_only_after_it_is_undone() {
     }
     assert_eq!(scene.totals(), (100_000, 40_000));
 
+    let step = PartnerStep::PassOn {
+        date: date!(2026 - 11 - 06),
+        account_id: None,
+    };
+    scene.partner(id, step).await.unwrap();
     let undone = scene.partner(id, PartnerStep::UndoPassing).await.unwrap();
     let share = undone.share.unwrap();
     assert_eq!(share.data().status, EntryStatus::Pending);
+    assert_eq!(share.data().date, date!(2026 - 11 - 02), "the planned day");
     assert_eq!(share.data().account_id, None);
     scene.partner(id, save(50_000)).await.unwrap();
     assert_eq!(scene.totals(), (100_000, 50_000));
@@ -283,7 +289,15 @@ async fn a_reopened_deal_cancels_a_waiting_share_and_keeps_one_passed_on() {
             assert_eq!(record.issue, Some(CommissionIssue::PassedOn));
             assert_eq!(scene.totals(), before);
             scene.review(id, ReviewStep::Resolve).await.unwrap();
+            let again = ClosedDeal {
+                closing_id: Uuid::now_v7(),
+                ..deal
+            };
+            scene.close(&again).await;
+            let waiting = scene.list_to_review().await;
+            assert!(waiting[0].has_other_issue, "the share is still in the book");
             scene.partner(id, PartnerStep::UndoPassing).await.unwrap();
+            assert!(!scene.list_to_review().await[0].has_other_issue);
         } else {
             assert_eq!(record.status, CommissionStatus::Reopened);
             assert_eq!(scene.totals(), (0, 0));

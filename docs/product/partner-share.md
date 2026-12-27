@@ -36,15 +36,15 @@ Not chosen: taking the share out of the income (the statement would not match, a
 2. The share is at least 1 cent and never above the amount confirmed. A percentage is above 0 and up to 100. A share of the whole commission is accepted.
 3. The share is exact to the cent, and the share and what is the broker's add up to the commission.
 4. Recording it creates one waiting expense in the book of the commission, with the name of the property and never the name of the partner.
-5. The commission shows the partner, what is theirs, what is the broker's, and "A repassar" with the planned date or "Repassado" with the day.
-6. "Marcar como repassado" asks for the day, and for the account when the book has any, and settles the expense. It can be undone, and then the expense waits again, without the account.
+5. The commission shows the partner, what is theirs, what is the broker's, always of the amount confirmed (the screen says so when what came in was different), and "A repassar" with the planned date or "Repassado" with the day.
+6. "Marcar como repassado" asks for the day, and for the account when the book has any, and settles the expense. It can be undone, and then the expense waits again, on the day it was planned for and without the account.
 7. While it is "A repassar", all of it can be changed, and the partner can be removed: the expense leaves the book. Once passed on, both ask to undo that first.
-8. In Lançamentos the expense shows where it comes from. Only its category, subcategory and note change there: the amount, the date, the account and the situation change in the commission.
+8. In Lançamentos the expense shows where it comes from, with a link to Confirmadas that also names Pendências, or to Encerradas when the reopening cancelled it. Only its category, subcategory and note change there: the amount, the date, the account and the situation change in the commission.
 9. A commission without a partner, also every one recorded before, keeps the same entries and the same numbers.
 10. When the deal is reopened: with nothing received and nothing passed on, the share is cancelled with the installments. With something passed on, or received, nothing changes and the commission goes to Pendências, which says the reason.
-11. In Pendências, and after it is resolved, the share can still be changed, passed on, undone or removed. In a commission that the reopening closed, the partner can only be removed.
+11. In Pendências, and after it is resolved, the share can still be changed, passed on, undone or removed. While something received or passed on of it is still in the book, the next commission of the same deal warns about it. In a commission that the reopening closed, the partner can only be removed.
 12. Only who opens the book sees or changes any of it. For the others it answers 404, as the commission does.
 13. Two people changing at once: the second gets 409, sees the commission as it is now, and nothing is half saved. Who lost an answer and tries again gets a success, and nothing is recorded twice.
 14. The audit says who recorded, changed, passed on, undid or removed, with the amounts. Of the partner it says only which data changed, never the name nor the CRECI.
 15. A line of a statement with the amount of a share still to be passed on, up to 60 days from its date, is shown as a possible repetition and points to the commission. The import does not settle it.
-16. Removing the partner erases their name and CRECI. Erasing the account erases them too. After a restore, a partner removed after the backup is listed to be removed again.
+16. Removing the partner erases their name and CRECI. Erasing the account erases them too. After a restore, a partner removed after the backup is listed to be removed again, and one whose name, CRECI or state changed, to be corrected again.

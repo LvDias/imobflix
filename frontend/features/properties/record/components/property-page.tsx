@@ -111,6 +111,29 @@ const missingLabels: Record<MissingField, string> = {
 };
 const missingOrder: MissingField[] = ["price", "area", "bedrooms", "address", "description"];
 
+// Reads what the notices above the rows say, from when the page opens, and tells when there is nothing more to wait for.
+export type TopReadingsSlot = React.ComponentType<{
+  id: string;
+  property: Property | undefined;
+  // Whether this person reads the whole record.
+  isAllowed: boolean;
+  onRead: () => void;
+}>;
+
+// How long the rest of the record waits for those notices, from when the property comes.
+const longestWait = 1_000;
+
+// Once shown, the rest of the record never goes back to waiting.
+function useWaitForTop(hasArrived: boolean, waits: boolean) {
+  const [isOver, setOver] = useState(!waits);
+  useEffect(() => {
+    if (!hasArrived || isOver) return;
+    const timer = setTimeout(() => setOver(true), longestWait);
+    return () => clearTimeout(timer);
+  }, [hasArrived, isOver]);
+  return [!isOver, useCallback(() => setOver(true), [])] as const;
+}
+
 export function PropertyPage({
   id,
   extra = [],
@@ -118,6 +141,7 @@ export function PropertyPage({
   Notice,
   Captor,
   Send,
+  TopReadings,
 }: {
   id: string;
   extra?: ExtraSection[];
@@ -127,6 +151,7 @@ export function PropertyPage({
   Captor?: CaptorSlot;
   // Gives an available property to a customer. Only for who sees the whole record.
   Send?: React.ComponentType<{ property: Property }>;
+  TopReadings?: TopReadingsSlot;
 }) {
   const inAgency = useInAgency();
   const overviewQuery = usePropertyOverview(id, inAgency);
@@ -169,6 +194,8 @@ export function PropertyPage({
     if (isBehind) void readOverview();
   }, [isBehind, readOverview]);
   const shown = property ?? overview;
+  const [isWaiting, endWait] = useWaitForTop(Boolean(property), Boolean(TopReadings));
+  const rest = isWaiting ? undefined : property;
   const canEdit = useCanEditProperty(property ?? {}) && Boolean(property);
   // The same for every reason and at any time: it tells nobody which one it was.
   const whereItWent = inAgency
@@ -187,6 +214,9 @@ export function PropertyPage({
 
   return (
     <SheetPage value={id}>
+      {TopReadings && (
+        <TopReadings id={id} property={property} isAllowed={seesAll && !refusal && !recordRefusal} onRead={endWait} />
+      )}
       <div className="space-y-6">
         <PageHeader
           title={refused ? refused.title : (shown?.title ?? "Imóvel")}
@@ -225,15 +255,16 @@ export function PropertyPage({
             Não foi possível atualizar.
           </LoadFailure>
         )}
-        {!shown && !refused && query.isPending && <LoadingRows rows={8} />}
-        {overview && !property && !hasOnlyOverview && !recordQuery.isError && <LoadingRows rows={8} />}
+        {((!shown && !refused && query.isPending) ||
+          (overview && !property && !hasOnlyOverview && !recordQuery.isError) ||
+          (property && isWaiting)) && <LoadingRows rows={8} />}
         {overview && !property && !hasOnlyOverview && recordQuery.isError && (
           <LoadFailure retrying={recordQuery.isFetching} onRetry={retry}>
             Não foi possível carregar o resto da ficha.
           </LoadFailure>
         )}
         {overview && !property && (hasOnlyOverview || recordQuery.isError) && <Overview overview={overview} Deals={deals?.OfTeam} />}
-        {property?.anonymized_at && (
+        {rest?.anonymized_at && (
           <Alert role="note">
             <Info aria-hidden />
             <AlertDescription className="text-foreground">
@@ -241,17 +272,17 @@ export function PropertyPage({
             </AlertDescription>
           </Alert>
         )}
-        {property?.may_be_repeated_of && property.may_be_repeated_of.length > 0 && (
-          <RepeatedNotice others={property.may_be_repeated_of} />
+        {rest?.may_be_repeated_of && rest.may_be_repeated_of.length > 0 && (
+          <RepeatedNotice others={rest.may_be_repeated_of} />
         )}
-        {property && !property.anonymized_at && Notice && <Notice property={property} />}
-        {property && canEdit && deals && <SoldNotice property={property} Deals={deals.Counts} />}
-        {property && !property.anonymized_at && (
+        {rest && !rest.anonymized_at && Notice && <Notice property={rest} />}
+        {rest && canEdit && deals && <SoldNotice property={rest} Deals={deals.Counts} />}
+        {rest && !rest.anonymized_at && (
           <div className="max-w-3xl">
             <PhotoStrip propertyId={id} canEdit={canEdit} />
           </div>
         )}
-        {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} Captor={Captor} />}
+        {rest && <Sections property={rest} extra={extra} Deals={deals?.Counts} editorOf={editorOf} Captor={Captor} />}
       </div>
     </SheetPage>
   );

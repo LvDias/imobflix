@@ -175,7 +175,7 @@ It ends with a list of what needs a person:
 | held deal closed after the backup | it is open again and its customer already left: check it against the copy of step 4 and record the closing by hand |
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
 | deal closed after the backup | it is open again, or with its closing of before: close it again with the date in the copy. Until then nothing holds the data of who took part in it, and in a version from before `customers.closing_owners`, nor of who owned the property: anonymize none of them |
-| `commission with a partner taken out or changed after the backup` | the name and the CRECI of that broker are back, and so is the expense of their share. Tell the account to open the commission and take the partner out again, or correct it |
+| `commission with a partner taken out or changed after the backup` | the name, the CRECI and the state of that broker are the ones of the backup again, and so is the expense of their share. Tell the account to open the commission and take the partner out again, or correct it |
 | customer kept as an owner because a merge was undone | nobody can tell which of the two merged customers owned the property of the closed deal, so neither can be anonymized for 5 years. Do the merge again if they are the same person. If only one was the owner, the copy of step 4 does not say which: ask the account, and ask for help to take the other one out of `customers.closing_owners` |
 | authorization left without who gave it | that customer was registered after the backup, and is lost. The authorization and its file stay, and no erasure of a customer will reach them: register the owner again and add them in "Corrigir". That is refused when another authorization took its place, or when the property lost the data of its owner: use the command below this table |
 | property of a broker whose membership was lost | only the owner and the administrators see it. Tell the agency to invite the person again, with the same e-mail. That gives them another membership, which does not get the property back by itself: once they are in, use "Give the property back to its broker", below. If they do not come back, change nothing by hand, and ask for help |
@@ -277,7 +277,21 @@ To go on, always with the site closed:
    docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER ROLE imobflix_app LOGIN'
    ```
 
-   It enters by itself in up to a minute. If the Deploy had ended in an error, press it again.
+   It enters by itself, but Docker waits longer after each refusal, up to a minute. **Before pressing Deploy again, wait until this answers `healthy`.** It usually takes up to a minute and a half, and longer on a busy server. Repeat it for up to 5 minutes:
+
+   ```
+   docker inspect -f '{{.State.Health.Status}}' <api>
+   ```
+
+   A Deploy pressed before that ends at once in an error, `imobflix-api` `is unhealthy`, and does not make it enter sooner. If the Deploy had ended in an error, press it again after `healthy`: without it Caddy stays stopped.
+
+   **If it is not `healthy` after 5 minutes, do not press Deploy again.** The site stays closed, and nothing is lost by waiting. Ask whether the API may enter, with the command at the end of this item. With `f`, run `LOGIN` again and wait 5 more minutes. With `t`, something else stops the API: read why, and ask for help with what it shows:
+
+   ```
+   docker logs --tail 50 <api>
+   ```
+
+   Read the last lines: the older ones may still say `is not permitted to log in`, from before `LOGIN`.
 
    **`NOLOGIN` lasts until `LOGIN`, whatever database is put in place and however many times Deploy is pressed.** If you give up, run the command with `LOGIN` too, after suspending the accounts again in the database that stays.
 

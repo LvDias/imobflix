@@ -240,12 +240,13 @@ for (const width of [360, 768, 1024, 1280]) {
     test(`the deals of a property have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page, { closed: 1 });
       await open(page, "/imoveis/imovel", width, colorScheme);
+      // It is above the rows.
+      await expect(button(page, "Marcar como vendido")).toBeVisible();
       await openAll(page);
       const deals = region(page, "Negócios");
       await expect(deals.getByRole("listitem")).toHaveCount(5);
       await deals.getByRole("button", { name: "Ver todos (6)" }).press("Enter");
       await expect(deals.getByRole("listitem").last()).toBeFocused();
-      await expect(button(page, "Marcar como vendido")).toBeVisible();
       await expectAccessible(page, width);
       await button(page, "Criar negócio").press("Enter");
       const sheet = page.getByRole("dialog", { name: "Novo negócio" });

@@ -132,9 +132,14 @@ impl CommissionRepository for InMemoryCommissionRepository {
     ) -> Result<Vec<Uuid>, UseCaseError> {
         let entries = self.entries.entries();
         let has_money = |commission: &Commission| {
-            let origin = EntryOrigin::Commission(commission.record().id);
+            let id = commission.record().id;
+            let origins = [
+                EntryOrigin::Commission(id),
+                EntryOrigin::CommissionShare(id),
+            ];
             entries.iter().any(|entry| {
-                entry.data().origin == origin && entry.data().status == EntryStatus::Settled
+                origins.contains(&entry.data().origin)
+                    && entry.data().status == EntryStatus::Settled
             })
         };
         Ok(self

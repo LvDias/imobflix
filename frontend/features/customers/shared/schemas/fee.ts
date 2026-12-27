@@ -4,7 +4,6 @@ import { divideHalfUp, formatPercentage, parsePercentage, percentageOf, wholePer
 import type { components } from "@/lib/api/schema";
 
 export { formatPercentage, parsePercentage };
-export const feeCents = percentageOf;
 
 type Schemas = components["schemas"];
 
@@ -17,6 +16,8 @@ export const feeShape = {
   fee_percentage: z.string(),
 };
 export type FeeValues = { value: string; fee_typed: Schemas["TypedFeeDto"]; fee_amount_cents: string; fee_percentage: string };
+
+export const feeCents = percentageOf;
 
 export const feeShare = (cents: number, valueCents: number) =>
   divideHalfUp(BigInt(cents) * BigInt(wholePercentage), BigInt(valueCents));

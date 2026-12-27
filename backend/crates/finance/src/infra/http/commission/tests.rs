@@ -833,8 +833,9 @@ async fn a_partner_is_recorded_passed_on_undone_and_removed(pool: PgPool) {
         (409, &json!("refused"))
     );
     let undo = format!("{settlement}?version=4");
-    let (status, _) = scene.send(&scene.bia, "DELETE", &undo, json!({})).await;
+    let (status, undone) = scene.send(&scene.bia, "DELETE", &undo, json!({})).await;
     assert_eq!(status, 200);
+    assert_eq!(undone["data"]["partner"]["date"], "2026-12-31");
     assert_eq!(
         scene.shares().await,
         vec![(303_333, String::from("pending"))]
@@ -891,6 +892,31 @@ async fn who_cannot_open_the_book_neither_sees_nor_changes_the_partner(pool: PgP
         assert!(!hidden.to_string().contains("Inventada"), "{view}");
     }
     assert_eq!(scene.shares().await, before);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_share_passed_on_before_the_reopening_is_told_in_the_next_commission(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (closed, uri) = scene.new_commission().await;
+    scene.confirm(&scene.bia, &uri).await;
+    let partner = format!("{uri}/partner");
+    let settlement = format!("{partner}/settlement");
+    let undo = format!("{settlement}?version=6");
+    let resolution = format!("{uri}/resolution");
+    let settle = json!({ "version": 3, "date": "2026-12-28" });
+    scene
+        .send(&scene.bia, "PUT", &partner, scene.partner(2, "40"))
+        .await;
+    scene.send(&scene.bia, "POST", &settlement, settle).await;
+    scene.deliver(&scene.reopened(&closed)).await;
+    let deal_id = Uuid::parse_str(closed.payload["deal_id"].as_str().unwrap()).unwrap();
+    scene.deliver(&scene.closed(deal_id)).await;
+    for (method, uri, is_told) in [("POST", &resolution, true), ("DELETE", &undo, false)] {
+        let (status, body) = scene.send(&scene.bia, method, uri, json!({})).await;
+        assert_eq!(status, 200, "{body}");
+        let waiting = scene.list(&scene.bia, "to_review").await;
+        assert_eq!(waiting["data"][0]["has_other_issue"], is_told, "{method}");
+    }
 }
 
 #[sqlx::test(migrations = false)]
