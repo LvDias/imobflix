@@ -216,7 +216,7 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
    - `TERMS_VERSIONS`: without it, the sign-up records the acceptance of the provisional text;
    - every name that ends in `_ENABLED`: the area would be off;
    - `API_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT`, `API_CPUS`;
-   - every name that starts with `PROPERTY_PHOTOS_`, `FILE_UPLOAD`, `PHONE_CODE_` or `ASSISTANT_`, and `PERSON_EVENT_RETENTION_DAYS`;
+   - every name that starts with `PROPERTY_PHOTOS_`, `FILE_UPLOAD`, `PHONE_CODE_` or `ASSISTANT_`, `PERSON_EVENT_RETENTION_DAYS` and `OWNER_NOTICE_RETENTION_DAYS`;
    - `EVOLUTION_PUBLIC_URL`, `EVOLUTION_META_PHONE_NUMBER_ID` and `EVOLUTION_META_BUSINESS_ID`, only with `cloud_api`.
 
    No secret is on this list, because all of them change. The deploy does not start without the required ones, and `EASYPANEL_PROXY` is found again in step 7.
