@@ -1,6 +1,6 @@
 # Visits
 
-**Status, 2026-12-27: written with its code, waiting for review.** Behind `VISITS_ENABLED`, off.
+**Status, 2026-12-27: written with its code, waiting for review.** Behind `VISITS_ENABLED`, on in production since PR 237.
 
 Marks: **[B]** in the brief. **[R]** our choice, the most conservative one, for Luan to confirm.
 

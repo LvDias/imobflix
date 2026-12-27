@@ -1347,3 +1347,11 @@ Decided by the Maestro, over `creci-review.md`; the product owner may review it.
 - **The colour says only the state,** as in the design system. The kind is told by icon and text.
 - **Changing the date by dragging, repetition and other calendars are left for later.**
 - **No index.** A period reads every follow-up of the account by the index of the customers, completed ones included. Look at it again when an account has tens of thousands.
+
+## 2026-12-27 — What is finished comes on by itself
+
+Decided by the product owner: he does not want a finished screen to arrive hidden and wait for a variable in the panel.
+
+- **The default in `deploy/compose.prod.yml` is `true` for what is finished** and passed the tests. The variable stays only to turn one off in a hurry, with `false`.
+- **Still off, because this version does not let them work or they need an answer first:** agencies and the departure of a broker, the public sites, the check of the CRECI, new terms, what erases by a term, and what needs a key of another company.
+- **A new switch is born with this default** when its function is finished in the same pull request.
