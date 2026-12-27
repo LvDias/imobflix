@@ -1,10 +1,59 @@
-use auth::{InMemoryPushGateway, PushGateway, PushOutcome};
+use async_trait::async_trait;
+use auth::{AppointmentHours, InMemoryPushGateway, PushGateway, PushOutcome, PushSubscription};
+use time::OffsetDateTime;
+use tokio::sync::Barrier;
 
 use super::customer_ownership::{agency, member_of, register};
 use super::*;
 use crate::appointments::AppointmentsOfCustomers;
 
 const URI: &str = "/api/me/push-device";
+
+/// Changes something when a device is asked about: after the list, and before its claim.
+struct Meanwhile {
+    hours: AppointmentsOfCustomers,
+    pool: PgPool,
+    sql: &'static str,
+}
+
+#[async_trait]
+impl AppointmentHours for Meanwhile {
+    async fn between(
+        &self,
+        actor: &Actor,
+        from: OffsetDateTime,
+        until: OffsetDateTime,
+    ) -> Result<Vec<OffsetDateTime>, UseCaseError> {
+        let hours = self.hours.between(actor, from, until).await?;
+        assert_eq!(hours.len(), 1);
+        sqlx::query(self.sql).execute(&self.pool).await?;
+        Ok(hours)
+    }
+}
+
+/// Answers nobody until two are waiting.
+struct AnswersInPairs(Barrier);
+
+#[async_trait]
+impl PushGateway for AnswersInPairs {
+    fn public_key(&self) -> &str {
+        ""
+    }
+
+    fn accepts(&self, _subscription: &PushSubscription) -> bool {
+        true
+    }
+
+    async fn send(
+        &self,
+        _subscription: &PushSubscription,
+        _text: &str,
+        _time_to_live: time::Duration,
+    ) -> PushOutcome {
+        self.0.wait().await;
+        PushOutcome::Sent
+    }
+}
 
 struct Scene {
     pool: PgPool,
@@ -308,4 +357,78 @@ async fn without_the_key_there_is_no_route_and_no_routine(pool: PgPool) {
         .await
         .unwrap();
     app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_changes_between_the_list_and_the_claim_stops_the_notice(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&scene.router).await;
+    scene.turn_on(&session, "phone").await;
+    let contact = register(&scene.router, &session, "Eva Reservada", None).await;
+    scene.follow_up(&session, &ana, contact).await;
+    scene.is_in(5).await;
+
+    for (sql, undo) in [
+        (
+            "UPDATE auth.sessions SET ended_at = now()",
+            "UPDATE auth.sessions SET ended_at = NULL WHERE $1::uuid IS NOT NULL",
+        ),
+        (
+            "UPDATE auth.sessions SET active_workspace_id = NULL",
+            "UPDATE auth.sessions SET active_workspace_id = $1",
+        ),
+        (
+            "UPDATE auth.members SET deleted_at = now()",
+            "UPDATE auth.members SET deleted_at = NULL WHERE $1::uuid IS NOT NULL",
+        ),
+    ] {
+        let meanwhile = Arc::new(Meanwhile {
+            hours: AppointmentsOfCustomers(scene.app.clone()),
+            pool: pool.clone(),
+            sql,
+        });
+        let notices = auth::push_notices(&scene.auth, meanwhile).unwrap();
+        notices.handle().await.unwrap();
+        assert!(scene.push.sent().is_empty(), "{sql}");
+        scene.change(undo, ana.workspace_id).await;
+    }
+    scene.round().await;
+    assert_eq!(scene.push.sent().len(), 1);
+    scene.app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_slow_push_service_does_not_hold_the_other_devices(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&scene.router).await;
+    scene.turn_on(&session, "phone").await;
+    let other = ana.sign_in(&scene.router).await;
+    scene.turn_on(&other, "computer").await;
+    let contact = register(&scene.router, &session, "Eva Reservada", None).await;
+    scene.follow_up(&session, &ana, contact).await;
+    scene.is_in(5).await;
+
+    let gateway: Arc<dyn PushGateway> = Arc::new(AnswersInPairs(Barrier::new(2)));
+    let auth = scene.auth.clone().with_push_gateway(Some(gateway));
+    let hours = Arc::new(AppointmentsOfCustomers(scene.app.clone()));
+    let notices = auth::push_notices(&auth, hours).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), notices.handle())
+        .await
+        .expect("each one waits for the other")
+        .unwrap();
+    scene.app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_tabs_at_once_end_with_one_device_saved(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let session = Person::ana(&pool).await.sign_in(&scene.router).await;
+    for _ in 0..5 {
+        tokio::join!(scene.turn_on(&session, "a"), scene.turn_on(&session, "b"));
+        assert_eq!(scene.devices().await, 1);
+        assert!(scene.is_on(&session).await);
+    }
+    scene.app.close().await;
 }

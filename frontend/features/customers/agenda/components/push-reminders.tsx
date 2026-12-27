@@ -47,8 +47,8 @@ export function PushReminders() {
           cliente. Quem escolhe o som é o aparelho.
         </p>
         <p className="text-sm text-muted-foreground">
-          No iPhone e no iPad, só funciona pela tela de início: no Safari, toque em Compartilhar e em Adicionar à Tela de Início. Depois abra
-          o Imobflix por lá, entre e ligue os avisos.
+          No iPhone e no iPad, só funciona pela tela de início: no Safari, toque em Compartilhar e em Adicionar à Tela de Início. Se você já
+          tinha o ícone do Imobflix, remova e adicione de novo. Depois abra o Imobflix por lá, entre e ligue os avisos.
         </p>
         {acceptsPush() ? (
           <Button

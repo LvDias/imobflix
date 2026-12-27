@@ -19,10 +19,12 @@ async function keyInUse() {
   return btoa(String.fromCharCode(...new Uint8Array(key))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
-// Who turned it on here goes on having it when the key of the server changes, or the browser drops the subscription. In a
-// lock, so that two tabs do not undo each other.
+// One tab at a time: the subscription is of the browser, and another tab would undo it before the server knew.
+const alone = <T>(change: () => Promise<T>) => navigator.locks.request("push-device", change);
+
+// Who turned it on here goes on having it when the key of the server changes, or the browser drops the subscription.
 function keepOn(publicKey: string) {
-  return navigator.locks.request("push-device", async () => {
+  return alone(async () => {
     if ((await keyInUse()) !== publicKey) await turnOn(publicKey);
   });
 }
@@ -84,7 +86,7 @@ export function useChoosePush() {
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: "always",
-    mutationFn: (publicKey: string | null) => (publicKey ? turnOn(publicKey) : turnOff()),
+    mutationFn: (publicKey: string | null) => alone(() => (publicKey ? turnOn(publicKey) : turnOff())),
     onSettled: () => queryClient.invalidateQueries({ queryKey: pushKey }),
   });
 }

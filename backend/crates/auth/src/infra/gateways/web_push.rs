@@ -31,6 +31,8 @@ const SERVICES: [&str; 4] = [
     ".notify.windows.com",
 ];
 const MAX_ENDPOINT_LENGTH: usize = 1024;
+/// A point in base64, the longer of the two keys, with its `=`.
+const MAX_KEY_LENGTH: usize = 88;
 const POINT_LENGTH: usize = 65;
 const SECRET_LENGTH: usize = 16;
 const RECORD_SIZE: u32 = 4096;
@@ -99,7 +101,8 @@ impl WebPushGateway {
             .header(AUTHORIZATION, authorization)
             .header(CONTENT_ENCODING, "aes128gcm")
             .header(CONTENT_TYPE, "application/octet-stream")
-            .header("TTL", time_to_live.whole_seconds().max(0))
+            // Never zero: the service of Edge refuses it (400).
+            .header("TTL", time_to_live.whole_seconds().max(1))
             .header("Urgency", "high")
             .body(body)
             .send()
@@ -126,10 +129,13 @@ impl PushGateway for WebPushGateway {
     }
 
     fn accepts(&self, subscription: &PushSubscription) -> bool {
-        let is_point = decode(&subscription.p256dh)
+        let PushSubscription { p256dh, auth, .. } = subscription;
+        if p256dh.len() > MAX_KEY_LENGTH || auth.len() > MAX_KEY_LENGTH {
+            return false;
+        }
+        let is_point = decode(p256dh)
             .is_some_and(|point| point.len() == POINT_LENGTH && point.first() == Some(&4));
-        let is_secret =
-            decode(&subscription.auth).is_some_and(|secret| secret.len() == SECRET_LENGTH);
+        let is_secret = decode(auth).is_some_and(|secret| secret.len() == SECRET_LENGTH);
         address(&subscription.endpoint).is_some() && is_point && is_secret
     }
 
@@ -373,6 +379,8 @@ mod tests {
             (SECRET, SECRET),
             (BROWSER, ""),
             (BROWSER, BROWSER),
+            (format!("{BROWSER}==").as_str(), SECRET),
+            (BROWSER, format!("{SECRET}{}", "=".repeat(100)).as_str()),
         ] {
             let (p256dh, auth) = (p256dh.into(), auth.into());
             assert!(!gateway.accepts(&PushSubscription {

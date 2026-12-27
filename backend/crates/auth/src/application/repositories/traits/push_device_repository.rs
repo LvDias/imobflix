@@ -17,7 +17,7 @@ pub struct PushDevice {
 pub trait PushDeviceRepository: Send + Sync {
     async fn exists(&self, session_id: Uuid) -> Result<bool, UseCaseError>;
 
-    /// Takes the place of the one of the session, and of the same browser in another one.
+    /// Takes the place of the one of the session, and of the same browser in another one. Fails when nothing was saved.
     async fn save(
         &self,
         user: &SignedInUser,
@@ -33,10 +33,11 @@ pub trait PushDeviceRepository: Send + Sync {
     /// The ones whose session goes on, in an account that is neither suspended nor closed.
     async fn list_live(&self, now: OffsetDateTime) -> Result<Vec<PushDevice>, UseCaseError>;
 
-    /// False when it was already told, also by another copy of the API.
+    /// False when it was already told, also by another copy of the API, or when since the list the session ended, went to
+    /// another account or the person left this one.
     async fn claim(
         &self,
-        session_id: Uuid,
+        device: &PushDevice,
         hour: OffsetDateTime,
         now: OffsetDateTime,
     ) -> Result<bool, UseCaseError>;

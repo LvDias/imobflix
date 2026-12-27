@@ -38,6 +38,21 @@ On by itself, with nothing to fill in: Luan does not want a screen that arrives 
 
 **Limits.** The push service of the browser (Google, Mozilla, Apple or Microsoft) carries the message, encrypted, and knows the device and the time. A session that was not used for 30 days ends, and the notices of that device with it. With Imobflix open, the notice of part 1 may show beside this one. A follow-up registered less than a minute ahead may have none. A browser that changes its address by itself gets nothing until Imobflix is opened there; if the push service said meanwhile that the old one is gone, the person turns it on again.
 
+## Not proved yet
+
+**On a real iPhone, opened from the home screen.** There Imobflix is an app of its own, with no button of the browser to go back. Try each one, and that there is a way back to where the person was:
+
+- opening a file of a customer;
+- exporting data;
+- printing a contract template;
+- reading the terms in the sign-up;
+- the WhatsApp link of a customer;
+- leaving for the code that arrives by e-mail, and coming back to type it.
+
+An icon added before this version may go on opening the site in the browser: the card asks to remove it and add it again.
+
+**On any device:** a real notice, with Imobflix closed, on an iPhone, on Android, and on a computer with Chrome, Edge, Firefox and Safari.
+
 ## Out of scope
 
 Choosing how long before; other sounds; e-mail or WhatsApp; reminders to the customer; a quiet period; external calendars.

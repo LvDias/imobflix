@@ -69,6 +69,17 @@ impl PushDeviceRepository for PostgresPushDeviceRepository {
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        // Two tabs at once: one waits here for the other, and the last one stays.
+        let is_live: Option<i32> = sqlx::query_scalar(
+            "SELECT 1 FROM auth.sessions WHERE id = $1 AND user_id = $2 AND ended_at IS NULL FOR UPDATE",
+        )
+        .bind(user.session_id)
+        .bind(user.user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if is_live.is_none() {
+            return Err(UseCaseError::Unauthorized);
+        }
         sqlx::query("DELETE FROM auth.push_devices WHERE session_id = $1 OR endpoint_hash = $2")
             .bind(user.session_id)
             .bind(endpoint_hash)
@@ -76,11 +87,9 @@ impl PushDeviceRepository for PostgresPushDeviceRepository {
             .await?;
         sqlx::query(
             "INSERT INTO auth.push_devices (session_id, subscription, endpoint_hash, created_at) \
-             SELECT id, $3, $4, $5 FROM auth.sessions \
-             WHERE id = $1 AND user_id = $2 AND ended_at IS NULL ON CONFLICT DO NOTHING",
+             VALUES ($1, $2, $3, $4)",
         )
         .bind(user.session_id)
-        .bind(user.user_id)
         .bind(subscription)
         .bind(endpoint_hash)
         .bind(now)
@@ -133,19 +142,23 @@ impl PushDeviceRepository for PostgresPushDeviceRepository {
 
     async fn claim(
         &self,
-        session_id: Uuid,
+        device: &PushDevice,
         hour: OffsetDateTime,
         now: OffsetDateTime,
     ) -> Result<bool, UseCaseError> {
         // The row is locked: another copy of the API waits here, and then finds the hour in the list.
         let claimed = sqlx::query(
-            "UPDATE auth.push_devices \
-             SET told = array_append(ARRAY(SELECT hour FROM unnest(told) AS hour WHERE hour > $3), $2) \
-             WHERE session_id = $1 AND NOT ($2 = ANY (told))",
+            "UPDATE auth.push_devices d \
+             SET told = array_append(ARRAY(SELECT hour FROM unnest(d.told) AS hour WHERE hour > $3), $2) \
+             FROM auth.sessions s JOIN auth.members m \
+             ON m.user_id = s.user_id AND m.workspace_id = s.active_workspace_id \
+             WHERE d.session_id = $1 AND NOT ($2 = ANY (d.told)) AND s.id = d.session_id \
+             AND s.ended_at IS NULL AND m.id = $4 AND m.deleted_at IS NULL",
         )
-        .bind(session_id)
+        .bind(device.session_id)
         .bind(hour)
         .bind(now)
+        .bind(device.member.id())
         .execute(&self.pool)
         .await?;
         Ok(claimed.rows_affected() > 0)
