@@ -1277,3 +1277,14 @@ Decided by the Maestro; the product owner may review it:
 - **The preview shows by itself,** also of an RG or a CNH, to who may open the file, and each one is in the audit apart from an opening. Decided by Luan, as told by the Maestro.
 - **It has its own limit, 300 per person per hour,** so that looking at a list does not use up the 60 openings.
 - **Memory limits for every PDF that is drawn,** also one just chosen: past them the icon stays. A plan with more than some 100 thousand strokes is one of these. They were measured in Chromium on a computer, and not on an iPhone.
+
+## 2026-12-27 — The check of a broker's CRECI, written switched off
+
+Decided by the Maestro, over `creci-review.md`; the product owner may review it. Nothing here turns it on for real brokers: "What holds turning it on" of that file says what does.
+
+- **One person of the team decides alone, and the team has at least two,** because nobody checks their own CRECI. Entering the area asks for password and code, and lasts 4 hours in that session.
+- **The professional name is one of the six checked data.** It is the name in the ads.
+- **The row of the team keeps which enrolment of the two steps the person had.** Another one closes the area until our script runs again. The cost: somebody of the team who changes phones waits for us.
+- **The area is a router apart, and answers 404 to everybody else,** also to a write from another site and with the database down.
+- **The team receives both photos as bytes and without their metadata,** never by a link.
+- **The catalogue between brokers is out of this build.**
