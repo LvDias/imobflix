@@ -258,8 +258,8 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
     let mut others = Vec::new();
     let mut checked = 0;
     for (path, operations) in doc["paths"].as_object().unwrap() {
-        // The gate opens for nobody yet. It fails here when it does, and then these are 503 as the others.
-        let expected = match path.starts_with("/api/platform") {
+        // Not written yet, so they read nothing. It fails here when part B2 is in, and then they are 503 as the others.
+        let expected = match path.starts_with("/api/platform/creci-checks") {
             true => 404,
             false => 503,
         };

@@ -1,23 +1,54 @@
-// Of part B1 of `docs/product/creci-review.md`, section 10. It uses `insert_entry` and `entered_until`, and changes nothing in them.
-#![allow(
-    dead_code,
-    reason = "part B1 of the CRECI check uses it; this line leaves with it"
-)]
-
+use async_trait::async_trait;
 use shared_kernel::{SignedInUser, UseCaseError};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::departure::spend_identity;
+use super::postgres_platform_access;
 use crate::application::identity::ConfirmedIdentity;
+use crate::application::repositories::traits::platform_entry_repository::{
+    PlatformEntryRepository, PlatformStanding,
+};
 
 const ENTRY_LASTS: Duration = Duration::hours(4);
+
+pub struct PostgresPlatformEntryRepository {
+    pool: PgPool,
+}
+
+impl PostgresPlatformEntryRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl PlatformEntryRepository for PostgresPlatformEntryRepository {
+    async fn standing(
+        &self,
+        user: &SignedInUser,
+        now: OffsetDateTime,
+    ) -> Result<Option<PlatformStanding>, UseCaseError> {
+        postgres_platform_access::standing(&self.pool, user, now).await
+    }
+
+    async fn enter(
+        &self,
+        identity: &ConfirmedIdentity,
+        now: OffsetDateTime,
+    ) -> Result<OffsetDateTime, UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        let expires_at = insert_entry(&mut tx, identity, now).await?;
+        tx.commit().await?;
+        Ok(expires_at)
+    }
+}
 
 /// The end of the entry, in one transaction with the code that it spends. Unlike in a departure, the password
 /// alone is never enough, and the enrolment has to be the one that we wrote in the row of the team, now and not
 /// when the request began. An error takes the transaction back, and with it the code.
-pub async fn insert_entry(
+async fn insert_entry(
     conn: &mut PgConnection,
     identity: &ConfirmedIdentity,
     now: OffsetDateTime,
@@ -44,28 +75,6 @@ pub async fn insert_entry(
         0 => Err(UseCaseError::TwoFactorRequired),
         _ => Ok(expires_at),
     }
-}
-
-/// None without a valid entry of this session, or when the person is not of the team any more, or has another
-/// enrolment of the two steps. An entry from before the person was put back in the team is over: it may be the one
-/// of a stolen session.
-pub async fn entered_until(
-    conn: &mut PgConnection,
-    user: &SignedInUser,
-    now: OffsetDateTime,
-) -> Result<Option<OffsetDateTime>, UseCaseError> {
-    let until = sqlx::query_scalar(
-        "SELECT max(e.expires_at) FROM auth.platform_entries e \
-         JOIN auth.platform_members m ON m.user_id = e.user_id AND m.removed_at IS NULL AND m.added_at <= e.entered_at \
-         JOIN auth.two_factors t ON t.id = m.two_factor_id AND t.user_id = m.user_id AND t.enabled_at IS NOT NULL \
-         WHERE e.user_id = $1 AND e.session_id = $2 AND e.expires_at > $3",
-    )
-    .bind(user.user_id)
-    .bind(user.session_id)
-    .bind(now)
-    .fetch_one(conn)
-    .await?;
-    Ok(until)
 }
 
 #[cfg(test)]
@@ -149,54 +158,5 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(entries, [(ana, signed_in.session_id)]);
-    }
-
-    #[sqlx::test(migrations = "./migrations")]
-    async fn an_entry_ends_with_its_time_its_session_its_enrolment_and_its_place_in_the_team(
-        pool: PgPool,
-    ) {
-        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
-        let signed_in = SignedInUser {
-            user_id: ana,
-            session_id: Uuid::now_v7(),
-        };
-        let run = async |sql: &'static str| {
-            let query = sqlx::query(sql).bind(ana).bind(signed_in.session_id);
-            query.execute(&pool).await.unwrap();
-        };
-        let entered = async |user: &SignedInUser, after: Duration| {
-            let mut conn = pool.acquire().await.unwrap();
-            let until = entered_until(&mut conn, user, clock::now() + after).await;
-            until.unwrap().is_some()
-        };
-        run(
-            "WITH setup AS (INSERT INTO auth.two_factors (id, user_id, encrypted_secret, created_at, enabled_at, last_used_step) \
-             SELECT gen_random_uuid(), $1, 'x', now(), now(), 0 WHERE $2::uuid IS NOT NULL RETURNING id), \
-             team AS (INSERT INTO auth.platform_members SELECT gen_random_uuid(), $1, id, now() - interval '1 day', NULL FROM setup) \
-             INSERT INTO auth.platform_entries VALUES \
-             (gen_random_uuid(), $1, $2, now() - interval '1 hour', now() + interval '3 hours')",
-        )
-        .await;
-        assert!(entered(&signed_in, Duration::ZERO).await);
-
-        assert!(!entered(&signed_in, Duration::hours(3)).await);
-        let another = SignedInUser {
-            session_id: Uuid::now_v7(),
-            ..signed_in
-        };
-        assert!(!entered(&another, Duration::ZERO).await);
-
-        // Removed and put back since, with the same enrolment.
-        run("UPDATE auth.platform_members SET added_at = now() WHERE user_id = $1 AND $2::uuid IS NOT NULL").await;
-        assert!(!entered(&signed_in, Duration::ZERO).await);
-        run("UPDATE auth.platform_members SET added_at = now() - interval '1 day' WHERE user_id = $1 AND $2::uuid IS NOT NULL").await;
-        assert!(entered(&signed_in, Duration::ZERO).await);
-        for ends in [
-            "UPDATE auth.platform_members SET removed_at = now() WHERE user_id = $1 AND $2::uuid IS NOT NULL",
-            "UPDATE auth.platform_members SET removed_at = NULL, two_factor_id = $2 WHERE user_id = $1",
-        ] {
-            run(ends).await;
-            assert!(!entered(&signed_in, Duration::ZERO).await, "{ends}");
-        }
     }
 }
