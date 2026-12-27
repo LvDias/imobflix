@@ -271,6 +271,8 @@ fn only_these_files_reach_another_account() {
                 "crates/properties/src/infra/database/catalogue_gate.rs",
                 "crates/properties/src/infra/database/postgres_catalogue_desk_repository.rs",
                 "crates/properties/src/infra/database/postgres_catalogue_reader_repository.rs",
+                // Only whether the own property is offered, to count its new photos.
+                "crates/properties/src/infra/database/postgres_site_listing_repository.rs",
                 "crates/properties/src/infra/database/site_listing_copy.rs",
             ],
         ),
