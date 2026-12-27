@@ -9,6 +9,7 @@ text_enum!(StatementFormat {
 
 text_enum!(SimilarKind {
     AwaitedCommission = "awaited_commission",
+    AwaitedShare = "awaited_share",
     Invoice = "invoice",
     Charge = "charge",
     Loan = "loan",

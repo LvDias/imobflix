@@ -556,6 +556,35 @@ fn an_awaited_commission_explains_what_came_in_up_to_60_days_apart() {
 }
 
 #[test]
+fn a_share_to_pass_on_explains_what_went_out_up_to_60_days_apart() {
+    for (status, kind, far) in [
+        (EntryStatus::Pending, SimilarKind::AwaitedShare, Similar),
+        (EntryStatus::Settled, SimilarKind::Other, New),
+    ] {
+        let mut ledger = Ledger::new();
+        let data = EntryData {
+            date: date!(2026 - 10 - 10),
+            amount: cents(400_000),
+            status,
+            origin: EntryOrigin::CommissionShare(Uuid::now_v7()),
+            ..ledger.catalog.entry(EntryGroup::Expense)
+        };
+        let share = Entry::new(&ledger.catalog.book, data).unwrap();
+        assert_eq!(SimilarKind::of(&share), kind);
+        assert!(!share.is_awaited());
+        ledger.history.entries.push(share);
+        for (day, amount, expected) in [
+            ("20261011", "-4000.00", Similar),
+            ("20261209", "-4000.00", far),
+            ("20261210", "-4000.00", New),
+            ("20261011", "4000.00", New),
+        ] {
+            assert_eq!(ledger.situations(&[(day, amount, "A")]), [expected]);
+        }
+    }
+}
+
+#[test]
 fn only_a_commission_still_awaited_is_searched_beyond_3_days() {
     let mut ledger = Ledger::new();
     ledger.commission(date!(2026 - 10 - 10), 500_000, EntryStatus::Settled);

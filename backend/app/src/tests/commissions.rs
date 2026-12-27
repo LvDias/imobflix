@@ -114,6 +114,91 @@ async fn events_alone_create_confirm_and_cancel_a_commission_in_any_order(pool: 
     app.close().await;
 }
 
+/// The example of docs/product/partner-share.md, with the role of the API in the database.
+#[sqlx::test(migrations = false)]
+async fn the_share_of_a_partner_counts_once_in_the_numbers_of_the_book(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let (book, category) = business_book(&router, &session).await;
+    let of_book = format!("/api/finance/books/{}", book.as_str().unwrap());
+    let (_, catalog) = get_as(&router, &session, &format!("{of_book}/catalog")).await;
+    let mut categories = catalog["data"]["categories"].as_array().unwrap().iter();
+    let expense = categories.find(|category| category["group"] == "expense");
+    let expense = expense.unwrap()["id"].clone();
+    let numbers = async || {
+        let uri = format!("{of_book}/summary?year=2026&month=12");
+        let (status, summary) = get_as(&router, &session, &uri).await;
+        assert_eq!(status, StatusCode::OK, "{summary}");
+        let month = &summary["data"]["month"]["statement"];
+        let uri = format!("{of_book}/cash-flow?year=2026");
+        let (status, flow) = get_as(&router, &session, &uri).await;
+        assert_eq!(status, StatusCode::OK, "{flow}");
+        let names = ["income", "expense", "result"];
+        for name in names {
+            let december = &flow["data"]["months"][11]["statement"];
+            assert_eq!(december[name], month[name], "{name}");
+        }
+        names
+            .map(|name| [&month[name]["counted"], &month[name]["settled"]].map(Value::as_i64))
+            .map(|totals| totals.map(Option::unwrap))
+    };
+
+    let [closed, _] = closing(ana.workspace_id, 1_000_000);
+    publish(&app, &[closed]).await;
+    dispatch_all(&app).await;
+    let listed = list(&router, &session, "to_review").await;
+    let id = listed["data"][0]["id"].as_str().unwrap();
+    let uri = format!("/api/finance/commissions/{id}");
+    let body = json!({
+        "book": book, "category": category, "amount": 1_000_000,
+        "date": "2026-12-28", "installments": 1,
+    });
+    let confirmation = format!("{uri}/confirmation");
+    let (status, confirmed) = call(&router, &session, "POST", &confirmation, body).await;
+    assert_eq!(status, 200, "{confirmed}");
+    let alone = [[1_000_000, 0], [0, 0], [1_000_000, 0]];
+    assert_eq!(numbers().await, alone);
+
+    let partner = format!("{uri}/partner");
+    let body = json!({
+        "version": 2, "name": "Corretora Inventada", "creci": "12345-F", "creci_state": "GO",
+        "percentage": "40", "category": expense, "date": "2026-12-30",
+    });
+    let settlement = format!("{partner}/settlement");
+    let passed_on = json!({ "version": 3, "date": "2026-12-30" });
+    let waiting = [[1_000_000, 0], [400_000, 0], [600_000, 0]];
+    let settled = [[1_000_000, 0], [400_000, 400_000], [600_000, -400_000]];
+    for (method, uri, body, expected) in [
+        ("PUT", partner.clone(), body, waiting),
+        ("POST", settlement.clone(), passed_on, settled),
+        (
+            "DELETE",
+            format!("{settlement}?version=4"),
+            json!({}),
+            waiting,
+        ),
+        ("DELETE", format!("{partner}?version=5"), json!({}), alone),
+    ] {
+        let (status, answer) = call(&router, &session, method, &uri, body).await;
+        assert_eq!(status, 200, "{method} {uri} {answer}");
+        assert_eq!(numbers().await, expected, "{method} {uri}");
+    }
+    dispatch_all(&app).await;
+    let records: Vec<String> = sqlx::query_scalar("SELECT to_jsonb(r)::text FROM audit.records r")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(records.iter().any(|record| record.contains("partner_name")));
+    assert!(
+        records
+            .iter()
+            .all(|record| !record.contains("Corretora") && !record.contains("12345-F"))
+    );
+    app.close().await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn the_deal_names_a_commission_and_the_buyer_only_with_customer_access(pool: PgPool) {
     let app = app_role_pool(&pool).await;

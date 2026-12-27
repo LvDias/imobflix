@@ -159,7 +159,8 @@ impl CommissionRepository for InMemoryCommissionRepository {
         entries.retain(|entry| {
             entry.workspace_id() == workspace_id
                 && matches!(entry.data().origin,
-                    EntryOrigin::Commission(id) if commission_ids.contains(&id))
+                    EntryOrigin::Commission(id) | EntryOrigin::CommissionShare(id)
+                        if commission_ids.contains(&id))
         });
         Ok(entries)
     }

@@ -198,7 +198,7 @@ impl Entry {
             || self.0.data.invoice_payment_id.is_some()
             || matches!(
                 self.0.data.origin,
-                EntryOrigin::Charge(_) | EntryOrigin::Loan(_)
+                EntryOrigin::Charge(_) | EntryOrigin::Loan(_) | EntryOrigin::CommissionShare(_)
             )
     }
 
@@ -722,6 +722,7 @@ mod tests {
             (EntryOrigin::Statement, Some(id), true),
             (EntryOrigin::Charge(id), None, true),
             (EntryOrigin::Loan(id), None, true),
+            (EntryOrigin::CommissionShare(id), None, true),
         ] {
             let data = EntryData {
                 origin,

@@ -109,7 +109,8 @@ option_dto!(
         Transfer,
         Charge,
         Loan,
-        Commission
+        Commission,
+        CommissionShare
     }
 );
 
@@ -127,6 +128,7 @@ option_dto!(
     SimilarKindDto,
     SimilarKind {
         AwaitedCommission,
+        AwaitedShare,
         Invoice,
         Charge,
         Loan,

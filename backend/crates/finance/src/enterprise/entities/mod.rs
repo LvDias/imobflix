@@ -14,6 +14,7 @@ mod invoice;
 mod loan;
 mod net_worth;
 mod opening_balance;
+mod partner;
 mod payoff_plan;
 mod recurring_charge;
 mod reserve;
@@ -40,6 +41,7 @@ pub use invoice::{
 pub use loan::{Loan, LoanData, LoanPayment};
 pub use net_worth::{NetWorth, RiskTotal};
 pub use opening_balance::{OpeningBalance, OpeningBalanceData};
+pub use partner::{Partner, PartnerData, ShareInput};
 pub use payoff_plan::{Payoff, PayoffPlan, Saving, sort_by_payoff_order};
 pub use recurring_charge::{ChargeData, ChargePayment, ChargeStatus, RecurringCharge};
 pub use reserve::{
