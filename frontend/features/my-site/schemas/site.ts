@@ -1,11 +1,6 @@
 import { z } from "zod";
 import { formatInternationalPhone, invalidWhatsapp, isValidInternationalPhone } from "@/components/shared/international-phone";
-
-const text = (max: number) =>
-  z
-    .string()
-    .trim()
-    .refine((value) => [...value].length <= max, `Use no máximo ${max.toLocaleString("pt-BR")} caracteres.`);
+import { limitedText as text } from "@/components/shared/listing-copy/copy-schema";
 
 export const addressRule =
   "Use só letras sem acento, números e hífen, sem começar nem terminar com hífen.";
@@ -91,10 +86,3 @@ export const canHideForm = (contact: z.input<typeof contactSchema>) =>
 
 export const suggestedConsent = (name: string) =>
   `Autorizo ${name} a guardar os dados deste formulário, inclusive no sistema Imobflix, para falar comigo sobre imóveis por WhatsApp, telefone ou e-mail. Posso pedir a exclusão a qualquer momento por ${contactMark}.`;
-
-export const listingSchema = z.object({
-  title: text(200),
-  description: text(5000),
-  photos: z.array(z.object({ photo_id: z.string(), is_chosen: z.boolean(), caption: text(120) })),
-  is_checked: z.boolean().refine(Boolean, "Marque que você conferiu."),
-});

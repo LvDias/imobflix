@@ -109,6 +109,7 @@ More than one reason: the first in this order, and "e mais 1" opens them all. In
 6. Checkbox, not ticked: "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário." Not ticked: "Marque que você conferiu."
 7. "Salvar e pôr no site". Already there: "Salvar".
 
+- **With the catalogue open for the account** (`catalogue_enabled`, switched off today), and a property that is also for sale, the same sheet goes in steps and asks "Onde aparece", "Quem vê no catálogo" and "Autorização do proprietário": `catalogue-offer.md`, "One decision for each step". Its fields are then "Título" and "Descrição", because they serve both places. Without it, nothing here changes.
 - **"O texto do imóvel mudou depois que você conferiu o do site.":** the one of the property under "No imóvel", and the one of the site in its field above, with "Usar o do imóvel" and "Manter o do site".
 - **"2 fotos novas não estão no site.":** + "Conferir".
 

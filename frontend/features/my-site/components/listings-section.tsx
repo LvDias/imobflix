@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { failureText, isStale } from "@/components/shared/failure-text";
 import { dropDoubt, giveFocusBack, lastingNotice, saidDoubt } from "@/components/shared/lasting-notice";
+import { photoLate } from "@/components/shared/listing-copy/copy-fields";
+import type { Preview } from "@/components/shared/listing-copy/offer-review";
 import { LoadMore } from "@/components/shared/load-more";
 import { changeNotSaved } from "@/components/shared/messages";
 import { RecordBlock } from "@/components/shared/record-block";
@@ -16,7 +18,7 @@ import { ChooseForm } from "./choose-form";
 import { Highlights, useHighlightOrder } from "./highlights";
 import { ListingForm } from "./listing-form";
 import { ListingRow } from "./listing-row";
-import { photoLate, purposesText } from "./words";
+import { purposesText } from "./words";
 
 export const saidFailure = (error: unknown) => {
   if (error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
@@ -29,10 +31,13 @@ export function ListingsSection({
   site,
   headingRef,
   checking,
+  Preview,
 }: {
   site: MySite;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   checking?: string;
+  // How the others see it in the catalogue between brokers. It is of another feature: the route gives it.
+  Preview?: Preview;
 }) {
   const { chosen, waiting_check: waiting } = site.listings;
   const query = useListings({ is_chosen: true });
@@ -154,7 +159,7 @@ export function ListingsSection({
                 {task.done + 1} de {task.ids.length}
               </p>
             )}
-            <ListingForm id={id} titleRef={titleRef} onSaved={next} />
+            <ListingForm id={id} titleRef={titleRef} onSaved={next} Preview={Preview} />
           </div>
         ) : (
           <ChooseForm

@@ -8,6 +8,8 @@ import { failureText, isStale } from "@/components/shared/failure-text";
 import { FormSheet, isUnconfirmed, SheetPage } from "@/components/shared/form-sheet";
 import { formatDay } from "@/components/shared/dates";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import type { Preview } from "@/components/shared/listing-copy/offer-review";
+import { useOwnBroker } from "@/components/shared/listing-copy/use-own-property";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { changeNotSaved, pageForbidden } from "@/components/shared/messages";
@@ -21,7 +23,7 @@ import { useSheet, type SheetControl } from "@/components/shared/use-sheet";
 import { Value, Values } from "@/components/shared/values";
 import { Button } from "@/components/ui/button";
 import { currentUserKey } from "@/lib/session";
-import { useBroker, useMySite, useSiteForm, useSiteWrites, type MySite, type SiteForm } from "../api/use-my-site";
+import { useMySite, useSiteForm, useSiteWrites, type MySite, type SiteForm } from "../api/use-my-site";
 import { AddressForm } from "./address-form";
 import type { Broker } from "./broker";
 import { ContactForm } from "./contact-form";
@@ -37,15 +39,17 @@ import { accents, purposesText } from "./words";
 export function MySitePage({
   Template,
   checking,
+  Preview,
 }: {
   // The row of another feature, which the route in app/ gives to this page.
   Template: React.ComponentType<{ site: MySite }>;
   // The property that the address asks to check.
   checking?: string;
+  Preview?: Preview;
 }) {
   const site = useMySite();
   const siteForm = useSiteForm();
-  const broker = useBroker();
+  const broker = useOwnBroker();
   const queries = [site, siteForm, broker];
   const queryClient = useQueryClient();
   const refusal = queries.map(({ error }) => refusalOf(error)).find(Boolean);
@@ -71,7 +75,7 @@ export function MySitePage({
               Não foi possível atualizar.
             </LoadFailure>
           )}
-          <Content {...data} Template={Template} checking={checking} />
+          <Content {...data} Template={Template} checking={checking} Preview={Preview} />
         </>
       );
     }
@@ -88,7 +92,7 @@ export function MySitePage({
 }
 
 type Data = { site: MySite; siteForm: SiteForm; broker: Broker };
-type ContentProps = Data & { Template: React.ComponentType<{ site: MySite }>; checking?: string };
+type ContentProps = Data & { Template: React.ComponentType<{ site: MySite }>; checking?: string; Preview?: Preview };
 
 function Content(props: ContentProps) {
   const { site, siteForm } = props;
@@ -108,7 +112,7 @@ function Content(props: ContentProps) {
 
 const titles = { address: "Endereço", look: "Aparência", contact: "Contato" };
 
-function Settings({ site, siteForm, broker, Template, checking }: ContentProps) {
+function Settings({ site, siteForm, broker, Template, checking, Preview }: ContentProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sheets: Record<Place, SheetControl> = {
     address: useSheet(headingRef),
@@ -141,7 +145,7 @@ function Settings({ site, siteForm, broker, Template, checking }: ContentProps) 
             opensFor={checking}
           >
             <RowNote text={waiting > 0 && `${waiting} para conferir`} />
-            <ListingsSection site={site} headingRef={headingRef} checking={checking} />
+            <ListingsSection site={site} headingRef={headingRef} checking={checking} Preview={Preview} />
           </RecordSection>
           <RecordSection id="endereco" title={titles.address} summary={site.address ?? ""} action={edit("address", "Alterar")}>
             <p className="text-sm wrap-anywhere">{siteAddress(site.address ?? "")}</p>
