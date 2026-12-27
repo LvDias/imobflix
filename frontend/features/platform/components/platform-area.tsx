@@ -24,8 +24,6 @@ import { AreaContext, entryRefusals, type Answer, type Draft, type Entry } from 
 import { EntryForm } from "./entry-form";
 
 const entryKey = ["platform-entry"];
-// A new document, and not a page of Next, which would keep the area in memory.
-const app = "/";
 
 const readEntry = (signal?: AbortSignal) => api.GET("/api/platform/entry", { signal });
 
@@ -170,7 +168,9 @@ function Header() {
         <p className="flex min-h-11 items-center text-base font-semibold">{brandName} · Área da equipe</p>
         <div className="grid grid-cols-2 gap-2 large-text:grid-cols-1 md:flex">
           <Button asChild variant="outline" className="h-11">
-            <a href={app}>Voltar ao {brandName}</a>
+            {/* A new document, and not a page of Next, which would keep the area in memory. */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a href="/">Voltar ao {brandName}</a>
           </Button>
           <SignOutButton onSignOut={signOut} />
         </div>

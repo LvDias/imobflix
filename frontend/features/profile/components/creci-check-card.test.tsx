@@ -31,7 +31,8 @@ const failWith = (status: number, code: string, field: string | null = null, mes
 
 function open(profile: Profile, siteEnabled = false, step = "creci") {
   const api = serve(profile);
-  server.use(http.get("*/api/me", () => HttpResponse.json({ data: { site_enabled: siteEnabled, workspaces: [] } })));
+  const user = { site_enabled: siteEnabled, workspace: { id: "conta" }, workspaces: [] };
+  server.use(http.get("*/api/me", () => HttpResponse.json({ data: user })));
   return { api, ...renderPage(`?etapa=${step}`) };
 }
 const findCard = async () =>

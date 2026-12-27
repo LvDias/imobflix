@@ -307,11 +307,12 @@ async fn who_closes_the_account_leaves_the_queue_and_who_is_erased_leaves_no_rec
     app.close().await;
 }
 
-/// On the people of `backup.sql`: 1 is a broker who was checked, and 3 is of our team.
+/// On the people of `backup.sql`: 1 is a broker who was checked, and 3 is of our team. Its Pix key is a word that was
+/// never encrypted, so no profile opens with it.
 const AT_THE_BACKUP: &str = "DELETE FROM auth.recovery_codes; DELETE FROM auth.two_factors; \
     UPDATE auth.broker_profiles SET full_name = 'Pessoa 1', professional_name = 'Pessoa 1', document_type = 'cpf', \
     document = '52998224725', identification_version = 1, creci_number = '12345', creci_state = 'GO', \
-    creci_type = 'individual', creci_status = 'active', creci_version = 1; \
+    creci_type = 'individual', creci_status = 'active', creci_version = 1, pix_key_type = NULL, pix_key = NULL; \
     INSERT INTO auth.creci_checks (user_id, full_name, professional_name, document_type, document, creci_number, creci_state, \
     creci_type, decision, source, decided_at, decided_by_user_id, check_again_on, version, created_at, updated_at) \
     SELECT user_id, full_name, professional_name, document_type, document, creci_number, creci_state, creci_type, 'approved', \

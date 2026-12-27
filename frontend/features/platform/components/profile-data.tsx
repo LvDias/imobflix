@@ -55,18 +55,15 @@ function ProfilePhoto({ userId, name }: { userId: string; name: string }) {
   const { ask } = useArea();
   const { address, read } = useMemoryPhoto();
   const [failure, setFailure] = useState<string>();
-  const load = useCallback(async () => {
-    try {
-      const params = { path: { user_id: userId } };
-      await read((signal) =>
-        ask(() => api.GET("/api/platform/creci-checks/{user_id}/photo", { params, parseAs: "blob", signal })),
-      );
-    } catch (error) {
-      setFailure(hasStatus(error, 429) ? tooManyPhotos(error) : notOpened);
-    }
+  const load = useCallback(() => {
+    const params = { path: { user_id: userId } };
+    const reading = read((signal) =>
+      ask(() => api.GET("/api/platform/creci-checks/{user_id}/photo", { params, parseAs: "blob", signal })),
+    );
+    reading.catch((error) => setFailure(hasStatus(error, 429) ? tooManyPhotos(error) : notOpened));
   }, [ask, read, userId]);
   // Not a query: its cache would keep the photo.
-  useEffect(() => void load(), [load]);
+  useEffect(() => load(), [load]);
 
   if (failure) {
     return (
@@ -77,7 +74,7 @@ function ProfilePhoto({ userId, name }: { userId: string; name: string }) {
           className="h-11 md:h-9"
           onClick={() => {
             setFailure(undefined);
-            void load();
+            load();
           }}
         >
           Tentar novamente

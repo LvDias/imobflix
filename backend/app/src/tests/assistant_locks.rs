@@ -468,8 +468,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         let before = stored(pool).await;
         let (chat, expected) = match ONLY_THE_ROUTE_LOCK.contains(&route.as_str()) {
             true => (&without_a_session, 401),
-            // An agency has no properties, whatever the channel.
-            false if is_agency && of_properties(&path) => (&with_a_session, 404),
+            // An agency has no properties and no site, whatever the channel.
+            false if is_agency && (of_properties(&path) || path.starts_with("/api/site")) => {
+                (&with_a_session, 404)
+            }
             false => (&with_a_session, 403),
         };
         let mut uri = with_ids(&path);
