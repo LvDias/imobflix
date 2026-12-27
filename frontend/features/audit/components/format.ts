@@ -17,6 +17,7 @@ const actionLabels: Record<string, string> = {
   deleted: "Excluiu",
   reveal: "Consultou",
   revealed: "Consultou",
+  previewed: "Viu a prévia",
   consulted: "Consultou",
 };
 
@@ -79,8 +80,14 @@ export const channelLabel = (channel: string) => channelLabels[channel] ?? chann
 const isByTerm = (changes: unknown) =>
   typeof changes === "object" && changes !== null && "copy_of_who_left_erased" in changes;
 
-export const actionLabel = (action: string, changes?: unknown) =>
-  isByTerm(changes) ? "Apagou pelo prazo" : (actionLabels[action] ?? action);
+// A number is only shown in the page; a file opens.
+const files = ["contact_document", "property_document", "property_rental_file"];
+
+export function actionLabel(action: string, changes?: unknown, entity = "") {
+  if (isByTerm(changes)) return "Apagou pelo prazo";
+  if (action === "revealed" && files.includes(entity)) return "Abriu";
+  return actionLabels[action] ?? action;
+}
 export const entityLabel = (entity: string) => entityLabels[entity] ?? entity;
 export const shortId = (id: string) => id.slice(0, 8);
 

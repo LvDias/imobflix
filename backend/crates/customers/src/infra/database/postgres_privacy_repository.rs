@@ -7,7 +7,7 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
-use super::contacts::{LEFT_BEHIND, STILL_STORED};
+use super::contacts::{LEFT_BEHIND, STILL_STORED, Strength};
 use super::departure::refuse_held;
 use super::departure_package::request::kept_by_rental;
 use super::departure_requests::asked_before_arriving;
@@ -106,12 +106,14 @@ async fn lock_unchanged(
     workspace_id: Uuid,
     seen: [&Contact; 2],
 ) -> Result<(), UseCaseError> {
+    let ids = seen.map(Contact::id);
+    contacts::hold_with_merged(conn, workspace_id, &ids, Strength::Update).await?;
     let locked: Vec<(Uuid, i64)> = sqlx::query_as(
         "SELECT id, version FROM customers.contacts \
          WHERE workspace_id = $1 AND id = ANY ($2) AND deleted_at IS NULL ORDER BY id FOR UPDATE",
     )
     .bind(workspace_id)
-    .bind(seen.map(Contact::id))
+    .bind(ids)
     .fetch_all(conn)
     .await?;
     if seen
@@ -937,6 +939,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
     ) -> Result<AnonymizeResult, UseCaseError> {
         let workspace_id = scope.workspace_id();
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
+        contacts::hold_with_merged(&mut tx, workspace_id, &[id], Strength::Update).await?;
         let sees = sees_contact("contacts", 4);
         let same_name: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT name_key = customers.search_key($3) FROM customers.contacts \

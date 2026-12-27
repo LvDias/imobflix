@@ -79,3 +79,13 @@ export async function fileAddress(id: string) {
   const { url } = await answer(api.POST("/api/contact-documents/{id}/reveals", { params: { path: { id } } }));
   return url;
 }
+
+/** The file itself, to be drawn small. The type is the one that the API says. */
+export async function previewFile(request: Promise<{ data?: Blob; error?: ConstructorParameters<typeof ApiError>[1]; response: Response }>) {
+  const { data, error, response } = await request;
+  if (!data) throw new ApiError(response, error);
+  return new File([data], "", { type: data.type });
+}
+
+export const filePreview = (id: string, signal: AbortSignal) =>
+  previewFile(api.POST("/api/contact-documents/{id}/previews", { params: { path: { id } }, parseAs: "blob", signal }));

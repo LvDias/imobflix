@@ -3,7 +3,7 @@ import { rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { removedOrGone } from "@/components/shared/lost-write";
 import { rereadAfter, thenReread } from "@/components/shared/read-again";
 import { answer } from "@/features/customers/shared/api/answer";
-import { rereadIfPlaceIsGone } from "@/features/customers/shared/api/use-files";
+import { previewFile, rereadIfPlaceIsGone } from "@/features/customers/shared/api/use-files";
 import type { UploadDocument } from "@/features/customers/shared/components/document-upload";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -66,5 +66,13 @@ export function usePropertyFiles(id: string) {
       );
       return url;
     },
+    previewOf: (document_id: string, signal: AbortSignal) =>
+      previewFile(
+        api.POST("/api/properties/{id}/documents/{document_id}/previews", {
+          params: { path: { id, document_id } },
+          parseAs: "blob",
+          signal,
+        }),
+      ),
   };
 }

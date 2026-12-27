@@ -13,15 +13,17 @@ pub enum AuditAction {
     Updated,
     Deleted,
     Revealed,
+    Previewed,
     Consulted,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Created,
         Self::Updated,
         Self::Deleted,
         Self::Revealed,
+        Self::Previewed,
         Self::Consulted,
     ];
 
@@ -31,6 +33,7 @@ impl AuditAction {
             Self::Updated => "updated",
             Self::Deleted => "deleted",
             Self::Revealed => "revealed",
+            Self::Previewed => "previewed",
             Self::Consulted => "consulted",
         }
     }
@@ -95,7 +98,14 @@ mod tests {
     fn the_action_vocabulary_is_the_one_the_audit_screen_translates() {
         assert_eq!(
             AuditAction::ALL.map(AuditAction::as_str),
-            ["created", "updated", "deleted", "revealed", "consulted"]
+            [
+                "created",
+                "updated",
+                "deleted",
+                "revealed",
+                "previewed",
+                "consulted"
+            ]
         );
     }
 

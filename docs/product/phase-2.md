@@ -139,7 +139,7 @@ Sources: `docs/delivery/decisions.md`, which wins over the brief; brief sections
 ### Documents
 
 56. Files are PDF, JPG, PNG or WebP up to 20 MB, checked by content and not by extension (422 otherwise), at most 50 per contact or deal (A13). Kinds: RG ou CNH, CPF, Comprovante de endereço, Comprovante de renda, Estado civil, Contrato, Outro.
-57. Documents are stored in the private bucket. Listing, sending, opening and removing them requires `customer:document`; without it, the API returns 403 and the screen does not show the section. They open through a signed URL that lasts 2 minutes, and each opening writes a `revealed` audit record.
+57. Documents are stored in the private bucket. Listing, sending, opening and removing them requires `customer:document`; without it, the API returns 403 and the screen does not show the section. They open through a signed URL that lasts 2 minutes, and each opening writes a `revealed` audit record. The small preview in the list comes through the API, and each one writes a `previewed` record.
 58. A file removed, or sent and never saved, leaves the bucket within a day. A test proves that the cleanup never touches a file in use, of this or another workspace.
 59. A deal also accepts a contract link (`https` only), because current records have links instead of files. Reading and writing it requires `customer:document`.
 
@@ -176,7 +176,7 @@ Sources: `docs/delivery/decisions.md`, which wins over the brief; brief sections
 | stages and site forms: existing `workspace:write` | yes | yes | no | no | no |
 
 75. In an individual account, everyone with `customer:read` sees all the deals of the workspace; there are no private deals (A19). **In an agency, from T3 on,** a broker sees only their own customers and deals, and owner and admin see all, by the permission `customer:read_all` (`accounts-and-team.md`, criteria 21 to 28; decision of 2026-12-23). Without `deal:close`, the fee is absent from every answer, and dropping on Fechado is refused with 403 and explained on screen, without mentioning the fee.
-76. Every change writes an audit record in the same transaction, using only `created`, `updated`, `deleted` and `revealed`. Moving a card within its column does not.
+76. Every change writes an audit record in the same transaction, using only `created`, `updated`, `deleted` and `revealed`; the preview of a file writes `previewed`. Moving a card within its column does not.
 77. Every screen has loading, empty and error states, works at 360 px without horizontal page scroll (the board scrolls inside its own area) and by keyboard, and has no axe violations at 360 and 1280 px, in light and dark.
 78. With 2,000 deals and 5,000 contacts invented in one workspace, the first page of the board, the list and the contact search each answer in under 300 ms at the API on the CI machine.
 79. A Playwright flow, on the real API, takes a deal from Novo to Fechado with three buyers and no repeated person: once by mouse at 1280 px, once by keyboard only, and once by "Mover para" at 360 px. The same flow opens the closing with missing data and completes it.

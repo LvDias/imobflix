@@ -653,6 +653,46 @@ impl OwnedProperties for NoProperties {
     }
 }
 
+pub async fn wait_until_blocked(pool: &PgPool, expected: i64) {
+    let mut blocked: i64 = 0;
+    for _ in 0..500 {
+        blocked = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
+             AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if blocked == expected {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("{blocked} waiting instead of {expected}");
+}
+
+/// A write that waits for the first of these records, by id, holds none of the others: two of them never wait for
+/// each other.
+pub async fn holds_by_id<T>(pool: &PgPool, ids: &[Uuid], write: impl Future<Output = T>) -> T {
+    assert!(ids.len() > 1 && ids.is_sorted());
+    let hold = "SELECT FROM customers.contacts WHERE id = $1 FOR UPDATE NOWAIT";
+    let mut holder = pool.begin().await.unwrap();
+    sqlx::query(hold)
+        .bind(ids[0])
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let look = async {
+        wait_until_blocked(pool, 1).await;
+        for id in &ids[1..] {
+            let free = sqlx::query(hold).bind(id).execute(&mut *holder).await;
+            assert!(free.is_ok(), "{id} was already held");
+        }
+        holder.rollback().await.unwrap();
+    };
+    tokio::join!(write, look).0
+}
+
 /// Holds the outbox, the last write of a registration, until both requests wait: neither saw what the other registers.
 pub async fn both_past_the_first_reading<T>(
     pool: &PgPool,
