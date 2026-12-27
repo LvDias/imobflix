@@ -258,11 +258,6 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
     let mut others = Vec::new();
     let mut checked = 0;
     for (path, operations) in doc["paths"].as_object().unwrap() {
-        // Not written yet, so they read nothing. It fails here when part B2 is in, and then they are 503 as the others.
-        let expected = match path.starts_with("/api/platform/creci-checks") {
-            true => 404,
-            false => 503,
-        };
         for (method, operation) in operations.as_object().unwrap() {
             let Some(content) = operation["requestBody"]["content"].as_object() else {
                 continue;
@@ -295,7 +290,7 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
                 .unwrap();
             let (status, _) = answer(&router, request).await;
             checked += 1;
-            if status != expected {
+            if status != 503 {
                 others.push(format!("{status} {method} {path}"));
             }
         }
