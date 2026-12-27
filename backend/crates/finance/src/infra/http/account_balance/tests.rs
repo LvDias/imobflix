@@ -667,12 +667,31 @@ async fn a_shared_book_never_tells_about_the_one_that_is_not(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn the_totals_of_the_book_do_not_know_the_balances_of_the_accounts(pool: PgPool) {
     let scene = Scene::new(pool).await;
-    let year = scene.today.year();
-    let uri = format!("{}/cash-flow?year={year}", scene.book());
+    let (year, month) = (scene.today.year(), u8::from(scene.today.month()));
     scene
         .settled(EntryGroup::Income, 0, 700, Some(scene.company.account))
         .await;
-    let before = scene.done("GET", &uri, Value::Null).await;
+    // Resumo, Saldo acumulado with Fluxo de caixa, net worth, and the list.
+    let totals = async || {
+        let mut read = Vec::new();
+        for path in [
+            format!("summary?year={year}&month={month}"),
+            format!("cash-flow?year={year}"),
+            "net-worth".into(),
+            "opening-balances".into(),
+            format!("entries?year={year}"),
+        ] {
+            let uri = format!("{}/{path}", scene.book());
+            read.push(scene.done("GET", &uri, Value::Null).await);
+        }
+        read
+    };
+    let before = totals().await;
+    assert_eq!(
+        before[1]["year"]["accumulated"]["counted"], 700,
+        "{}",
+        before[1]
+    );
     scene.type_balance(scene.company.account, 0, 999_999).await;
     let moved = json!({
         "action_id": Uuid::now_v7(), "sender": scene.company.account, "receiver": scene.savings,
@@ -680,7 +699,7 @@ async fn the_totals_of_the_book_do_not_know_the_balances_of_the_accounts(pool: P
     });
     let moves = format!("{}/account-moves", scene.book());
     scene.done("POST", &moves, moved).await;
-    assert_eq!(scene.done("GET", &uri, Value::Null).await, before);
+    assert_eq!(totals().await, before);
 }
 
 #[tokio::test]
@@ -690,7 +709,23 @@ async fn switched_off_none_of_the_routes_exists() {
         .unwrap();
     let context = FinanceContext::new(pool, Arc::new(InMemoryFinanceMembers::default()));
     let app = crate::router(context).layer(Extension(owner(Uuid::now_v7())));
-    let uri = format!("/finance/books/{}/account-balances", Uuid::now_v7());
-    let request = Request::get(uri).body(Body::empty()).unwrap();
-    assert_eq!(app.oneshot(request).await.unwrap().status(), 404);
+    let documented = serde_json::to_value(ApiDoc::openapi()).unwrap();
+    let mut tried = 0;
+    for (path, operations) in documented["paths"].as_object().unwrap() {
+        let day = path.replace("{date}", "2026-01-10");
+        let uri = ["{book_id}", "{id}"]
+            .iter()
+            .fold(day, |uri, id| uri.replace(id, &Uuid::now_v7().to_string()));
+        for method in operations.as_object().unwrap().keys() {
+            let request = Request::builder()
+                .method(method.to_uppercase().as_str())
+                .uri(&uri)
+                .body(Body::empty())
+                .unwrap();
+            let answer = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(answer.status(), 404, "{method} {path}");
+            tried += 1;
+        }
+    }
+    assert_eq!(tried, 7);
 }

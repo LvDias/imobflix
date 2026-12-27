@@ -550,3 +550,6 @@ impl AccountBalanceRepository for PostgresAccountBalanceRepository {
         finish(tx, done.rows_affected(), event).await
     }
 }
+
+#[cfg(test)]
+mod tests;
