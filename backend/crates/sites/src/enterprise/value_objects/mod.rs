@@ -9,7 +9,10 @@ mod whatsapp;
 
 pub use accent::Accent;
 pub use address::SiteAddress;
-pub use look::{HighlightsSize, HomeBlock, Look, LookOrigin, OpeningSize, Picture, ReadyLook};
+pub use look::{
+    ContactPage, HighlightsSize, HomeBlock, Look, LookOrigin, Opening, OpeningSize, Picture,
+    ReadyLook,
+};
 pub use site_path::{SiteBase, SitePage};
 pub use unfinished::{require_finished, unfinished};
 pub use whatsapp::WhatsApp;
