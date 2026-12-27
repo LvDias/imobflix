@@ -169,7 +169,7 @@ pub struct OfferedAddress {
 
 /// Every answer passed the gate at that moment, for this viewer. What is out, closed or of nobody is the same `None`.
 #[async_trait]
-pub trait CatalogueReaderRepository: Send + Sync {
+pub trait OfferedPropertyRepository: Send + Sync {
     /// Only of what the list shows.
     async fn places(
         &self,

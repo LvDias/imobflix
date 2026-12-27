@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::catalogue_reader_repository::MAX_PHOTO_WIDTH;
 pub use crate::application::repositories::traits::catalogue_reader_repository::{
-    CatalogueReaderRepository, OfferedAddress, OfferedCaptor, OfferedCard, OfferedCity,
-    OfferedFilter, OfferedHold, OfferedPage, OfferedPhoto, OfferedPlaces, OfferedProperty,
+    OfferedAddress, OfferedCaptor, OfferedCard, OfferedCity, OfferedFilter, OfferedHold,
+    OfferedPage, OfferedPhoto, OfferedPlaces, OfferedProperty, OfferedPropertyRepository,
     OfferedSort,
 };
 use crate::application::scope::CatalogueViewer;
@@ -15,12 +15,12 @@ use crate::application::scope::CatalogueViewer;
 /// who takes part, is of who makes the viewer.
 #[derive(Clone)]
 pub struct OfferedProperties {
-    pub offers: Arc<dyn CatalogueReaderRepository>,
+    pub offers: Arc<dyn OfferedPropertyRepository>,
     storage: Arc<dyn Storage>,
 }
 
 impl OfferedProperties {
-    pub fn new(offers: Arc<dyn CatalogueReaderRepository>, storage: Arc<dyn Storage>) -> Self {
+    pub fn new(offers: Arc<dyn OfferedPropertyRepository>, storage: Arc<dyn Storage>) -> Self {
         Self { offers, storage }
     }
 
@@ -33,7 +33,9 @@ impl OfferedProperties {
         width: u32,
     ) -> Result<Option<Vec<u8>>, UseCaseError> {
         let found = self.offers.stored_photo(viewer, offer_id, catalogue_key);
-        let Some(photo) = found.await? else { return Ok(None) };
+        let Some(photo) = found.await? else {
+            return Ok(None);
+        };
         let mut versions = photo.record().versions.iter();
         let version = versions.find(|one| one.width == width && width <= MAX_PHOTO_WIDTH);
         let Some(version) = version else {

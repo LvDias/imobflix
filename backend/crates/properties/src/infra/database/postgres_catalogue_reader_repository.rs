@@ -13,9 +13,9 @@ use super::photo_row::{self, PhotoRow};
 use super::property_row::stored;
 use crate::application::repositories::traits::PropertyTax;
 use crate::application::repositories::traits::catalogue_reader_repository::{
-    CatalogueReaderRepository, MAX_OFFERS_LISTED, MAX_PHOTO_WIDTH, OFFERS_PER_PAGE, OfferedAddress,
-    OfferedCaptor, OfferedCard, OfferedCity, OfferedFilter, OfferedHold, OfferedPage, OfferedPhoto,
-    OfferedPlaces, OfferedProperty, OfferedSort,
+    MAX_OFFERS_LISTED, MAX_PHOTO_WIDTH, OFFERS_PER_PAGE, OfferedAddress, OfferedCaptor,
+    OfferedCard, OfferedCity, OfferedFilter, OfferedHold, OfferedPage, OfferedPhoto, OfferedPlaces,
+    OfferedProperty, OfferedPropertyRepository, OfferedSort,
 };
 use crate::application::scope::CatalogueViewer;
 use crate::application::usecases::catalogue_reader::OfferedProperties;
@@ -25,13 +25,13 @@ use crate::enterprise::value_objects::{Category, PhotoVersion, TaxPeriod};
 
 /// The properties that others offer, for who looks. Who asks also checks that the catalogue is on.
 pub fn offered_properties(context: &PropertiesContext) -> OfferedProperties {
-    let offers = PostgresCatalogueReaderRepository {
+    let offers = PostgresOfferedPropertyRepository {
         pool: context.pool.clone(),
     };
     OfferedProperties::new(Arc::new(offers), context.storage.clone())
 }
 
-struct PostgresCatalogueReaderRepository {
+struct PostgresOfferedPropertyRepository {
     pool: PgPool,
 }
 
@@ -234,7 +234,7 @@ fn today() -> Date {
     clock::business_date(clock::now())
 }
 
-impl PostgresCatalogueReaderRepository {
+impl PostgresOfferedPropertyRepository {
     /// The photos are of the same moment as the offers that passed the gate.
     async fn reading(&self) -> Result<Transaction<'static, Postgres>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
@@ -246,7 +246,7 @@ impl PostgresCatalogueReaderRepository {
 }
 
 #[async_trait]
-impl CatalogueReaderRepository for PostgresCatalogueReaderRepository {
+impl OfferedPropertyRepository for PostgresOfferedPropertyRepository {
     async fn places(
         &self,
         viewer: &CatalogueViewer,
