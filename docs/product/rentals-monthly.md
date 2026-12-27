@@ -180,7 +180,7 @@ Of 1.290,32 received, 129,03 enter the finance and 1.161,29 never do.
 |---|---|---|
 | A revisar † | the record is worth something and nobody answered | "Confirmar", "Já está no Financeiro", "Descartar" |
 | (not shown) | worth 0 before any answer: a removed record, or a month without a fee. If it is worth something again, it comes back to A revisar | nothing |
-| Confirmada † | in the book, or said to be already there. It keeps the amount of that answer | see the entry |
+| Confirmada † | in the book, or said to be already there. It keeps the amount of that answer | see the entry. Without one in the book (said to be already there, or removed there), "Restaurar" |
 | Pendência † | confirmed, and the record is worth another amount now | correct the entry by hand, then "Marcar como resolvida" |
 | Descartada † | by the person | "Restaurar" |
 

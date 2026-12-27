@@ -5376,7 +5376,7 @@ export interface components {
             /** @enum {string} */
             type: "error";
         };
-        /** @description discarded: it does not enter the finance. to_review: a discarded one waits again. already_recorded: the money is already in the finance, and nothing is created. resolved: the person already corrected the book. The last two need amount, the one the person saw */
+        /** @description discarded: it does not enter the finance. to_review: a discarded one waits again, or a confirmed one that has no entry in the book. already_recorded: the money is already in the finance, and nothing is created. resolved: the person already corrected the book. The last two need amount, the one the person saw */
         AnswerRentalFeeBody: {
             /** Format: int64 */
             amount?: number | null;

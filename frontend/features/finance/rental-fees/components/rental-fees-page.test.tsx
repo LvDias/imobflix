@@ -177,6 +177,22 @@ describe("the lists", () => {
     expect(sent).toEqual([{ path: "a/review", body: { answer: "to_review" } }]);
   });
 
+  it("restores a confirmed one only while nothing of it is in the book", async () => {
+    lists.confirmed = [
+      fee("a", inBook),
+      fee("b", { status: "confirmed", confirmed_amount: 25_000 }),
+      fee("c", { ...inBook, entry_on: null }),
+      fee("d", { status: "confirmed", confirmed_amount: 0, amount: 0 }),
+    ];
+    open("?ver=confirmadas");
+    await screen.findByText("O lançamento foi excluído no livro.");
+    const buttons = screen.getAllByRole("button", { name: /^Restaurar/ });
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([`Restaurar: ${name("b")}`, `Restaurar: ${name("c")}`]);
+    await press(`Restaurar: ${name("c")}`);
+    expect(await screen.findByText("Taxa de volta em A revisar.")).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "c/review", body: { answer: "to_review" } }]);
+  });
+
   it("shows the empty texts", async () => {
     lists.to_review = [];
     open();

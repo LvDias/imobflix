@@ -215,12 +215,6 @@ impl RentalFeeRepository for PostgresRentalFeeRepository {
     async fn save(&self, change: &RentalFeeChange<'_>) -> Result<(), UseCaseError> {
         let (before, after) = (change.before.record(), change.after.record());
         let mut tx = self.pool.begin().await?;
-        if let Some(action) = change.action {
-            let ids = change.batch.created_ids();
-            if claim_action(&mut tx, action, &ids).await?.is_some() {
-                return Ok(());
-            }
-        }
         let updated = sqlx::query(
             "UPDATE finance.rental_fees SET status = $4, book_id = $5, amount_cents = $6, \
              reviewed_at = $7, version = $8, updated_at = now() \
@@ -238,6 +232,10 @@ impl RentalFeeRepository for PostgresRentalFeeRepository {
         .await?;
         if updated.rows_affected() != 1 {
             return Err(UseCaseError::Conflict("rental fee".into()));
+        }
+        // The version already lets only one through. The action may be of a confirmation that went back to the review.
+        if let Some(action) = change.action {
+            claim_action(&mut tx, action, &change.batch.created_ids()).await?;
         }
         write_entries(&mut tx, change.batch).await?;
         if let Some(event) = change.event {

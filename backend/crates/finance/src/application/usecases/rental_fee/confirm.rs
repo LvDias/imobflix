@@ -10,6 +10,7 @@ use crate::enterprise::entities::{
 };
 use crate::enterprise::value_objects::{
     Amount, BookKind, EntryGroup, EntryOrigin, EntryStatus, Frequency, PaymentMethod,
+    RentalFeeStatus,
 };
 
 pub struct ConfirmRentalFeeRequest {
@@ -53,11 +54,10 @@ impl ConfirmRentalFeeUseCase {
             ));
         }
         let action = Action::new(actor, "rental_fee.confirm", request.id);
-        let registered = || self.desk.entry_list_repository.registered_by(&action);
-        if registered().await?.is_none() {
+        if !self.is_done(actor, &action).await? {
             let similar = self.confirm(actor, &request, &action).await;
             if !matches!(similar, Ok(None))
-                && registered().await?.is_none()
+                && !self.is_done(actor, &action).await?
                 && let Some(similar) = similar?
             {
                 return Ok(ConfirmRentalFeeResponse::SimilarIncome(similar));
@@ -65,6 +65,19 @@ impl ConfirmRentalFeeUseCase {
         }
         let details = self.desk.read(actor, request.id).await?;
         Ok(ConfirmRentalFeeResponse::Confirmed(Box::new(details)))
+    }
+
+    /// The answer that was lost on the way, sent again. One that went back to the review is not done any more.
+    async fn is_done(&self, actor: &Actor, action: &Action) -> Result<bool, UseCaseError> {
+        let registered = self.desk.entry_list_repository.registered_by(action);
+        if registered.await?.is_none() {
+            return Ok(false);
+        }
+        let (fee, _) = self.desk.find(actor, action.id).await?;
+        Ok(matches!(
+            fee.record().status,
+            RentalFeeStatus::Confirmed | RentalFeeStatus::Issue
+        ))
     }
 
     async fn confirm(

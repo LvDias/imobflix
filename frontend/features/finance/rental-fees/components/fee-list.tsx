@@ -50,6 +50,7 @@ function FeeCard({ fee, headingRef, onConfirm }: Props & { fee: RentalFee }) {
         {status === "confirmed" && (
           <p className="wrap-anywhere">{book ? `Livro: ${book.name}` : "Você disse que já estava no Financeiro."}</p>
         )}
+        {status === "confirmed" && book && !entry_on && <p>O lançamento foi excluído no livro.</p>}
         {status === "discarded" && <p>Não entra no Financeiro.</p>}
       </div>
       {status !== "issue" && (
@@ -100,6 +101,11 @@ function Actions({
       </Link>
     </Button>
   );
+  const restore = (
+    <StepButton variant="outline" label={`Restaurar: ${name}`} pending={pending} onClick={() => answer("to_review")}>
+      Restaurar
+    </StepButton>
+  );
   switch (status) {
     case "to_review":
       return (
@@ -120,7 +126,7 @@ function Actions({
               </StepButton>
             }
             title="Você já lançou esta taxa?"
-            description="Ela sai da lista e nada é lançado. Se o valor mudar na locação, você é avisado aqui."
+            description="Ela sai da lista e nada é lançado. Se o valor mudar na locação, você é avisado aqui. Você pode restaurar em Confirmadas."
             confirmLabel="Já está no Financeiro"
             destructive={false}
             onConfirm={() => answer("already_recorded")}
@@ -160,12 +166,14 @@ function Actions({
         </>
       );
     case "discarded":
-      return (
-        <StepButton variant="outline" label={`Restaurar: ${name}`} pending={pending} onClick={() => answer("to_review")}>
-          Restaurar
-        </StepButton>
-      );
+      return restore;
     default:
-      return entriesLink;
+      return (
+        <>
+          {entriesLink}
+          {/* Worth nothing by now, it would leave every list. */}
+          {!entry_on && fee.amount > 0 && restore}
+        </>
+      );
   }
 }

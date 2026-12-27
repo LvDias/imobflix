@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::{RentalFeeDesk, RentalFeeDetails, changed};
 use crate::application::entry_batch::EntryBatch;
-use crate::enterprise::entities::RentalFeeRecord;
+use crate::enterprise::entities::{RentalFee, RentalFeeRecord};
 use crate::enterprise::value_objects::RentalFeeStatus;
 
 /// None of them touches an entry.
@@ -63,7 +63,9 @@ impl AnswerRentalFeeUseCase {
         let worth_cents = earned.map_or(0, |earned| earned.amount_cents);
         let after = match request.answer {
             RentalFeeAnswer::Discarded => before.discarded(request.now)?,
-            RentalFeeAnswer::ToReview => before.back_to_review(worth_cents)?,
+            RentalFeeAnswer::ToReview => {
+                before.back_to_review(worth_cents, self.has_entry(&before).await?)?
+            }
             RentalFeeAnswer::AlreadyRecorded(_) => {
                 before.confirmed(None, worth_cents, request.now)?
             }
@@ -80,5 +82,15 @@ impl AnswerRentalFeeUseCase {
             .save(actor, &before, &after, &nothing, None)
             .await?;
         self.desk.read(actor, request.id).await
+    }
+
+    async fn has_entry(&self, fee: &RentalFee) -> Result<bool, UseCaseError> {
+        let record = fee.record();
+        let entries = self
+            .desk
+            .rental_fee_repository
+            .entry_dates(record.workspace_id, &[record.id])
+            .await?;
+        Ok(!entries.is_empty())
     }
 }

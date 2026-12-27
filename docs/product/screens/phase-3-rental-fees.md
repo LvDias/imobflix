@@ -18,7 +18,7 @@ Rules: `../rentals-monthly.md`, 27 to 27.14. Address: `/financeiro/taxas-de-alug
 |---|---|---|
 | A revisar | | "Confirmar", "Já está no Financeiro", "Descartar" |
 | Pendências | "O valor mudou na locação" (icon and text); "Você confirmou R$ 150,00 e agora é R$ 0,00. Diferença: − R$ 150,00."; "O lançamento não mudou. Corrija ou exclua no livro e marque como resolvida." | "Ver lançamentos" (when it has a book), "Marcar como resolvida" |
-| Confirmadas | "Livro: Empresa", or "Você disse que já estava no Financeiro." | "Ver lançamentos" (when it has a book) |
+| Confirmadas | "Livro: Empresa", or "Você disse que já estava no Financeiro."; "O lançamento foi excluído no livro." when it has no entry there any more | "Ver lançamentos" (when it has a book); "Restaurar", without an entry in the book and while it is worth something |
 | Descartadas | "Não entra no Financeiro." | "Restaurar", toast "Taxa de volta em A revisar." |
 
 "Ver lançamentos" opens the book in the month of the entry.
@@ -35,7 +35,7 @@ Rules: `../rentals-monthly.md`, 27 to 27.14. Address: `/financeiro/taxas-de-alug
 
 ## Questions
 
-- "Já está no Financeiro": "Você já lançou esta taxa?", "Ela sai da lista e nada é lançado. Se o valor mudar na locação, você é avisado aqui.", "Já está no Financeiro". Toast "Marcada como já lançada."
+- "Já está no Financeiro": "Você já lançou esta taxa?", "Ela sai da lista e nada é lançado. Se o valor mudar na locação, você é avisado aqui. Você pode restaurar em Confirmadas.", "Já está no Financeiro". Toast "Marcada como já lançada."
 - "Descartar": "Descartar a taxa?", "Ela não entra no Financeiro. A locação não muda. Você pode restaurar em Descartadas.", "Descartar taxa". Toast "Taxa descartada."
 - "Marcar como resolvida": "Marcar como resolvida?", "Os lançamentos ficam como estão agora.", "Marcar como resolvida". Toast "Pendência resolvida."
 

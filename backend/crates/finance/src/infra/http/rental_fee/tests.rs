@@ -502,6 +502,49 @@ async fn a_fee_is_only_of_who_opens_its_book(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_confirmed_one_comes_back_only_without_an_entry_and_enters_once_more(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let fee = scene
+        .new_fee(Uuid::now_v7(), RentalFeeKind::Administration, 5_000)
+        .await;
+    let uri = scene.uri(&fee).await;
+    let back = json!({ "answer": "to_review" });
+    let by_mistake = json!({ "answer": "already_recorded", "amount": 5_000 });
+    assert_eq!(scene.answer(&scene.bia, &uri, by_mistake).await.0, 200);
+    let (status, waiting) = scene.answer(&scene.bia, &uri, back.clone()).await;
+    assert_eq!(
+        (status, &waiting["data"]["status"]),
+        (200, &json!("to_review"))
+    );
+
+    // The same person, twice: the first confirmation must not be taken for the answer of the second.
+    for entries in [1, 0] {
+        let body = Scene::confirmation(&scene.company, 5_000);
+        for _ in 0..2 {
+            let (status, confirmed) = scene.confirm(&scene.bia, &uri, body.clone()).await;
+            assert_eq!(
+                (status, &confirmed["data"]["entry_on"]),
+                (200, &json!("2026-02-10"))
+            );
+        }
+        assert_eq!(scene.count(ENTRIES).await, 1);
+        assert_eq!(scene.answer(&scene.bia, &uri, back.clone()).await.0, 409);
+        if entries == 1 {
+            let entry: Uuid = sqlx::query_scalar("SELECT id FROM finance.entries")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            let book = scene.company.book.book_id;
+            let entry = format!("/books/{book}/entries/{entry}?version=1");
+            let removed = scene.send(&scene.ana, "DELETE", &entry, json!({})).await;
+            assert_eq!(removed.0, 200, "{}", removed.1);
+            assert_eq!(scene.answer(&scene.bia, &uri, back.clone()).await.0, 200);
+            assert_eq!(scene.count(ENTRIES).await, 0);
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn discarding_comes_back_and_a_removed_book_holds_nothing(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let rental = Uuid::now_v7();

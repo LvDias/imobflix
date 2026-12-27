@@ -138,10 +138,16 @@ impl RentalFee {
         }))
     }
 
-    pub fn back_to_review(&self, worth_cents: i64) -> Result<Self, UseCaseError> {
-        self.ensure(RentalFeeStatus::Discarded)?;
+    /// Of a discarded one, or of a confirmed one that has nothing in the book: said by mistake to be already there,
+    /// or with its entry removed.
+    pub fn back_to_review(&self, worth_cents: i64, has_entry: bool) -> Result<Self, UseCaseError> {
+        if has_entry || self.0.status != RentalFeeStatus::Confirmed {
+            self.ensure(RentalFeeStatus::Discarded)?;
+        }
         Ok(self.changed(RentalFeeRecord {
             status: waiting(worth_cents),
+            book_id: None,
+            amount_cents: None,
             reviewed_at: None,
             ..self.0.clone()
         }))
@@ -240,7 +246,7 @@ mod tests {
             status(&discarded.reconciled(100)),
             RentalFeeStatus::Discarded
         );
-        let restored = discarded.back_to_review(0).unwrap();
+        let restored = discarded.back_to_review(0, false).unwrap();
         assert_eq!(status(&restored), RentalFeeStatus::Cancelled);
 
         let confirmed = waiting.confirmed(None, 5_000, NOW).unwrap();
@@ -256,6 +262,23 @@ mod tests {
         assert_eq!(resolved.record().amount_cents, Some(0));
         assert_eq!(status(&resolved.reconciled(0)), RentalFeeStatus::Confirmed);
         assert_eq!(status(&resolved.reconciled(1)), RentalFeeStatus::Issue);
+    }
+
+    #[test]
+    fn a_confirmed_one_without_an_entry_waits_again_as_if_nobody_had_answered() {
+        let confirmed = waiting_fee()
+            .confirmed(Some(Uuid::now_v7()), 5_000, NOW)
+            .unwrap();
+        let back = confirmed.back_to_review(4_000, false).unwrap();
+        let expected = RentalFeeRecord {
+            status: RentalFeeStatus::ToReview,
+            book_id: None,
+            amount_cents: None,
+            reviewed_at: None,
+            version: 3,
+            ..confirmed.record().clone()
+        };
+        assert_eq!(back.record(), &expected);
     }
 
     #[test]
@@ -276,10 +299,11 @@ mod tests {
             gone.discarded(NOW),
             confirmed.confirmed(None, 100, NOW),
             confirmed.discarded(NOW),
-            confirmed.back_to_review(100),
+            confirmed.back_to_review(100, true),
             confirmed.resolved(100, NOW),
             discarded.confirmed(None, 100, NOW),
-            fee.back_to_review(100),
+            confirmed.reconciled(0).back_to_review(100, false),
+            fee.back_to_review(100, false),
             fee.resolved(100, NOW),
         ] {
             assert!(matches!(refused, Err(UseCaseError::Refused(_))));
