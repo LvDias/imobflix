@@ -43,7 +43,7 @@ beforeEach(() => {
 
 it("lists who waits, and opens a case after renewing the session", async () => {
   renderArea(<QueuePage />);
-  const row = await link("Ana Exemplo, CRECI-GO 00000, pediu em 26/12/2026");
+  const row = await link(/^Ana Exemplo CRECI-GO 00000 · .* Pediu em 26\/12\/2026/);
   expect(row).toHaveTextContent("CRECI-GO 00000 · Pessoa física");
   expect(row).toHaveTextContent(/Pediu em 26\/12\/2026 14:05 · (hoje|há \d+ dias?)/);
   expect(await link("Para conferir (2)")).toHaveAttribute("aria-current", "page");
@@ -62,7 +62,7 @@ it("does not open the own one", async () => {
 it("says how late a check is", async () => {
   lists.due = [rowOf({ state: "checked", decided_at: "2026-06-29T15:00:00Z", check_again_on: businessDate(-5) })];
   renderArea(<QueuePage />, { search: "?lista=de-novo" });
-  const row = await link(/Ana Exemplo, .*, atrasada há 5 dias$/);
+  const row = await link(/^Ana Exemplo .* Atrasada há 5 dias$/);
   expect(row).toHaveTextContent("Conferido em 29/06/2026");
   expect(within(row).getByText("Atrasada há 5 dias")).toBeVisible();
 });
@@ -114,7 +114,7 @@ it("searches a number that never goes to the address", async () => {
   renderArea(<QueuePage />, { onAddress: (query) => addresses.push(query) });
   await userEvent.click(await link("Buscar uma inscrição"));
   await search("98.765-F");
-  expect(await link("Ana Exemplo, CRECI-GO 00000, suspenso em 20/12/2026")).toBeVisible();
+  expect(await link(/^Ana Exemplo CRECI-GO 00000 · .* Suspenso em 20\/12\/2026$/)).toBeVisible();
   expect(screen.getByText("1 inscrição")).toBeInTheDocument();
   expect(asked).toBe("state=GO&number=98.765-F");
   expect(addresses).toEqual(["?lista=buscar"]);
