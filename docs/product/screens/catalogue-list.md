@@ -20,6 +20,7 @@ Find, while talking to a customer, a property of another broker that fits.
 | "Quartos", "Vagas" | "Qualquer", "1 ou mais" to "4 ou mais" |
 | "Ordenar" | "Mais recentes", "Menor preço", "Maior preço", "Maior área" (off without a "Tipo": "Escolha um tipo para ordenar por área.") |
 
+- A price is asked for when the two fields are left, or with Enter: going from "Preço de" to "até" asks nothing, because each list counts in the day. Another page of the site does not lose the list either.
 - Changing the city clears type and district. After a change, polite: "34 imóveis encontrados." or "Mais de 120 imóveis encontrados."
 - **Card,** one link, one column at 360 px, two from `md`, three from `xl`: cover 4:3 with the space kept and "Reservado" on it, price, title (2 lines), "{bairro}, {cidade}", "120 m² · 3 quartos · 2 vagas", "De Ana Exemplo · CRECI-GO 00000".
 - Name for screen readers: "{título}, {preço}, {bairro}". The photo has empty `alt`.

@@ -145,7 +145,11 @@ function PriceFields({
 }) {
   const { fromError, toError } = readPrices(prices);
   const done = {
-    onBlur: onDone,
+    "data-price": true,
+    // From one price to the other nothing is asked: the two are one filter.
+    onBlur: ({ relatedTarget }: React.FocusEvent) => {
+      if (!relatedTarget?.matches("[data-price]")) onDone?.();
+    },
     onKeyDown: (event: React.KeyboardEvent) => {
       if (event.key === "Enter") onDone?.();
     },

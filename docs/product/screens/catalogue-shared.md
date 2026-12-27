@@ -58,6 +58,7 @@ Without `workspace:write`: "O titular ou um administrador precisa entrar no cat�
 | 429 by minute | the shared text |
 | 429 by day, list or property | "Você chegou ao limite de consultas de hoje. O catálogo volta amanhã." The own properties and requests go on |
 | 429 in 30 days | "Você chegou ao limite de imóveis vistos nos últimos 30 dias. O catálogo volta em {data}." For the ones opened: "… de imóveis abertos nos últimos 30 dias. Volta a abrir em {data}." |
+| The wait of any limit has passed, also in a tab left open overnight | "O limite já passou." † + "Tentar novamente" |
 | The switch went off with the page open | page not found at the next request |
 
 What was read of the catalogue leaves the memory with the access, as the other data of Imóveis, and no search of it is kept between accounts.

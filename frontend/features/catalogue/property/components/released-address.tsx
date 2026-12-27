@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { CopyButton } from "@/components/shared/copy-button";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { revealFailure } from "@/components/shared/sensitive-field";
@@ -19,7 +20,7 @@ export function ReleasedAddress({ requestId, onRefused }: { requestId: string; o
   const addressRef = useRef<HTMLElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const hadFocus = useRef(false);
-  const isShown = address !== undefined;
+  const isShown = address !== undefined && !wasHidden;
 
   // Also when Next hides the page.
   useLayoutEffect(() => reset, [reset]);
@@ -36,13 +37,28 @@ export function ReleasedAddress({ requestId, onRefused }: { requestId: string; o
       return;
     }
     addressRef.current?.focus();
+    const end = Date.now() + shownFor;
+    // At once, before the browser stops the page: kept for "Voltar", it would come back with the address drawn.
+    const hideNow = () => flushSync(() => hide());
+    // A timer stops while the phone sleeps.
+    const hideWhenOver = () => {
+      if (Date.now() >= end) hideNow();
+    };
     const timer = setTimeout(() => hide(), shownFor);
-    return () => clearTimeout(timer);
+    window.addEventListener("pagehide", hideNow);
+    window.addEventListener("pageshow", hideWhenOver);
+    document.addEventListener("visibilitychange", hideWhenOver);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", hideNow);
+      window.removeEventListener("pageshow", hideWhenOver);
+      document.removeEventListener("visibilitychange", hideWhenOver);
+    };
   }, [isShown]);
 
   return (
     <div className="space-y-3">
-      {address ? (
+      {isShown ? (
         <div ref={boxRef} className="space-y-3">
           <FullAddress ref={addressRef} address={address} />
           <CopyButton text={addressLines(address).join("\n")}>Copiar endereço</CopyButton>
@@ -64,7 +80,7 @@ export function ReleasedAddress({ requestId, onRefused }: { requestId: string; o
       )}
       {error && <FieldProblem>{revealFailure(error)}</FieldProblem>}
       <p role="status" className="text-sm empty:sr-only">
-        {wasHidden && !isShown && "O endereço foi escondido. Abra de novo se precisar."}
+        {wasHidden && "O endereço foi escondido. Abra de novo se precisar."}
       </p>
     </div>
   );

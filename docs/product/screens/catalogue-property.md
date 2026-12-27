@@ -34,7 +34,7 @@ One column; from `lg`, photos and text on the left and the blocks "Quem captou" 
 | Without `workspace:write` | "Só o titular ou um administrador da sua conta pede o endereço." |
 
 - **"Pedir endereço",** `FormSheet`: "Ana Exemplo vai ver o seu nome, o seu CRECI, o seu WhatsApp para parceiros, (62) 99999-0000, e o motivo." Then "Por que você precisa?" with the radios "Tenho um cliente interessado", "Quero marcar uma visita", "Quero conhecer o imóvel antes de oferecer", none chosen ("Escolha um motivo."), and "Não mande dados do cliente: combine a visita direto com quem captou." Button "Enviar pedido". Toast "Pedido enviado."
-- **"Ver endereço"** opens in the place: street, number, complement, block, unit, floor, condominium, district, city, CEP, only what is filled, in one `address`, with "Copiar endereço". Under it "Não repasse. Quem captou vê o dia em que você abriu." It closes after 5 minutes: "O endereço foi escondido. Abra de novo se precisar."
+- **"Ver endereço"** opens in the place: street, number, complement, block, unit, floor, condominium, district, city, CEP, only what is filled, in one `address`, with "Copiar endereço". Under it "Não repasse. Quem captou vê o dia em que você abriu." It closes after 5 minutes, also when the phone slept meanwhile, and at once when the page is left, also one that the browser keeps for "Voltar": "O endereço foi escondido. Abra de novo se precisar." When the account changes in another tab, the copy of the page that is left has no address, here and in "Liberar endereço".
 - **"Retirar pedido":** without a question; toast "Pedido retirado."
 
 | Refusal | Text |

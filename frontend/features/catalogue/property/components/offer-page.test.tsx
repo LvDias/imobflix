@@ -1,7 +1,9 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { freezePage } from "@/components/shared/freeze-page";
+import { offerKey } from "@/lib/catalogue-keys";
 import { server } from "@/test/server";
 import { notFound, offer, offerId, refuse, renderCatalogue, request, serveParticipation } from "../../shared/test-support";
 import { OfferPage } from "./offer-page";
@@ -63,7 +65,7 @@ it("one that leaves the catalogue with the page open takes everything with it", 
   const { client } = open();
   await addressTitle();
   server.use(http.get("*/api/catalogue/offers/:id", notFound));
-  await act(() => client.invalidateQueries({ queryKey: ["catalogue", "offer", offerId] }));
+  await act(() => client.invalidateQueries({ queryKey: offerKey(offerId) }));
   expect(await screen.findByText("Este imóvel não está no catálogo.")).toBeInTheDocument();
   expect(screen.queryByText(/Ana Exemplo|Setor Inventado/)).not.toBeInTheDocument();
 });
@@ -171,6 +173,46 @@ it("the released address opens only when asked for, stays out of the memory, the
   act(() => void vi.advanceTimersByTime(1_000));
   const sent = client.getMutationCache().getAll().map(({ state }) => state.data);
   expect(JSON.stringify(sent)).not.toContain("Rua Inventada");
+});
+
+async function openAddress() {
+  serveOffer({ request: request(released) });
+  server.use(http.post("*/api/catalogue/requests/:id/address", () => HttpResponse.json({ data: home })));
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Ver endereço" }));
+  await screen.findByText("Rua Inventada, 123");
+}
+
+it("the copy of the page that is left when the account changes in another tab does not have the address", async () => {
+  await openAddress();
+  const copied = freezePage().copies.map((copy) => copy.textContent).join();
+  expect(copied).toContain("Endereço completo");
+  expect(copied).not.toMatch(/Rua Inventada|74000-000/);
+});
+
+it("the address is hidden when its time passed with the page hidden, before any timer runs", async () => {
+  await openAddress();
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 4 * 60_000 });
+  fireEvent(document, new Event("visibilitychange"));
+  expect(screen.getByText("Rua Inventada, 123")).toBeInTheDocument();
+  vi.setSystemTime(Date.now() + 2 * 60_000);
+  fireEvent(document, new Event("visibilitychange"));
+  expect(screen.queryByText("Rua Inventada, 123")).not.toBeInTheDocument();
+  expect(screen.getByText("O endereço foi escondido. Abra de novo se precisar.")).toBeInTheDocument();
+});
+
+it("a page that the browser keeps for Voltar is kept without the address, which opens again when asked for", async () => {
+  await openAddress();
+  fireEvent(window, new Event("pagehide"));
+  expect(screen.queryByText("Rua Inventada, 123")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Ver endereço" }));
+  expect(await screen.findByText("Rua Inventada, 123")).toBeInTheDocument();
+});
+
+it("the button of a photo says which one it is, and what its caption says", async () => {
+  open();
+  expect(await screen.findByRole("button", { name: "Ampliar foto 1 de 2: Sala" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Ampliar foto 2 de 2" })).toBeInTheDocument();
 });
 
 it("an access that ended meanwhile shows the new state, and no address", async () => {

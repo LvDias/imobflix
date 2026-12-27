@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { server } from "@/test/server";
 import { card, refuse, renderCatalogue } from "../../shared/test-support";
 import { ListPage } from "./list-page";
@@ -106,14 +106,19 @@ it("the filters of the sheet are asked for once, together", async () => {
   await waitFor(() => expect(screen.getByRole("button", { name: "Filtros (4)" })).toHaveFocus());
 });
 
-it("a price asks when the field is left, and not at each number", async () => {
+it("both prices ask once, when the two fields are left, and not at each number nor from one to the other", async () => {
   open();
   await screen.findAllByRole("link");
   await userEvent.type(screen.getByLabelText("Preço de"), "300000");
+  await userEvent.tab();
+  expect(screen.getByLabelText("até")).toHaveFocus();
+  await userEvent.type(screen.getByLabelText("até"), "500000");
+  // A reading asked for by the first field would be on its way by now.
+  await new Promise((resolve) => setTimeout(resolve, 100));
   expect(asked).toHaveLength(1);
   await userEvent.tab();
   await waitFor(() => expect(asked).toHaveLength(2));
-  expect(asked[1]).toMatchObject({ min_price_cents: "30000000" });
+  expect(asked[1]).toMatchObject({ min_price_cents: "30000000", max_price_cents: "50000000" });
 });
 
 it("another city clears the type and the district", async () => {
@@ -184,4 +189,20 @@ it.each([
   open();
   expect(await screen.findByText(text)).toBeInTheDocument();
   expect(screen.queryAllByRole("button", { name: "Tentar novamente" })).toHaveLength(buttons);
+});
+
+it("a tab left open overnight offers to try again when the wait has passed", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-27T23:00:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
+  server.use(http.get("*/api/catalogue/offers", () => refuse(429, "daily_limit_reached", "Limite", { "Retry-After": "14400" })));
+  open();
+  expect(await screen.findByText("Você chegou ao limite de consultas de hoje. O catálogo volta amanhã.")).toBeInTheDocument();
+  vi.setSystemTime(new Date("2026-12-28T02:59:00Z"));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  vi.setSystemTime(new Date("2026-12-28T11:00:00Z"));
+  fireEvent(document, new Event("visibilitychange"));
+  serve();
+  await userEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+  expect(await screen.findByText("1 imóvel encontrado.")).toBeInTheDocument();
 });
