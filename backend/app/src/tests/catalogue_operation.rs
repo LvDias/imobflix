@@ -1,7 +1,7 @@
 //! The scripts of `docs/ops` for the catalogue, and the pages that say how to run them.
 use super::restore::{BACKUP, command_between, run};
 use super::*;
-use sqlx::Row;
+use sqlx::{Connection, Row};
 
 const AFTER_RESTORE: &str = include_str!("../../../../docs/ops/catalogue-after-restore.sql");
 const BLOCK: &str = include_str!("../../../../docs/ops/catalogue-block.sql");

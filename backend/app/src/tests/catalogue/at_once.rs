@@ -98,7 +98,8 @@ impl Change {
                 }
             }
             AnOwner => {
-                for owners in [&[][..], &[owner]] {
+                let nobody: &[&str] = &[];
+                for owners in [nobody, &[owner]] {
                     let version = scene.version(ana, property_id).await;
                     let set = set_owners(&router, &ana.session, &id, (version, owners)).await;
                     assert_eq!(set.0, 200, "{}", set.1);

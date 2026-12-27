@@ -2,7 +2,7 @@ use axum::Extension;
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use serde_json::{Value, json};
-use shared_kernel::{Actor, Channel};
+use shared_kernel::{Actor, Channel, Storage};
 use time::Duration;
 use tower::ServiceExt;
 
