@@ -29,7 +29,11 @@ It is about what is **saved**. With something typed and not saved, the button gi
 - Icon and word always together. `text-success`, `text-warning` and `text-destructive` only in the icon.
 - `checked`, with the situation of the profile "Suspenso" or "Cancelado": under the text, "No seu perfil a situação está como {situação}, então nada é publicado."
 
-**What may be missing,** each a link to its field: "Nome completo", "Nome profissional", "CPF ou CNPJ" (step Identificação), "Número do CRECI", "Estado (UF)", "Tipo", "Situação", "Foto da carteira". "Estagiário" has no links: "O CRECI de estagiário não permite anunciar em nome próprio, então não é conferido." With "Suspenso" or "Cancelado": "Só conferimos um CRECI ativo."
+**What may be missing,** each a link to its field: "Nome completo", "Nome profissional", "CPF ou CNPJ" (step Identificação), "Número do CRECI", "Estado (UF)", "Tipo", "Situação", "Foto da carteira". "Estagiário" has no links: "O CRECI de estagiário não permite anunciar em nome próprio, então não é conferido." With "Suspenso" or "Cancelado": "Só conferimos um CRECI ativo.", under the links.
+
+With something typed and not saved, the sentence "Salve esta etapa para pedir a conferência." also shows under the links: they are about what is saved.
+
+While the photo of the card is being sent or removed, the button gives its place to "Espere a foto da carteira terminar de salvar para pedir." A request with the old photo would leave the queue as soon as the new one is saved.
 
 ## Asking
 
@@ -46,7 +50,11 @@ It is about what is **saved**. With something typed and not saved, the button gi
 | 409 `conflict` | shared copy, "Recarregar" |
 | 409 `refused` | the profile is read again, and the card shows how it is |
 | 429 | "Você já pediu várias vezes hoje. Tente de novo amanhã." |
-| No answer, 5xx | "Não deu para confirmar se o pedido foi enviado. Confira aqui antes de repetir." and the profile is read again |
+| No answer, 5xx | "Não deu para confirmar se o pedido foi enviado. Confira aqui antes de repetir." and the profile is read again. Without any answer, as in the other forms, "Verifique sua conexão e confira aqui antes de repetir." |
+
+The two versions sent are the ones of when the step was opened, so what was saved in another place since is a `conflict` and not a surprise. The text of a failure leaves the card when the state changes: the new state is the answer.
+
+Who left the step before the answer hears of a failure in a notice that stays: "O pedido de conferência do CRECI não foi enviado. Para tentar de novo, abra Perfil, etapa CRECI." with the reason between the two, or "Não deu para confirmar se o pedido de conferência do CRECI foi enviado. Confira em Perfil, etapa CRECI, antes de repetir."
 
 ## Before losing the check
 
@@ -55,9 +63,11 @@ While `waiting` or `checked`, saving Identificação or CRECI with one of the si
 - `checked`: "Mudar os dados conferidos?", "A conferência de 26/12/2026 deixa de valer agora, e o que depende dela sai do ar até uma nova.", "Continuar editando", "Mudar e salvar".
 - `waiting`: "Mudar os dados do pedido?", "O pedido sai da fila, e você precisa pedir de novo.", the same buttons.
 
+The photo asks after it is chosen and found good to send, so that a wrong file costs no question.
+
 ## History
 
-`Fold` "Histórico da conferência", closed, only with something in it. A `ul`, the newest first, up to 20: date and hour, and "Você pediu a conferência", "A equipe do Imobflix abriu a foto da sua carteira", "Conferido", "Não conferido: {motivo}", "Conferência suspensa: {motivo}". CRECI number and state of that day beside each one. Never the name of who did it.
+`Fold` "Histórico da conferência", closed, only with something in it. A `ul`, the newest first, up to 20: date and hour, and "Você pediu a conferência", "A equipe do Imobflix abriu a foto da sua carteira", "Conferido", "Não conferido: {motivo}", "Conferência suspensa: {motivo}". CRECI number and state of that day beside each one. Never the name of who did it. Closed, the line says how many: "3 registros".
 
 ## Changes in `broker-profile.md`
 

@@ -13,7 +13,7 @@ Collect the full professional profile in short steps, saving each one, and show 
   - Missing: one closed line (`Fold`), "Faltam {N} itens no seu perfil" with their names under it. Open: a list of links to the exact field: "Documento", "CRECI", "Foto", "Endereço", "Área de atuação". Text: "Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis."
   - Intern CRECI: the item stays in the list as "CRECI", with "O CRECI de estagiário não permite anunciar em nome próprio." That text stays in sight with the list closed. It also shows under "Tipo" when "Estagiário" is chosen.
   - CRECI "Suspenso" or "Cancelado": the item stays in the list as "CRECI", with "Só um CRECI ativo permite publicar imóveis." That text stays in sight with the list closed. It also shows under "Situação" when one of them is chosen.
-  - Complete: `CircleCheck` + "Seu perfil está completo."
+  - Complete: `CircleCheck` + "Seu perfil está completo." With the check of the CRECI on, and while it is not `checked`, also "Falta a conferência do CRECI." † with the link "Ver". It is not an item of the list: the check does not hold publishing here.
 - **Step list** (`StepList`): the six steps, each with a status in text and icon: "Completa", "Incompleta", "Não iniciada". Any step opens in any order; the step lives in the URL (`?etapa=`).
 
 ## Steps and fields
@@ -36,10 +36,12 @@ Marks: **P** needed to publish. Visibility: Pub / Priv. Public: the brief's list
 | "Número do CRECI" **P** | Pub | text keyboard: the number may have letters, such as `E-123`. Help: "Digite como está na sua carteira." |
 | "Estado (UF)" **P** | Pub | select, 27 options |
 | "Tipo" **P** | Pub | "Pessoa física", "Pessoa jurídica", "Secundária", "Estagiário". An intern CRECI saves normally but does not count as the CRECI needed to publish |
-| "Situação" **P** | Pub | "Ativo", "Suspenso", "Cancelado". All three save normally; only "Ativo" counts as the CRECI needed to publish. Help: "Informado por você. Ainda não conferimos com o CRECI." |
-| "Foto da carteira" | Priv | `PhotoField`, private variant |
+| "Situação" **P** | Pub | "Ativo", "Suspenso", "Cancelado". All three save normally; only "Ativo" counts as the CRECI needed to publish. Help: "Informado por você. Ainda não conferimos com o CRECI." With the check of the CRECI on, only "Informado por você." †: the card says the rest |
+| "Foto da carteira" | Priv | `PhotoField`, private variant. With the check on, the help also says "Só a frente. O verso pode ter CPF, RG e o nome dos seus pais." † or, for "Pessoa jurídica", "Envie o certificado de inscrição da empresa." † **[confirmar]** |
 | "Imobiliária" | Priv | |
 | "Cargo" | Priv | |
+
+Above the form, only with `creci_check` in the answer of the API, the card "Conferência do CRECI": `creci-check.md`. With it null (switch off, or an account out of the list) this step, the summary and the texts are the ones of today.
 
 **3. Contato e endereço (`contato`)**
 
@@ -84,6 +86,7 @@ Shown under each field or group, never behind a tooltip. Changing one of these t
 |---|---|
 | CPF / CNPJ | "Identifica você como responsável pelos anúncios. Não aparece para o público." |
 | Foto da carteira | "Comprova o CRECI informado. Não aparece para o público." |
+| Foto da carteira, with the check of the CRECI on | "Comprova o CRECI informado. Nossa equipe só abre quando você pede a conferência. Não aparece para o público." † **[confirmar]** |
 | Endereço | "É exigido para publicar imóveis. Não aparece nos anúncios." |
 | Telefones | "Para contato sobre a sua conta. Não aparecem para o público." |
 | Dados bancários e Pix | "Para registrar onde você recebe suas comissões. Não fazemos cobranças nem transferências com esses dados." |
@@ -106,6 +109,7 @@ Shown under each field or group, never behind a tooltip. Changing one of these t
 - A step saves with empty fields: only the **format** of what was filled is checked. A field needed to publish shows "Necessário para publicar", or, for the address, the text of the group says it once; never a blocking error.
 - "Fazer depois" goes to `/`. "Voltar" opens the previous step.
 - Leaving a step with unsaved changes asks: "Sair sem salvar?", "As alterações desta etapa serão perdidas.", buttons "Continuar editando" and "Sair sem salvar".
+- With the check of the CRECI on, a change that ends it, or takes the request out of the queue, asks before it is saved: "Before losing the check" of `creci-check.md`.
 
 ## States
 
