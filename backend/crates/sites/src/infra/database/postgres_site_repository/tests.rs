@@ -334,6 +334,10 @@ async fn a_look_that_cannot_be_read_shows_the_first_one_and_stays_as_it_was(pool
         with(|look| look["home"][0] = look["home"][1].clone()),
         with(|look| look["home"] = serde_json::json!([{ "block": "search" }])),
         with(|look| look["html"] = "<b>".into()),
+        with(|look| look["home"][0]["html"] = "<b>".into()),
+        with(|look| {
+            look["opening"]["picture"] = serde_json::json!({ "source": "portrait", "html": "<b>" });
+        }),
         with(|look| look["opening"]["picture"] = serde_json::json!({ "source": "photo" })),
     ] {
         let mut previous = unreadable.clone();

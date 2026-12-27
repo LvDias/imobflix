@@ -39,8 +39,10 @@ fn store_previous(previous: &PreviousLook) -> Result<Value, UseCaseError> {
 /// `None` for one of a later version of the product.
 fn read_look(mut stored: Value) -> Option<Look> {
     let format = stored.as_object_mut()?.remove("format")?;
-    let look: Look = serde_json::from_value(stored).ok()?;
-    (format == LOOK_FORMAT && look.is_sound()).then_some(look)
+    let look: Look = serde_json::from_value(stored.clone()).ok()?;
+    // `deny_unknown_fields` does not see the ones of a block or a picture without fields of its own.
+    let is_whole = serde_json::to_value(&look).is_ok_and(|known| known == stored);
+    (format == LOOK_FORMAT && is_whole && look.is_sound()).then_some(look)
 }
 
 fn read_previous(mut stored: Value) -> Option<PreviousLook> {
