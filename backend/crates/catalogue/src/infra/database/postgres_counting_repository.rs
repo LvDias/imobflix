@@ -49,15 +49,15 @@ impl PostgresCountingRepository {
         Kept { table, day, .. }: Kept,
         workspace_id: Uuid,
         offer_id: Uuid,
-        today: Date,
+        since: Date,
     ) -> Result<bool, UseCaseError> {
         let sql = format!(
-            "SELECT EXISTS (SELECT 1 FROM {table} WHERE workspace_id = $1 AND offer_id = $2 AND {day} = $3)"
+            "SELECT EXISTS (SELECT 1 FROM {table} WHERE workspace_id = $1 AND offer_id = $2 AND {day} >= $3)"
         );
         let found = sqlx::query_scalar(AssertSqlSafe(sql))
             .bind(workspace_id)
             .bind(offer_id)
-            .bind(today)
+            .bind(since)
             .fetch_one(&self.pool)
             .await?;
         Ok(found)
@@ -251,18 +251,18 @@ impl CountingRepository for PostgresCountingRepository {
         &self,
         workspace_id: Uuid,
         offer_id: Uuid,
-        day: Date,
+        since: Date,
     ) -> Result<bool, UseCaseError> {
-        self.has(SHOWN, workspace_id, offer_id, day).await
+        self.has(SHOWN, workspace_id, offer_id, since).await
     }
 
     async fn was_opened(
         &self,
         workspace_id: Uuid,
         offer_id: Uuid,
-        day: Date,
+        since: Date,
     ) -> Result<bool, UseCaseError> {
-        self.has(OPENED, workspace_id, offer_id, day).await
+        self.has(OPENED, workspace_id, offer_id, since).await
     }
 
     async fn erase_old(&self, today: Date) -> Result<(), UseCaseError> {
@@ -411,6 +411,9 @@ mod tests {
         let today = clock::business_date(NOON);
         let [first, third] = [offers[0], offers[2]];
         assert!(repository.was_opened(ana, first, today).await.unwrap());
+        let [before, after] = [today - Duration::DAY, today + Duration::DAY];
+        assert!(repository.was_opened(ana, first, before).await.unwrap());
+        assert!(!repository.was_opened(ana, first, after).await.unwrap());
         assert!(!repository.was_opened(ana, third, today).await.unwrap());
         assert!(!repository.was_opened(member, first, today).await.unwrap());
         assert!(!repository.was_shown(ana, first, today).await.unwrap());

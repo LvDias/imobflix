@@ -6,12 +6,15 @@ use uuid::Uuid;
 
 use crate::application::door::{ACT, CatalogueDoor, Entered, LOOK, not_found};
 use crate::application::ports::{
-    Broker, CatalogueLimits, DeskDraft, DeskFilter, DeskRow, OfferAudience, OfferDesk, SaveOffer,
+    Broker, CRECIS_PER_DAY, CatalogueLimits, DeskDraft, DeskFilter, DeskRow, OfferAudience,
+    OfferDesk, SaveOffer,
 };
 use crate::application::switches::Creci;
 
 const MAX_READERS: usize = 30;
 const MAX_OFFERS: usize = 200;
+/// The number is `CRECIS_PER_DAY`.
+const TOO_MANY_NEW: &str = "Você pode adicionar até 20 corretores novos por dia. Salve com menos e adicione os outros amanhã.";
 
 /// As the person typed it.
 pub struct TypedCreci {
@@ -149,7 +152,9 @@ impl CatalogueDesk {
         let creci = parsed(&request()?, "number")?;
         refuse_own(&entered, &creci, "number")?;
         let account = entered.reader.workspace_id();
-        self.limits.creci_search(account, 1).await?;
+        self.limits
+            .creci_search(account, std::slice::from_ref(&creci))
+            .await?;
         let found = with_creci(&entered, &creci);
         found.cloned().ok_or_else(not_found)
     }
@@ -160,7 +165,7 @@ impl CatalogueDesk {
     }
 
     /// Each CRECI that is not in "Quem vê" yet counts as a search, also one that is of nobody: without it, saving would
-    /// be a search without a number.
+    /// be a search without a number. One that was searched today does not count again.
     async fn readers(
         &self,
         actor: &Actor,
@@ -187,11 +192,15 @@ impl CatalogueDesk {
         let found: Vec<Option<Uuid>> = found
             .map(|broker| broker.map(|broker| broker.workspace_id))
             .collect();
-        let is_new = |id: &&Option<Uuid>| id.is_none_or(|id| !chosen.contains(&id));
-        let new = found.iter().filter(is_new).count() as u32;
-        if new > 0 {
+        let is_new = |id: &Option<Uuid>| id.is_none_or(|id| !chosen.contains(&id));
+        let new = crecis.iter().zip(&found).filter(|&(_, id)| is_new(id));
+        let new: Vec<Creci> = new.map(|(creci, _)| creci.clone()).collect();
+        if new.len() > CRECIS_PER_DAY {
+            return refused(TOO_MANY_NEW);
+        }
+        if !new.is_empty() {
             let account = entered.reader.workspace_id();
-            self.limits.creci_search(account, new).await?;
+            self.limits.creci_search(account, &new).await?;
         }
         match found.into_iter().collect::<Option<Vec<Uuid>>>() {
             Some(readers) => Ok(readers),

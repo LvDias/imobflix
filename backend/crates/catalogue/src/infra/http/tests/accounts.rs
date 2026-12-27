@@ -256,8 +256,16 @@ impl World {
         format!("/catalogue/desk/{property_id}")
     }
 
-    fn searches(&self) -> Vec<(Uuid, u32)> {
-        self.catalogue.searches.lock().unwrap().clone()
+    /// The numbers that A searched, each once.
+    fn searches(&self) -> Vec<String> {
+        let searches = self.catalogue.searches.lock().unwrap();
+        assert!(
+            searches
+                .iter()
+                .all(|(account, _)| *account == self.accounts[0])
+        );
+        let numbers = searches.iter().map(|(_, creci)| creci.number().into());
+        numbers.collect()
     }
 }
 
@@ -560,7 +568,7 @@ async fn past_a_number_nothing_is_shown_nor_counted(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_photo_opens_as_far_as_its_offer_was_seen_today(pool: PgPool) {
+async fn a_photo_opens_as_far_as_its_offer_was_seen_until_yesterday(pool: PgPool) {
     let world = World::new(pool, ReadingLimits::default()).await;
     let [a, b, ..] = world.accounts;
     let [cover, second] = world.photos_of(0);
@@ -582,7 +590,14 @@ async fn a_photo_opens_as_far_as_its_offer_was_seen_today(pool: PgPool) {
 
     let yesterday = "UPDATE catalogue.readings SET read_on = read_on - 1 WHERE workspace_id = $1";
     world.run(yesterday, b).await;
+    assert_eq!(seen().await, [200, 200]);
+    world.run(yesterday, b).await;
     assert_eq!(seen().await, [200, 404]);
+    let days_ago = "UPDATE catalogue.showings SET shown_on = shown_on - 1 WHERE workspace_id = $1";
+    world.run(days_ago, b).await;
+    assert_eq!(seen().await, [200, 404]);
+    world.run(days_ago, b).await;
+    assert_eq!(seen().await, [404, 404]);
 }
 
 #[sqlx::test(migrations = false)]
@@ -617,7 +632,8 @@ async fn a_creci_has_the_same_refusal_whatever_the_reason_and_counts(pool: PgPoo
             (&never.headers, &never.bytes)
         );
     }
-    assert_eq!(world.searches(), [(a, 1); 4]);
+    // B's was searched twice, and counts once.
+    assert_eq!(world.searches(), ["10.002", "99999", "10004"]);
 }
 
 #[sqlx::test(migrations = false)]
@@ -646,17 +662,37 @@ async fn saving_counts_only_the_new_ones_and_takes_all_or_none(pool: PgPool) {
         assert_eq!(refused.status, 422);
         assert_eq!(refused.json()["error"]["field"], field);
     }
+    // 21 new ones fit in no day. B, who is there already, is not one of them.
+    let mut past_the_day = many[..21].to_vec();
+    past_the_day.push("10002");
+    let refused = world.ask(a, "PUT", &uri, chosen(&past_the_day)).await;
+    assert_eq!(refused.status, 422);
+    let message = refused.json()["error"]["message"].to_string();
+    assert!(
+        message.contains("até 20 corretores novos por dia"),
+        "{message}"
+    );
     assert!(world.searches().is_empty());
 
+    let found = world.ask(
+        a,
+        "POST",
+        "/catalogue/brokers/search",
+        json!({ "state": "GO", "number": "10003" }),
+    );
+    assert_eq!(found.await.status, 200);
     // B is there already. The other is new, and is of who does not take part.
-    let refused = world.ask(a, "PUT", &uri, chosen(&["10002", "10004"])).await;
-    assert_eq!(refused.status, 422);
+    for _ in 0..2 {
+        let refused = world.ask(a, "PUT", &uri, chosen(&["10002", "10004"])).await;
+        assert_eq!(refused.status, 422);
+    }
     assert_eq!(audience(), before);
     let body = chosen(&["10002", "10.002", "10003"]);
     let saved = world.ask(a, "PUT", &uri, body).await;
     assert_eq!(saved.status, 200);
     assert_eq!(saved.json()["data"]["reader_count"], 2);
-    assert_eq!(world.searches(), [(a, 1); 2]);
+    // Neither the refused ones nor the saving of who was searched count again.
+    assert_eq!(world.searches(), ["10003", "10004"]);
     assert_eq!(audience(), OfferAudience::Chosen(vec![b, c]));
 
     // Who does not take part now is only a number.
