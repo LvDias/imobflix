@@ -134,6 +134,8 @@ One `FormSheet`, wider from lg.
 | No first day | "Informe a partir de quando a tabela vale." |
 | End before the start | "O último dia não pode ser antes do primeiro." |
 | No price at all | "Informe o preço de pelo menos uma planta." |
+| Price above the limit, typed or adjusted | "Informe um valor maior que zero, até R$ 999.999.999,99." |
+| Down payment or installment above it | "Informe um valor de zero até R$ 999.999.999,99." |
 | Down payment above the price | "A entrada não pode passar do preço." |
 | Down payment or installment alone | "Informe também o preço." |
 | Same first day of another | "Já existe uma tabela que começa em 01/02/2027. Corrija aquela." |

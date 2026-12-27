@@ -255,6 +255,19 @@ it("undoes only the last of two percentages, and takes both back after a conflic
   expect(field(form, /^3 quartos/, "Preço")).toHaveValue("800.000,00");
 });
 
+it("refuses an adjusted price above the limit before sending it", async () => {
+  source = { ...january, prices: [priceOf(twoBedrooms, 99_999_999_999), priceOf(three, 80_000_000)] };
+  const form = await openForm();
+  await userEvent.type(form.getByLabelText("Vale a partir de"), "2027-02-01");
+  await userEvent.click(line(form));
+  await userEvent.type(form.getByLabelText("Reajuste (%)"), "3");
+  await press(form, "Aplicar nos preços");
+  await press(form, "Salvar tabela");
+  expect(await form.findByText("Informe um valor maior que zero, até R$ 999.999.999,99.")).toBeInTheDocument();
+  await waitFor(() => expect(field(form, /^2 quartos com suíte/, "Preço")).toHaveFocus());
+  expect(sent).toEqual([]);
+});
+
 it("keeps the adjusted prices in the form after a lost answer", async () => {
   server.use(http.post(`${at}/price-lists`, () => HttpResponse.error()));
   const form = await openForm();
