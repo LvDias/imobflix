@@ -364,6 +364,7 @@ describe("the page after it", () => {
     const { sent } = serveSite({ site: { ...readySite, portrait: { images: [], is_outdated: true } } });
     open();
     await click(/Aparência/);
+    expect(screen.getByText(/Depois da troca, quem já abriu o site pode ver a anterior por até 1 hora\./)).toBeInTheDocument();
     await click("Usar a nova");
     await waitFor(() => expect(screen.queryByText(/A foto do seu perfil mudou/)).not.toBeInTheDocument());
     expect(sent).toEqual([{ what: "/portrait", body: { version: 4, is_used: true } }]);

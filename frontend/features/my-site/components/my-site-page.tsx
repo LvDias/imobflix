@@ -277,7 +277,10 @@ function Look({ site, broker }: { site: MySite; broker: Broker }) {
       </Values>
       {site.portrait?.is_outdated && broker.photo_url && (
         <div className="space-y-2 text-sm">
-          <p>A foto do seu perfil mudou. O site ainda mostra a anterior.</p>
+          <p>
+            A foto do seu perfil mudou. O site ainda mostra a anterior. Depois da troca, quem já abriu o site pode ver a anterior por até
+            1 hora.
+          </p>
           <Button variant="outline" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isPending} onClick={() => void takeNew()}>
             {isPending ? "Trocando…" : "Usar a nova"}
           </Button>
