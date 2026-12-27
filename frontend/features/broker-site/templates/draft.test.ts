@@ -42,6 +42,15 @@ describe("the draft of a template", () => {
     expect(withChanges(theirs, before, mine)).toEqual({ ...theirs, opening_picture: "photo", opening_key: "b", hidden: [] });
   });
 
+  it("decides each part that is off by itself", () => {
+    const hiding = (...hidden: (typeof values)["hidden"]) => ({ ...values, hidden });
+    const merged = (theirs: typeof values, before: typeof values, mine: typeof values) => withChanges(theirs, before, mine).hidden;
+    // Another one was turned off on each side.
+    expect(merged(hiding("areas", "about"), hiding("areas"), hiding("areas", "search"))).toEqual(["search", "about", "areas"]);
+    // Turned on here, and another one there.
+    expect(merged(hiding("areas"), hiding("areas", "about"), hiding("about"))).toEqual([]);
+  });
+
   it("counts the name as the API does, and cuts the one of a copy", () => {
     const named = (name: string) => templateSchema.safeParse({ ...values, name }).success;
     expect([named("  "), named("🏡".repeat(maxName)), named("a".repeat(maxName + 1))]).toEqual([false, true, false]);
