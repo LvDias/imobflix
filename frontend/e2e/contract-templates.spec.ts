@@ -103,12 +103,16 @@ for (const width of [360, 1280]) {
       await expect(paper).toContainText("Vendedor: ________ [falta: Nome do vendedor].");
       await expect(paper).toContainText("Fim do texto.");
       await expect(paper).toHaveCSS("color", "rgb(0, 0, 0)");
-      const page_ = await page.evaluate(() => {
-        const { overflowY, position, backgroundColor } = getComputedStyle(document.body);
-        const others = [...document.body.children].filter((child) => !child.matches("[data-print]") && child.checkVisibility());
-        return { overflowY, position, backgroundColor, others: others.length };
-      });
-      expect(page_).toEqual({ overflowY: "visible", position: "static", backgroundColor: "rgb(255, 255, 255)", others: 0 });
+      const readPage = () =>
+        page.evaluate(() => {
+          const { overflowY, position, backgroundColor } = getComputedStyle(document.body);
+          const others = [...document.body.children].filter((child) => !child.matches("[data-print]") && child.checkVisibility());
+          return { overflowY, position, backgroundColor, others: others.length };
+        });
+      // With reduced motion each colour still changes in 0.01 ms, and can be read half way.
+      await expect
+        .poll(readPage)
+        .toEqual({ overflowY: "visible", position: "static", backgroundColor: "rgb(255, 255, 255)", others: 0 });
       if (browserName === "chromium") {
         const pdf = await page.pdf({ format: "A4" });
         expect(pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g)?.length).toBeGreaterThan(2);
