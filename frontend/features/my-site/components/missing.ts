@@ -14,6 +14,15 @@ const ofProfile: Record<MySite["missing"][number], Missing> = {
   service_area: { label: "Área de atuação", reason: "Falta a área de atuação no seu perfil.", step: "atuacao" },
 };
 
+// The server only says that it does not hold: the profile says why.
+function missingCreci({ number, status, type }: Broker["creci"]): Missing {
+  const step = "creci";
+  if (status === "suspended") return { label: "CRECI suspenso", reason: "O CRECI do seu perfil está suspenso.", step };
+  if (status === "cancelled") return { label: "CRECI cancelado", reason: "O CRECI do seu perfil está cancelado.", step };
+  if (type === "intern") return { label: "CRECI de estagiário", reason: "O CRECI de estagiário não permite anunciar em nome próprio.", step };
+  return number ? { label: "Dados do CRECI", reason: "Falta completar o CRECI no seu perfil.", step } : ofProfile.creci;
+}
+
 // What the server asks for before it turns the site on, with the way to each.
 export function missingToTurnOn(site: MySite, siteForm: SiteForm, broker: Broker): Missing[] {
   const missing: Missing[] = [];
@@ -29,8 +38,7 @@ export function missingToTurnOn(site: MySite, siteForm: SiteForm, broker: Broker
     missing.push({ label: `Texto da autorização, que ainda tem ${consent}`, reason: "Falta terminar o texto da autorização.", place: "contact" });
   }
   for (const item of site.missing) {
-    const isSuspended = item === "creci" && broker.creci.status === "suspended";
-    missing.push(isSuspended ? { label: "CRECI suspenso", reason: "O CRECI do seu perfil está suspenso.", step: "creci" } : ofProfile[item]);
+    missing.push(item === "creci" ? missingCreci(broker.creci) : ofProfile[item]);
   }
   const name = unfinished(broker.professional_name);
   if (name) missing.push({ label: `Nome profissional, que ainda tem ${name}`, reason: "Falta terminar o nome profissional.", step: "identificacao" });

@@ -253,11 +253,17 @@ describe("the page after it", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Estado do site" })).toHaveFocus());
   });
 
-  it("says why it is out of the air", async () => {
-    serveSite({ site: { ...readySite, state: "closed", missing: ["creci"] }, profile: { creci: { ...broker.creci, status: "suspended" } } });
+  it.each([
+    [{ status: "suspended" }, "O CRECI do seu perfil está suspenso."],
+    [{ status: "cancelled" }, "O CRECI do seu perfil está cancelado."],
+    [{ type: "intern" }, "O CRECI de estagiário não permite anunciar em nome próprio."],
+    [{ status: null }, "Falta completar o CRECI no seu perfil."],
+    [{ number: null }, "Falta o CRECI no seu perfil."],
+  ])("says why it is out of the air: %o", async (creci, reason) => {
+    serveSite({ site: { ...readySite, state: "closed", missing: ["creci"] }, profile: { creci: { ...broker.creci, ...creci } } });
     open();
     expect(await screen.findByText("Fora do ar")).toBeInTheDocument();
-    expect(screen.getByText("O CRECI do seu perfil está suspenso.")).toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Conferir CRECI" })).toHaveAttribute("href", "/configuracoes/perfil?etapa=creci");
   });
 
