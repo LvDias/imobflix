@@ -44,21 +44,21 @@ Everything else is the deal of today: customer, participants, timeline, follow-u
 13. "Novo negócio", in Locação, creates the deal in the Novo of Locação, or in the stage of the column where it was typed. From any other place it creates a deal of Venda, as today.
 14. The customer wants **"Alugar"** † or **"Colocar para alugar"** †. The saved values are the ones of today (`buy`, `sell`).
 15. The roles read **Inquilino, Outro inquilino and Proprietário** †. The saved values are the ones of today. The guarantor waits for the second delivery.
-16. The value is the rent of a month: **"Aluguel por mês"** †.
+16. The value is the rent of a month: **"Aluguel por mês"** †. The screens show no field of fees in a rental.
 17. **No link with a property, a development or a unit** [R]. The API answers 422, and the screen has no button for it. The property is typed. Why: a link takes the sale price, reserves a unit, makes the captor follow the deal, and is written in the closing. None of it is right for a rental before "Registrar locação" is part of it.
-18. The proposal, the visit, the follow-ups, the documents and the checklist work as in Venda. The proposal says "comprador" today, and in a rental it says **"inquilino"** † on the block of the deal.
+18. The proposal, the visit, the follow-ups, the documents and the checklist work as in Venda. The proposal says "comprador" today, and in a rental it says **"inquilino"** † on the block of the deal. The lines of the timeline and of Início keep the words of a sale in this delivery.
 
 ### Ending
 
 19. **Alugado** asks only for the day [R]. It asks for neither the title of the property, nor the documents of the people, nor the fee, and refuses them: 422. It needs `deal:close`, as Fechado does.
 20. It registers **no rental** and creates **no commission** in Financeiro. The screen says both.
-21. **Perdido** works as today. "Comprou outro imóvel" reads **"Alugou outro imóvel"** †.
+21. **Perdido** works as today. "Comprou com outra pessoa" reads **"Alugou com outra pessoa"** †.
 22. An ended rental is reopened as a sale is, and goes back to a stage of Locação. No reversal goes to Financeiro, because nothing went there.
 23. The people of a rental marked as Alugado are kept for the same five years as the ones of a sale [R] [confirmar]. It is the longer time, so nothing that has to be kept is lost while a lawyer has not answered.
 
 ### Settings
 
-24. `/configuracoes/funil` shows **"Etapas de locação"** † under the stages of today, with the same actions and the same permission. An account without a rental funnel does not see it.
+24. `/configuracoes/funil` shows **"Etapas de locação"** † under the stages of today, with the same actions and the same permission, except the choice of what the captor reads: no captor follows a rental deal yet (17). An account without a rental funnel does not see it.
 25. The audit of a stage says that it is of Locação. The one of Venda is as today.
 
 ### Departure of a broker

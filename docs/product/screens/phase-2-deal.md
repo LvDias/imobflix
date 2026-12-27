@@ -133,3 +133,10 @@ Last on the page, for open and lost deals. `ConfirmDialog`: "Remover este negóc
 ## Keyboard and screen readers
 
 Sections are `<section aria-labelledby>` with `h2`. "Ir para" moves focus to the heading of the section. After a section saves, focus returns to its "Editar". Adding a participant focuses the new row.
+
+## A rental deal (`docs/product/rent-funnel.md`)
+
+- "Fechar negócio" reads "Marcar como alugado" †, and the notice of a closed deal, "Negócio marcado como alugado em {data}." †.
+- No "Falta para fechar", no link with a property or development, and no fees. The value is "Aluguel por mês" †.
+- The roles are "Inquilino", "Outro inquilino" and "Proprietário" †; the proposal is "do inquilino" †; "Quer" says "Alugar" or "Colocar para alugar" †.
+- "Mover para" has only the stages of Locação.
