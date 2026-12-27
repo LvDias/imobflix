@@ -8,7 +8,7 @@ import { neededToPublish } from "./steps";
 type Props = Omit<React.ComponentProps<typeof TagField>, "label" | "help" | "suggestions" | "format" | "onFocus">;
 
 // "Iporã" and "Iporá" are two cities: the accents that were typed say which one.
-const isWritten = (name: string, text: string) => name.toLowerCase() === text.trim().toLowerCase();
+const isWritten = (name: string, text: string) => name.toLowerCase() === text.normalize("NFC").trim().toLowerCase();
 
 // The profile keeps only the name, so the cities with the same one are one suggestion, with all their states.
 function byName(found: City[], typed: string) {

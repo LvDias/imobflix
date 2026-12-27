@@ -275,13 +275,13 @@ A version from before the e-mails of a departure must never send the notices of 
 
 ### Turn Imóveis and Locação off
 
-**If the problem is only in Empreendimentos,** take only `DEVELOPMENTS_ENABLED` out and press **Deploy**, on the same version: Imóveis and Locação stay on, and nothing is erased.
+**If the problem is only in Empreendimentos,** set only `DEVELOPMENTS_ENABLED=false` and press **Deploy**, on the same version: Imóveis and Locação stay on, and nothing is erased.
 
-**If it is only in the units and reservations,** take only `DEVELOPMENT_UNITS_ENABLED` out, the same way. If units were already typed, removing their floor plan, or a development with a reservation in force, waits until it is on again (section 2).
+**If it is only in the units and reservations,** set only `DEVELOPMENT_UNITS_ENABLED=false`, the same way. If units were already typed, removing their floor plan, or a development with a reservation in force, waits until it is on again (section 2).
 
-**If it is only in the months of the rentals,** take only `RENTAL_MONTHS_ENABLED` out, the same way. Nothing is erased, and the contracts stay on. What cannot be done until it is on again is in its row, in section 2.
+**If it is only in the months of the rentals,** set only `RENTAL_MONTHS_ENABLED=false`, the same way. Nothing is erased, and the contracts stay on. What cannot be done until it is on again is in its row, in section 2.
 
-**If it is only in "Taxas de aluguel", in Financeiro,** take only `RENTAL_FEES_ENABLED` out, the same way. The months and the books go on working.
+**If it is only in "Taxas de aluguel", in Financeiro,** set only `RENTAL_FEES_ENABLED=false`, the same way. The months and the books go on working.
 
 For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same version. It is the first thing to try when the problem is only there. Empreendimentos and the months of the rentals go off too, even with their variables at `true`. Turning it off erases nothing: properties, photos, files, rentals, their months and developments come back when it is `true` again. Until then nobody sees or changes them, and the notices of rentals do not show. Whoever is in a rental stays protected: with one in force, or ended less than 5 years ago, a customer is not anonymized. To end a rental, turn it on again. **Before anonymizing a customer who only owned a property in the past, turn it on again too:** with it off, Anonimizar does not warn that the texts and files of that property may still have their name.
 
