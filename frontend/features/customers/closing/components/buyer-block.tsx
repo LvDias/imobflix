@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { documentLabels, type DocumentType } from "@/components/shared/document-number";
 import { maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
+import { useAfterRedraw } from "@/components/shared/focus-next";
 import { isUnconfirmed, useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
 import { dropDoubt, sayDoubt } from "@/components/shared/lasting-notice";
 import { staleVersion } from "@/components/shared/messages";
@@ -164,6 +165,7 @@ function BuyerForm({
   const { refresh, updateContact } = useClosingWrites(dealId);
   const unsavedId = useId();
   const saveRef = useRef<HTMLButtonElement>(null);
+  const afterRedraw = useAfterRedraw();
   const [unsaved, setUnsaved] = useState(false);
   const [failure, setFailure] = useState<Error>();
   const [owner, setOwner] = useState<Person & { document: string }>();
@@ -212,7 +214,11 @@ function BuyerForm({
     check: () =>
       form.handleSubmit(() => {
         setUnsaved(true);
-        requestAnimationFrame(() => saveRef.current?.focus());
+        // Outside a click the redraw comes later: who moved on meanwhile keeps the focus.
+        const from = window.document.activeElement;
+        afterRedraw(() => {
+          if (window.document.activeElement === from) saveRef.current?.focus();
+        });
       })(),
   }));
 
