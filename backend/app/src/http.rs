@@ -248,6 +248,8 @@ fn routes(
         true => customers::contract_templates_router(&customers),
         false => Router::new(),
     };
+    let open_proposals =
+        customers::open_proposals_router(&customers, auth.proposals_on_home_enabled());
     let customers = customers::router(&customers);
     let finance = finance_context(&pool, auth);
     let assistant = assistant_context(pool.clone(), auth, finance.clone(), assistant);
@@ -320,6 +322,7 @@ fn routes(
         .merge(catalogue.unwrap_or_default())
         .merge(customers)
         .merge(contract_templates)
+        .merge(open_proposals)
         .merge(departure)
         .merge(finance::router(finance))
         .merge(rental_fees)

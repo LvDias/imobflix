@@ -7,6 +7,7 @@ import {
   NextSteps,
   DeparturesBlock,
   NoticesBlock,
+  OpenProposalsBlock,
   ErasuresBlock,
   RequestsBlock,
   StoppedDealsBlock,
@@ -37,6 +38,7 @@ const entries: HomeEntry[] = [
   { id: "late-months", permission: "property:read", block: <MonthNoticesBlock kind="late" /> },
   { id: "transfers", permission: "property:read", block: <MonthNoticesBlock kind="transfer" /> },
   { id: "charges", permission: "finance:access", block: <ChargesBlock /> },
+  { id: "open-proposals", permission: "customer:read", block: <OpenProposalsBlock /> },
   { id: "birthdays", permission: "customer:read", block: <BirthdaysBlock /> },
   { id: "stopped-deals", permission: "customer:read", block: <StoppedDealsBlock /> },
   // Somebody waits for the answer, and a request lasts 7 days.

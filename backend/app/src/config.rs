@@ -128,6 +128,7 @@ impl Config {
                 account_balances_enabled: switch("ACCOUNT_BALANCES_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
+                proposals_on_home_enabled: switch("PROPOSALS_ON_HOME_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
@@ -1215,9 +1216,15 @@ mod tests {
             include_str!("../../../deploy/compose.dev.yml"),
             include_str!("../../../deploy/compose.prod.yml"),
         ] {
-            assert!(compose.contains("PROPOSALS_ENABLED: ${PROPOSALS_ENABLED:-false}"));
+            for name in ["PROPOSALS_ENABLED", "PROPOSALS_ON_HOME_ENABLED"] {
+                assert!(
+                    compose.contains(&format!("\n      {name}: ${{{name}:-false}}\n")),
+                    "{name}"
+                );
+                let example = include_str!("../../../.env.example");
+                assert!(example.contains(&format!("\n{name}=false\n")), "{name}");
+            }
         }
-        assert!(include_str!("../../../.env.example").contains("\nPROPOSALS_ENABLED=false\n"));
     }
 
     #[test]

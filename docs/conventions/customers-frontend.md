@@ -72,7 +72,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 `features/customers/deal`: `/negocios/{id}`.
 
 - **Sections:** `DealSheet` with a `DealForm`. Each one sends only its own fields and the version read when the sheet opened. A 409 `refused` closes the sheet, reloads the deal and shows why.
-- **"Propostas":** `ProposalsSection`, only with `proposals_enabled`. It is the only place that changes a proposal with a state: the timeline shows it without buttons. One without a state goes on in the timeline as before. The words of both are in `proposal-text.ts`.
+- **"Propostas":** `ProposalsSection`, only with `proposals_enabled`. It is the only place that changes a proposal with a state: the timeline shows it without buttons. One without a state goes on in the timeline as before. The words of both are in `proposal-text.ts`. On Início, `OpenProposalsBlock` lists the open ones, only with `proposals_on_home_enabled`, and changes none.
 - **Focus:** `useSheet(headingRef)`, of `shared`, returns it to the button that opened the sheet, or to the heading when the button is gone. `landOn` sends it somewhere else.
 - **Writes with no form** (move, remove a person, remove the deal) report failures with `useFailureReport`.
 - **Closing, losing, reopening:** `app/` passes the same `EndingSheet` to `DealPage`; here `deal` is the whole `DealDto`.

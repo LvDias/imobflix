@@ -261,6 +261,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
     let with_both = AuthConfig {
         visits_enabled: true,
         proposals_enabled: true,
+        proposals_on_home_enabled: true,
         ..config()
     };
     let on = line(with_both, packages, false, true).await;
@@ -284,6 +285,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"account_balances="off""#,
                 r#"property_match="off""#,
                 r#"proposals="off""#,
+                r#"proposals_on_home="off""#,
                 "owner_notices_kept_days=all",
                 r#"chat="off""#,
                 r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off" creci_review="off""#,
@@ -308,6 +310,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"account_balances="on""#,
                 r#"property_match="on""#,
                 r#"proposals="on""#,
+                r#"proposals_on_home="on""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",
                 r#"broker_sites="on" broker_sites_accounts=1 broker_sites_indexed="on""#,
