@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { FrameLocator, Page } from "@playwright/test";
+import { noticeTexts } from "../features/broker-site/templates/words";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
 import { openOwnSite } from "./site-templates-api";
@@ -220,6 +221,91 @@ for (const isPhone of [false, true]) {
   });
 }
 
+// The links that are not of the router, which the browser would open by itself.
+for (const isPhone of [false, true]) {
+  test(`a plain link of the site stays in the preview${isPhone ? ", in the size of a phone" : ""}`, async ({ page, context }) => {
+    const documents: string[] = [];
+    await openOwnSite(context);
+    // "Pedir contato" stays in place only on a narrow page.
+    if (!isPhone) await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/meu-site/previa/vitrine/imoveis?pagina=99&quartos=3");
+    await expect(h1(page)).toHaveText("Esta página da lista não existe mais.");
+    page.on("request", (request) => {
+      if (request.resourceType() === "document") documents.push(request.url());
+    });
+    if (isPhone) await page.getByRole("button", { name: "Celular" }).click();
+    const site = isPhone ? page.frameLocator("iframe[title='Prévia no celular']") : page;
+
+    await site.getByRole("link", { name: "Ver a primeira página" }).click();
+    await expect(page).toHaveURL(/\/meu-site\/previa\/vitrine\/imoveis\?quartos=3$/);
+    await expect(h1(site)).toHaveText("Imóveis à venda");
+
+    const skip = site.getByRole("link", { name: "Pular para o conteúdo" });
+    await skip.focus();
+    await skip.press("Enter");
+    await expect(site.getByRole("main")).toBeFocused();
+
+    await site.getByRole("link", { name: /Casa de dois andares/ }).click();
+    await expect(h1(site)).toHaveText("Casa de dois andares com piscina e quatro suítes");
+    await site.getByRole("link", { name: "Pedir contato", exact: true }).click();
+    const form = site.getByRole("region", { name: "Gostou deste imóvel?" });
+    await expect(form).toBeFocused();
+    await expect(form).toBeInViewport();
+    await expect(page).toHaveURL(/im-0057$/);
+    expect(documents).toEqual([]);
+  });
+}
+
+test("changed in another tab: the preview says it, reads again and then changes", async ({ page, context }) => {
+  const own = await openOwnSite(context);
+  await context.route(
+    "**/api/site/look",
+    (route) => {
+      own.change({});
+      return route.fallback();
+    },
+    { times: 1 },
+  );
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(choice);
+  await thumbnail(page, "Apresentação").click();
+  await use(page).click();
+  const bar = page.getByRole("group", { name: /^Prévia/ });
+  await expect(bar.getByRole("alert")).toContainText("O modelo que você está vendo continua escolhido.");
+  await expectAccessible(page, 360);
+  await bar.getByRole("button", { name: "Recarregar" }).click();
+  await expect(bar.getByRole("alert")).toHaveCount(0);
+  await expect(bar).toBeFocused();
+  await use(page).click();
+  await expect(page.getByText("Modelo trocado.")).toBeVisible();
+  expect(own.sent.map(({ body }) => body)).toEqual([
+    { version: 4, ready: "portrait" },
+    { version: 5, ready: "portrait" },
+  ]);
+});
+
+test("without an answer the preview says that it does not know, and the choice shows what the site has", async ({ page, context }) => {
+  const own = await openOwnSite(context);
+  await context.route(
+    "**/api/site/look",
+    (route) => {
+      own.change({ look: templates[1].look, look_name: templates[1].name, has_previous_look: true });
+      return route.abort();
+    },
+    { times: 1 },
+  );
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(choice);
+  await thumbnail(page, "Apresentação").click();
+  await use(page).click();
+  const bar = page.getByRole("group", { name: /^Prévia/ });
+  await expect(bar.getByRole("alert")).toContainText("Não deu para confirmar se o modelo foi trocado. Confira antes de repetir.");
+  await expectAccessible(page, 360);
+  await expect(page.getByText("Modelo trocado.")).toHaveCount(0);
+  await bar.getByRole("button", { name: "Fechar" }).click();
+  await expect(thumbnail(page, "Apresentação")).toHaveAccessibleName(/ No seu site$/);
+});
+
 test("the preview of the site as it is, also opened by its address", async ({ page, context }) => {
   await openOwnSite(context, { look: templates[3].look, look_name: "Bairros" });
   await page.goto("/meu-site/previa/imoveis?finalidade=alugar&bairro=Lugar+Nenhum");
@@ -267,4 +353,32 @@ test("the row “Modelo” is closed, says what does not appear, and goes back",
   await row.getByRole("button", { name: "Voltar ao anterior" }).click();
   await expect(page.getByText("Modelo trocado.")).toBeVisible();
   expect(sent).toEqual([{ path: "/api/site/look/undo", body: { version: 4 } }]);
+});
+
+const everyNotice = (Object.keys(noticeTexts) as (keyof typeof noticeTexts)[]).map((kind) => ({ kind }));
+
+async function openRowWithEveryNotice(page: Page) {
+  await page.goto("/componentes/modelo-do-site");
+  const row = page.getByRole("region", { name: "Modelo" });
+  await row.getByRole("button").click();
+  await expect(row.getByRole("listitem")).toHaveCount(everyNotice.length);
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const width of [360, 1280]) {
+    test(`the open row “Modelo” with every notice is accessible at ${width}, ${colorScheme}`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await openOwnSite(context, { has_previous_look: true, look_notices: everyNotice });
+      await openRowWithEveryNotice(page);
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("the open row “Modelo” with every notice loses nothing with large text", async ({ page, context }) => {
+  await largeText(page);
+  await openOwnSite(context, { has_previous_look: true, look_notices: everyNotice });
+  await openRowWithEveryNotice(page);
+  await expectNothingLost(page);
 });
