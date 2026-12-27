@@ -1,6 +1,6 @@
 # Developments, P7a and P7a2: development, floor plans, price list, images, deal
 
-Source: `docs/product/developments.md`, criteria 1 to 32 and 45 to 50. **Approved to build by the product owner on 2026-12-25.** Uses `properties.md` of this folder (list, registering, record, "Fotos", linking a deal) and `phase-2-shared.md` (editing by section, `FormSheet`, 409, common states): **what is not said here is as there.** Every text is new and waits for review; **[confirmar]** as in the spec. Units, reservations and files are not rendered, not even as "em breve".
+Source: `docs/product/developments.md`, criteria 1 to 32 and 45 to 50, and P7a3, criteria 51 to 61. **P7a and P7a2 approved to build by the product owner on 2026-12-25.** Uses `properties.md` of this folder (list, registering, record, "Fotos", linking a deal) and `phase-2-shared.md` (editing by section, `FormSheet`, 409, common states): **what is not said here is as there.** Every text is new and waits for review; **[confirmar]** as in the spec. Units, reservations and files are not rendered, not even as "em breve".
 
 With `DEVELOPMENTS_ENABLED` or `PROPERTIES_ENABLED` off, in an agency, or without `property:read`: no tab, no block in the deal nor on Início, no request, and the address answers as the one of a property does. A deal already linked keeps its link while the flag is off: saving it does not drop the development, and "Ligar a um imóvel" there shows the refusal of the API, which does not name the development.
 
@@ -106,7 +106,7 @@ The expired price list is said once, in "Plantas e preços", beside the buttons 
 
 Buttons: "Nova tabela" (`outline`), "Importar planilha" † (where "Nova tabela" is), "Corrigir tabela", "Todas as tabelas (4)". Once there is a list, `text-sm`: "São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega." **[confirmar]**
 
-**The plans,** `<ul>`, by bedrooms, then area: image, name (`h3`), "65 m² · 2 quartos · 1 vaga", price with down payment and installment, badge of availability, "Conferido em 25/12/2026". Without a price in the list in force: "Preço não informado" + "Informar preço", which opens "Corrigir tabela" at that field. Buttons in sight: "Criar negócio", "Enviar no WhatsApp" † (below) and "Mais ações", which opens "Conferi agora", "Editar", "Imagens (2)" and "Remover" under it; each with the name of the plan for screen readers. Who only reads has "Imagens (2)" in sight, when there is any. They wrap at 320 and 360 px, each 44 px high, never in a row that scrolls. Empty: "Nenhuma planta ainda." + "Adicionar planta".
+**The plans,** `<ul>`, by bedrooms, then area: image, name (`h3`), "65 m² · 2 quartos · 1 vaga", price with down payment and installment, badge of availability, "Conferido em 25/12/2026". Without a price in the list in force: "Preço não informado" + "Informar preço", which opens "Corrigir tabela" at that field. Buttons in sight: "Criar negócio", "Enviar no WhatsApp" † (below) and "Mais ações", which opens "Simular parcelas" † (with a price), "Conferi agora", "Editar", "Imagens (2)" and "Remover" under it; each with the name of the plan for screen readers. Who only reads has "Simular parcelas" and "Imagens (2)" in sight, when there is a price and any image. They wrap at 320 and 360 px, each 44 px high, never in a row that scrolls. Empty: "Nenhuma planta ainda." + "Adicionar planta".
 
 - **"Adicionar planta" / "Editar planta",** `FormSheet`: "Nome da planta" (help "Exemplo: 2 quartos com suíte. Use o tipo, não o número da unidade." †), "Categoria" (starts at the one of the development), the fields of that category, "Disponibilidade" (radios; a new one starts at "Disponível"). No price here: "O preço fica na tabela." Same name: "Já existe uma planta com este nome." Toasts "Planta adicionada." and "Planta salva."
 - **"Enviar no WhatsApp"** † (`outline`, new tab, with the name of the plan for screen readers): as the one of the property (`properties.md`), a link to WhatsApp with the text ready and no number. Nothing is recorded, and nothing here says that it was sent. One line for each: category, bedrooms, name of the development, district and city; suites, rooms and parking spaces; one area (of the whole land for lote, terreno and rural, with its unit); "Na planta", "Em obras" or "Pronto"; "Preço na tabela da construtora: R$ 596.000,00." †; "Registro do empreendimento: R-1 da matrícula 100." †; and who sends it, "Ana Exemplo, CRECI-GO 00000.", from their own profile. What is empty is left out.
@@ -144,6 +144,41 @@ One `FormSheet`, wider from lg.
 - Lost answer with the sheet closed: "Não deu para confirmar se a tabela foi salva. Confira em Plantas e preços antes de digitar de novo."
 - "Corrigir tabela" has the same fields, for the list in force, and says "Use para consertar um erro ou pôr o preço de uma planta nova. Se a construtora mudou os preços, crie uma nova tabela." "Corrigir" is on each one of "Todas as tabelas" too.
 - Emptying a price: "Esta planta fica sem preço nesta tabela.", polite.
+
+### "Reajustar por percentual" (P7a3, every text †)
+
+In "Nova tabela", under the days, a line that opens (`Fold`), closed at first: "Suba ou baixe vários preços de uma vez. Você confere antes de salvar." Only when the last list has a price.
+
+1. "Reajuste (%)", help "Exemplo: 3. Para diminuir, use o sinal de menos. Cada valor é arredondado para o centavo mais próximo."
+2. "Reajustar também a entrada e a parcela" (tick, empty), hint "Sem marcar, elas ficam como estão."
+3. "Plantas", one tick for each one with a price, all ticked; "Desmarcar todas" / "Marcar todas". Under the name, side by side, "Antes: R$ 596.000,00" and "Depois: R$ 613.880,00", and the same for "Entrada" and "Parcela" when they are included. "Depois" only for a ticked one, with a percentage that is accepted.
+4. "Aplicar nos preços" closes the line, gives it the focus and says, polite: "Reajuste de 3% aplicado em 5 plantas. Falta salvar a tabela.", with "Desfazer reajuste" beside it. Undone: "Reajuste desfeito."
+
+| Problem | Text |
+|---|---|
+| Not a percentage | "Use até 4 casas decimais, como 4,82." |
+| Zero | "Com 0%, os preços não mudam." |
+| -100% or less | "A redução precisa ser menor que 100%." |
+| Above 100% | "O reajuste vai até 100%." |
+| No floor plan | "Escolha pelo menos uma planta." |
+
+Problems show after the first press of "Aplicar nos preços", with the focus on what has to change.
+
+### "Simular parcelas" (P7a3, every text †)
+
+`FormSheet` "Simular parcelas: {planta}", with nothing to save.
+
+- "Preço na tabela: R$ 596.000,00" and "Tabela de 01/01/2027 a 31/01/2027". Expired: "Tabela vencida em 31/01/2027. Confirme com a construtora." When the next one started with the page open: "Uma tabela nova começou em 01/02/2027. Atualize a página para usar os preços dela."
+- "Entrada (opcional)" and "Parcela por mês (opcional)" start with the ones of the list; "Quantas parcelas" starts empty. Help of the installment: "Vazia, o que falta é dividido pelas parcelas." Button "Simular"; Enter does the same.
+- Result, polite: "Entrada", "Parcelas" ("36 de R$ 2.500,00", or "2 de R$ 33,33 e a última de R$ 33,34"), "Total das parcelas" and "Saldo a pagar". Changing a field takes the result away.
+- Always at the end: "É só uma simulação, sem juros nem correção. O que vale é a tabela da construtora: confirme com ela os valores e como o saldo é pago. Nada aqui é salvo nem enviado." **[confirmar]**
+
+| Problem | Text |
+|---|---|
+| How many | "Informe de 1 a 600 parcelas." |
+| Down payment above the price | "A entrada não pode passar do preço." |
+| Installment of zero | "Informe um valor maior que zero ou deixe vazio." |
+| More than what is left | "As parcelas não cabem no que falta pagar. Mude a entrada, a quantidade ou o valor." |
 
 ### "Importar planilha" (P7a2, every text †)
 
@@ -263,7 +298,7 @@ Without a floor plan, the sheet says in its place: "Planta não escolhida. Você
 | 2 | Lowest price and ranges | They come calculated, in the list and in the record | Forja |
 | 3 | A plan removed or added while the price list is being typed | 409 with the new version, and the screen keeps the values by the id of the plan | Forja |
 | 4 | Photos of three kinds of record | The same answer and the same routes in shape, so that `PhotosSection` serves the three | Forja |
-| 5 | Installment with intermediate payments and keys | Out of P7a; whoever needs it writes in "Anotações internas" | Maestro |
+| 5 | Installment with intermediate payments and keys | Out of P7a and of the simulation of P7a3, where they are in the balance; whoever needs it writes in "Anotações internas" | Maestro |
 | 6 | "Construtora" for who sells and who builds | One field; two only if somebody needs both | Product owner |
 
 **Known limits,** to be measured on a phone before anything changes:
