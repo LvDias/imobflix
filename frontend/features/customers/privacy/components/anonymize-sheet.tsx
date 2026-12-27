@@ -221,7 +221,7 @@ function HoldingRentals({
                 href={`/imoveis/${rental.property_id}`}
                 className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
               >
-                Ver imóvel<span className="sr-only"> {rental.code}</span>
+                Ver imóvel{" "}<span className="sr-only">{rental.code}</span>
               </Link>
             )}
           </li>

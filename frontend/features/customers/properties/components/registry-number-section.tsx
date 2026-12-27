@@ -153,9 +153,9 @@ function RegistryNumberForm({
                 {matches.map(({ id, code, title }) => (
                   <li key={id} className="wrap-anywhere">
                     <a href={`/imoveis/${id}`} target="_blank" rel="noopener" className="text-primary underline">
-                      {code}, {title}
-                      <ExternalLink className="ml-1 inline size-3.5" aria-hidden />
-                      <span className="sr-only"> (abre em nova aba)</span>
+                      {code}, {title}{" "}
+                      <ExternalLink className="inline size-3.5" aria-hidden />
+                      <span className="sr-only">(abre em nova aba)</span>
                     </a>
                     . Mesma matrícula.
                   </li>

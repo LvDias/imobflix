@@ -330,9 +330,9 @@ function PropertyLink({ id, property, children }: { id: string; property: Place;
   if (!canRead || property.has_left || property.is_removed) return children;
   return (
     <a href={`/imoveis/${id}`} target="_blank" rel="noopener" className="text-primary underline">
-      {children}
-      <ExternalLink className="ml-1 inline size-3.5" aria-hidden />
-      <span className="sr-only"> (abre em nova aba)</span>
+      {children}{" "}
+      <ExternalLink className="inline size-3.5" aria-hidden />
+      <span className="sr-only">(abre em nova aba)</span>
     </a>
   );
 }
