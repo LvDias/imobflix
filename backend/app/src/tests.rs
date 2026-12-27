@@ -1647,6 +1647,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM auth.platform_entries",
         "UPDATE auth.creci_check_events SET team_user_id = NULL",
         "DELETE FROM auth.creci_check_events",
+        "UPDATE auth.creci_case_views SET team_user_id = gen_random_uuid()",
+        "DELETE FROM auth.creci_case_views",
         "DELETE FROM auth.creci_checks",
         "TRUNCATE audit.records",
         "DELETE FROM kernel.outbox",

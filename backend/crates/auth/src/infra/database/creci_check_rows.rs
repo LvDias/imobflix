@@ -170,7 +170,7 @@ pub async fn insert_event(
     Ok(())
 }
 
-/// The last ones, the newest first.
+/// The last ones, the newest first. Without `card_shown`, which is the same look as its `card_opened`.
 pub async fn last_events(
     conn: &mut PgConnection,
     user_id: Uuid,
@@ -178,7 +178,8 @@ pub async fn last_events(
     let rows: Vec<EventRow> = sqlx::query_as(
         "SELECT id, user_id, team_user_id, event, creci_number, creci_state, reason, message, source, consent_version, \
          session_id, occurred_at \
-         FROM auth.creci_check_events WHERE user_id = $1 ORDER BY occurred_at DESC, id DESC LIMIT $2",
+         FROM auth.creci_check_events WHERE user_id = $1 AND event <> 'card_shown' \
+         ORDER BY occurred_at DESC, id DESC LIMIT $2",
     )
     .bind(user_id)
     .bind(i64::from(LAST_EVENTS))

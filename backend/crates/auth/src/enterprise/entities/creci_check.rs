@@ -232,7 +232,7 @@ pub struct Evidence {
     pub version: i64,
     pub saw_same_number: bool,
     pub same_number_now: bool,
-    /// The last time that this same person opened the card of this check.
+    /// When this same person opened the card of this check, the last time that the photo reached them.
     pub card_opened_at: Option<OffsetDateTime>,
 }
 
@@ -493,6 +493,16 @@ impl CreciCheckEvent {
     ) -> Self {
         let kind = CreciCheckEventKind::CardOpened;
         Self::new(check, kind, Some(team_user_id), session_id, now)
+    }
+
+    /// The photo of that look is ready to go. With the moment of the look and not of now: a photo that took long to
+    /// open would prove the card that took its place meanwhile.
+    pub fn card_shown(opened: &Self) -> Self {
+        Self {
+            id: Uuid::now_v7(),
+            kind: CreciCheckEventKind::CardShown,
+            ..opened.clone()
+        }
     }
 
     /// What `decision` says, so that the record and the row never differ.

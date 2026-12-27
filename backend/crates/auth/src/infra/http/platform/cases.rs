@@ -11,6 +11,7 @@ use shared_kernel::{
     ErrorBody, FilePreview, FileType, PageMeta, SignedInUser, UseCaseError, clock,
 };
 use time::{Date, OffsetDateTime};
+use tokio::sync::Semaphore;
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
@@ -82,6 +83,8 @@ pub fn router(context: &AuthContext) -> Router {
             photo_cleaner: context.photo_cleaner.clone(),
             rate_limiter: context.rate_limiter.clone(),
             cards_per_team_user: limits.cards_opened_per_team_user,
+            photos_per_team_user: limits.creci_photos_per_team_user,
+            turn: Semaphore::new(1),
         }),
         decide: Arc::new(DecideCreciCheckUseCase {
             repository,
@@ -211,7 +214,7 @@ struct CreciCaseDto {
     was_refused_or_suspended: bool,
     /// Was approved some day, and is not suspended now.
     can_be_suspended: bool,
-    /// By who asks, after this request: without it there is no approval.
+    /// By who asks, after this request, and the photo came: without it there is no approval.
     is_card_opened: bool,
     /// The last 20, newest first.
     history: Vec<CreciCaseEventDto>,
@@ -335,7 +338,7 @@ impl CreciCaseDto {
             same_number: facts.same_number,
             was_refused_or_suspended: facts.was_refused_or_suspended,
             can_be_suspended: facts.was_ever_approved && !is_suspended,
-            is_card_opened: asked_at.is_some() && facts.card_opened_at >= asked_at,
+            is_card_opened: asked_at.is_some() && facts.card_shown_at >= asked_at,
             history: case.history.into_iter().map(Into::into).collect(),
             full_name: check.data.full_name,
             professional_name: check.data.professional_name,
@@ -488,15 +491,17 @@ async fn get_creci_check(
         (status = 403, description = "platform_entry_required, two_factor_required or terms_outdated", body = ErrorBody),
         (status = 404, description = "Not of our team, somebody who never asked, or without a photo", body = ErrorBody),
         (status = 422, description = "The photo cannot be read", body = ErrorBody),
+        (status = 429, description = "More than 60 photos in an hour, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
     )
 )]
 async fn get_creci_check_photo(
     State(state): State<CasesState>,
+    team: SignedInUser,
     user_id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, UseCaseError> {
     let user_id = person(user_id)?;
-    Ok(webp(state.photos.profile_photo(user_id).await?))
+    Ok(webp(state.photos.profile_photo(&team, user_id).await?))
 }
 
 #[utoipa::path(

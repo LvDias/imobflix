@@ -830,6 +830,8 @@ const CRECI_CHECKS: &str = "INSERT INTO auth.creci_checks (user_id, full_name, p
      id('u', 8), current_date, NULL, 1, now(), now()); \
      INSERT INTO auth.creci_check_events (id, user_id, team_user_id, event, creci_number, creci_state, session_id, occurred_at) \
      VALUES (id('ce', 1), id('u', 1), id('u', 8), 'card_opened', '00001', 'GO', id('s', 8), now()); \
+     INSERT INTO auth.creci_case_views VALUES (id('cv', 1), id('u', 1), id('u', 8), 'case', id('s', 8), now()), \
+     (id('cv', 2), NULL, id('u', 8), 'search', id('s', 8), now()); \
      INSERT INTO auth.platform_entries VALUES (id('pe', 1), id('u', 3), id('s', 3), now(), now() + interval '4 hours'); \
      UPDATE auth.platform_members SET removed_at = now()";
 
@@ -856,6 +858,7 @@ async fn going_back_gives_nobody_the_team_again_and_keeps_who_is_barred(pool: Pg
             "SELECT line FROM (SELECT 'member ' || t::text AS line FROM auth.platform_members t \
              UNION ALL SELECT 'entry ' || t::text FROM auth.platform_entries t \
              UNION ALL SELECT 'check ' || t::text FROM auth.creci_checks t \
+             UNION ALL SELECT 'view ' || t::text FROM auth.creci_case_views t \
              UNION ALL SELECT 'event ' || t::text FROM auth.creci_check_events t) kept ORDER BY line",
         )
         .fetch_all(database)
@@ -863,7 +866,7 @@ async fn going_back_gives_nobody_the_team_again_and_keeps_who_is_barred(pool: Pg
         .unwrap()
     };
     let kept = rows(&restored).await;
-    assert_eq!(kept.len(), 5);
+    assert_eq!(kept.len(), 7);
     assert_eq!(kept, rows(&pool).await);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;

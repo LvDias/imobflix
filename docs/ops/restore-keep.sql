@@ -320,11 +320,12 @@ SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id
     ON CONFLICT DO NOTHING;
 -- The addresses that still hear about a copy of the data.
 CALL pg_temp.replace_rows('auth.previous_emails', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
--- Who is in our team, who looked at each card and what was decided: nobody comes back to the team, and nobody leaves a suspension.
+-- Who is in our team, who looked at each case and card and what was decided: nobody comes back to the team, and nobody leaves a suspension.
 CALL pg_temp.replace_rows('auth.platform_members', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 CALL pg_temp.replace_rows('auth.platform_entries', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 CALL pg_temp.replace_rows('auth.creci_checks', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 CALL pg_temp.replace_rows('auth.creci_check_events', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_case_views', 'w.user_id IS NULL OR EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 
 -- Nothing opened by a link, a code or a session of the backup works again.
 DELETE FROM auth.password_recoveries;

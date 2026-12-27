@@ -27,6 +27,7 @@ pub struct AuthLimits {
     pub removals_per_admin: RateLimit,
     pub creci_check_requests_per_user: RateLimit,
     pub cards_opened_per_team_user: RateLimit,
+    pub creci_photos_per_team_user: RateLimit,
     pub creci_searches_per_team_user: RateLimit,
     pub creci_cases_per_team_user: RateLimit,
     pub creci_decisions_per_team_user: RateLimit,
@@ -99,6 +100,11 @@ impl Default for AuthLimits {
             cards_opened_per_team_user: RateLimit::rolling(
                 "cards_opened_per_team_user",
                 30,
+                Duration::HOUR,
+            ),
+            creci_photos_per_team_user: RateLimit::rolling(
+                "creci_photos_per_team_user",
+                60,
                 Duration::HOUR,
             ),
             creci_searches_per_team_user: RateLimit::rolling(

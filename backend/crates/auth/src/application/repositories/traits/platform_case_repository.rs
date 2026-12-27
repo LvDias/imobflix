@@ -26,6 +26,14 @@ pub struct CheckPage {
     pub due: u64,
 }
 
+/// What somebody of the team read, for the record of who looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaseView {
+    Case,
+    Photo,
+    Search,
+}
+
 /// What a decision is made with. For one, it is read with the profile and the check locked.
 pub struct CaseFacts {
     pub check: CreciCheck,
@@ -34,8 +42,8 @@ pub struct CaseFacts {
     pub same_number: bool,
     pub was_ever_approved: bool,
     pub was_refused_or_suspended: bool,
-    /// The last time that who asks opened the card of this person.
-    pub card_opened_at: Option<OffsetDateTime>,
+    /// When who asks opened the card of this person, the last time that the photo reached them.
+    pub card_shown_at: Option<OffsetDateTime>,
 }
 
 pub struct CaseFile {
@@ -68,19 +76,28 @@ pub trait PlatformCaseRepository: Send + Sync {
     ) -> Result<CheckPage, UseCaseError>;
 
     /// `number` as `comparable_number` gives it. Only who was already decided, up to 20, the last decision first.
-    async fn search(&self, state: &str, number: &str) -> Result<Vec<PersonCheck>, UseCaseError>;
+    /// This one, `find` and `photo` leave the record of who looked before they answer.
+    async fn search(
+        &self,
+        state: &str,
+        number: &str,
+        team: &SignedInUser,
+    ) -> Result<Vec<PersonCheck>, UseCaseError>;
 
-    async fn find(&self, user_id: Uuid, team_user_id: Uuid) -> Result<CaseFile, UseCaseError>;
+    async fn find(&self, user_id: Uuid, team: &SignedInUser) -> Result<CaseFile, UseCaseError>;
 
-    async fn photo(&self, user_id: Uuid) -> Result<StoredFile, UseCaseError>;
+    async fn photo(&self, user_id: Uuid, team: &SignedInUser) -> Result<StoredFile, UseCaseError>;
 
-    /// The look is recorded when this answers, whatever happens to the photo later.
+    /// The look is recorded when this answers, whatever happens to the photo later. It proves nothing by itself.
     async fn record_card_opened(
         &self,
         user_id: Uuid,
         team: &SignedInUser,
         choose: ChooseCard<'_>,
-    ) -> Result<StoredFile, UseCaseError>;
+    ) -> Result<(StoredFile, CreciCheckEvent), UseCaseError>;
+
+    /// The photo of this look is ready to go: the proof that an approval asks for.
+    async fn record_card_shown(&self, opened: &CreciCheckEvent) -> Result<(), UseCaseError>;
 
     /// The row, its event and the e-mail to the person, all or none.
     async fn decide(

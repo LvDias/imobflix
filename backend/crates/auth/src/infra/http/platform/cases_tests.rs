@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use axum::body::{Body, to_bytes};
@@ -8,6 +9,7 @@ use serde_json::{Value, json};
 use shared_kernel::{InMemoryStorage, SignedInUser, Storage, UseCaseError};
 use sqlx::PgPool;
 use time::Duration;
+use tokio::sync::Notify;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -210,7 +212,7 @@ impl World {
     /// Without the looks at the card.
     async fn decisions(&self, person: Uuid) -> Vec<String> {
         sqlx::query_scalar(
-            "SELECT event FROM auth.creci_check_events WHERE user_id = $1 AND event <> 'card_opened' \
+            "SELECT event FROM auth.creci_check_events WHERE user_id = $1 AND event NOT LIKE 'card_%' \
              ORDER BY occurred_at, id",
         )
         .bind(person)
@@ -227,6 +229,28 @@ impl World {
         )
         .bind(person)
         .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// What each person of the team opened, by the order of time, and of whom.
+    async fn views(&self) -> Vec<(Uuid, Uuid, String, Option<Uuid>)> {
+        sqlx::query_as(
+            "SELECT team_user_id, session_id, what, user_id FROM auth.creci_case_views \
+             WHERE abs(extract(epoch FROM now() - occurred_at)) < 60 ORDER BY occurred_at, id",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// The looks whose photo was ready to go.
+    async fn shown(&self, person: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM auth.creci_check_events WHERE user_id = $1 AND event = 'card_shown'",
+        )
+        .bind(person)
+        .fetch_one(&self.pool)
         .await
         .unwrap()
     }
@@ -397,9 +421,187 @@ async fn without_the_record_there_is_no_photo_and_without_the_photo_the_record_s
     assert_eq!(card.error(), (422, "card".into()));
     assert_eq!(world.looks(ana).await.len(), 2);
 
+    // Neither of these looks proves anything.
+    assert_eq!(world.shown(ana).await, 0);
+    let team = world.team(bruno);
+    let case = team.case(ana).await;
+    assert_eq!(case["is_card_opened"], false);
+    let answer = team.post(ana, "approval", approval(&case)).await;
+    assert_eq!(answer.error(), (409, "refused".into()));
+
+    // Nor is a photo that was ready answered without its record.
+    world.context.photo_cleaner = Some(Arc::new(FakePhotoCleaner));
+    let refuse =
+        "ALTER TABLE auth.creci_check_events ADD CONSTRAINT nothing CHECK (event <> 'card_shown')";
+    sqlx::query(refuse).execute(&pool).await.unwrap();
+    let card = world.team(bruno).open_card(ana).await;
+    assert_eq!(card.error(), (500, "internal_error".into()));
+
     // Never the bytes as they were stored.
     world.context.photo_cleaner = None;
     assert_eq!(world.team(bruno).open_card(ana).await.status, 500);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn whatever_somebody_opens_of_a_person_leaves_its_record_before_the_answer(pool: PgPool) {
+    let world = World::new(&pool).await;
+    let bruno = world.bruno().await;
+    let ana = world.asking(1, "12345").await;
+    let bia = world.asking(2, "12345").await;
+    let decided = "UPDATE auth.creci_checks SET asked_at = NULL, card_workspace_id = NULL, card_key = NULL, \
+        decision = 'approved', source = 'council_search', decided_at = now(), decided_by_user_id = gen_random_uuid(), \
+        check_again_on = '2030-01-01'";
+    sqlx::query(decided).execute(&pool).await.unwrap();
+    let found = "/search?state=GO&number=12345";
+    let case = format!("/{ana}");
+    let photo = format!("/{ana}/photo");
+
+    // The list is the work itself, and who is not there is nobody.
+    bruno.get("?list=due").await;
+    bruno.get(&format!("/{}", Uuid::now_v7())).await;
+    assert!(world.views().await.is_empty());
+
+    for uri in [&case, &photo] {
+        assert_eq!(bruno.get(uri).await.status, 200);
+    }
+    assert_eq!(people(&bruno.get(found).await).len(), 2);
+    let nobody = bruno.get("/search?state=GO&number=9").await;
+    assert!(people(&nobody).is_empty());
+    let mut views = world.views().await;
+    let (team, session) = (bruno.user.user_id, bruno.user.session_id);
+    assert!(views.iter().all(|view| (view.0, view.1) == (team, session)));
+    let last = views.split_off(2);
+    let of = |what: &str, person| (team, session, what.to_string(), person);
+    assert_eq!(views, [of("case", Some(ana)), of("photo", Some(ana))]);
+    assert_eq!(last.len(), 3);
+    for person in [Some(ana), Some(bia), None] {
+        assert!(last.contains(&of("search", person)));
+    }
+
+    let refuse = "ALTER TABLE auth.creci_case_views ADD CONSTRAINT nothing CHECK (false) NOT VALID";
+    sqlx::query(refuse).execute(&pool).await.unwrap();
+    for uri in [case.as_str(), &photo, found, "/search?state=GO&number=9"] {
+        let answer = bruno.get(uri).await;
+        assert_eq!(answer.error(), (500, "internal_error".into()), "{uri}");
+    }
+}
+
+/// Counts the files that were read and not cleaned yet.
+struct CountedPhotos {
+    files: Arc<dyn Storage>,
+    in_memory: AtomicUsize,
+    most: AtomicUsize,
+}
+
+#[async_trait]
+impl Storage for CountedPhotos {
+    async fn put(&self, _: Uuid, _: &str, _: Vec<u8>, _: &str) -> Result<(), UseCaseError> {
+        unreachable!()
+    }
+
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        let now = self.in_memory.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most.fetch_max(now, Ordering::SeqCst);
+        self.files.read(workspace_id, key).await
+    }
+
+    async fn presigned_get(
+        &self,
+        _: Uuid,
+        _: &str,
+        _: std::time::Duration,
+    ) -> Result<String, UseCaseError> {
+        unreachable!()
+    }
+
+    async fn delete(&self, _: Uuid, _: &str) -> Result<(), UseCaseError> {
+        unreachable!()
+    }
+
+    async fn list(&self, _: Uuid, _: &str) -> Result<Vec<String>, UseCaseError> {
+        unreachable!()
+    }
+}
+
+#[async_trait]
+impl PhotoCleaner for CountedPhotos {
+    async fn clean(&self, photo: Vec<u8>, _: u32) -> Result<Vec<u8>, UseCaseError> {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        self.in_memory.fetch_sub(1, Ordering::SeqCst);
+        Ok(photo)
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn no_photo_is_read_while_another_is_being_opened(pool: PgPool) {
+    let mut world = World::new(&pool).await;
+    let photos = Arc::new(CountedPhotos {
+        files: world.context.storage.clone(),
+        in_memory: AtomicUsize::new(0),
+        most: AtomicUsize::new(0),
+    });
+    world.context.storage = photos.clone();
+    world.context.photo_cleaner = Some(photos.clone());
+    let bruno = world.bruno().await;
+    let ana = world.asking(1, "12345").await;
+    let photo = format!("/{ana}/photo");
+    let answers = tokio::join!(
+        bruno.open_card(ana),
+        bruno.get(&photo),
+        bruno.open_card(ana),
+        bruno.get(&photo),
+    );
+    let answers = [answers.0, answers.1, answers.2, answers.3];
+    assert_eq!(answers.map(|answer| answer.status), [200; 4]);
+    assert_eq!(photos.most.load(Ordering::SeqCst), 1);
+}
+
+/// Holds each photo until the test lets it go.
+#[derive(Default)]
+struct SlowPhotos {
+    opening: Notify,
+    go_on: Notify,
+}
+
+#[async_trait]
+impl PhotoCleaner for SlowPhotos {
+    async fn clean(&self, photo: Vec<u8>, _: u32) -> Result<Vec<u8>, UseCaseError> {
+        self.opening.notify_one();
+        self.go_on.notified().await;
+        Ok(photo)
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_photo_that_took_long_proves_no_later_request_nor_reaches_a_closed_account(pool: PgPool) {
+    let mut world = World::new(&pool).await;
+    let bruno = world.bruno().await.user.user_id;
+    let ana = world.asking(1, "12345").await;
+    let photos = Arc::new(SlowPhotos::default());
+    world.context.photo_cleaner = Some(photos.clone());
+    let bruno = world.team(bruno);
+    let open = || {
+        let bruno = bruno.clone();
+        tokio::spawn(async move { bruno.open_card(ana).await.status })
+    };
+
+    let card = open();
+    photos.opening.notified().await;
+    world.ask(ana, 0).await;
+    photos.go_on.notify_one();
+    assert_eq!(card.await.unwrap(), 200);
+    let case = bruno.case(ana).await;
+    assert_eq!(case["is_card_opened"], false);
+    let answer = bruno.post(ana, "approval", approval(&case)).await;
+    assert_eq!(answer.error(), (409, "refused".into()));
+
+    let card = open();
+    photos.opening.notified().await;
+    let close = "UPDATE auth.users SET deleted_at = now() WHERE id = $1";
+    world.run(close, ana).await;
+    photos.go_on.notify_one();
+    assert_eq!(card.await.unwrap(), 404);
+    assert_eq!(world.shown(ana).await, 1);
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -658,6 +860,7 @@ async fn an_account_closed_or_erased_in_the_middle_is_nobody(pool: PgPool) {
     let hold = "SELECT 1 FROM auth.users WHERE id = $1 FOR UPDATE";
     let close = vec!["UPDATE auth.users SET deleted_at = now() WHERE id = $1"];
     let erase = vec![
+        "DELETE FROM auth.creci_case_views WHERE user_id = $1",
         "DELETE FROM auth.creci_check_events WHERE user_id = $1",
         "DELETE FROM auth.creci_checks WHERE user_id = $1",
         "DELETE FROM auth.broker_profiles WHERE user_id = $1",
@@ -804,6 +1007,7 @@ async fn each_person_of_the_team_has_a_limit_of_each_thing_in_an_hour(pool: PgPo
     limits.creci_cases_per_team_user = one("creci_cases_per_team_user");
     limits.creci_searches_per_team_user = one("creci_searches_per_team_user");
     limits.cards_opened_per_team_user = one("cards_opened_per_team_user");
+    limits.creci_photos_per_team_user = one("creci_photos_per_team_user");
     limits.creci_decisions_per_team_user = one("creci_decisions_per_team_user");
     let ana = world.asking(1, "12345").await;
     let bruno = world.bruno().await;
@@ -813,6 +1017,7 @@ async fn each_person_of_the_team_has_a_limit_of_each_thing_in_an_hour(pool: PgPo
     for (method, path, body, first) in [
         ("GET", ana.to_string(), Value::Null, 200),
         ("GET", "search?state=GO&number=1".into(), Value::Null, 200),
+        ("GET", format!("{ana}/photo"), Value::Null, 200),
         ("POST", format!("{ana}/card-views"), Value::Null, 200),
         ("POST", format!("{ana}/suspension"), never_approved, 409),
     ] {

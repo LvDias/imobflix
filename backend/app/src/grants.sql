@@ -37,7 +37,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
 GRANT SELECT, INSERT, DELETE ON auth.person_events TO imobflix_app;
 
 GRANT SELECT ON auth.platform_members TO imobflix_app;
-GRANT SELECT, INSERT ON auth.platform_entries, auth.creci_check_events TO imobflix_app;
+GRANT SELECT, INSERT ON auth.platform_entries, auth.creci_check_events, auth.creci_case_views TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON auth.creci_checks TO imobflix_app;
 
 GRANT SELECT ON billing.plans TO imobflix_app;

@@ -29,6 +29,6 @@ impl GetCreciCheckUseCase {
                 clock::now(),
             )
             .await?;
-        self.repository.find(user_id, team.user_id).await
+        self.repository.find(user_id, team).await
     }
 }
