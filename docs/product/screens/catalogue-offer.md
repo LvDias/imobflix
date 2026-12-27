@@ -8,7 +8,7 @@ Choose what other brokers see, who sees it, and know at any moment what is out a
 
 ## 1. "Meus no catálogo"
 
-- `h2` "Meus no catálogo", "Outros corretores veem o bairro, nunca o endereço nem o proprietário." Button "Pôr um imóvel" (`Plus`).
+- `h3` "Meus no catálogo", under the `h2` "Catálogo" of every page, "Outros corretores veem o bairro, nunca o endereço nem o proprietário." Button "Pôr um imóvel" (`Plus`).
 - **Rows,** in the catalogue first, then out, 20 at a time with "Carregar mais": cover, title, code, price, badge, who sees ("Todos os corretores" / "3 corretores"), and one button, "Mais ações": "Ver como os outros veem", "Conferir textos e fotos", "Quem vê", "Tirar do catálogo".
 
 | Badge | Icon | When | Way |
@@ -32,11 +32,11 @@ More than one reason: the first in this order, and "e mais 1" opens them all. In
 
 Only while some offer waits (criterion 42). A block above the list, with `TriangleAlert`, that does not close:
 
-- `h3` "Confirme os seus imóveis para voltarem ao catálogo".
+- `h4` "Confirme os seus imóveis para voltarem ao catálogo".
 - "O Imobflix precisou voltar a uma cópia de segurança de 09/01/2027, às 03:00. O que você mudou no catálogo depois disso pode ter se perdido, então tiramos os seus imóveis do ar até você conferir. Os endereços liberados foram encerrados: quem precisar pede de novo."
 - "Antes de confirmar, veja se cada imóvel ainda deve aparecer e se a autorização de venda continua valendo."
 - **"Para todos os corretores (3)":** the list with cover, title, code, price, "Quem vê" and "Tirar do catálogo", under "Se depois da cópia você deixou algum só para quem escolheu, abra Quem vê e escolha de novo." One that becomes for chosen ones goes to the next list. One button, "Confirmar os 3 imóveis". With one: "Confirmar o imóvel". Toast "3 imóveis confirmados." One that is out for another reason too: its reason stays in its row, "Fora: vendido", and it only appears when that is solved.
-- **"Só para quem você escolheu (2)":** the same list, each with its own button "Conferir". **No button confirms two of them.** "Conferir" opens a `FormSheet`, `h2` "Quem vê o IM-0042?", "Esta lista é a da cópia de segurança. Quem você tirou depois pode ter voltado." Every name in sight, never "e mais 2": "Bruno Inventado · CRECI-GO 11111" with "Tirar", and "Adicionar" as in "Quem vê". Button "Confirmar com 2 corretores", with the number of now. Without anybody: "Adicione pelo menos um corretor." Toast "Imóvel confirmado."
+- **"Só para quem você escolheu (2)":** the same list, each with its own button "Conferir". **No button confirms two of them.** "Conferir" opens a `FormSheet`, "Quem vê o IM-0042?", "Esta lista é a da cópia de segurança. Quem você tirou depois pode ter voltado." Every name in sight, never "e mais 2": "Bruno Inventado · CRECI-GO 11111" with "Tirar", and "Adicionar" as in "Quem vê". Button "Confirmar com 2 corretores", with the number of now. Without anybody: "Adicione pelo menos um corretor." Toast "Imóvel confirmado."
 - 409: "Este imóvel mudou. Confira de novo." and the block is read again; the others that were sent together are not confirmed. Without an answer: "Não deu para confirmar se os imóveis voltaram. Confira na lista antes de repetir."
 - Without `workspace:write`: the text, without the buttons, and "O titular ou um administrador precisa confirmar."
 
@@ -63,13 +63,36 @@ The sheet is "Conferir textos e fotos" of `my-site.md`, with the same fields, wa
 
 **"Autorização do proprietário",** with "No catálogo" marked: "Autorização de venda em vigor até 30/06/2027." + "Abrir autorização", and the checkbox, not marked, "A autorização assinada permite que outros corretores ofereçam este imóvel." **[confirmar]** Without it: "Confirme na autorização assinada antes de pôr no catálogo."
 
-Button "Salvar e publicar" with the site and the catalogue, "Pôr no catálogo" with only the catalogue; already there: "Salvar". Toast "Imóvel no catálogo."
+The button of the last step says what is new: "Salvar e publicar" with the site and the catalogue, "Pôr no catálogo" with only the catalogue, "Salvar e pôr no site" with only the site; already there: "Salvar". Toast "Imóvel no catálogo.", or, when something still holds it, "Escolha salva. Veja na lista o que falta." †
 
-- With "No catálogo" marked, above the button: "O catálogo não mostra o endereço, mas quem conhece a região pode reconhecer o prédio pelas fotos e pelos valores." And, for a property also on the site: "Seu site mostra a qualquer pessoa os mesmos textos e fotos."
+- With "No catálogo" marked, in the last step, above the button: "O catálogo não mostra o endereço, mas quem conhece a região pode reconhecer o prédio pelas fotos e pelos valores." And, for a property also on the site: "Seu site mostra a qualquer pessoa os mesmos textos e fotos."
 - **"Confirmar"**, after another authorization: "Os endereços liberados com a autorização anterior foram encerrados. Quem precisar pede de novo."
 - **Taking a broker out of "Quem vê",** or going from all to chosen ones, above the button when somebody has a request or a released address: "Quem sair da lista perde agora o acesso ao endereço. Se voltar, precisa pedir de novo."
 - **"Quem vê"** and **"Confirmar"** open only their block.
 - **In "Meu site",** the same sheet has the same three blocks. A property on the site and never offered: "Este imóvel não está no catálogo." with the option not marked.
+
+### One decision for each step
+
+The sheet is one form, sent once, at the end (`FormSteps`). A step that has nothing to ask is not there.
+
+| Step | Title † | When |
+|---|---|---|
+| 1 | "Textos e fotos" | always |
+| 2 | "Onde aparece" | always. Without "No catálogo" it is the last one |
+| 3 | "Quem vê no catálogo" | "No catálogo" marked |
+| 4 | "Autorização do proprietário" | "No catálogo" marked, and this authorization, with this file, was not confirmed yet |
+| 5 | "Como os outros vão ver" | "No catálogo" marked |
+
+1. **The last step shows exactly what the others will see,** drawn by the same component as the page of the property, from what is in the form and not saved yet: title, text, chosen photos and captions, price and features. Above it: "É isto que os outros corretores vão ver. O endereço não vai: eles veem só o bairro e pedem o endereço a você. Também não vão o proprietário, as anotações e os arquivos." † Under "Só quem eu escolher": "Só 2 corretores veem." † Without a price or a chosen photo: "Ainda não há página para mostrar: falta o preço de venda ou uma foto escolhida." †
+2. Only the fields that criterion 7 lets out are given to that component. A test fills every private field with a mark and finds none of them.
+3. **Site and catalogue are two boxes,** and each one says what taking its mark off does, before saving: "Ao salvar, ele sai do seu site e continua no catálogo." † and "Ao salvar, ele sai do catálogo e continua no seu site. Pedidos sem resposta são cancelados e endereços liberados param de abrir." †
+4. **What cannot go to the catalogue now** has no box "No catálogo" but the reason: "Não pode ir ao catálogo agora: sem autorização de venda." † One that is already there keeps the box, also while it is out.
+5. An authorization that ended while the offer exists does not stop who changes the text, the readers or the places: the step 4 is not there, and the list goes on saying why it is out. The step comes when another one is in force.
+6. **Two tabs:** a save over an older version is the shared 409, with "Recarregar", which starts the sheet over with what is saved now. **A lost answer** says so and keeps what was typed; the next try is refused by the version if the first one was saved.
+7. A finding of the server, or a refusal of a field, goes back to the step of that field.
+8. "Quem vê" and "Confirmar" open one step, without the texts. While the texts wait to be checked, "Quem vê" opens the whole sheet: a save says that they were checked, and nobody may say it without seeing them.
+9. "Meu site" reads the catalogue only with `catalogue_enabled`. With it off, for a property only for rent, or when the account does not take part (404), the sheet is the one of before, with the same requests.
+10. In "Pôr um imóvel" the box "No catálogo" comes marked. In "Meu site", only for one never published. The confirmation of step 4 is never marked before.
 
 ## 3. In the record of the property
 
