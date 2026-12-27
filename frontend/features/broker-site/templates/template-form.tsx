@@ -365,7 +365,7 @@ export function TemplateForm({
       <form
         ref={formRef}
         noValidate
-        className="space-y-6"
+        className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[9rem_minmax(0,1fr)]"
         onSubmit={(event) => {
           event.preventDefault();
           if (isSubmitting) return;
@@ -373,37 +373,40 @@ export function TemplateForm({
           else void submit();
         }}
       >
-        <div className="flex flex-wrap items-end gap-4">
-          <TemplateDrawing look={{ ...start.look, ...draft.look }} accent={draft.accent} className="w-24 md:w-32" />
+        {/* Beside the steps when there is room, and always in sight. */}
+        <div className="flex flex-wrap items-end gap-4 lg:sticky lg:top-0 lg:self-start">
+          <TemplateDrawing look={{ ...start.look, ...draft.look }} accent={draft.accent} className="w-24 lg:w-full" />
           <Button ref={previewRef} variant="outline" className={target} onClick={() => setShowsPreview(true)}>
             <Eye aria-hidden />
             Ver prévia
           </Button>
         </div>
-        {failure && (
-          <SaveFailure error={failure} unconfirmed={maybeSaved} keepsTyped="O que você mudou continua aqui." onReload={start.editing && reload} />
-        )}
-        {start.isGuided ? (
-          <FormSteps
-            control={stepsControl}
-            steps={steps}
-            dirty={isDirty}
-            pending={isSubmitting}
-            saveLabel="Salvar modelo"
-            onSave={() => void submit()}
-          />
-        ) : (
-          <>
-            {steps.map(({ title, summary, fields, content }) => (
-              <ClosedSection key={title} title={title} summary={summary} isHeld={fields.some((field) => errors[field])}>
-                <div className="space-y-6">{content}</div>
-              </ClosedSection>
-            ))}
-            <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
-              Salvar modelo
-            </FormSheetFooter>
-          </>
-        )}
+        <div className="min-w-0 space-y-6">
+          {failure && (
+            <SaveFailure error={failure} unconfirmed={maybeSaved} keepsTyped="O que você mudou continua aqui." onReload={start.editing && reload} />
+          )}
+          {start.isGuided ? (
+            <FormSteps
+              control={stepsControl}
+              steps={steps}
+              dirty={isDirty}
+              pending={isSubmitting}
+              saveLabel="Salvar modelo"
+              onSave={() => void submit()}
+            />
+          ) : (
+            <>
+              {steps.map(({ title, summary, fields, content }) => (
+                <ClosedSection key={title} title={title} summary={summary} isHeld={fields.some((field) => errors[field])}>
+                  <div className="space-y-6">{content}</div>
+                </ClosedSection>
+              ))}
+              <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
+                Salvar modelo
+              </FormSheetFooter>
+            </>
+          )}
+        </div>
       </form>
       {/* Outside of the form: the pages of the site have their own. */}
       {showsPreview && (
