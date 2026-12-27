@@ -238,7 +238,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 
 | Measure | To begin [R] **[Q6]** | Variable |
 |---|---|---|
-| Pages of the list | 30 a minute for each person | none, in the code |
+| Pages of the list and options of its filters, together | 30 a minute for each person | none, in the code |
 | Pages of the list | **40 a day** for each account | `CATALOGUE_PAGES_PER_DAY` |
 | Different properties **shown** in lists | 300 a day for each account | `CATALOGUE_SHOWN_PER_DAY` |
 | Different properties **shown** in lists | 3,000 in 30 days for each account | `CATALOGUE_SHOWN_PER_30_DAYS` |
@@ -398,7 +398,7 @@ catalogue.blocks                            only read by the API
 | Variable | Effect |
 |---|---|
 | `CATALOGUE_ENABLED` | needs `PROPERTIES_ENABLED`. Off: routes 404, nothing on screen and no released address opens; back on, the ones whose date did not pass open again (criterion 29). What was stored is still refreshed, closed, erased and restored |
-| `CATALOGUE_WORKSPACES` | the accounts of the list, separated by commas, each as `id:UF-number`, for example `…:GO-00000`, with the CRECI that our team looked at. **An account whose CRECI is not the one of its item does not take part:** the profile is typed by the person. Empty: none. **`*` is refused, and the API does not start with it,** until release 5 is on. An account enters after the steps of S 50, without opening the card |
+| `CATALOGUE_WORKSPACES` | the accounts of the list, separated by commas, each as `id:UF-number`, for example `…:GO-00000`, with the CRECI that our team looked at. **An account whose CRECI is not the one of its item does not take part:** the profile is typed by the person. Empty: none. **`*` is refused, and the API does not start with it,** until release 5 is on. The same CRECI in two accounts is refused too: one of the two was not checked. An account enters after the steps of S 50, without opening the card |
 | the five of criterion 31 | the numbers to begin with |
 
 ### Personal data

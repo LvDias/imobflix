@@ -410,6 +410,12 @@ fn catalogue_accounts(value: &str) -> Result<BTreeMap<Uuid, Creci>, String> {
             return Err("CATALOGUE_WORKSPACES must be empty or a list of items as id:UF-number, each account once".to_string());
         }
     }
+    // One registration is of one broker: with two, one of them was not checked.
+    if accounts.values().collect::<BTreeSet<_>>().len() < accounts.len() {
+        return Err(
+            "CATALOGUE_WORKSPACES must not have the same CRECI in two accounts".to_string(),
+        );
+    }
     Ok(accounts)
 }
 
@@ -935,6 +941,7 @@ mod tests {
             format!("{one}:GO-00000,"),
             format!("{one}:GO-00000,{one}:GO-00000"),
             format!("{one}:GO-00000,{one}:GO-11111"),
+            format!("{one}:GO-00000,{other}:go-00.000"),
         ] {
             let error = read(&wrong).unwrap_err();
             assert!(error.starts_with("CATALOGUE_WORKSPACES must"), "{error}");

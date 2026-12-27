@@ -497,7 +497,7 @@ pub trait OfferAccess: Send + Sync {
 /// Over the limiter of `auth`. Past the number, `UseCaseError` says until when.
 #[async_trait]
 pub trait CatalogueLimits: Send + Sync {
-    /// 30 a minute for each person.
+    /// 30 a minute for each person: the pages of the list and the options of its filters, together.
     async fn page_of_list(&self, user_id: Uuid) -> Result<(), UseCaseError>;
 
     /// 20 a day for each account.

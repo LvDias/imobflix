@@ -200,6 +200,7 @@ pub struct CatalogueOffersQuery {
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The account does not take part", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
+        (status = 429, description = "rate_limited: too many readings in a minute", body = ErrorBody),
     )
 )]
 async fn list_catalogue_places(

@@ -2666,6 +2666,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "rate_limited: too many readings in a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
