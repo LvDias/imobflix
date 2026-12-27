@@ -869,6 +869,11 @@ async fn a_visit_is_scheduled_moved_and_its_result_goes_to_the_timeline(pool: Pg
         let mut statuses = [first.0, second.0];
         statuses.sort();
         assert_eq!(statuses, [200, 409]);
+        // Sent again after a lost answer: it is already done, and nothing is written twice.
+        let before = stored(&pool).await;
+        let (status, again) = send(&app, &broker, "POST", &complete, result).await;
+        assert_eq!((status, &again["error"]["code"]), (409, &json!("conflict")));
+        assert_eq!(stored(&pool).await, before);
 
         let (_, records) = send(&app, &broker, "GET", &timeline, json!({})).await;
         let ours: Vec<&Value> = records["data"]

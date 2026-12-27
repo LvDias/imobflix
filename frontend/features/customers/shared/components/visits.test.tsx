@@ -290,4 +290,20 @@ describe("visits", () => {
       "Não deu para confirmar se o resultado da visita foi salvo. Verifique sua conexão e toque de novo em Salvar resultado, sem mudar nada: não vai repetir.",
     );
   });
+
+  it("closes when the result sent again was already saved, and does not say that the text was lost", async () => {
+    const complete = vi.fn(() => Promise.reject(refusal(409)));
+    complete.mockImplementationOnce(() => Promise.reject(new Error("rede")));
+    open({ change: { complete } });
+    const sheet = await openResult();
+    await userEvent.click(sheet.getByRole("radio", { name: "Aconteceu" }));
+    await userEvent.type(sheet.getByLabelText("Conte em poucas palavras (opcional)"), "Gostou");
+    await press("Salvar resultado");
+    await screen.findByRole("alert");
+    await press("Salvar resultado");
+    await closed();
+    expect(complete.mock.calls).toEqual(Array(2).fill(["visita", { visit_outcome: "happened", text: "Gostou", seen }]));
+    expect(await screen.findByText("Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista.")).toBeInTheDocument();
+    expect(screen.queryByText(/O que você digitou não foi salvo/)).not.toBeInTheDocument();
+  });
 });
