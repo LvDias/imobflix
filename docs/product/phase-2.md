@@ -51,7 +51,7 @@ Sources: `docs/delivery/decisions.md`, which wins over the brief; brief sections
 | `/negocios` | board, or list with `?ver=lista` |
 | `/negocios/{id}` | the open card |
 | `/clientes`, `/clientes/{id}` | contact list and record |
-| `/agenda` | follow-ups and birthdays, reached from Início and Negócios |
+| `/agenda` | calendar, follow-ups and birthdays, reached from Início and Negócios |
 | `/configuracoes/funil` | stages (read-only without `workspace:write`) and labels |
 | `/configuracoes/formularios` | site forms |
 
