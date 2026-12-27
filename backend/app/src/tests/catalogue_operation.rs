@@ -12,7 +12,7 @@ const PAGES: [&str; 3] = [
     include_str!("../../../../docs/ops/catalogue-hold.md"),
     include_str!("../../../../docs/ops/catalogue-totals.md"),
 ];
-const COPY: &str = "2027-01-15 03:00-03";
+const COPY: &str = "2026-01-15 03:00-03";
 
 /// The script as psql sends it, with the values of the command line in their places.
 fn script(sql: &str, values: &[(&str, &str)]) -> String {

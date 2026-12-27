@@ -14,11 +14,12 @@ CREATE SCHEMA was_audit;
 CREATE SCHEMA was_customers;
 CREATE SCHEMA was_finance;
 CREATE SCHEMA was_kernel;
-IMPORT FOREIGN SCHEMA auth FROM SERVER was INTO was_auth;
-IMPORT FOREIGN SCHEMA audit FROM SERVER was INTO was_audit;
-IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers;
-IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance;
-IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel;
+-- A generated column may use a function that the version restored does not have. Here it is only read.
+IMPORT FOREIGN SCHEMA auth FROM SERVER was INTO was_auth OPTIONS (import_generated 'false');
+IMPORT FOREIGN SCHEMA audit FROM SERVER was INTO was_audit OPTIONS (import_generated 'false');
+IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers OPTIONS (import_generated 'false');
+IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance OPTIONS (import_generated 'false');
+IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel OPTIONS (import_generated 'false');
 -- The chat, the dashboards, the properties, the sites and the catalogue, only when both versions have them. The generated columns are computed here again.
 CREATE SCHEMA was_assistant;
 CREATE SCHEMA was_dashboards;
