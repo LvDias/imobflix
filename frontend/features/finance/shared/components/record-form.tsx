@@ -215,7 +215,9 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       }
       if (showFieldFailure(form, failure, fieldNames)) {
         save.reset();
-        if (placeOf() === "shown") steps?.control.showProblem();
+        // Also on a page left behind: whoever comes back would find another step, with nothing said.
+        const place = placeOf();
+        if (place === "shown" || place === "hidden") steps?.control.showProblem();
       }
       return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved }, failure);
     }
