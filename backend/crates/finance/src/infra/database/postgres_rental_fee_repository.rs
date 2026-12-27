@@ -185,6 +185,7 @@ impl RentalFeeRepository for PostgresRentalFeeRepository {
         &self,
         workspace_id: Uuid,
         book_id: Uuid,
+        rental_id: Uuid,
         amount: Amount,
         (first_day, last_day): (Date, Date),
     ) -> Result<Vec<Entry>, UseCaseError> {
@@ -193,7 +194,9 @@ impl RentalFeeRepository for PostgresRentalFeeRepository {
             entry_columns!(),
             " FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 \
              AND entry_date BETWEEN $3 AND $4 AND amount_cents = $5 \
-             AND entry_group = 'income' AND status <> 'cancelled' AND origin <> 'rental_fee' \
+             AND entry_group = 'income' AND status <> 'cancelled' \
+             AND (origin <> 'rental_fee' OR origin_id IN (SELECT id FROM finance.rental_fees \
+             WHERE workspace_id = $1 AND rental_id = $6 AND amount_cents = 0)) \
              AND transfer_id IS NULL AND deleted_at IS NULL ORDER BY id"
         ))
         .bind(workspace_id)
@@ -201,6 +204,7 @@ impl RentalFeeRepository for PostgresRentalFeeRepository {
         .bind(first_day)
         .bind(last_day)
         .bind(amount.cents())
+        .bind(rental_id)
         .fetch_all(&self.pool)
         .await?
         .into_iter()

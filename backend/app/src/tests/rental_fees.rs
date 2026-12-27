@@ -298,14 +298,27 @@ async fn the_same_month_never_enters_twice(pool: PgPool) {
     );
     assert_eq!(scene.entries().await.len(), 1);
 
-    // The entry in the book is already the one of the new receipt.
-    let seen = json!({ "answer": "already_recorded", "amount": 12_903 });
-    let kept = scene.answer(&again, seen).await;
-    assert_eq!((kept.0, &kept.1["data"]["book"]), (200, &Value::Null));
+    // Said to be solved with the entry still in the book: that entry is asked about, or the month would enter twice.
     let resolved = json!({ "answer": "resolved", "amount": 0 });
     for _ in 0..2 {
         assert_eq!(scene.answer(&issue, resolved.clone()).await.0, 200);
     }
+    let (status, asked) = scene.confirm(&again, scene.confirmation(12_903)).await;
+    assert_eq!(
+        (status, &asked["error"]["code"]),
+        (409, &json!("similar_income"))
+    );
+    let entry: Uuid = sqlx::query_scalar("SELECT id FROM finance.entries")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(asked["error"]["similar_income"]["id"], json!(entry));
+    assert_eq!(scene.entries().await.len(), 1);
+
+    // "É esta taxa": the entry in the book is already the one of the new receipt.
+    let seen = json!({ "answer": "already_recorded", "amount": 12_903 });
+    let kept = scene.answer(&again, seen).await;
+    assert_eq!((kept.0, &kept.1["data"]["book"]), (200, &Value::Null));
     assert_eq!(scene.amounts("issues").await, [0_i64; 0]);
     assert_eq!(scene.entries().await.len(), 1);
     scene.app.close().await;

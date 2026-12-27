@@ -86,7 +86,7 @@ impl ConfirmRentalFeeUseCase {
             return Err(changed());
         }
         let entry = self.entry(actor, request, &earned).await?;
-        if let Some(similar) = self.similar_income(actor, request, &earned).await?
+        if let Some(similar) = self.similar_income(request, &before, &earned).await?
             && request.similar_income_id != Some(similar.id)
         {
             return Ok(Some(similar));
@@ -177,8 +177,8 @@ impl ConfirmRentalFeeUseCase {
 
     async fn similar_income(
         &self,
-        actor: &Actor,
         request: &ConfirmRentalFeeRequest,
+        fee: &RentalFee,
         earned: &EarnedFee,
     ) -> Result<Option<SimilarIncome>, UseCaseError> {
         let (day, amount) = (request.date, request.amount);
@@ -188,8 +188,9 @@ impl ConfirmRentalFeeUseCase {
             .desk
             .rental_fee_repository
             .income_like(
-                actor.workspace_id(),
+                fee.record().workspace_id,
                 request.book_id,
+                fee.record().rental_id,
                 amount,
                 (day.saturating_sub(margin), day.saturating_add(margin)),
             )

@@ -379,6 +379,56 @@ async fn an_income_of_the_same_amount_is_asked_about_as_far_as_the_kind_says(poo
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_entry_of_a_removed_record_is_asked_about_only_in_its_rental(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let rental = Uuid::now_v7();
+    let body = Scene::confirmation(&scene.company, 5_000);
+    let removed = scene
+        .new_fee(rental, RentalFeeKind::Administration, 5_000)
+        .await;
+    let uri = scene.uri(&removed).await;
+    assert_eq!(scene.confirm(&scene.bia, &uri, body.clone()).await.0, 200);
+    let of_other = scene
+        .new_fee(Uuid::now_v7(), RentalFeeKind::Administration, 5_000)
+        .await;
+    // Another record of the same rental, while both are worth what was confirmed.
+    let other_month = scene
+        .new_fee(rental, RentalFeeKind::Administration, 5_000)
+        .await;
+    let other_month = scene.uri(&other_month).await;
+    assert_eq!(
+        scene
+            .confirm(&scene.bia, &other_month, body.clone())
+            .await
+            .0,
+        200
+    );
+
+    scene.worth(&removed, 0);
+    let changed = scene.event(RENTAL_FEE_CHANGED, &removed, rental);
+    scene.deliver(&changed).await;
+    let resolved = json!({ "answer": "resolved", "amount": 0 });
+    assert_eq!(scene.answer(&scene.bia, &uri, resolved).await.0, 200);
+    let of_other = scene.uri(&of_other).await;
+    assert_eq!(
+        scene.confirm(&scene.bia, &of_other, body.clone()).await.0,
+        200
+    );
+    let again = scene
+        .new_fee(rental, RentalFeeKind::Administration, 5_000)
+        .await;
+    let again = scene.uri(&again).await;
+    let (status, asked) = scene.confirm(&scene.bia, &again, body.clone()).await;
+    let similar = &asked["error"]["similar_income"];
+    assert_eq!((status, &similar["count"]), (409, &json!(1)), "{asked}");
+    assert_eq!(scene.count(ENTRIES).await, 3);
+    let mut other_money = body;
+    other_money["similar_income_id"] = similar["id"].clone();
+    assert_eq!(scene.confirm(&scene.bia, &again, other_money).await.0, 200);
+    assert_eq!(scene.count(ENTRIES).await, 4);
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_fee_is_only_of_who_opens_its_book(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let rental = Uuid::now_v7();
