@@ -185,6 +185,20 @@ describe("a property on the site", () => {
     expect(sent[0].body).toBe("3");
   });
 
+  it.each<[string, () => Draft]>([
+    ["changed in another device", () => ({ ...given, site_description: "Outro texto.", version: given.version + 1 })],
+    ["changed in the property", () => ({ ...given, has_changed_text: true })],
+  ])("does not come back with a text that was %s after it left", async (_where, change) => {
+    open({ chosen: [listing(), house] });
+    await click("Mais ações de IM-0042");
+    await userEvent.click((await screen.findAllByRole("button", { name: "Tirar do site" }))[0]);
+    expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
+    given = change();
+    await click("Desfazer");
+    expect(await screen.findByText(/Sua alteração não foi salva/)).toBeInTheDocument();
+    expect(sent.map(({ what }) => what)).toEqual(["DELETE f1"]);
+  });
+
   it("does not come back by the notice when nobody read the text that is there now", async () => {
     open({ chosen: [listing({ has_changed_text: true })] });
     await click("Mais ações de IM-0042");

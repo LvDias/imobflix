@@ -175,16 +175,19 @@ export function useSiteWrites() {
       listing(
         answer(api.DELETE("/api/site/listings/{property_id}", { params: { path: { property_id }, query: { version } } })),
       ),
-    // With the texts and the photos that were checked before it was taken off.
-    async putBack(id: string) {
-      const { photos, site_description, site_title, version } = await readDraft(id);
-      return saveListing(id, version, {
+    // With the texts and the photos that were checked before it was taken off. False, and nothing sent, when they changed
+    // since the answer of taking it off: nobody here read what would be published.
+    async putBack({ property_id: id, version }: Listing) {
+      const { has_changed_text, photos, site_description, site_title, version: current } = await readDraft(id);
+      if (current !== version || has_changed_text) return false;
+      await saveListing(id, version, {
         title: site_title ?? null,
         description: site_description ?? null,
         photos: photos.filter(({ is_chosen }) => is_chosen).map(({ caption, photo_id }) => ({ caption, photo_id })),
         is_checked: true,
         accepts_findings: true,
       });
+      return true;
     },
     // In the new order at once: the row that moves takes the focus with it. A new one comes with the next reading.
     highlight: (property_ids: string[]) =>

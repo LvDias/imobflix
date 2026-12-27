@@ -53,11 +53,13 @@ export function ListingsSection({
     control.show(opener);
   }
 
-  async function undo(id: string) {
+  async function undo(out: Listing) {
+    const id = out.property_id;
     giveFocusBack();
     try {
-      await putBack(id);
+      const isBack = await putBack(out);
       dropDoubt(id);
+      if (!isBack) return void toast.error(changeNotSaved);
       toast.success("Imóvel de volta ao site.");
     } catch (error) {
       if (!saidDoubt(error, id, "o imóvel voltou para o site", "confira na lista antes de repetir")) saidFailure(error);
@@ -69,13 +71,13 @@ export function ListingsSection({
     // Texts that nobody checked, or that changed, do not come back without being read.
     const mayUndo = !listing.holds.includes("not_checked") && !listing.has_changed_text;
     try {
-      await takeOff(listing);
+      const out = await takeOff(listing);
       dropDoubt(id);
       toast.success("Imóvel fora do site.", {
         description: photoLate,
         duration: 10_000,
         classNames: lastingNotice.classNames,
-        ...(mayUndo && { action: { label: "Desfazer", onClick: () => void undo(id) } }),
+        ...(mayUndo && { action: { label: "Desfazer", onClick: () => void undo(out) } }),
       });
       return true;
     } catch (error) {
