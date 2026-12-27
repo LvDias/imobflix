@@ -34,6 +34,7 @@ describe("the first time", () => {
 
     expect(await screen.findByRole("heading", { name: "Aparência" })).toHaveFocus();
     await userEvent.click(screen.getByRole("radio", { name: "Azul" }));
+    expect(screen.getByRole("img", { name: "Foto para o site" })).toHaveAttribute("src", broker.photo_url);
     await userEvent.click(screen.getByRole("radio", { name: /^Usar no site/ }));
     await next();
 
@@ -361,9 +362,12 @@ describe("the page after it", () => {
   });
 
   it("offers the new photo of the profile", async () => {
-    const { sent } = serveSite({ site: { ...readySite, portrait: { images: [], is_outdated: true } } });
+    const old = { url: "/api/site/preview/portrait/160", width: 160, height: 160 };
+    const { sent } = serveSite({ site: { ...readySite, portrait: { images: [old], is_outdated: true } } });
     open();
     await click(/Aparência/);
+    expect(screen.getByRole("img", { name: "Sua foto no site" })).toHaveAttribute("src", old.url);
+    expect(screen.getByRole("img", { name: "Foto nova do seu perfil" })).toHaveAttribute("src", broker.photo_url);
     expect(screen.getByText(/Depois da troca, quem já abriu o site pode ver a anterior por até 1 hora\./)).toBeInTheDocument();
     await click("Usar a nova");
     await waitFor(() => expect(screen.queryByText(/A foto do seu perfil mudou/)).not.toBeInTheDocument());

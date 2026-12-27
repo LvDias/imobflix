@@ -28,7 +28,7 @@ Prepare the site, see it as a visitor does, turn it on, and know at any moment w
 **Step 2, "Aparência"**
 
 - "Cor do site": 9 radios with the swatch and the name. Under them, "Como vai ficar": a small example with name, a button and a link in that colour.
-- "Foto": the one of the profile, "Usar no site" / "Não usar ainda". "Vamos fazer uma cópia sem os dados que o celular grava na foto, como o local." and "Quem já abriu o site pode ver a foto por até 1 hora." Without one in the profile: "Falta a foto no seu perfil." + "Ir para o perfil".
+- "Foto": the one of the profile, "Usar no site" / "Não usar ainda", with the photo itself under them. "Vamos fazer uma cópia sem os dados que o celular grava na foto, como o local." and "Quem já abriu o site pode ver a foto por até 1 hora." Without one in the profile: "Falta a foto no seu perfil." + "Ir para o perfil".
 - "Frase de abertura (opcional)": up to 120. "Exemplo: Ajudo famílias a encontrar a casa certa em Goiânia."
 - "Apresentação": the one of the profile, read only, + "Editar no perfil".
 
@@ -68,7 +68,7 @@ The list of "Imóveis no site", below, with "Pular por enquanto". At the end: "S
 | "Contato" | "Formulário ligado · (62) 99999-0000" | number, form, text of the consent, "Editar" |
 
 - **"Alterar" the address,** `FormSheet`: the field of step 1. "O endereço antigo vai levar ao novo. Você pode mudar até 5 vezes por ano." In the limit: "Você já mudou o endereço 5 vezes nos últimos 12 meses. Vai poder mudar de novo em {data}." A refusal of the limit is never told as an address already taken.
-- **The photo of the profile changed:** "A foto do seu perfil mudou. O site ainda mostra a anterior. Depois da troca, quem já abriu o site pode ver a anterior por até 1 hora." + "Usar a nova".
+- **The photo of the profile changed:** "A foto do seu perfil mudou. O site ainda mostra a anterior. Depois da troca, quem já abriu o site pode ver a anterior por até 1 hora.", the new photo, and "Usar a nova".
 - **The text of the consent changed:** "Quem já enviou continua com o texto que leu."
 
 **"Ligar site",** `ConfirmDialog`: "Ligar o seu site?", "Qualquer pessoa com o endereço vai ver o seu nome, o CRECI, a foto e {n} imóveis.", "Ligar". Without a property: "… e nenhum imóvel por enquanto." "a foto" only when the site has it. When something is missing the button gives its place to "Falta para ligar:" and the links: "Endereço", "Contato", each text with a mark left ("Texto da autorização, que ainda tem [seu contato]"), and the items of the profile. Solving one goes back to this block.
