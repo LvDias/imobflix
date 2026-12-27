@@ -28,8 +28,8 @@ export function HomePage({
   const [first, ...others] = entries.filter(({ permission }) => user?.workspace?.permissions.includes(permission));
   if (!first) return <PlaceholderPage href="/" />;
   return (
-    // What comes after a notice of `start` that is not known yet waits for it too.
-    <div className="group/home space-y-6 [&>[data-loading][hidden]~*]:hidden">
+    // What comes after a notice of `start` that is not known yet waits for it too, for 1 second at most.
+    <div className="group/home space-y-6 [&>[data-loading][hidden]~*]:animate-[hidden-at-first_1ms_1s_backwards]">
       <PageHeader title="Início" description={today.format(new Date())} />
       {start}
       {/* On a computer, the second column is there while something of it may come. With nothing, the first takes its place. */}

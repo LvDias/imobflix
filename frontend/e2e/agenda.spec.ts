@@ -140,9 +140,15 @@ async function serve(page: Page, { contacts = 1, late = 0, reach = true, failure
   return { created };
 }
 
-async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+async function open(
+  page: Page,
+  path: string,
+  width: number,
+  colorScheme: "light" | "dark" = "light",
+  reducedMotion: "reduce" | "no-preference" = "reduce",
+) {
   await page.setViewportSize({ width, height: 800 });
-  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.emulateMedia({ colorScheme, reducedMotion });
   await page.goto(path);
 }
 
@@ -412,22 +418,44 @@ for (const width of [360, 1280]) {
   }
 }
 
-for (const isLost of [false, true]) {
-  test(`the day waits for who wrote through the site, ${isLost ? "but not after a failure" : "and does not move when they come"}`, async ({ page }) => {
+for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  test(`the day waits for a quick answer about who wrote through the site, with motion ${reducedMotion}`, async ({ page }) => {
+    await serve(page, { leads: newLeads });
+    await page.route(/\/api\/deals\?.*new_leads/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return route.fallback();
+    });
+    // In every frame: whether the day was ever seen without the block that would push it.
+    await page.addInitScript(() => {
+      const look = () => {
+        const titles = [...document.querySelectorAll("section h2")];
+        const today = titles.find((title) => title.textContent?.startsWith("Para hoje"));
+        const isAlone = !titles.some((title) => title.textContent?.startsWith("Contatos novos"));
+        if (today && isAlone && getComputedStyle(today).visibility === "visible") document.documentElement.dataset.seenAlone = "";
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await open(page, "/", 360, "light", reducedMotion);
+    await expect(region(page, "Contatos novos pelo site (6)")).toBeVisible();
+    await expect(region(page, "Para hoje (2)")).toBeVisible();
+    await expect(page.locator("html")).not.toHaveAttribute("data-seen-alone");
+  });
+
+  test(`the day shows without an answer about who wrote through the site, with motion ${reducedMotion}`, async ({ page }) => {
     await serve(page, { leads: newLeads });
     let answer = () => {};
     const held = new Promise<void>((resolve) => (answer = resolve));
     await page.route(/\/api\/deals\?.*new_leads/, async (route) => {
       await held;
-      return isLost ? route.fulfill({ status: 500, json: {} }) : route.fallback();
+      return route.fallback();
     });
-    await open(page, "/", 360);
-    const today = page.locator("section", { hasText: /^Para hoje/ });
-    await expect(today).toContainText("(2)");
-    await expect(today).toBeHidden();
+    await open(page, "/", 360, "light", reducedMotion);
+    await expect(region(page, "Para hoje (2)")).toBeVisible();
+    const leads = region(page, "Contatos novos pelo site (6)");
+    await expect(leads).toHaveCount(0);
     answer();
-    await expect(today).toBeVisible();
-    if (!isLost) await expect(region(page, "Contatos novos pelo site (6)")).toBeVisible();
+    await expect(leads).toBeVisible();
   });
 }
 
