@@ -76,7 +76,7 @@ export function CardGallery({
       {isFormula && formula(close)}
       {!isFormula &&
         (formulas < MAX_FORMULAS ? (
-          <Button variant="outline" className="h-auto min-h-11 w-full justify-start gap-3 py-2 text-left whitespace-normal" onClick={() => setFormula(true)}>
+          <Button variant="outline" className="h-auto min-h-11 w-full justify-start gap-3 py-2 text-left whitespace-normal dark:hover:bg-input/40" onClick={() => setFormula(true)}>
             <SquareFunction aria-hidden />
             <span className="min-w-0">
               Criar com fórmula
