@@ -1,6 +1,6 @@
 # The month of a rental: P4c
 
-**Status: P4c1 is approved to build by the product owner since 2026-12-25. P4c2 is approved to build since 2026-12-27, switched off until he approves it (`RENTAL_FEES_ENABLED`). P4c3 is only rules, for now.** It details P4c of `properties.md` and follows the rules of P4a there, criteria 64 and 83 to 88: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P4c2 and P4c3 come before their code. The product owner answered the three questions on 2026-12-25 ("Decisions", at the end). Track: Full (migrations, isolation, money of third parties, and later a second module).
+**Status: P4c1 is approved to build by the product owner since 2026-12-25. P4c2 is approved to build since 2026-12-27, switched off until he approves it (`RENTAL_FEES_ENABLED`). P4c3 is only rules, for now. The percentage of each landlord (20.1 to 20.13) is approved to build since 2026-12-27, switched off (`TRANSFER_SHARES_ENABLED`).** It details P4c of `properties.md` and follows the rules of P4a there, criteria 64 and 83 to 88: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P4c2 and P4c3 come before their code. The product owner answered the three questions on 2026-12-25 ("Decisions", at the end). Track: Full (migrations, isolation, money of third parties, and later a second module).
 
 Goal: the broker who manages rentals knows, on any day, who did not pay, what has to be passed on to each owner, and what the fee of the month is.
 
@@ -122,9 +122,42 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 17. **"A repassar"** † = received, less what was returned, up to the amount of the month, + late charges − part of the fee − deductions − already transferred. A deduction has an amount and one of these kinds, without free text: "Condomínio", "IPTU", "Conserto", "Comissão da locação", "Outro". The brokerage is offered from the contract, **in one or more parts until its total,** and each part is never above what is to transfer in that month.
 18. **Day of the transfer:** each receipt has its own, the first day of transfer of the contract on or after the due date; received after it, the day of the receipt. The screen and the notice show the oldest one still to be done. Transfers pay the oldest first. Without a day in the contract, "A repassar" shows with no date and no notice.
 19. **"Registrar repasse"** †: day, today or earlier, amount, proposed as what is missing, and to whom. **Above "A repassar"** it asks for a confirmation of its own, `confirms_advance`: "Este valor passa do que há para repassar. O resto vai ficar como adiantado." † Then the month shows "Você adiantou R$ 2.250,00." † while what was transferred and deducted passes what there is to transfer: the tenant paying covers it, and a month that went down may create it. The same for a deduction above it, other than the brokerage. [L]
-20. **Several landlords:** each transfer goes to one of them, chosen in it. With only one landlord, already chosen. The month shows how much each one received; it does not say how much is of each, because P4a does not keep the shares. Dividing by percentage is for later (rule in "Left for later").
+20. **Several landlords:** each transfer goes to one of them, chosen in it. With only one landlord, already chosen. The month shows how much each one received; it does not say how much is of each, unless the rental has the percentages of 20.1 to 20.13.
 21. **The tenant pays the owner directly:** 12 to 15 are the same, with "Pago ao proprietário". There is no transfer and no deduction. The part of the fee already earned is "Taxa a receber" †, and "Registrar taxa" † records day and amount, whole or in part, and its kind: "Administração" or "Comissão da locação". **The brokerage does not reduce "Taxa a receber",** which is only of the administration; its total adds what was deducted in the first way and recorded in the second. A fee above what there is to receive, of its kind, is refused (422). No notice, because the contract has no day for it.
 22. **Changing who receives,** in "Corrigir": months with something recorded keep the way they had. With "Você administra este aluguel?" back to no, there are no new months nor notices, and **what is missing in the months already recorded can still be recorded.**
+
+### The percentage of each landlord
+
+Approved by the product owner on 2026-12-27, switched off until he turns it on. It adds to 19 and 20 and changes nothing else of them.
+
+20.1. **`TRANSFER_SHARES_ENABLED`** [M]: missing or empty is off, and a value that is not `true` or `false` stops the API at startup. It only counts with `RENTAL_MONTHS_ENABLED`, and only in an individual account. Off: no screen shows a percentage, no answer has one, sending one is refused (422), and 19 and 20 are as before. What was saved stays, and shows when it is on again.
+
+20.2. **What is kept.** In the rental, one percentage for each landlord, from 0 to 100 with up to 4 decimals, that together make **exactly 100%.** Another sum is refused (422) saying how much they make now. Four decimals because three equal parts are 33,3334, 33,3333 and 33,3333. Only when the rent goes through the account of the broker (`rent_receiver` = `broker`): in the second way there is no transfer to divide. Optional: a rental with none of them works as before.
+
+20.3. **The proposal is of the API, in cents, and is never stored.** For each landlord of today the month answers what to propose now:
+    - What is each one's of the month: the percentage over everything transferred until now plus "A repassar". **The cents that are left go one by one to the first ones,** in the order of the ids of the customers and never to who has 0%: R$ 1.161,29 in three equal parts is 387,10, 387,10 and 387,09.
+    - What is missing for each one: that part, less what they already received in the month, and never below zero.
+    - **The proposals always add up to "A repassar".** When somebody received more than their part, what is left is divided among the others by what is missing for each.
+
+20.4. **Each transfer is still confirmed by the person, one by one.** Choosing who receives fills the amount with the proposal of that landlord, and the person can type another one. Nothing is refused for not following the percentage, and 19 goes on counting over the whole "A repassar". A part paid today leaves the rest proposed for the next time.
+
+20.5. **The past does not change.** A percentage never touches a transfer recorded. A month with a transfer from before the last change of the percentages proposes no amount by landlord, and says so: "As porcentagens mudaram depois de um repasse deste mês. Confira o valor de cada um." † A month with nothing transferred follows the percentages of now. Removing the transfers of the month brings the proposal back.
+
+20.6. **One landlord only:** no percentage is asked, and the transfer proposes the whole "A repassar", as before.
+
+20.7. **Landlords who enter or leave.** "Corrigir" with other landlords asks for the percentages again: the ones sent are for the landlords sent. A request that does not mention them keeps the ones saved while the landlords are the same and the rent goes through the broker; otherwise they are dropped, and never guessed. Who left, and received in the month, counts in what was transferred and gets no proposal.
+
+20.8. **History and audit** say that "porcentagem de cada locador" † changed, by whom and when, never the numbers.
+
+20.9. **Joining two customers** who are both landlords of a rental adds the two percentages, so they still make 100%. With only one of them as a landlord, the percentage goes along. **Undoing it** from a backup brings the landlord back without a percentage, and the rental works as without them until somebody types them.
+
+20.10. **Anonymizing a landlord** erases their percentage with their place in the rental (30). Nothing more is recorded in that rental, and it proposes nothing.
+
+20.11. **Exporting a customer:** a landlord gets their own percentage and never the one of another. With two landlords, the other one can be worked out **[confirmar]**. A tenant and a guarantor get nothing of it.
+
+20.12. **The rest.** An agency has no months of rentals (1), so it has no percentages: none leaves with a broker who goes, nor arrives with a property. A member who leaves an individual account changes nothing in them. Closing the account erases them with the rental. A complete return from a backup keeps the ones of today, with the rental (35). No spreadsheet has a landlord or a transfer by landlord, so none changes. Out of the chat, for reading and for writing.
+
+20.13. **Tests:** the numbers of 20.3; a part paid; more paid than the part; a sum that is not 100, one missing and one of 0%; a change after a transfer, and that transfer removed; landlords who enter and leave; the join; the export of each role; the switch; an agency; another account.
 
 ### Where it shows
 
@@ -292,7 +325,7 @@ Also: a rental registered today that started two years ago shows one month; the 
 
 ## Left for later
 
-In no fixed order: dividing the transfer among landlords by percentage (it must add to 100%, and the cents that are left go to the first ones: R$ 1.161,29 in three is 387,10, 387,10 and 387,09); the transfer of several months at once; other charges of the month with a name; bank data or Pix key of the owner; monetary correction; fetching the index; deposit and its return; reminder to the tenant or statement by e-mail or WhatsApp; boleto, Pix and any movement of money; income tax and the yearly Dimob; tax invoice of the fee; agencies (with P3); a page for owner or tenant; importing receipts from the statement of the bank.
+In no fixed order: the transfer of several months at once; other charges of the month with a name; bank data or Pix key of the owner; monetary correction; fetching the index; deposit and its return; reminder to the tenant or statement by e-mail or WhatsApp; boleto, Pix and any movement of money; income tax and the yearly Dimob; tax invoice of the fee; agencies (with P3); a page for owner or tenant; importing receipts from the statement of the bank.
 
 ## For the backend
 
