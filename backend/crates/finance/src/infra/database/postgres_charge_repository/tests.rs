@@ -256,7 +256,7 @@ async fn undoing_removes_the_expense_once_and_the_cycle_can_be_paid_again(pool: 
             PaymentChange::Undone(recorded.clone()),
             EntryBatch::new(&stored.actor).remove(batch.created()[0].clone()),
         )),
-        ..stored.change(&paid, paid.payment_undone(recorded).unwrap())
+        ..stored.change(&paid, paid.payment_undone(recorded, TODAY).unwrap())
     };
     let changes = [undo(), undo()];
     let (first, second) = tokio::join!(

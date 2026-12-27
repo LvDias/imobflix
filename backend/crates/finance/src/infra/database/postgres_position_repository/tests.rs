@@ -338,7 +338,7 @@ async fn a_payment_and_its_undoing_write_everything_or_nothing(pool: PgPool) {
     let refused = scene.remove(&paid).await;
     assert!(matches!(refused, Err(UseCaseError::Refused(_))));
 
-    let undone = paid.payment_undone(&payment).unwrap();
+    let undone = paid.payment_undone(&payment, TODAY).unwrap();
     let entry = scene.entry(payment.entry_id).await.unwrap();
     let undoing = LoanChange {
         before: paid.clone(),

@@ -257,9 +257,22 @@ impl RecurringCharge {
         Ok((marked, None, Entry::new(catalog, data)?))
     }
 
-    pub fn payment_undone(&self, payment: &ChargePayment) -> Result<Self, UseCaseError> {
+    pub fn payment_undone(
+        &self,
+        payment: &ChargePayment,
+        today: Date,
+    ) -> Result<Self, UseCaseError> {
+        // Its day came: who undid it records it, or the routine would undo the undoing.
+        let next_month = Month::of(payment.due_date).plus(1).first_day();
         let data = ChargeData {
             paid_until: payment.previous_paid_until,
+            enters_from: self.data().enters_from.map(|from| {
+                if payment.due_date <= today {
+                    from.max(next_month)
+                } else {
+                    from
+                }
+            }),
             ..self.data().clone()
         };
         if self.data().paid_until != Some(payment.due_date)
@@ -370,10 +383,14 @@ mod tests {
         assert_eq!(paid.data().next_due_date(), date!(2026 - 01 - 10));
         assert_eq!(entry.data().origin, EntryOrigin::Charge(charge.id()));
         assert_eq!(entry.data().status, EntryStatus::Settled);
-        let undone = paid.payment_undone(&payment).unwrap();
+        let undone = paid.payment_undone(&payment, TODAY).unwrap();
         assert!(*undone.data() == data);
 
-        let moved = |change: ChargeData| paid.changed(change).unwrap().payment_undone(&payment);
+        let moved = |change: ChargeData| {
+            paid.changed(change)
+                .unwrap()
+                .payment_undone(&payment, TODAY)
+        };
         let later = ChargeData {
             paid_until: Some(date!(2026 - 01 - 10)),
             ..paid.data().clone()

@@ -115,7 +115,9 @@ mod tests {
     use crate::application::usecases::charge::update::{UpdateChargeRequest, UpdateChargeUseCase};
     use crate::application::usecases::charge::{ChargeDetails, ChargeFields};
     use crate::enterprise::entities::{ChargeData, ChargeStatus, Entry, EntryData};
-    use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus, PaymentMethod};
+    use crate::enterprise::value_objects::{
+        BillingDay, ChargeSchedule, EntryGroup, EntryOrigin, EntryStatus, Frequency, PaymentMethod,
+    };
     use crate::test_support::{cents, monthly};
 
     const DUE: Date = date!(2026 - 02 - 10);
@@ -176,6 +178,20 @@ mod tests {
         let use_case = PayChargeUseCase::new(scene.desk.clone());
         let paid = use_case.handle(&scene.owner, request).await?;
         Ok(paid.data)
+    }
+
+    async fn undo(scene: &Scene, id: Uuid, today: Date) {
+        let (workspace_id, book_id) = (scene.owner.workspace_id(), scene.book_id());
+        let repository = &scene.desk.charge_repository;
+        let last = repository.last_payments(workspace_id, book_id, id, 1).await;
+        let request = UndoChargePaymentRequest {
+            book_id,
+            id,
+            payment_id: last.unwrap()[0].id,
+            today,
+        };
+        let use_case = UndoChargePaymentUseCase::new(scene.desk.clone());
+        use_case.handle(&scene.owner, request).await.unwrap();
     }
 
     #[tokio::test]
@@ -353,24 +369,99 @@ mod tests {
         assert_eq!(settled.status, EntryStatus::Settled);
         assert_eq!(scene.entries.events().len(), 1);
 
-        let (workspace_id, book_id) = (scene.owner.workspace_id(), scene.book_id());
-        let last =
-            scene
-                .desk
-                .charge_repository
-                .last_payments(workspace_id, book_id, charge.id(), 1);
-        let undo = UndoChargePaymentRequest {
-            book_id,
-            id: charge.id(),
-            payment_id: last.await.unwrap()[0].id,
-            today: paid_on,
-        };
-        let use_case = UndoChargePaymentUseCase::new(scene.desk.clone());
-        use_case.handle(&scene.owner, undo).await.unwrap();
+        undo(&scene, charge.id(), paid_on).await;
         run(&scene, paid_on).await;
         assert!(scene.entries.entries().is_empty());
         pay(&scene, paid_on).await.unwrap();
         assert_eq!(scene.entries.entries().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_early_payment_undone_enters_on_the_due_day_only_if_it_did_not_come_yet() {
+        for on_card in [false, true] {
+            for (undone_on, today, expected) in [
+                (date!(2026 - 02 - 09), DUE, 1),
+                (DUE, DUE, 0),
+                (date!(2026 - 02 - 12), date!(2026 - 02 - 12), 0),
+            ] {
+                let scene = Scene::new();
+                let mut data = marked(&scene);
+                if on_card {
+                    data.payment_method = PaymentMethod::CreditCard;
+                    data.card_id = Some(scene.catalog.card);
+                }
+                let charge = scene.store(data);
+                pay(&scene, date!(2026 - 02 - 08)).await.unwrap();
+                undo(&scene, charge.id(), undone_on).await;
+                run(&scene, today).await;
+                let context = format!("{on_card} {undone_on}");
+                assert_eq!(scene.entries.entries().len(), expected, "{context}");
+                let next = scene.charges.charges()[0].data().next_due_date();
+                let has_moved_on = on_card && expected == 1;
+                assert_eq!(next, if has_moved_on { NEXT } else { DUE }, "{context}");
+
+                run(&scene, NEXT).await;
+                let of_march = dates(&scene).contains(&NEXT);
+                assert_eq!(of_march, !on_card || has_moved_on, "{context}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn new_dates_alone_never_take_out_what_waits() {
+        let today = date!(2026 - 02 - 12);
+        let without_paid_until = |scene: &Scene| ChargeData {
+            starts_on: date!(2026 - 02 - 08),
+            enters_from: Some(date!(2026 - 02 - 08)),
+            paid_until: None,
+            ..marked(scene)
+        };
+        let scene = Scene::new();
+        scene.store(without_paid_until(&scene));
+        run(&scene, DUE).await;
+        let earlier = ChargeData {
+            schedule: monthly(5, 1),
+            ..scene.charges.charges()[0].data().clone()
+        };
+        let changed = update(&scene, today, earlier, None).await.unwrap();
+        assert_eq!(changed.next_due_date, Some(date!(2026 - 02 - 05)));
+        assert_eq!(changed.waiting, [DUE]);
+        pay(&scene, today).await.unwrap();
+        assert_eq!(scene.entries.entries().len(), 1);
+
+        let day = |day| BillingDay::new("due_day", day).unwrap();
+        let yearly = ChargeSchedule::new(Frequency::Yearly, Some(6), day(10), day(5)).unwrap();
+        for (paid_until, schedule) in [
+            (None, yearly),
+            (Some(date!(2026 - 01 - 10)), yearly),
+            (Some(date!(2026 - 02 - 08)), monthly(5, 1)),
+        ] {
+            let scene = Scene::new();
+            scene.store(ChargeData {
+                paid_until,
+                ..without_paid_until(&scene)
+            });
+            run(&scene, DUE).await;
+            let data = ChargeData {
+                schedule,
+                ..scene.charges.charges()[0].data().clone()
+            };
+            let before = scene.charges.charges();
+            let refused = update(&scene, today, data.clone(), None).await;
+            assert!(
+                matches!(refused, Err(UseCaseError::Refused(_))),
+                "{paid_until:?}"
+            );
+            assert_eq!(scene.charges.charges(), before);
+            assert_eq!(dates(&scene), [DUE]);
+
+            let told = ChargeData {
+                paid_until: Some(DUE),
+                ..data
+            };
+            update(&scene, today, told, None).await.unwrap();
+            assert!(scene.entries.entries().is_empty());
+        }
     }
 
     #[tokio::test]

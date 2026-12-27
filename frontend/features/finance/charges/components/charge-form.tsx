@@ -461,6 +461,8 @@ function NextDates({ form, charge, onPaidUntil }: { form: Form; charge?: Charge;
       charge?.due_day === due && charge.notice_day === notice && (charge.month ?? null) === schedule.month;
     const countsFromRegistration = charge && !charge.paid_until && !paidUntil;
     if (countsFromRegistration && !isSameSchedule) {
+      // It counts from the month of that expense, which only the API works out.
+      if (charge.waiting?.length) return null;
       return <p>O próximo vencimento será contado a partir do dia do cadastro.</p>;
     }
     const nextDue = paidUntil
