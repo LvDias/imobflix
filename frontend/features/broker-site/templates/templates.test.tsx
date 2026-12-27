@@ -3,12 +3,13 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { inDoubt } from "@/components/shared/in-doubt";
 import { Toaster } from "@/components/ui/sonner";
 import { templates } from "@/e2e/site-templates-looks";
 import { server } from "@/test/server";
 import { readPreviewAddress } from "../preview/address";
 import { PreviewShell } from "../preview/preview-shell";
-import type { MySite } from "./api";
+import { doubt, type MySite } from "./api";
 import { TemplateRow } from "./template-row";
 import { TemplatesPage } from "./templates-page";
 import { noticeTexts } from "./words";
@@ -218,7 +219,23 @@ describe("using a template", () => {
     expect(place.push).not.toHaveBeenCalled();
   });
 
-  it("an answer that arrives after the preview closed is still said, and opens nothing", async () => {
+  it("after a lost answer, a refusal does not say that somebody else changed it", async () => {
+    const replies = [() => HttpResponse.error(), () => refuse(409, "conflict")];
+    server.use(http.put(lookUrl, () => replies.shift()!()));
+    open(<PreviewShell>pages</PreviewShell>);
+    await userEvent.click(await use());
+    expect(await screen.findByText(/Não deu para confirmar/)).toBeInTheDocument();
+    await userEvent.click(await use());
+    expect(await screen.findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+    expect(screen.getByText(/Não deu para confirmar/)).toBeInTheDocument();
+    expect(screen.queryByText(/alterados em outro lugar/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["", false, /não foi salva/i],
+    [", also when an earlier one was lost", true, /Não deu para confirmar/],
+  ])("an answer that arrives after the preview closed is still said, and opens nothing%s", async (_name, wasLost, text) => {
+    if (wasLost) inDoubt.add(doubt);
     let finish = () => {};
     server.use(
       http.put(lookUrl, async () => {
@@ -240,7 +257,7 @@ describe("using a template", () => {
     rerender(screenOf(false));
     await waitFor(() => finish());
     finish();
-    expect(await screen.findByText(/não foi salva/i)).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
     expect(place.push).not.toHaveBeenCalled();
   });
 });
@@ -268,6 +285,14 @@ describe("the row “Modelo”", () => {
     await userEvent.click(screen.getByRole("button", { name: "Voltar ao anterior" }));
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.queryByText("Modelo trocado.")).not.toBeInTheDocument();
+  });
+
+  it("a refusal after a lost answer does not say that nothing was saved", async () => {
+    inDoubt.add(doubt);
+    server.use(http.post(undoUrl, () => refuse(409, "conflict")));
+    await openRow(changed);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar ao anterior" }));
+    expect(await screen.findByText(/Não deu para confirmar se o modelo foi trocado/)).toBeInTheDocument();
   });
 
   it("two presses go back only once, also from two places", async () => {
