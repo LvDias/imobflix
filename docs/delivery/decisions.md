@@ -1366,3 +1366,13 @@ Decided by the Maestro, over `creci-review.md`; the product owner may review it.
 - **Once a day is worth more than always.** The day is claimed before it is read, and looked at once. An e-mail lost in between is tried again with the same id until noon, and then given up.
 - **The port that brings the day carries only hours,** so no name can reach the text, the subject or the log.
 - **Turning it off asks to sign in.** A link that does it alone would work for whoever got the e-mail forwarded.
+
+## 2026-12-27 — The file with the customers and deals of an account
+
+**Assumed while writing `docs/product/account-export.md`, which stays switched off; Luan may revisit:**
+
+- **Customers and deals first.** Properties and finance enter by the same port. Until then no text says "conta inteira".
+- **The file never has a link.** It comes in the answer to who gave the password again, so there is nothing to leak or to forward. The cost: it cannot be opened from the e-mail.
+- **CPF, CNPJ and RG go masked, and files and photos stay out.** One stolen file is then worth less. The cost: who leaves takes less.
+- **A customer with an open request to erase stays out,** and one who asks after the file was made ends it.
+- **CSV inside a zip, made in memory up to 32 MB.** No new dependency, and no half file on the disk. Look at it again when an account passes that.

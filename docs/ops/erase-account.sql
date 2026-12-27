@@ -65,7 +65,7 @@ DO $$ DECLARE
         'customers.site_lead_notices', 'customers.stages',
         'billing.subscriptions', 'billing.usage_records',
         'catalogue.blocks', 'catalogue.daily_totals', 'catalogue.participants', 'catalogue.readings', 'catalogue.showings',
-        'auth.invitations', 'auth.rule_acceptances'
+        'auth.account_exports', 'auth.invitations', 'auth.rule_acceptances'
     ];
     of_person CONSTANT text[] := ARRAY[
         'customers.departure_wait_emails', 'auth.broker_profiles', 'auth.contact_changes', 'auth.creci_case_views', 'auth.creci_check_events',

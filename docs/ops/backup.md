@@ -374,7 +374,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    cd restored
    ```
 
-   `imobflix.dump` is the database, and `files.tar` has the files, in the place of `rustfs.tar`.
+   `imobflix.dump` is the database, and `files.tar` has the files, in the place of `rustfs.tar`. It leaves out the ones under `account-exports/`, which live for 24 hours; `rustfs.tar` has the ones of that moment.
 4. **In step 6, only if the files were lost.** If the volume of the storage was lost or damaged too, first make it empty and new. **This erases every file that is still there:**
 
    ```

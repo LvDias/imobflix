@@ -5,8 +5,8 @@ Uses `access-shared.md`. Criteria 30, 33 to 38. The connected devices are a sect
 ## Page
 
 - Back link "← Configurações", or "← Voltar" to `/` without an active account (`security-activity.md`). `h1`: "Segurança".
-- Sections, each with an `h2`: "E-mail e celular", "Senha", "Verificação em duas etapas", "Novidades e ofertas", "E-mail da manhã" † (only with `morning_email_enabled` of `/me`), "Aparelhos conectados" †, "Atividade de segurança" ("Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.", link "Ver atividade"). Then "Termos e privacidade", "Regras que aceitei" (`agency-rule.md`, only for who accepted one), "Suas saídas" (only for who left an agency) and "Baixar meus dados".
-- Five of them are **closed rows** (`ClosedSection`): see below. The others stay as open cards.
+- Sections, each with an `h2`: "E-mail e celular", "Senha", "Verificação em duas etapas", "Novidades e ofertas", "E-mail da manhã" † (only with `morning_email_enabled` of `/me`), "Aparelhos conectados" †, "Atividade de segurança" ("Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.", link "Ver atividade"). Then "Termos e privacidade", "Regras que aceitei" (`agency-rule.md`, only for who accepted one), "Suas saídas" (only for who left an agency), "Baixar meus dados" and "Baixar clientes e negócios" † (only with `account_export_enabled` of `/me`).
+- Six of them are **closed rows** (`ClosedSection`): see below. The others stay as open cards.
 - `#senha` in the address opens the row "Senha" and puts the focus on its `h2`, on arrival and when the address changes with the page open.
 - Each action opens **inside its row**, not in a dialog, so an accidental Esc or outside tap cannot lose a code. One open form at a time; "Cancelar" closes it. **After a code was asked for,** or with the key of the two steps on the screen, no other form opens in its place: the other buttons stay in reach, do nothing and say "Antes, confirme o código do e-mail ou cancele." † ("do celular"), or "Antes, termine de ativar as duas etapas ou cancele." † Ending a session never waits.
 - **360 px:** one column, full-width buttons. **≥ md:** `max-w-2xl`, buttons at natural width.
@@ -22,11 +22,12 @@ Every row is closed when the person arrives, also on the way back to the page. W
 | Verificação em duas etapas | "Ativada" or "Desativada"; with 3 codes or fewer, "Ativada · Restam poucos códigos" with an icon; with 0, "Ativada · Nenhum código de recuperação" † | open form; recovery codes on the screen; the notice that they did not arrive; a doubt that was not read; failed reading |
 | Aparelhos conectados | "3, com este" † or "Só este" †, by the total of the API | failed reading |
 | Baixar meus dados | nothing | open request |
+| Baixar clientes e negócios † | nothing | open request or open download |
 
 - **No touch loses a code or a form.** A row of the third column stays open whatever is touched, and its button is `aria-disabled`. The codes go away only with "Concluir" and a form with "Cancelar" or its success. "Aparelhos conectados" also stays open while a session is being ended. A row that opened by itself stays open after its reason is gone, until the person closes it: what was asked inside it may still wait for an answer.
 - `#senha` and `?pagina=` open their row, and the person may close it.
 - **Loading:** "Carregando…", also over what was read in another visit. **Failed reading:** the row is open with the error state and "Tentar novamente", and never says what was read before.
-- Opening a row reads nothing.
+- Opening a row reads nothing, except "Baixar clientes e negócios", which reads the state of the file, and again every 10 seconds while it is being prepared.
 - Inside "Baixar meus dados", the button "Preparar o arquivo" † opens the request, and "Baixar arquivo" sends it. The focus goes back to the first one.
 
 ## E-mail e celular
@@ -90,6 +91,10 @@ Criterion 78. Checkbox "Quero receber novidades e ofertas do {brand}" (`marketin
 ## E-mail da manhã
 
 `../morning-email.md`. A card with its text, and the checkbox "Quero receber o e-mail da manhã" †, saved on click as in "Novidades e ofertas". Success: toast "Pronto. O primeiro chega amanhã de manhã, se houver algo na agenda." † / "E-mail da manhã desligado." †. A failure returns to the saved choice and shows the form alert; without an answer the choice is read again, with "Não deu para confirmar se sua escolha foi salva. Antes, veja se a caixa abaixo está como você quer." † While the terms have to be accepted, the card is not there and nothing is sent.
+
+## Baixar clientes e negócios
+
+`../account-export.md`, with every text. "Pedir o arquivo" and "Baixar o arquivo" open, in the place of the buttons, the same form as in "Baixar meus dados": what is left out, the password and, with two steps on, the code. While it is being prepared there is no button. In the 24 hours of wait the date is in the place of the buttons. When the button that opened the form is gone, the focus goes to the title of the row.
 
 ## States
 
