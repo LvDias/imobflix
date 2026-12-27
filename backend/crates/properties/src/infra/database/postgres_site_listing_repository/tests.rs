@@ -747,6 +747,39 @@ async fn a_photo_kept_by_its_key_appears_only_while_its_property_does(pool: PgPo
     assert!(keyed(scene.account()).await.is_empty());
 }
 
+/// Not checked, it is out for a while. Taken off, its old addresses never open again, and so neither does the key in a template.
+#[sqlx::test(migrations = false)]
+async fn a_photo_comes_back_after_a_check_and_not_after_leaving_the_site(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.listed(&["sale"]).await;
+    let first = scene.found(id).await.unwrap().photos[0].public_key;
+    let keyed = async |key: Uuid| {
+        let photos = scene.public.keyed_photos(scene.account(), &[key]);
+        let photos = photos.await.unwrap();
+        photos.first().map(|photo| photo.shown.is_some())
+    };
+    scene.change(id, json!({ "city": "Outra Cidade" })).await;
+    assert_eq!(keyed(first).await, Some(false));
+    scene.check_again(id).await;
+    assert_eq!(keyed(first).await, Some(true));
+
+    let photo: Uuid = sqlx::query_scalar("SELECT photo_id FROM properties.site_listing_photos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let version = scene.row(id).await.version;
+    let off = scene.panel.take_off.handle(&scene.ana, id, version).await;
+    let off = off.unwrap().row.version;
+    assert_eq!(keyed(first).await, Some(false));
+    scene.save(Scene::request(id, off, &[photo])).await;
+    let second = scene.found(id).await.unwrap().photos[0].public_key;
+    assert_ne!(second, first);
+    assert_eq!(
+        (keyed(first).await, keyed(second).await),
+        (None, Some(true))
+    );
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_removed_property_does_not_come_back_alone(pool: PgPool) {
     let scene = Scene::new(&pool).await;

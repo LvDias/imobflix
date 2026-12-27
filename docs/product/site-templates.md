@@ -70,7 +70,7 @@ Decided at each reading, in the server, and the same in every template. **Never 
 | Fewer than 4 properties | no search |
 | No presentation, no areas | the block does not appear |
 
-The choice stays kept: when the photo or the property is back, it appears again. In "Meu site" a line says what is not appearing and why.
+The choice stays kept: when the property is back after a hold, such as an authorization that ended or a text to check, the photo appears again. **After "Tirar do site" it does not:** choosing the property again gives its photos new keys, and the broker chooses the photo again in the template. Keeping the old keys would open their old public addresses again. In "Meu site" a line says what is not appearing and why.
 
 ## 4. Choosing, undoing, deleting
 
