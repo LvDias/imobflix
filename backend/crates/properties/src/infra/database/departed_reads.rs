@@ -365,6 +365,7 @@ const DECIDED: [(&str, &[Decision]); 27] = [
             ("covers", 3, LISTED),
             ("lock_listings", 1, SITE),
             ("held", 1, HELD),
+            ("same_source", 1, HELD),
             ("write_photos", 3, HELD),
             (
                 "account_of_photo",
@@ -374,7 +375,7 @@ const DECIDED: [(&str, &[Decision]); 27] = [
             ("keyed_photos", 2, HIDES),
             ("shown_photo", 2, HIDES),
             ("draft", 2, LISTED),
-            ("save", 3, HELD),
+            ("save", 4, HELD),
             ("take_off", 1, HELD),
             ("highlight", 2, SITE),
         ],
