@@ -412,6 +412,25 @@ for (const width of [360, 1280]) {
   }
 }
 
+for (const isLost of [false, true]) {
+  test(`the day waits for who wrote through the site, ${isLost ? "but not after a failure" : "and does not move when they come"}`, async ({ page }) => {
+    await serve(page, { leads: newLeads });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(/\/api\/deals\?.*new_leads/, async (route) => {
+      await held;
+      return isLost ? route.fulfill({ status: 500, json: {} }) : route.fallback();
+    });
+    await open(page, "/", 360);
+    const today = page.locator("section", { hasText: /^Para hoje/ });
+    await expect(today).toContainText("(2)");
+    await expect(today).toBeHidden();
+    answer();
+    await expect(today).toBeVisible();
+    if (!isLost) await expect(region(page, "Contatos novos pelo site (6)")).toBeVisible();
+  });
+}
+
 test("who wrote through the site fits at 320px with the text at 200%", async ({ page }) => {
   await largeText(page);
   await serve(page, { leads: newLeads });

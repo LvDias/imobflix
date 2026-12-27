@@ -312,7 +312,7 @@ export function NewLeadsBlock() {
   const listRef = useRef<HTMLUListElement>(null);
   const { data: user } = useCurrentUser();
   const leads = useNewLeads(user?.workspace?.permissions.includes("customer:read") ?? false);
-  if (!leads.data?.total && !hasFailed(leads)) return null;
+  if (!leads.data?.total && !hasFailed(leads)) return <NoticeWait query={leads} />;
   return (
     <HomeBlock title="Contatos novos pelo site" count={leads.data?.total} empty="" query={leads} headingRef={headingRef}>
       <p className="text-sm text-muted-foreground">Anote a conversa ou marque um follow-up, e a pessoa sai daqui.</p>

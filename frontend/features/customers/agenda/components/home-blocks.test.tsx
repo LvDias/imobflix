@@ -493,6 +493,22 @@ describe("Início", () => {
       expect(await screen.findByText("Espera há 2 horas")).toBeInTheDocument();
     });
 
+    it("holds the rest of the page only until the first answer or the first failure", async () => {
+      const held = Promise.withResolvers<void>();
+      server.use(http.get("*/api/deals", async ({ request }) => {
+        if (!new URL(request.url).searchParams.has("new_leads")) return pageOf(request, []);
+        await held.promise;
+        return HttpResponse.json({}, { status: 500 });
+      }));
+      const { container } = home();
+      await screen.findByRole("region", { name: "Para hoje (2)" });
+      const waits = () =>
+        [...container.querySelectorAll("[data-loading][hidden]")].some(({ parentElement }) => parentElement?.classList.contains("group/home"));
+      expect(waits()).toBe(true);
+      held.resolve();
+      await waitFor(() => expect(waits()).toBe(false));
+    });
+
     it("is not there with nobody waiting, and is not asked for who does not see customers", async () => {
       const asked = serveLeads((request) => pageOf(request, []));
       const none = home();
