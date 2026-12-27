@@ -23,6 +23,7 @@ import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/sh
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
+import { unknownFields } from "@/features/customers/shared/schemas/template-fields";
 import type { Deal } from "../api/use-deal";
 import { contactsToRead, fillTemplate, numbersToReveal, type FilledPiece } from "./fill-template";
 import { PrintCopy } from "./print-copy";
@@ -143,6 +144,7 @@ function Filled({
   const pieces = fillTemplate(text, filling);
   const numbers = numbersToReveal(text, filling);
   const blanks = pieces.filter((piece) => piece.is === "blank").length;
+  const unknown = unknownFields(text);
   const plain = pieces.map((piece) => piece.text).join("");
 
   return (
@@ -152,11 +154,16 @@ function Filled({
         <h3 id="texto-preenchido" className="text-sm font-semibold">
           Texto preenchido
         </h3>
-        <p role="status" className="text-sm">
-          {blanks === 0 && "Nenhum campo em branco."}
-          {blanks === 1 && "1 campo em branco, marcado no texto."}
-          {blanks > 1 && `${blanks} campos em branco, marcados no texto.`}
-        </p>
+        <div role="status" className="space-y-1 text-sm">
+          {blanks === 0 && unknown.length === 0 && <p>Nenhum campo em branco.</p>}
+          {blanks === 1 && <p>1 campo em branco, marcado no texto.</p>}
+          {blanks > 1 && <p>{`${blanks} campos em branco, marcados no texto.`}</p>}
+          {unknown.length > 0 && (
+            <p className="wrap-anywhere">
+              {`${unknown.length === 1 ? "Este campo não existe e sai" : "Estes campos não existem e saem"} como no modelo: ${unknown.join(", ")}`}
+            </p>
+          )}
+        </div>
         <FilledText pieces={pieces} className="rounded-md border p-4 text-sm leading-relaxed" />
         <p className="text-sm text-muted-foreground">
           Leia tudo antes de usar. O texto preenchido não fica guardado no Imobflix.

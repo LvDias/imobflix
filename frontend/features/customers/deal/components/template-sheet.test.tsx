@@ -151,3 +151,17 @@ it("sends who only uses the templates to who creates them", async () => {
   expect(await sheet.findByText("Nenhum modelo ainda. O titular ou um administrador cria em Configurações.")).toBeInTheDocument();
   expect(sheet.queryByRole("link")).not.toBeInTheDocument();
 });
+
+it("names a field that does not exist, and does not say that nothing is blank", async () => {
+  templates = [{ ...template, text: "{comprador}, CPF {cpf_compradro}, {}" }];
+  const sheet = await choose();
+  expect(await sheet.findByText("Estes campos não existem e saem como no modelo: {cpf_compradro}, {}")).toBeInTheDocument();
+  expect(sheet.queryByText("Nenhum campo em branco.")).not.toBeInTheDocument();
+});
+
+it("says that nothing is blank when every field was filled", async () => {
+  templates = [{ ...template, text: "{comprador}" }];
+  const sheet = await choose();
+  expect(await sheet.findByText("Nenhum campo em branco.")).toBeInTheDocument();
+  expect(sheet.queryByText(/não existe/)).not.toBeInTheDocument();
+});
