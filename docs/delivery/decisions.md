@@ -207,6 +207,7 @@ Spec: `docs/product/legal-and-own-account.md`. Asked by the Maestro; Luan may re
 - **Every signed-in route is closed to whoever did not accept, except an exact list,** checked by a test over every route.
 - **With a new version pending, each person still lists, reads and erases their own conversations with the chat.** Asking and accepting the text of the chat wait for the terms. It is the rule of criterion 6 of `assistant-chat.md`. Maestro, 2026-12-24.
 - **A request from a customer is read and answered before accepting,** only by the person it waits for: `OPEN_TO_ANSWER`, in `terms_routes.rs`, and `GET /api/me/requests-to-answer`, which is a reading of its own so that no list of customers opens. The active account may be changed, and the answer has only its id. Maestro, 2026-12-25.
+- **Who does not accept can leave an agency by themselves [to confirm: legal review]:** `OPEN_TO_LEAVE`, only with departures on. The preview opens whole, with the names of the customers and of what goes, because nobody should confirm what cannot be undone without seeing it. Removing somebody waits for the acceptance. 2026-12-27.
 - **Accepting carries the version shown;** another is 409. The API only reads and inserts in the table.
 
 Taken by the developer of the task; reversible:
