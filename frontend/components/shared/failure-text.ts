@@ -8,14 +8,14 @@ export const isTermsOutdated = (error: unknown) =>
 
 // Somebody changed the data first: only reading it again helps.
 export const isStale = (error: Error) =>
-  error instanceof ApiError && error.status === 409 && !["refused", "server_full"].includes(error.detail?.code ?? "");
+  error instanceof ApiError && error.status === 409 && !["refused", "server_full", "dashboard_limit"].includes(error.detail?.code ?? "");
 
 export function failureText(error: Error) {
   if (isTermsOutdated(error)) return termsChanged;
   if (!(error instanceof ApiError)) return submitFailed;
   if (error.status === 403) return actionForbidden;
   if (error.status === 404) return recordGone;
-  const saysWhy = error.status === 422 || ["refused", "body_too_slow", "server_busy", "server_full"].includes(error.detail?.code ?? "");
+  const saysWhy = error.status === 422 || ["refused", "body_too_slow", "server_busy", "server_full", "dashboard_limit"].includes(error.detail?.code ?? "");
   if (saysWhy) return error.detail?.message ?? serverFailed;
   if (error.status !== 429) return serverFailed;
   if (error.detail && error.detail.code !== "rate_limited") return error.detail.message;
