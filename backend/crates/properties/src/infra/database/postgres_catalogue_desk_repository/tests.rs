@@ -687,7 +687,8 @@ async fn the_list_says_everything_that_holds_an_offer_in_the_order_of_the_screen
         ..DeskFilter::default()
     };
     assert_eq!(page(search).await, [other]);
-    let own = scene.desk.find_own.of_codes(&scene.ana, &[code, 9999]);
+    let codes = [code, 9999];
+    let own = scene.desk.find_own.of_codes(&scene.ana, &codes);
     let own = own.await.unwrap();
     assert_eq!((own.len(), own[0].property_id), (1, other));
 
