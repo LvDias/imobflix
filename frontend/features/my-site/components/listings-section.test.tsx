@@ -1,0 +1,230 @@
+import { http, HttpResponse } from "msw";
+import { useRef } from "react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { flat } from "@/features/properties/shared/test-support";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import { useMySite } from "../api/use-my-site";
+import { ListingsSection } from "./listings-section";
+import { draft, listing, refuse, renderPanel, serveSite } from "./test-support";
+
+type Listing = components["schemas"]["MySiteListingRowDto"];
+type Draft = components["schemas"]["MySiteListingDto"];
+
+const sale = { purpose: "sale" as const, price_cents: 100, authorization_ends_on: "2099-12-31", holds: [] };
+const house = listing({ property_id: "0193e0a0-0000-7000-8000-0000000000f2", code: "IM-0043", title: "Casa Exemplo" });
+
+function Section({ checking }: { checking?: string }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { data: site } = useMySite(true);
+  return (
+    <>
+      <h2 ref={headingRef} tabIndex={-1}>
+        Imóveis no site
+      </h2>
+      {site && <ListingsSection site={site} headingRef={headingRef} checking={checking} />}
+    </>
+  );
+}
+
+let sent: { what: string; body: unknown }[];
+let given: Draft;
+
+function open({ chosen = [], others, checking }: { chosen?: Listing[]; others?: Listing[]; checking?: string } = {}) {
+  serveSite({
+    chosen,
+    others,
+    site: {
+      state: "on",
+      listings: { chosen: chosen.length, shown: 1, shown_for_sale: 1, shown_for_rent: 0, with_hold: 0, waiting_check: 0 },
+    },
+  });
+  server.use(
+    http.get("*/api/properties/:id", () => HttpResponse.json({ data: flat })),
+    http.get("*/api/site/listings/:id", ({ params }) => HttpResponse.json({ data: { ...given, property_id: String(params.id) } })),
+    http.put("*/api/site/listings/:id", async ({ params, request }) => {
+      sent.push({ what: `PUT ${String(params.id).slice(-2)}`, body: await request.json() });
+      return HttpResponse.json({ data: given });
+    }),
+    http.delete("*/api/site/listings/:id", ({ params, request }) => {
+      sent.push({ what: `DELETE ${String(params.id).slice(-2)}`, body: new URL(request.url).searchParams.get("version") });
+      return HttpResponse.json({ data: given });
+    }),
+    http.put("*/api/site/highlights", async ({ request }) => {
+      const body = (await request.json()) as { property_ids: string[] };
+      sent.push({ what: "highlights", body: body.property_ids.map((id) => id.slice(-2)) });
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  return renderPanel(<Section checking={checking} />);
+}
+
+beforeEach(() => {
+  sent = [];
+  given = draft();
+});
+afterEach(() => void toast.dismiss());
+
+const click = async (name: string | RegExp, within_: ReturnType<typeof within> = screen) =>
+  userEvent.click(await within_.findByRole("button", { name }));
+const check = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário.";
+
+describe("choosing", () => {
+  it("shows why the ones that may not go cannot be marked, and checks the marked ones one by one", async () => {
+    const blocked = listing({
+      property_id: "0193e0a0-0000-7000-8000-0000000000f3",
+      code: "IM-0044",
+      title: "Sala Exemplo",
+      is_chosen: false,
+      is_shown: false,
+      holds: ["not_checked"],
+      purposes: [{ ...sale, holds: ["no_authorization"] }],
+    });
+    const free = { is_chosen: false, is_shown: false, holds: ["not_checked" as const] };
+    given = draft({ version: 0, is_chosen: false, photos: draft().photos.map((photo) => ({ ...photo, is_chosen: false })) });
+    open({ others: [listing(free), { ...house, ...free }, blocked] });
+    await click("Escolher imóveis");
+    const sheet = within(await screen.findByRole("dialog", { name: "Escolher imóveis" }));
+    await userEvent.click(await sheet.findByRole("checkbox", { name: "Só os que podem ir ao site" }));
+    expect(await sheet.findByText("Falta a autorização para anunciar.")).toBeInTheDocument();
+    expect(sheet.queryByRole("checkbox", { name: /Sala Exemplo/ })).not.toBeInTheDocument();
+    await click("Conferir", sheet);
+    expect(await sheet.findByText("Marque pelo menos um imóvel.")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("checkbox", { name: /IM-0042/ }));
+    await userEvent.click(sheet.getByRole("checkbox", { name: /IM-0043/ }));
+    await click("Conferir 2", sheet);
+
+    const checking = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    expect(checking.getByText("1 de 2")).toBeInTheDocument();
+    // Never chosen before: every photo starts marked.
+    expect(await checking.findByRole("checkbox", { name: "Mostrar a foto 1" })).toBeChecked();
+    await click("Salvar e pôr no site", checking);
+    expect(await checking.findByText("Marque que você conferiu.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.click(checking.getByRole("checkbox", { name: check }));
+    await click("Salvar e pôr no site", checking);
+    expect(await checking.findByText("2 de 2")).toBeInTheDocument();
+    await waitFor(() => expect(checking.getByRole("heading", { name: "Conferir textos e fotos" })).toHaveFocus());
+    await userEvent.click(await checking.findByRole("checkbox", { name: check }));
+    await click("Salvar e pôr no site", checking);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent.map(({ what }) => what)).toEqual(["PUT f1", "PUT f2"]);
+    expect(sent[0].body).toEqual({
+      version: 0,
+      title: null,
+      description: "Sol da manhã.",
+      photos: given.photos.map(({ caption, photo_id }) => ({ photo_id, caption })),
+      is_checked: true,
+      accepts_findings: false,
+    });
+  });
+});
+
+describe("checking the texts", () => {
+  it("shows what was found, asks for the check again, and accepts only the same texts", async () => {
+    open({ chosen: [listing()], checking: listing().property_id });
+    const bodies: components["schemas"]["SaveMySiteListingBody"][] = [];
+    server.use(
+      http.put("*/api/site/listings/:id", async ({ request }) => {
+        const body = (await request.json()) as (typeof bodies)[number];
+        bodies.push(body);
+        return body.accepts_findings
+          ? HttpResponse.json({ data: given })
+          : refuse(422, "Parece um telefone: “(62) 99999-0000”.", "accepts_findings", "validation");
+      }),
+    );
+    const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    const mark = await sheet.findByRole("checkbox", { name: check });
+    const description = sheet.getByRole("textbox", { name: "Descrição no site" });
+    await userEvent.click(mark);
+    await click("Salvar", sheet);
+    expect(await sheet.findByText("Parece um telefone: “(62) 99999-0000”.")).toBeInTheDocument();
+    expect(mark).not.toBeChecked();
+
+    await userEvent.type(description, " Mais.");
+    await userEvent.click(mark);
+    await click("Salvar", sheet);
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    await waitFor(() => expect(mark).not.toBeChecked());
+    await userEvent.click(mark);
+    await click("Salvar", sheet);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(bodies.map(({ accepts_findings }) => accepts_findings)).toEqual([false, false, true]);
+  });
+
+  it("offers the text that changed in the property, and says that a photo taken off does not go at once", async () => {
+    given = draft({ has_changed_text: true, property_description: "Texto novo do imóvel." });
+    open({ chosen: [listing({ has_changed_text: true })] });
+    await click(/Ver a diferença/);
+    const sheet = within(await screen.findByRole("dialog"));
+    expect(await sheet.findByText("Texto novo do imóvel.")).toBeInTheDocument();
+    expect(sheet.getByText(/Quem já abriu o site pode ver a foto por até 1 hora\./)).toBeInTheDocument();
+    await click("Usar o do imóvel", sheet);
+    expect(sheet.getByRole("textbox", { name: "Descrição no site" })).toHaveValue("Texto novo do imóvel.");
+  });
+});
+
+describe("a property on the site", () => {
+  it("is taken off, with the way back while its text is the checked one", async () => {
+    open({ chosen: [listing(), house] });
+    await click("Mais ações de IM-0042");
+    await userEvent.click((await screen.findAllByRole("button", { name: "Tirar do site" }))[0]);
+    expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
+    expect(screen.getByText("Quem já abriu o site pode ver a foto por até 1 hora.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Casa Exemplo").closest("li")).toHaveFocus());
+    await click("Desfazer");
+    expect(await screen.findByText("Imóvel de volta ao site.")).toBeInTheDocument();
+    expect(sent.map(({ what }) => what)).toEqual(["DELETE f1", "PUT f1"]);
+    expect(sent[0].body).toBe("3");
+  });
+
+  it("does not come back by the notice when nobody read the text that is there now", async () => {
+    open({ chosen: [listing({ has_changed_text: true })] });
+    await click("Mais ações de IM-0042");
+    await click("Tirar do site");
+    expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+  });
+
+  it("says that nobody knows when the answer is lost", async () => {
+    open({ chosen: [listing()] });
+    server.use(http.delete("*/api/site/listings/:id", () => HttpResponse.error()));
+    await click("Mais ações de IM-0042");
+    await click("Tirar do site");
+    expect(await screen.findByText(/Não deu para confirmar se o imóvel saiu do site/)).toBeInTheDocument();
+    expect(screen.queryByText("Imóvel fora do site.")).not.toBeInTheDocument();
+  });
+
+  it("leads to what is missing, with the other reasons one press away", async () => {
+    open({
+      chosen: [listing({ is_shown: false, holds: ["no_photo"], purposes: [{ ...sale, holds: ["no_authorization", "no_price"] }] })],
+    });
+    const row = within(await screen.findByRole("listitem"));
+    expect(row.getAllByRole("link")).toHaveLength(1);
+    await click(/^e mais 2/, row);
+    expect(row.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(
+      expect.arrayContaining([expect.stringMatching(/#autorizacao$/), expect.stringMatching(/#precos$/), expect.stringMatching(/#fotos$/)]),
+    );
+  });
+
+  it("goes to the highlights and changes place with buttons", async () => {
+    open({ chosen: [listing({ highlight_position: 1 }), { ...house, highlight_position: 2 }] });
+    await click("Depois: IM-0042");
+    await waitFor(() => expect(sent).toEqual([{ what: "highlights", body: ["f2", "f1"] }]));
+    expect(await screen.findByText("Destaque movido para a posição 2 de 2.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Antes: IM-0042" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("takes no seventh highlight", async () => {
+    const chosen = [1, 2, 3, 4, 5, 6, 7].map((place) =>
+      listing({ property_id: `0193e0a0-0000-7000-8000-0000000000a${place}`, code: `IM-000${place}`, highlight_position: place < 7 ? place : null }),
+    );
+    open({ chosen });
+    await screen.findByText("Em destaque (6 de 6)");
+    await click("Mais ações de IM-0007");
+    expect(screen.getByText("Você já tem 6 em destaque. Tire um antes.")).toBeVisible();
+  });
+});

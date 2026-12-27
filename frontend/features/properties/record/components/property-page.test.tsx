@@ -1043,6 +1043,15 @@ describe("features, location and texts", () => {
     expect(sent[0]).toMatchObject({ method: "PATCH", body: { district: "Bairro Corrigido" } });
   });
 
+  it("says that the property leaves the site, only when the district or the city changes", async () => {
+    open({ site: { is_checked: true, can_check: true, checkers: [] } });
+    const dialog = await edit("Localização");
+    await retype(within(dialog).getByLabelText("Número"), "11");
+    expect(within(dialog).queryByText(/este imóvel sai do site/)).not.toBeInTheDocument();
+    await retype(within(dialog).getByLabelText("Bairro"), "Bairro Corrigido");
+    expect(within(dialog).getByText(/este imóvel sai do site até alguém conferir/)).toBeInTheDocument();
+  });
+
   // In a town with a single postal code, only the street tells two apart.
   it("asks about the address when only the street changes", async () => {
     open();

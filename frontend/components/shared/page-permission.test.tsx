@@ -13,7 +13,8 @@ import { createQueryClient } from "./providers";
 
 type User = components["schemas"]["CurrentUserDto"];
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/financeiro/avisos" }));
+const route = vi.hoisted(() => ({ pathname: "/financeiro/avisos" }));
+vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
 
 const lost = "O que você digitou não foi salvo.";
 const as = (...permissions: string[]) => ({ id: "ana", workspace: { id: "conta", role: "admin", permissions } }) as unknown as User;
@@ -41,7 +42,20 @@ const sheet = (state: { dirty: boolean; pending: boolean }) => (
   </FormSheet>
 );
 
-afterEach(() => void toast.dismiss());
+afterEach(() => {
+  toast.dismiss();
+  route.pathname = "/financeiro/avisos";
+});
+
+it.each([
+  ["a member who only reads", true, ["property:read"], "Página não encontrada"],
+  ["an account without the site", undefined, ["workspace:write"], "Página não encontrada"],
+  ["the owner", true, ["workspace:write"], "Meu site"],
+])("Meu site, for %s", async (_who, site_enabled, permissions, title) => {
+  route.pathname = "/meu-site";
+  open(<PageHeader title="Meu site" />, { ...as(...permissions), site_enabled } as User);
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(title);
+});
 
 it("takes the focus to the title also with nothing typed", async () => {
   // The title that opens the app does not take it, only the next ones.

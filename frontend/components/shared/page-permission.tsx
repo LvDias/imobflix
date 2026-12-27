@@ -18,7 +18,7 @@ export function PagePermission({ children }: { children: React.ReactNode }) {
   const area = navItems.find(({ href }) => isActive(pathname, href));
   return (
     <Allowed page={children}>
-      {area && !canOpen(area, user) && (isTurnedOn(area, user) ? <Forbidden title={area.label} /> : <TurnedOff />)}
+      {area && !canOpen(area, user) && (isTurnedOn(area, user) && !area.isHidden ? <Forbidden title={area.label} /> : <TurnedOff />)}
     </Allowed>
   );
 }

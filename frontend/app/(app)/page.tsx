@@ -23,6 +23,7 @@ import { PropertyArrivalsBlock } from "@/features/properties/home/components/pro
 import { PriceListNoticesBlock } from "@/features/properties/home/components/price-list-notices";
 import { RentalNoticesBlock } from "@/features/properties/home/components/rental-notices";
 import { FirstStepsProfile } from "@/features/profile/components/first-steps-profile";
+import { OffSiteBlock } from "@/features/my-site/components/off-site-block";
 import { TermsNotice } from "@/features/terms/components/terms-notice";
 
 export const metadata: Metadata = { title: "Início" };
@@ -36,6 +37,7 @@ const entries: HomeEntry[] = [
   { id: "stopped-deals", permission: "customer:read", block: <StoppedDealsBlock /> },
   // Of the next weeks, and what asks for nothing: after the work of the day.
   { id: "authorizations", permission: "property:read", block: <AuthorizationNoticesBlock /> },
+  { id: "off-site", permission: "workspace:write", block: <OffSiteBlock /> },
   { id: "rentals", permission: "property:read", block: <RentalNoticesBlock /> },
   { id: "price-lists", permission: "property:read", block: <PriceListNoticesBlock /> },
   { id: "followed-deals", permission: "property:read", block: <FollowedDealsBlock /> },

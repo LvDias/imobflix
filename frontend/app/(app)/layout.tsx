@@ -9,6 +9,7 @@ import { CustomersWatch } from "@/features/customers/shared/components/customers
 import { DashboardsWatch } from "@/features/dashboards/components/dashboards-watch";
 import { FinanceMenuCount } from "@/features/finance/shared/components/finance-menu-count";
 import { FinanceWatch } from "@/features/finance/shared/components/finance-watch";
+import { MySiteWatch } from "@/features/my-site/components/my-site-watch";
 import { PropertiesWatch } from "@/features/properties/shared/components/properties-watch";
 import { SessionGuard } from "@/features/session/components/session-guard";
 import { PeopleWatch } from "@/features/workspace/components/people-watch";
@@ -30,6 +31,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <SessionGuard>
               <CustomersWatch />
               <PropertiesWatch />
+              <MySiteWatch />
               <FinanceWatch />
               <DashboardsWatch />
               <PeopleWatch />
