@@ -33,6 +33,16 @@ import {
 } from "../api/account-balances";
 import { accountMoveSchema } from "../schemas/account-balances";
 
+// The balance of the bank has that day already, so the number of the account stays the same.
+function savedText({ sender, receiver, date }: AccountMove, accounts: AccountWithBalance[]) {
+  const same = accounts.filter(
+    ({ account, balances: [base] }) => [sender.id, receiver.id].includes(account.id) && base && date <= base.date,
+  );
+  const names = same.map(({ account }) => account.name).join(" e ");
+  if (same.length === 0) return "Movimentação salva.";
+  return `Movimentação salva. O saldo de ${names} não muda, porque o que você informou já conta este dia.`;
+}
+
 export function MoveForm({
   book,
   accounts,
@@ -40,7 +50,7 @@ export function MoveForm({
   onClose,
 }: {
   book: Book;
-  accounts: AccountWithBalance["account"][];
+  accounts: AccountWithBalance[];
   headingRef: HeadingRef;
   onClose: () => void;
 }) {
@@ -50,12 +60,12 @@ export function MoveForm({
     defaultValues: { sender: "", receiver: "", date: businessDate(), amount: "" },
   });
   const { errors } = form.formState;
-  const options = optionsOf(accounts);
+  const options = optionsOf(accounts.map(({ account }) => account));
   return (
     <RecordForm
       form={form}
       onSave={(move) => registerMove(book.id, { ...move, action_id: actionId(move) })}
-      done="Movimentação salva."
+      done={(saved) => savedText(saved, accounts)}
       headingRef={headingRef}
       onClose={onClose}
     >
@@ -151,7 +161,7 @@ function MoveRow({ bookId, move, headingRef }: { bookId: string; move: AccountMo
           </Button>
         }
         title="Excluir esta movimentação?"
-        description="O saldo das duas contas muda. Nenhum lançamento é alterado."
+        description="O saldo de cada conta só muda se o dia dela for depois do último saldo que você informou. Nenhum lançamento é alterado."
         confirmLabel="Excluir"
         onConfirm={() => {
           if (!removing.isPending) removing.mutate();

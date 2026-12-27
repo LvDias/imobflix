@@ -420,6 +420,84 @@ async fn an_entry_removed_or_changed_behind_the_balance_is_told_and_does_not_mov
 }
 
 #[sqlx::test(migrations = false)]
+async fn only_what_touches_the_money_of_the_account_counts_as_changed_behind_it(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let account = scene.company.account;
+    let kept = scene
+        .settled(EntryGroup::Income, -15, 600, Some(account))
+        .await;
+    let waiting = EntryData {
+        date: scene.day(-15),
+        account_id: Some(account),
+        ..scene.company.entry(EntryGroup::Expense)
+    };
+    let removed = scene.store(&scene.company, waiting.clone()).await;
+    let settled = scene.store(&scene.company, waiting).await;
+    scene.type_balance(account, -10, 1_000).await;
+
+    let entries = PostgresEntryRepository::new(scene.pool.clone());
+    let changed = |entry: &Entry, data: EntryData| {
+        let after = entry.changed(&scene.company.book, 1, data).unwrap();
+        (entry.clone(), after)
+    };
+    let noted = EntryData {
+        note: Some("Outra nota".into()),
+        ..kept.data().clone()
+    };
+    let (before, after) = changed(&kept, noted);
+    let batch = EntryBatch::new(&scene.ana)
+        .remove(removed)
+        .update(before, after);
+    entries.save(&batch).await.unwrap();
+    assert_eq!(scene.accounts().await[0]["changed_before"], 0);
+
+    let data = EntryData {
+        status: EntryStatus::Settled,
+        ..settled.data().clone()
+    };
+    let (before, after) = changed(&settled, data);
+    let batch = EntryBatch::new(&scene.ana).update(before, after);
+    entries.save(&batch).await.unwrap();
+    assert_eq!(scene.accounts().await[0]["changed_before"], 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_invoice_or_a_movement_behind_the_balance_is_told_too(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let (account, savings) = (scene.company.account, scene.savings);
+    let uri = format!("{}/account-moves", scene.book());
+    let moved = async |days: i64| {
+        let body = json!({
+            "action_id": Uuid::now_v7(), "sender": account, "receiver": savings,
+            "date": scene.day(days).to_string(), "amount": 300,
+        });
+        let made = scene.done("POST", &uri, body).await;
+        format!("{uri}/{}", made["id"].as_str().unwrap())
+    };
+    let known = moved(-10).await;
+    scene.type_balance(account, -10, 1_000).await;
+    let told = async || {
+        let found = scene.accounts().await;
+        (
+            found[0]["current"].clone(),
+            found[0]["changed_before"].clone(),
+        )
+    };
+    assert_eq!(told().await, (json!(1_000), json!(0)));
+    let late = moved(-10).await;
+    assert_eq!(told().await, (json!(1_000), json!(1)));
+    let card = &scene.company.book.cards[0];
+    insert_invoice_payment(&scene.pool, card, account, scene.day(-12)).await;
+    assert_eq!(told().await, (json!(1_000), json!(2)));
+    scene.done("DELETE", &late, Value::Null).await;
+    assert_eq!(told().await, (json!(1_000), json!(1)), "as if never made");
+    scene.done("DELETE", &known, Value::Null).await;
+    assert_eq!(told().await, (json!(1_000), json!(2)));
+    moved(-9).await;
+    assert_eq!(told().await, (json!(700), json!(2)));
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_movement_between_accounts_is_no_entry_and_keeps_the_book(pool: PgPool) {
     let scene = Scene::new(pool).await;
     let uri = format!("{}/account-moves", scene.book());

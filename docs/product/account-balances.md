@@ -46,7 +46,7 @@ Reading the balance from the bank or from the statement file; a balance per card
 
 ### What was changed behind a typed balance
 
-11. An entry on or before the day of the typed balance does not change the number, because the balance came from the bank and has it already. If one was recorded, changed or removed **after** the person typed the balance, the account says how many. If it is of that same day, and happened after the person looked at the bank, typing the balance again solves it. An entry taken out of that account, or moved to a later day, is not among them, and neither is an invoice paid or a movement recorded with an earlier day: the trace is in Auditoria.
+11. An entry, a paid invoice or a movement between accounts on or before the day of the typed balance does not change the number, because the balance came from the bank and has it already. If one was recorded, changed or removed **after** the person typed the balance, the account says how many, and saving such a movement says that the number stays. If it is of that same day, and happened after the person looked at the bank, typing the balance again solves it. Only a change of account, amount, day or status of an entry counts, and only of one that is or was Efetivado in an account: a note or a category does not. An entry taken out of that account, or moved to a later day, is not among them: the trace is in Auditoria.
 
 ### Conferir saldo
 
@@ -55,7 +55,7 @@ Reading the balance from the bank or from the statement file; a balance per card
    - settled in the period **without an account**;
    - **Aguardando** up to that day, in this account or in none;
    - counted in the period with **exactly the amount** left over: it may be repeated, or not have reached the bank;
-   - of criterion 11.
+   - the entries of criterion 11. The invoices and the movements of it are only in the count of the account.
 14. **Nothing is created or changed by checking**, and no button creates an entry for the difference. The person opens the entry in Lançamentos, records what is missing there, or saves what the bank says as the new balance, which is criterion 1 and says that the difference stays unexplained.
 
 ### Around

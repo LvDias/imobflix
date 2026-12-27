@@ -4,7 +4,8 @@ Area `account_balance` of `crates/finance`, behind `ACCOUNT_BALANCES_ENABLED`. R
 
 - **Two tables.** `account_balances` has what the person read in the bank at the end of a day, one active row per account and day. `account_moves` has the money moved between two accounts of a book. Neither is an entry, and no report reads them: "Saldo inicial" and "Saldo acumulado" do not know them.
 - **The balance is never stored.** `POSITIONS`, in `postgres_account_balance_repository.rs`, takes the newest typed balance and adds what was settled after its day: entries by `entry_date`, invoices by `paid_on` and by the account of the payment, and the movements. An entry of a card has no account, so it never counts twice.
-- `changed_after_the_balance!` compares `updated_at` and `deleted_at` of the entry with the `updated_at` of the typed balance. It feeds the count of the list and the reason `changed_before` of the check, which must agree.
+- `changed_after_the_balance!` compares `created_at` and `account_changed_at` of the entry with the `updated_at` of the typed balance. It feeds the count of the list and the reason `changed_before` of the check. The count also has the payments of invoices and the movements, which are no entry and which the check does not list.
+- `entries.account_changed_at` is written by `entry_store.rs` alone, when `Entry::account_effect` changes or ends. A new way of writing an entry has to do the same.
 - **Checking is a GET and writes nothing.** The candidates are entries of this book only, and go through `EntryDetails` with the hidden transfers, as the list of entries does.
 - A new version of a day goes on from the greatest one already used, removed rows included: a screen opened before the removal gets 409.
 - Every write holds the book and the accounts with `hold_references`, and builds the audit event first. A movement uses the action `account_move.register`, so sending it twice makes one.

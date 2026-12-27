@@ -162,7 +162,7 @@ describe("AccountBalancesSection", () => {
     open();
     expect(
       await screen.findByText(
-        "2 lançamentos até 10/01/2026 foram feitos ou mudados depois que você informou o saldo. Eles não entram na conta. Se algum aconteceu depois de você olhar o banco, informe o saldo de novo.",
+        "2 lançamentos, faturas ou movimentações até 10/01/2026 foram feitos ou mudados depois que você informou o saldo. Eles não entram na conta. Se algum aconteceu depois de você olhar o banco, informe o saldo de novo.",
       ),
     ).toBeInTheDocument();
   });
@@ -296,11 +296,26 @@ describe("AccountBalancesSection", () => {
     expect(bodies[1]).toEqual(bodies[0]);
   });
 
+  it("says that a movement on the day of the typed balance changes no number", async () => {
+    accounts[0].balances[0].date = today;
+    open();
+    await press("Movimentar entre contas");
+    await userEvent.selectOptions(await screen.findByLabelText("Sai de"), "conta");
+    await userEvent.selectOptions(screen.getByLabelText("Entra em"), "poupanca");
+    await type("Valor em reais", "300,00");
+    await press("Salvar");
+    const said =
+      "Movimentação salva. O saldo de Conta Exemplo não muda, porque o que você informou já conta este dia.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
   it("lists the movements and removes one", async () => {
     moves = [{ id: "movida", date: "2026-01-12", amount: 30_000, sender: conta, receiver: poupanca }];
     open();
     await press("Excluir Conta Exemplo para Poupança Exemplo, 12/01/2026");
-    expect(await screen.findByText("O saldo das duas contas muda. Nenhum lançamento é alterado.")).toBeInTheDocument();
+    expect(await screen.findByText(
+        "O saldo de cada conta só muda se o dia dela for depois do último saldo que você informou. Nenhum lançamento é alterado.",
+      )).toBeInTheDocument();
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Excluir" }));
     expect(await screen.findByText("Movimentação excluída.")).toBeInTheDocument();
     expect(sent).toEqual([{ method: "DELETE", path: "account-moves/movida" }]);

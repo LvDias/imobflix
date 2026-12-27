@@ -230,6 +230,16 @@ impl Entry {
         (self.0.data.date, self.0.data.card_id) != (after.0.data.date, after.0.data.card_id)
     }
 
+    /// What it takes from an account or brings to it, and on which day. None while it touches none.
+    pub fn account_effect(&self) -> Option<(Uuid, Date, Amount, bool)> {
+        let data = self.data();
+        let account_id = data.account_id?;
+        (data.status == EntryStatus::Settled).then(|| {
+            let brings_money_in = self.group().brings_money_in();
+            (account_id, data.date, data.amount, brings_money_in)
+        })
+    }
+
     pub fn data(&self) -> &EntryData {
         &self.0.data
     }

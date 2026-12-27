@@ -98,7 +98,7 @@ finance.categories: book_id created_at deleted_at entry_group external_reference
 finance.charge_emails: attempts day id next_attempt_at sent_at user_id workspace_id
 finance.charge_payments: book_id charge_id created_at deleted_at due_date entry_id id previous_paid_until workspace_id
 finance.commissions: amount_cents book_id closed_on closing_id created_at deal_id fee_cents fee_percentage id issue_reason partner_creci partner_creci_state partner_name partner_percentage partner_planned_on partner_share_cents reopened_at resolved_at reviewed_at sale_value_cents status updated_at version workspace_id
-finance.entries: account_id amount_cents book_id card_id category_id created_at deleted_at description entry_date entry_group external_reference frequency id installment_count installment_number installment_series_id invoice_payment_id note origin origin_id payment_method search_text status subcategory_id transfer_id updated_at version workspace_id
+finance.entries: account_changed_at account_id amount_cents book_id card_id category_id created_at deleted_at description entry_date entry_group external_reference frequency id installment_count installment_number installment_series_id invoice_payment_id note origin origin_id payment_method search_text status subcategory_id transfer_id updated_at version workspace_id
 finance.imported_lines: account_id bank_id book_id created_at entry_id posted_on signed_cents workspace_id
 finance.invoice_moves: billed_on book_id card_id entry_date entry_id updated_at workspace_id
 finance.invoice_payments: account_id book_id card_id closing_on created_at deleted_at id paid_on workspace_id

@@ -41,8 +41,10 @@ CREATE TABLE finance.account_moves (
         REFERENCES finance.accounts (workspace_id, book_id, id)
 );
 
-CREATE INDEX account_moves_book_idx ON finance.account_moves (book_id, moved_on DESC, id DESC)
-    WHERE deleted_at IS NULL;
+CREATE INDEX account_moves_book_idx ON finance.account_moves (book_id, moved_on DESC, id DESC);
 
 CREATE INDEX entries_account_idx ON finance.entries (account_id, entry_date)
     WHERE account_id IS NOT NULL;
+
+-- When the entry last changed what it takes from or brings to an account. NULL: never since it was created.
+ALTER TABLE finance.entries ADD COLUMN account_changed_at TIMESTAMPTZ;

@@ -5684,7 +5684,7 @@ export interface components {
             meta: components["schemas"]["PageMeta"];
         AccountMoveResponse: {
             data: components["schemas"]["AccountMoveDto"];
-        /** @description current is today's balance in cents, null while no balance was typed. changed_before counts the entries on or before the day of the newest typed balance that were recorded, changed or removed after it was typed, and that current does not count. balances has the newest 12, the first one being where current starts */
+        /** @description current is today's balance in cents, null while no balance was typed. changed_before counts what is on or before the day of the newest typed balance, was recorded, changed or removed after it was typed, and current does not count: entries whose account, amount, day or status changed, payments of invoices and movements between accounts. balances has the newest 12, the first one being where current starts */
         AccountWithBalanceDto: {
             account: components["schemas"]["EntryReferenceDto"];
             balances: components["schemas"]["AccountBalanceDto"][];

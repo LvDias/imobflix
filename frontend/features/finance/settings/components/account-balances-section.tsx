@@ -68,7 +68,7 @@ export function AccountBalancesSection({ book, headingRef }: Props) {
                   {(close) => (
                     <MoveForm
                       book={book}
-                      accounts={accounts.map(({ account }) => account)}
+                      accounts={accounts}
                       headingRef={headingRef}
                       onClose={close}
                     />
@@ -92,8 +92,8 @@ export function AccountBalancesSection({ book, headingRef }: Props) {
 function changedText(count: number, day: string) {
   const [entries, they] =
     count === 1
-      ? ["1 lançamento", "foi feito ou mudado depois que você informou o saldo. Ele não entra na conta. Se aconteceu"]
-      : [`${count} lançamentos`, "foram feitos ou mudados depois que você informou o saldo. Eles não entram na conta. Se algum aconteceu"];
+      ? ["1 lançamento, fatura ou movimentação", "foi feito ou mudado depois que você informou o saldo. Isso não entra na conta. Se aconteceu"]
+      : [`${count} lançamentos, faturas ou movimentações`, "foram feitos ou mudados depois que você informou o saldo. Eles não entram na conta. Se algum aconteceu"];
   return `${entries} até ${day} ${they} depois de você olhar o banco, informe o saldo de novo.`;
 }
 

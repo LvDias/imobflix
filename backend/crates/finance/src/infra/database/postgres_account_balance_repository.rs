@@ -22,8 +22,17 @@ pub struct PostgresAccountBalanceRepository {
 
 macro_rules! changed_after_the_balance {
     () => {
-        "entry_date <= base.balance_on AND greatest(updated_at, deleted_at) > base.typed_at \
-         AND (created_at <= base.typed_at OR (status = 'settled' AND deleted_at IS NULL))"
+        "entry_date <= base.balance_on AND CASE WHEN status = 'settled' AND deleted_at IS NULL \
+         THEN greatest(created_at, account_changed_at) > base.typed_at \
+         ELSE created_at <= base.typed_at AND account_changed_at > base.typed_at END"
+    };
+}
+
+/// Of a payment of an invoice or a movement, which are recorded and removed, never changed.
+macro_rules! recorded_or_removed_after_the_balance {
+    () => {
+        "CASE WHEN deleted_at IS NULL THEN created_at > base.typed_at \
+         ELSE created_at <= base.typed_at AND deleted_at > base.typed_at END"
     };
 }
 
@@ -38,6 +47,12 @@ const POSITIONS: &str = concat!(
      movement.*, (SELECT count(*) FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 \
      AND entries.account_id = base.account_id AND ",
     changed_after_the_balance!(),
+    ") + (SELECT count(*) FROM finance.invoice_payments WHERE workspace_id = $1 AND book_id = $2 \
+     AND invoice_payments.account_id = base.account_id AND paid_on <= base.balance_on AND ",
+    recorded_or_removed_after_the_balance!(),
+    ") + (SELECT count(*) FROM finance.account_moves WHERE workspace_id = $1 AND book_id = $2 \
+     AND base.account_id IN (from_account_id, to_account_id) AND moved_on <= base.balance_on AND ",
+    recorded_or_removed_after_the_balance!(),
     ") AS changed_before, base.typed_at FROM (SELECT DISTINCT ON (account_id) id, account_id, \
      balance_on, amount_cents, version, updated_at AS typed_at FROM finance.account_balances \
      WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL AND balance_on <= $5 \
