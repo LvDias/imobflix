@@ -29,6 +29,7 @@ export const newSite: Schemas["MySiteDto"] = {
   look: { from: { ready: "showcase" }, home: [], opening: { picture: null, size: "large" }, contact_page: { picture: null } },
   look_name: "Vitrine",
   look_notices: [],
+  is_look_unreadable: false,
   has_previous_look: false,
 };
 
