@@ -44,7 +44,7 @@ export type HistoryChange =
   | { kind: "deal_reopened"; reason?: string | null }
   | { kind: "ownership_requested"; to: Ownership }
   | { kind: "ownership_answered"; to: Ownership; status: RequestStatus }
-  | { kind: "proposal_answered"; status: ProposalAnswer; amount_cents?: number | null }
+  | { kind: "proposal_answered"; status?: ProposalAnswer | null; amount_cents?: number | null }
   | { kind: "contact_edited" | "deal_edited"; fields: string[] }
   | { kind: "contact_merged" | "contact_assigned" | "referral_changed" | "referral_removed" };
 
@@ -92,6 +92,7 @@ export function historyText(change: HistoryChange) {
     case "referral_removed":
       return "Indicação removida";
     case "proposal_answered": {
+      if (!change.status) return "Proposta respondida";
       const amount = typeof change.amount_cents === "number" ? ` de ${reais(change.amount_cents)}` : "";
       return `Proposta${amount}: ${proposalAnswer[change.status]}`;
     }

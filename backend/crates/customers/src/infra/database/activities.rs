@@ -315,7 +315,7 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
             } => Self {
                 kind: "proposal_answered",
                 amount_cents: *amount_cents,
-                details: Some(Details::ProposalAnswer {
+                details: status.map(|status| Details::ProposalAnswer {
                     status: status.as_str().into(),
                     proposal_id: *proposal_id,
                 }),
@@ -527,8 +527,13 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
             }),
         ) => HistoryChange::ProposalAnswered {
             proposal_id: *proposal_id,
-            status: ProposalStatus::parse(status)?,
+            status: Some(ProposalStatus::parse(status)?),
             amount_cents: row.amount_cents,
+        },
+        ("proposal_answered", None) => HistoryChange::ProposalAnswered {
+            proposal_id: None,
+            status: None,
+            amount_cents: None,
         },
         _ => return None,
     };
@@ -771,8 +776,13 @@ mod tests {
             },
             HistoryChange::ProposalAnswered {
                 proposal_id: Some(Uuid::now_v7()),
-                status: ProposalStatus::Withdrawn,
+                status: Some(ProposalStatus::Withdrawn),
                 amount_cents: Some(10),
+            },
+            HistoryChange::ProposalAnswered {
+                proposal_id: None,
+                status: None,
+                amount_cents: None,
             },
         ];
         let with_a_state = ActivityContent::Record {

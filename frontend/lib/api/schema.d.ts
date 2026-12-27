@@ -12075,7 +12075,7 @@ export interface components {
             amount_cents?: number | null;
             /** @enum {string} */
             kind: "proposal_answered";
-            status: components["schemas"]["ProposalAnswerDto"];
+            status?: components["schemas"]["ProposalAnswerDto"] | null;
         };
         TimelineContentDto: {
             /** Format: int64 */

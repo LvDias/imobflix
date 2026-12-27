@@ -229,6 +229,7 @@ describe("Timeline", () => {
       [{ kind: "deal_edited", fields: [] }, "Negócio alterado"],
       [{ kind: "proposal_answered", status: "refused", amount_cents: 48000000 }, "Proposta de R$ 480.000,00: recusada"],
       [{ kind: "proposal_answered", status: "open", amount_cents: null }, "Proposta: voltou a ficar aberta"],
+      [{ kind: "proposal_answered", status: null, amount_cents: null }, "Proposta respondida"],
     ];
     for (const [change, text] of changes) expect(historyText(change)).toBe(text);
   });

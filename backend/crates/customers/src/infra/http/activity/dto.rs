@@ -387,10 +387,10 @@ enum TimelineChangeDto {
     /// Neither who referred nor the reason.
     ReferralChanged,
     ReferralRemoved,
-    /// open when the answer was undone.
+    /// open when the answer was undone. Null, with the amount, when a broker who left answered the proposal of a colleague.
     ProposalAnswered {
-        #[schema(value_type = ProposalAnswerDto)]
-        status: ProposalStatusDto,
+        #[schema(value_type = Option<ProposalAnswerDto>)]
+        status: Option<ProposalStatusDto>,
         amount_cents: Option<i64>,
     },
 }
@@ -471,7 +471,7 @@ impl TimelineContentDto {
                 amount_cents,
                 ..
             } => TimelineChangeDto::ProposalAnswered {
-                status: status.into(),
+                status: status.map(Into::into),
                 amount_cents,
             },
             HistoryChange::SiteForm {

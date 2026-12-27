@@ -55,7 +55,7 @@ Sending, signing or a document of the proposal; reminder of the deadline; propos
 ### Departure of a broker
 
 21. Both kinds hold a deal in progress, once, for who registered them. **The state changes nothing in it** [R]: a refused, withdrawn, countered or expired one goes on holding as a line of today does, and undoing holds nothing anew. Removing it ends the hold of its author, as today. So the commission of a deal held by a proposal is asked and answered in the same way.
-22. What goes with the broker is as in every record: theirs goes with amount, deadline and state, and with the conditions only when nobody of the deal is left out; the one of a colleague goes only as kind and day, without a state. The answers written by the broker go; the ones of the others stay. The tie between an offer and its counter-offer does not go: it is an id of the agency.
+22. What goes with the broker is as in every record: theirs goes with amount, deadline and state, and with the conditions only when nobody of the deal is left out; the one of a colleague goes only as kind and day, without a state. An answer that the broker gave goes whole when the proposal is theirs. When it is of a colleague, or was removed, only its kind and day go, with neither amount nor outcome: "Proposta respondida" †. The answers given by the others stay. The tie between an offer and its counter-offer does not go: it is an id of the agency.
 
 ### Access, privacy and records
 

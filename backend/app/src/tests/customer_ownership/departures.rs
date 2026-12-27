@@ -1758,6 +1758,8 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
     answer(&router, &of_bia, of_bias, "accepted").await;
     let of_anas = proposed(&router, &of_ana, lost_by_bia, "Proposta-Ana").await;
     answer(&router, &of_ana, of_anas, "refused").await;
+    let of_anas = proposed(&router, &of_ana, lost_by_bia, "Proposta-Ana").await;
+    answer(&router, &of_bia, of_anas, "withdrawn").await;
     for (session, deal, reason, text) in [
         (&of_ana, lost_by_ana, "credit_denied", None),
         (&of_bia, lost_by_bia, "gave_up", None),
@@ -1873,6 +1875,7 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
         "Motivo-Ana",
         "Proposta-Ana",
         r#""refused""#,
+        r#""withdrawn""#,
         "Cliente apagado",
         "Cliente da imobiliária",
         &ana_id,
@@ -1880,6 +1883,10 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
     ] {
         assert!(!whole.contains(stays), "{stays}: {whole}");
     }
+    // The own proposal and its answer. Of a colleague's, the answer has only its kind and day.
+    assert_eq!(whole.matches("7654321").count(), 2, "{whole}");
+    let answers = r#""kind":"proposal_answered""#;
+    assert_eq!(whole.matches(answers).count(), 2, "{whole}");
 
     let files: Vec<(Uuid, Vec<u8>, Option<String>)> =
         sqlx::query_as("SELECT id, details, storage_key FROM customers.departure_package_files")

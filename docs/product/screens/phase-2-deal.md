@@ -40,7 +40,7 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 - **Order:** accepted, open, expired. The rest behind "Ver as outras (N)" / "Esconder as outras". Empty: "Nenhuma proposta registrada.". With more than 100: "Só as propostas mais novas aparecem aqui. As outras estão no histórico.".
 - **Remover:** "Remover esta proposta?", "Ela sai da linha do tempo. Não dá para desfazer.". Toast "Proposta removida.".
 - **Changed elsewhere:** in a sheet, as every form; in a button, "Esta proposta mudou em outro lugar. A página já mostra a versão atual.".
-- **In the timeline:** the same title and state. It is changed only in this block. An answer reads "Proposta de R$ 480.000,00: aceita" ("recusada", "retirada", "voltou a ficar aberta").
+- **In the timeline:** the same title and state. It is changed only in this block. An answer reads "Proposta de R$ 480.000,00: aceita" ("recusada", "retirada", "voltou a ficar aberta"), and "Proposta respondida" when only its kind came with a broker who left.
 
 ### Falta para fechar (C39, C41)
 

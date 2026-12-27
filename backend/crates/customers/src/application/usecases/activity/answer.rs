@@ -63,7 +63,7 @@ impl AnswerProposalUseCase {
                 deal_id: before.deal_id(),
                 change: HistoryChange::ProposalAnswered {
                     proposal_id: Some(request.id),
-                    status: request.status,
+                    status: Some(request.status),
                     amount_cents,
                 },
             },
