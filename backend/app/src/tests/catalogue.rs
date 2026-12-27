@@ -189,7 +189,7 @@ fn only_these_files_reach_another_account() {
         "catalogue.blocks",
         "properties.catalogue_",
     ];
-    let closed: [(&[&str], &[&str]); 5] = [
+    let closed: [(&[&str], &[&str]); 6] = [
         (
             &tables,
             &[
@@ -222,6 +222,14 @@ fn only_these_files_reach_another_account() {
                 "crates/properties/src/application/usecases/catalogue_reader/mod.rs",
                 "crates/properties/src/infra/database/postgres_catalogue_reader_repository.rs",
                 "crates/properties/src/lib.rs",
+            ],
+        ),
+        (
+            &["PostgresCatalogueBrokerRepository"],
+            &[
+                "crates/auth/src/context.rs",
+                "crates/auth/src/infra/database/mod.rs",
+                "crates/auth/src/infra/database/postgres_catalogue_broker_repository.rs",
             ],
         ),
         // The adapter in `app`, and no other, when it exists.

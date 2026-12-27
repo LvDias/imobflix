@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ipnet::IpNet;
@@ -19,6 +20,9 @@ use crate::application::repositories::traits::{
 };
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
+use crate::application::usecases::catalogue_broker::{
+    self, CRECI_SEARCHES, CatalogueBroker, ListedBroker, MissingCatalogueItem,
+};
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
 use crate::application::usecases::terms::TermsCheck;
 use crate::enterprise::entities::{ActiveAccount, PublicBroker, TermsSchedule};
@@ -27,10 +31,10 @@ use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
 };
 use crate::infra::database::{
-    ManagerGuard, PostgresMemberRepository, PostgresNoticeRepository,
-    PostgresPublicBrokerRepository, PostgresRateLimitRepository, PostgresSessionRepository,
-    PostgresSignUpRepository, PostgresTermsRepository, PostgresTwoFactorRepository,
-    PostgresUserRepository,
+    ManagerGuard, PostgresCatalogueBrokerRepository, PostgresMemberRepository,
+    PostgresNoticeRepository, PostgresPublicBrokerRepository, PostgresRateLimitRepository,
+    PostgresSessionRepository, PostgresSignUpRepository, PostgresTermsRepository,
+    PostgresTwoFactorRepository, PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -85,6 +89,7 @@ pub struct AuthContext {
     pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
     pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
     pub(crate) site_accounts: Arc<[Uuid]>,
+    pub(crate) catalogue_accounts: Arc<[Uuid]>,
 }
 
 impl AuthContext {
@@ -112,6 +117,7 @@ impl AuthContext {
             manager_guard: None,
             own_dashboards: None,
             site_accounts: Arc::default(),
+            catalogue_accounts: Arc::default(),
         }
     }
 
@@ -128,6 +134,12 @@ impl AuthContext {
     /// The accounts that may have a site. None while the sites are turned off.
     pub fn with_site_accounts(mut self, accounts: Vec<Uuid>) -> Self {
         self.site_accounts = accounts.into();
+        self
+    }
+
+    /// The accounts of the list of the catalogue between brokers. None while it is turned off.
+    pub fn with_catalogue_accounts(mut self, accounts: Vec<Uuid>) -> Self {
+        self.catalogue_accounts = accounts.into();
         self
     }
 
@@ -188,6 +200,86 @@ impl AuthContext {
             Some(photo) => self.storage.read(photo.workspace_id, &photo.key).await,
             None => Ok(None),
         }
+    }
+
+    fn catalogue_repository(&self) -> PostgresCatalogueBrokerRepository {
+        PostgresCatalogueBrokerRepository::new(self.pool.clone())
+    }
+
+    /// Who of the list takes part in the catalogue at this moment. Never to be kept.
+    pub async fn catalogue_brokers(
+        &self,
+        listed: &[ListedBroker],
+    ) -> Result<Vec<CatalogueBroker>, UseCaseError> {
+        let ids: Vec<Uuid> = listed.iter().map(|account| account.workspace_id).collect();
+        let found = self.catalogue_repository().find(&ids).await?;
+        Ok(catalogue_broker::taking_part(listed, &found))
+    }
+
+    /// The same work and the same answer for one that does not exist, does not take part, or is of two of them.
+    pub async fn catalogue_broker_by_creci(
+        &self,
+        listed: &[ListedBroker],
+        state: &str,
+        number: &str,
+    ) -> Result<Option<CatalogueBroker>, UseCaseError> {
+        let brokers = self.catalogue_brokers(listed).await?;
+        Ok(catalogue_broker::by_creci(brokers, state, number))
+    }
+
+    /// `None` for an account that no change of the profile brings in: an agency, suspended, closed or without its owner.
+    pub async fn missing_for_the_catalogue(
+        &self,
+        listed: &ListedBroker,
+    ) -> Result<Option<Vec<MissingCatalogueItem>>, UseCaseError> {
+        let ids = [listed.workspace_id];
+        let found = self.catalogue_repository().find(&ids).await?;
+        let broker = found.first();
+        Ok(broker.map(|(_, broker)| catalogue_broker::missing(listed, broker)))
+    }
+
+    /// The number of each account that ends the addresses released before it went up.
+    pub async fn access_epochs(
+        &self,
+        workspace_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, i64>, UseCaseError> {
+        self.catalogue_repository()
+            .access_epochs(workspace_ids)
+            .await
+    }
+
+    /// The member of this person in the account. `None` for who left it.
+    pub async fn member_of(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError> {
+        self.catalogue_repository()
+            .member_of(workspace_id, user_id)
+            .await
+    }
+
+    /// By member, everybody who was ever in the account, also who left. Empty when it only ever had one person.
+    pub async fn member_names(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<BTreeMap<Uuid, String>, UseCaseError> {
+        self.catalogue_repository().member_names(workspace_id).await
+    }
+
+    /// All of them or none.
+    pub async fn count_creci_searches(
+        &self,
+        workspace_id: Uuid,
+        count: u32,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let subject = workspace_id.to_string();
+        let searches: Vec<_> = (0..count)
+            .map(|_| (CRECI_SEARCHES, subject.as_str()))
+            .collect();
+        let _ = self.rate_limiter.reserve(&searches, now).await?;
+        Ok(())
     }
 
     pub async fn members_with(

@@ -79,6 +79,7 @@ struct SessionState {
     agency_properties_enabled: bool,
     only_own_account_inviters: Option<Vec<Uuid>>,
     site_accounts: Arc<[Uuid]>,
+    catalogue_accounts: Arc<[Uuid]>,
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -122,6 +123,7 @@ pub fn router(context: &AuthContext) -> Router {
         agency_properties_enabled: context.agency_properties_enabled(),
         only_own_account_inviters: context.config.only_own_account_inviters(),
         site_accounts: context.site_accounts.clone(),
+        catalogue_accounts: context.catalogue_accounts.clone(),
     };
     Router::new()
         .route("/sign-in", post(sign_in))
@@ -527,16 +529,21 @@ async fn get_current_user(
     };
     let response = state.get_current_user.handle(&user, request).await?;
     let active_id = response.active.as_ref().map(|member| member.workspace_id());
-    let has_site = is_individual
-        && has_properties
-        && response.memberships.iter().any(|membership| {
-            let id = membership.member.workspace_id();
-            Some(id) == active_id && !membership.is_suspended && state.site_accounts.contains(&id)
-        });
+    let is_let_in = |accounts: &[Uuid]| {
+        is_individual
+            && has_properties
+            && response.memberships.iter().any(|membership| {
+                let id = membership.member.workspace_id();
+                Some(id) == active_id && !membership.is_suspended && accounts.contains(&id)
+            })
+    };
+    let site_enabled = is_let_in(&state.site_accounts);
+    let catalogue_enabled = is_let_in(&state.catalogue_accounts);
     Ok(Json(CurrentUserResponseBody {
         data: CurrentUserDto {
             own_account_invitations_closed,
-            site_enabled: has_site,
+            site_enabled,
+            catalogue_enabled,
             ..CurrentUserDto::new(
                 response,
                 state.agency_creation_enabled,
