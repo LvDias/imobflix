@@ -10,6 +10,7 @@ use crate::enterprise::entities::{Portrait, PortraitSize, Site};
 use crate::enterprise::value_objects::ReadyLook;
 
 const SITE: &str = "/public/sites/ana-exemplo";
+const OF_THE_SCENES: &str = include_str!("../../../../../../../frontend/e2e/site-templates.json");
 
 fn put_listings(scene: &Scene, count: i32, width: u32) {
     scene.world.listings.lock().unwrap().clear();
@@ -315,6 +316,14 @@ async fn the_templates_are_the_four_and_the_first_is_of_a_new_site() {
         (&mine["version"], &mine["look"]),
         (&json!(0), &ready[0]["look"])
     );
+}
+
+#[tokio::test]
+async fn the_scenes_have_the_templates_of_the_server() {
+    let scene = Scene::new();
+    let templates = scene.as_ana("GET", "/site/templates", json!({})).await;
+    let of_the_scenes: Value = serde_json::from_str(OF_THE_SCENES).unwrap();
+    assert_eq!(templates.data()["ready"], of_the_scenes);
 }
 
 #[tokio::test]
