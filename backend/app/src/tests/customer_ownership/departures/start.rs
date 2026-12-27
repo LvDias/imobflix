@@ -3,7 +3,7 @@ use crate::terms_routes;
 use crate::tests::assistant_locks::{operations, stored, with_ids};
 use crate::tests::person_record::totp;
 use crate::tests::terms::{
-    IN_FORCE, WEBHOOK_KEY, assert_the_rest_is_closed_to_who_may_leave, router_asking_for,
+    ANNOUNCED, IN_FORCE, WEBHOOK_KEY, assert_the_rest_is_closed_to_who_may_leave, router_asking_for,
 };
 
 const START: &str = "/api/member-departures/start";
@@ -25,10 +25,10 @@ fn departing_with(
     departing_as(pool, config, emails)
 }
 
-fn departing_before_the_new_terms(pool: &PgPool) -> Router {
+fn departing_with_terms(pool: &PgPool, versions: &str) -> Router {
     let config = AuthConfig {
         departures_enabled: true,
-        terms: TermsSchedule::parse(IN_FORCE).unwrap(),
+        terms: TermsSchedule::parse(versions).unwrap(),
         evolution_webhook_key: Some(WEBHOOK_KEY.into()),
         ..auth_config()
     };
@@ -774,7 +774,7 @@ async fn an_individual_account_changes_nothing_that_the_agency_reads(pool: PgPoo
 #[sqlx::test(migrations = false)]
 async fn before_the_new_terms_only_the_routes_to_leave_open_and_only_about_oneself(pool: PgPool) {
     let app = app_role_pool(&pool).await;
-    let router = departing_before_the_new_terms(&app);
+    let router = departing_with_terms(&app, IN_FORCE);
     let (_, [ana, bia, caio]) = agency(&pool).await;
     let of_ana = ana.sign_in(&router).await;
     let of_bia = bia.sign_in(&router).await;
@@ -818,7 +818,7 @@ async fn before_the_new_terms_only_the_routes_to_leave_open_and_only_about_onese
 async fn who_does_not_accept_the_new_terms_sees_the_departure_and_leaves(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let accepted = departing(&app, AuthLimits::default());
-    let router = departing_before_the_new_terms(&app);
+    let router = departing_with_terms(&app, IN_FORCE);
     let (_, [_, bia, _]) = agency(&pool).await;
     let of_bia = bia.sign_in(&accepted).await;
     let contact = register(&accepted, &of_bia, "Cliente que vai", Some("me")).await;
@@ -869,7 +869,7 @@ async fn who_does_not_accept_the_new_terms_sees_the_departure_and_leaves(pool: P
 #[sqlx::test(migrations = false)]
 async fn the_person_is_told_which_agencies_they_may_leave_before_the_new_terms(pool: PgPool) {
     let app = app_role_pool(&pool).await;
-    let router = departing_before_the_new_terms(&app);
+    let router = departing_with_terms(&app, IN_FORCE);
     let (agency_id, [ana, bia, _]) = agency(&pool).await;
     let told = async |router: &Router, session: &str| {
         let (_, me) = get_as(router, session, "/api/me").await;
@@ -887,21 +887,68 @@ async fn the_person_is_told_which_agencies_they_may_leave_before_the_new_terms(p
     let only_the_agency = (agencies.clone(), Value::Null);
     assert_eq!(told(&router, &of_bia).await, only_the_agency);
 
-    let own = Uuid::now_v7();
-    for sql in [
-        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
-         SELECT $1, 'Conta da Bia', 'individual', 'cpf', '39053344705', now(), now() WHERE $2::uuid IS NOT NULL",
-        "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
-         VALUES (gen_random_uuid(), $1, $2, 'owner', 'individual', now(), now())",
-    ] {
-        let run = sqlx::query(sql).bind(own).bind(bia.user_id);
-        run.execute(&pool).await.unwrap();
-    }
-    // Signing in with two accounts leaves none active.
+    let joins = async |role: &str, kind: &str, name: &str, document: &str, suspended: bool| {
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, suspended_at, \
+             created_at, updated_at) \
+             VALUES (gen_random_uuid(), $1, $2, CASE length($3) WHEN 11 THEN 'cpf' ELSE 'cnpj' END, $3, \
+             CASE WHEN $4 THEN now() END, now(), now()) RETURNING id",
+        )
+        .bind(name)
+        .bind(kind)
+        .bind(document)
+        .bind(suspended)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, now(), now())",
+        )
+        .bind(id)
+        .bind(bia.user_id)
+        .bind(role)
+        .bind(kind)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    joins(
+        "broker",
+        "agency",
+        "Imobiliária Suspensa",
+        "11444777000161",
+        true,
+    )
+    .await;
+    joins(
+        "assistant",
+        "individual",
+        "Conta de Outra Pessoa",
+        "11144477735",
+        false,
+    )
+    .await;
+    let of_bia = bia.sign_in(&router).await;
+    assert_eq!(told(&router, &of_bia).await, only_the_agency);
+
+    joins("owner", "individual", "Conta da Bia", "39053344705", false).await;
+    // Signing in with several accounts leaves none active.
     let of_bia = bia.sign_in(&router).await;
     let with_the_own_one = (agencies, json!("Conta da Bia"));
     assert_eq!(told(&router, &of_bia).await, with_the_own_one);
 
     let switched_off = router_asking_for(&app, IN_FORCE);
     assert_eq!(told(&switched_off, &of_bia).await, nothing);
+
+    let announced = departing_with_terms(&app, ANNOUNCED);
+    let (_, me) = get_as(&announced, &of_bia, "/api/me").await;
+    let before_the_day = json!({
+        "version": "1.0",
+        "effective_on": "2999-01-01",
+        "outdated": false,
+        "active_workspace_id": null,
+        "owns_an_account": false,
+    });
+    assert_eq!(me["data"]["pending_terms"], before_the_day);
 }
