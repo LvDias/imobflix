@@ -1326,3 +1326,11 @@ Decided by the Maestro, over `creci-review.md`; the product owner may review it.
 - **The area is a router apart, and answers 404 to everybody else,** also to a write from another site and with the database down.
 - **The team receives both photos as bytes and without their metadata,** never by a link.
 - **The catalogue between brokers is out of this build.**
+
+## 2026-12-27 — What is finished comes on by itself
+
+Decided by the product owner: he does not want a finished screen to arrive hidden and wait for a variable in the panel.
+
+- **The default in `deploy/compose.prod.yml` is `true` for what is finished** and passed the tests. The variable stays only to turn one off in a hurry, with `false`.
+- **Still off, because this version does not let them work or they need an answer first:** agencies and the departure of a broker, the public sites, the check of the CRECI, new terms, what erases by a term, and what needs a key of another company.
+- **A new switch is born with this default** when its function is finished in the same pull request.
