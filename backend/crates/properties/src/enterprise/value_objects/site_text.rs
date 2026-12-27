@@ -152,7 +152,25 @@ pub fn findings<'a>(text: &'a str, own: OwnAddress<'_>) -> Vec<(Finding, &'a str
     found
 }
 
-type Span = Range<usize>;
+/// Grouped by what they are: "telefone “1”, “2”; rua do imóvel “3”". `None` without any.
+pub fn described<'a>(found: impl Iterator<Item = (Finding, &'a str)>) -> Option<String> {
+    let mut grouped: Vec<(Finding, Vec<String>)> = Vec::new();
+    for (finding, piece) in found {
+        let piece = format!("“{piece}”");
+        match grouped.iter_mut().find(|(known, _)| *known == finding) {
+            Some((_, pieces)) if pieces.contains(&piece) => {}
+            Some((_, pieces)) => pieces.push(piece),
+            None => grouped.push((finding, vec![piece])),
+        }
+    }
+    let grouped = grouped.iter();
+    let described: Vec<String> = grouped
+        .map(|(finding, pieces)| format!("{} {}", finding.label(), pieces.join(", ")))
+        .collect();
+    (!described.is_empty()).then(|| described.join("; "))
+}
+
+pub(super) type Span = Range<usize>;
 
 /// The ones that share a piece become one.
 fn joined(mut spans: Vec<Span>) -> Vec<Span> {
@@ -168,9 +186,9 @@ fn joined(mut spans: Vec<Span>) -> Vec<Span> {
 }
 
 /// A word without accents or capital letters, or a group of digits, and where it is in the text.
-struct Piece {
-    text: String,
-    at: Span,
+pub(super) struct Piece {
+    pub(super) text: String,
+    pub(super) at: Span,
 }
 
 fn whole(pieces: &[Piece]) -> Span {
@@ -347,7 +365,7 @@ fn are_the_same(there: &[Piece], own: &[Piece]) -> bool {
     texts(there) == texts(own)
 }
 
-fn is_in(list: &[&str], word: Option<&Piece>) -> bool {
+pub(super) fn is_in(list: &[&str], word: Option<&Piece>) -> bool {
     word.is_some_and(|word| list.contains(&word.text.as_str()))
 }
 
@@ -431,7 +449,7 @@ fn is_in_amount(text: &str, at: &Span) -> bool {
         || (is_mark(after.next()) && is_digit(after.next()))
 }
 
-fn prices(text: &str) -> Vec<Span> {
+pub(super) fn prices(text: &str) -> Vec<Span> {
     let signs = text.match_indices('$').map(|(at, _)| at);
     let prices = signs.filter_map(|at| {
         let after = &text[at + 1..];
@@ -448,7 +466,7 @@ fn prices(text: &str) -> Vec<Span> {
 }
 
 /// Without accents, capital letters or punctuation.
-fn words(text: &str) -> Vec<Piece> {
+pub(super) fn words(text: &str) -> Vec<Piece> {
     pieces(text, 0, |c| Some(plain(c)).filter(|c| c.is_alphanumeric()))
 }
 

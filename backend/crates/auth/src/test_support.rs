@@ -71,6 +71,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         properties_enabled: false,
         developments_enabled: false,
         rental_months_enabled: false,
+        ad_texts_enabled: false,
         agency_properties_enabled: false,
         person_event_retention: None,
     };

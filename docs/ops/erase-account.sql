@@ -26,7 +26,7 @@ DO $$ DECLARE
         'assistant.account_choices', 'assistant.conversation_records', 'assistant.messages',
         'assistant.person_acceptances', 'assistant.personal_book_choices', 'assistant.conversations',
         'dashboards.dashboards',
-        'properties.arrivals', 'properties.authorization_events', 'properties.authorization_signers',
+        'properties.ad_texts', 'properties.arrivals', 'properties.authorization_events', 'properties.authorization_signers',
         'properties.departure_losses', 'properties.departure_package_files', 'properties.departure_package_people',
         'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_history',
         'properties.documents', 'properties.history', 'properties.owners', 'properties.site_listing_photos',

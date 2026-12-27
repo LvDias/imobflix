@@ -356,7 +356,7 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 121);
+        assert_eq!(answered, 123);
     }
 }
 
@@ -453,7 +453,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 121);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 123);
     }
 }
 
@@ -738,6 +738,43 @@ async fn the_months_exist_only_with_their_switch_and_the_one_of_the_properties(p
         let (status, _) = get_as(&router, &session, "/api/properties").await;
         assert_eq!(status, if properties { 200 } else { 404 });
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_texts_of_the_ad_exist_only_with_their_switch_and_the_one_of_the_properties(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let on = configured(&app, auth_config());
+    let session = ana.sign_in(&on).await;
+    let (_, created) = call(&on, &session, "POST", "/api/properties", body()).await;
+    let property = created["data"]["id"].as_str().unwrap();
+    let uri = format!("/api/properties/{property}/ad-texts");
+    let (_, read) = get_as(&on, &session, &uri).await;
+    let text =
+        json!({ "version": 0, "source_hash": read["data"]["source_hash"], "text": "Inventado" });
+    for (properties_enabled, ad_texts_enabled) in
+        [(true, false), (false, true), (false, false), (true, true)]
+    {
+        let config = AuthConfig {
+            properties_enabled,
+            ad_texts_enabled,
+            ..auth_config()
+        };
+        let router = configured(&app, config);
+        let session = ana.sign_in(&router).await;
+        let is_on = properties_enabled && ad_texts_enabled;
+        let (_, me) = get_as(&router, &session, "/api/me").await;
+        let shown = me["data"].get("ad_texts_enabled");
+        assert_eq!(shown, is_on.then_some(&json!(true)));
+        let expected = if is_on { 200 } else { 404 };
+        let to = format!("{uri}/portal");
+        let (status, answer) = call(&router, &session, "PUT", &to, text.clone()).await;
+        assert_eq!(status, expected, "{answer}");
+        assert_eq!(get_as(&router, &session, &uri).await.0, expected);
+    }
+    app.close().await;
 }
 
 #[sqlx::test(migrations = false)]

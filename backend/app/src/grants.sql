@@ -187,6 +187,8 @@ GRANT SELECT, INSERT ON properties.rental_earlier_amounts TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON properties.rental_months TO imobflix_app;
 GRANT SELECT, INSERT, DELETE, UPDATE (removed_at, removed_by_member_id, contact_id) ON properties.rental_month_records TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON properties.rental_month_events TO imobflix_app;
+-- A DELETE when the data of the property is erased, also with them off.
+GRANT SELECT, INSERT, UPDATE, DELETE ON properties.ad_texts TO imobflix_app;
 -- Also with the site off: each change of a property refreshes its copy.
 GRANT SELECT, INSERT, UPDATE, DELETE ON properties.site_listings, properties.site_listing_photos TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON sites.sites TO imobflix_app;

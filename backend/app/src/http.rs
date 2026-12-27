@@ -204,6 +204,10 @@ fn routes(
         true => properties::rental_months_router(&properties_context),
         false => Router::new(),
     };
+    let ad_texts = match auth.ad_texts_enabled() {
+        true => properties::ad_texts_router(&properties_context),
+        false => Router::new(),
+    };
     // Off, no route of it exists, and its answers are the ones of any unknown address. A site is made of the properties.
     let sites = sites.filter(|sites| sites.switches.is_enabled && auth.properties_enabled());
     let site_accounts = sites.iter().flat_map(|sites| &sites.switches.accounts);
@@ -235,6 +239,7 @@ fn routes(
         .merge(properties)
         .merge(developments)
         .merge(rental_months)
+        .merge(ad_texts)
         .merge(sites)
 }
 
