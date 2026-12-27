@@ -130,6 +130,41 @@ pub async fn erase(
     Ok(())
 }
 
+/// The property was removed, and it may be restored. An offer that our team holds stays, out of everywhere, or restoring
+/// and offering it again would end the hold (criterion 34). Its copy waits to be checked, so it never comes back alone.
+pub async fn remove(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let offer: Option<(Uuid, bool)> = sqlx::query_as(
+        "SELECT o.id, o.held_at IS NOT NULL FROM properties.site_listings l \
+         JOIN properties.catalogue_offers o ON o.workspace_id = l.workspace_id AND o.property_id = l.property_id \
+         WHERE l.workspace_id = $1 AND l.property_id = $2 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((offer_id, true)) = offer else {
+        return erase(conn, workspace_id, &[property_id]).await;
+    };
+    sqlx::query(
+        "UPDATE properties.site_listings SET is_chosen = false, is_checked = false, highlight_position = NULL, \
+         version = version + 1 WHERE workspace_id = $1 AND property_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .execute(&mut *conn)
+    .await?;
+    outbox::publish(conn, &offer_closed(workspace_id, offer_id)).await
+}
+
+fn offer_closed(workspace_id: Uuid, offer_id: Uuid) -> OutboxEvent {
+    let payload = json!({ "offer_id": offer_id });
+    OutboxEvent::new(workspace_id, PROPERTY_OFFER_CLOSED, payload)
+}
+
 /// The properties and their copies are already locked. The event ends what was asked and released by these offers.
 pub async fn close_offers(
     conn: &mut PgConnection,
@@ -146,10 +181,7 @@ pub async fn close_offers(
     .await?;
     let events: Vec<OutboxEvent> = closed
         .into_iter()
-        .map(|offer_id| {
-            let payload = json!({ "offer_id": offer_id });
-            OutboxEvent::new(workspace_id, PROPERTY_OFFER_CLOSED, payload)
-        })
+        .map(|offer_id| offer_closed(workspace_id, offer_id))
         .collect();
     outbox::publish_all(conn, &events).await
 }
