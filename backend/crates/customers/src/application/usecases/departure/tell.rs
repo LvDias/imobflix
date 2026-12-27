@@ -28,7 +28,8 @@ impl TellWhoLeftUseCase {
                 true => {
                     let today = clock::business_date(now);
                     let terms = self.departures.terms_of(user_id).await?;
-                    terms.iter().map(|term| term.last_day(today)).min()
+                    let running = terms.iter().filter(|term| !term.is_over(today));
+                    running.map(|term| term.last_day(today)).min()
                 }
                 false => None,
             };
