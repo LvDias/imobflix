@@ -208,6 +208,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         terms: TermsSchedule::parse("1.0@2027-01-15").unwrap(),
         properties_enabled: false,
         agency_properties_enabled: true,
+        creci_review: None,
         ..config()
     };
     let off = line(without_properties, DepartureSwitches::default(), false).await;

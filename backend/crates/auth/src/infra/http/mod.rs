@@ -25,7 +25,7 @@ use utoipa::OpenApi;
 
 use crate::context::AuthContext;
 
-pub use platform::{for_the_team, platform_router};
+pub use platform::{ApiDoc as TeamApiDoc, for_the_team, platform_router};
 pub use protection::{TermsOutdated, protect};
 
 async fn finish_even_if_disconnected<T: Send + 'static>(
@@ -51,7 +51,6 @@ impl OpenApi for ApiDoc {
             .merge_from(contact_change::ApiDoc::openapi())
             .merge_from(two_factor::ApiDoc::openapi())
             .merge_from(person_event::ApiDoc::openapi())
-            .merge_from(platform::ApiDoc::openapi())
             .merge_from(agency_rule::ApiDoc::openapi())
             .merge_from(terms::ApiDoc::openapi())
     }

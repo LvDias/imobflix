@@ -29,7 +29,9 @@ pub use infra::gateways::{
     EvolutionWhatsAppGateway, MailpitGateway, ResendEmailGateway, WhatsAppMode,
 };
 pub use infra::http::client_ip::resolve_client_ip;
-pub use infra::http::{ApiDoc, TermsOutdated, for_the_team, platform_router, protect, router};
+pub use infra::http::{
+    ApiDoc, TeamApiDoc, TermsOutdated, for_the_team, platform_router, protect, router,
+};
 pub use infra::jobs::{announce_terms, clean_up, send_notices};
 pub use ipnet::IpNet;
 

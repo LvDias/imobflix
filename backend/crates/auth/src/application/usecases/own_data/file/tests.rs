@@ -362,7 +362,7 @@ fn the_check_of_the_creci_goes_only_when_there_is_one() {
         decision: Some(CreciCheckDecision::Approved),
         reason: None,
         message: None,
-        source: Some(CreciCheckSource::CouncilSearch),
+        source: Some(CreciCheckSource::Search),
         decided_at: Some(NOW),
         check_again_on: Some(date!(2027 - 06 - 23)),
         barred_at: None,

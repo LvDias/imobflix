@@ -77,9 +77,9 @@ pub fn creci_check_reason(reason: CreciCheckReason) -> Label {
 
 pub fn creci_check_source(source: CreciCheckSource) -> Label {
     let shown = match source {
-        CreciCheckSource::CouncilSearch => "Consulta no site do conselho",
-        CreciCheckSource::CouncilCertificate => "Certidão de regularidade",
-        CreciCheckSource::CouncilContact => "Contato com o conselho",
+        CreciCheckSource::Search => "Consulta no site do conselho",
+        CreciCheckSource::Certificate => "Certidão de regularidade",
+        CreciCheckSource::Contact => "Contato com o conselho",
     };
     (source.as_str(), shown)
 }

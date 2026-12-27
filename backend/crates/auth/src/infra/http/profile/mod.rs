@@ -16,6 +16,9 @@ use self::dto::{
     BankDetailsBody, ContactBody, CreciBody, IdentificationBody, PresentationBody, ProfileResponse,
     RevealBody, RevealResponse, RevealedDto, ServiceAreaBody,
 };
+use crate::application::usecases::creci_check::ask::AskCreciCheckUseCase;
+use crate::application::usecases::creci_check::get::GetCreciCheckUseCase;
+use crate::application::usecases::profile::ProfileView;
 use crate::application::usecases::profile::get::{GetProfileRequest, GetProfileUseCase};
 use crate::application::usecases::profile::remove_file::{
     RemoveProfileFileRequest, RemoveProfileFileUseCase,
@@ -32,6 +35,7 @@ use crate::application::usecases::profile::upload_file::{
 use crate::context::AuthContext;
 use crate::enterprise::value_objects::{ImageFile, MAX_IMAGE_BYTES, ProfileFile, SensitiveField};
 use crate::infra::database::PostgresProfileRepository;
+use crate::infra::database::postgres_creci_check_repository::PostgresCreciCheckRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -58,6 +62,20 @@ struct ProfileState {
     reveal: Arc<RevealProfileFieldUseCase>,
     upload_file: Arc<UploadProfileFileUseCase>,
     remove_file: Arc<RemoveProfileFileUseCase>,
+    get_check: Arc<GetCreciCheckUseCase>,
+    ask_check: Arc<AskCreciCheckUseCase>,
+    context: AuthContext,
+}
+
+impl ProfileState {
+    /// Every route gives the whole profile back, and with it what changed in the check.
+    async fn answer(&self, actor: &Actor, view: ProfileView) -> ProfileResult {
+        let check = match self.context.creci_review_reaches(actor.workspace_id()) {
+            true => Some(self.get_check.handle(actor, &view.profile).await?),
+            false => None,
+        };
+        Ok(Json(ProfileResponse::new(view, check)))
+    }
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -65,6 +83,7 @@ pub fn router(context: &AuthContext) -> Router {
         context.pool.clone(),
         context.secrets.clone(),
     ));
+    let checks = Arc::new(PostgresCreciCheckRepository::new(context.pool.clone()));
     let storage = &context.storage;
     let state = ProfileState {
         get: Arc::new(GetProfileUseCase::new(repository.clone(), storage.clone())),
@@ -82,7 +101,26 @@ pub fn router(context: &AuthContext) -> Router {
             repository.clone(),
             storage.clone(),
         )),
-        remove_file: Arc::new(RemoveProfileFileUseCase::new(repository, storage.clone())),
+        remove_file: Arc::new(RemoveProfileFileUseCase::new(
+            repository.clone(),
+            storage.clone(),
+        )),
+        get_check: Arc::new(GetCreciCheckUseCase::new(checks.clone())),
+        ask_check: Arc::new(AskCreciCheckUseCase {
+            creci_check_repository: checks,
+            profile_repository: repository,
+            rate_limiter: context.rate_limiter.clone(),
+            requests_per_user: context.config.limits.creci_check_requests_per_user,
+        }),
+        context: context.clone(),
+    };
+    // Off, it is the 404 of any unknown address, also for who is signed out.
+    let requests = match context.creci_review_enabled() {
+        true => Router::new().route(
+            "/profile/creci-check-requests",
+            post(creci_check::request_creci_check),
+        ),
+        false => Router::new(),
     };
     let files = Router::new()
         .route("/profile/photo", put(upload_photo).delete(remove_photo))
@@ -100,10 +138,7 @@ pub fn router(context: &AuthContext) -> Router {
         .route("/profile/presentation", put(update_presentation))
         .route("/profile/bank-details", put(update_bank_details))
         .route("/profile/reveals", post(reveal_field))
-        .route(
-            "/profile/creci-check-requests",
-            post(creci_check::request_creci_check),
-        )
+        .merge(requests)
         .merge(files)
         .with_state(state)
 }
@@ -123,7 +158,7 @@ type ProfileResult = Result<Json<ProfileResponse>, UseCaseError>;
 )]
 async fn get_profile(State(state): State<ProfileState>, actor: Actor) -> ProfileResult {
     let response = state.get.handle(&actor, GetProfileRequest).await?;
-    Ok(Json(response.data.into()))
+    state.answer(&actor, response.data).await
 }
 
 macro_rules! step_handler {
@@ -154,7 +189,7 @@ macro_rules! step_handler {
                 change: body.try_into()?,
             };
             let response = state.update_step.handle(&actor, &signed_in, request).await?;
-            Ok(Json(response.data.into()))
+            state.answer(&actor, response.data).await
         }
     };
 }
@@ -268,7 +303,7 @@ macro_rules! file_handlers {
                 bytes: bytes.into(),
             };
             let response = state.upload_file.handle(&actor, &signed_in, request).await?;
-            Ok(Json(response.data.into()))
+            state.answer(&actor, response.data).await
         }
 
         #[utoipa::path(
@@ -290,7 +325,7 @@ macro_rules! file_handlers {
         ) -> ProfileResult {
             let request = RemoveProfileFileRequest { file: $file };
             let response = state.remove_file.handle(&actor, &signed_in, request).await?;
-            Ok(Json(response.data.into()))
+            state.answer(&actor, response.data).await
         }
     };
 }

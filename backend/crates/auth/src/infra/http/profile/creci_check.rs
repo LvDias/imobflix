@@ -1,22 +1,25 @@
-#![allow(
-    dead_code,
-    reason = "the contract of part A of the CRECI check, still without what answers it"
-)]
-
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
+use axum::extract::{FromRequest, Request, State};
 use serde::{Deserialize, Serialize};
-use shared_kernel::{Actor, Channel, ErrorBody, UseCaseError};
+use shared_kernel::{Actor, Channel, ErrorBody, SignedInUser, UseCaseError};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
 use super::dto::ProfileResponse;
+use super::{ProfileResult, ProfileState};
+use crate::application::repositories::traits::creci_check_repository::AskedFrom;
+use crate::application::usecases::creci_check::ask::AskCreciCheckRequest;
+use crate::application::usecases::creci_check::get::CreciCheckView;
+use crate::application::usecases::profile::get::GetProfileRequest;
+use crate::enterprise::entities::creci_check::{CreciCheckEvent, Reason};
 
 #[derive(Serialize, ToSchema)]
 pub struct CreciCheckDto {
     /// not_asked, waiting, request_changed, checked, data_changed, refused or suspended
     #[schema(example = "waiting")]
     state: &'static str,
+    /// What depends on the check is off, in any state: also while a new request waits after a suspension.
+    is_barred: bool,
     /// The day it was asked for, while it waits, or decided. Null for not_asked.
     #[serde(with = "time::serde::rfc3339::option")]
     since: Option<OffsetDateTime>,
@@ -45,6 +48,43 @@ struct CreciCheckEventDto {
     occurred_at: OffsetDateTime,
 }
 
+impl From<CreciCheckView> for CreciCheckDto {
+    fn from(view: CreciCheckView) -> Self {
+        let (reason, message) = parts(view.reason.as_ref());
+        Self {
+            state: view.state.as_str(),
+            is_barred: view.is_barred,
+            since: view.since,
+            reason,
+            message,
+            missing: view.missing,
+            history: view.events.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// Without who of our team it was.
+impl From<CreciCheckEvent> for CreciCheckEventDto {
+    fn from(event: CreciCheckEvent) -> Self {
+        let (reason, message) = parts(event.reason.as_ref());
+        Self {
+            event: event.kind.as_str(),
+            creci_number: event.creci_number,
+            creci_state: event.creci_state,
+            reason,
+            message,
+            occurred_at: event.occurred_at,
+        }
+    }
+}
+
+fn parts(reason: Option<&Reason>) -> (Option<&'static str>, Option<String>) {
+    (
+        reason.map(|reason| reason.code().as_str()),
+        reason.and_then(Reason::message).map(Into::into),
+    )
+}
+
 /// The two versions that the screen shows: with another one, what would be compared is not what the person saw.
 #[derive(Deserialize, ToSchema)]
 pub struct CreciCheckRequestBody {
@@ -68,13 +108,26 @@ pub struct CreciCheckRequestBody {
         (status = 429, description = "More than 5 requests today, with Retry-After", body = ErrorBody),
     )
 )]
-pub async fn request_creci_check(
+pub(super) async fn request_creci_check(
+    State(state): State<ProfileState>,
     actor: Actor,
-    body: Result<Json<CreciCheckRequestBody>, JsonRejection>,
-) -> Result<Json<ProfileResponse>, UseCaseError> {
+    signed_in: SignedInUser,
+    request: Request,
+) -> ProfileResult {
     if actor.channel() != Channel::Web {
         return Err(UseCaseError::Forbidden);
     }
-    let Json(_) = body?;
-    Err(UseCaseError::NotFound("route"))
+    // Before the body, so that a wrong one does not say that the review exists.
+    if !state.context.creci_review_reaches(actor.workspace_id()) {
+        return Err(UseCaseError::NotFound("route"));
+    }
+    let Json(body) = Json::<CreciCheckRequestBody>::from_request(request, &()).await?;
+    let from = AskedFrom {
+        identification: body.identification_version,
+        creci: body.creci_version,
+    };
+    let request = AskCreciCheckRequest { from };
+    state.ask_check.handle(&actor, &signed_in, request).await?;
+    let response = state.get.handle(&actor, GetProfileRequest).await?;
+    state.answer(&actor, response.data).await
 }

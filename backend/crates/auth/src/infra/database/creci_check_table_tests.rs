@@ -86,6 +86,7 @@ async fn a_check_is_only_in_a_state_that_exists(pool: PgPool) {
             "card_key = 'x', card_workspace_id = gen_random_uuid()",
         ],
         &[APPROVED, barred],
+        &[APPROVED, WAITING],
         &[APPROVED, "check_again_on = NULL"],
         &[APPROVED, "source = NULL"],
         &[APPROVED, "decided_by_user_id = NULL"],
@@ -141,6 +142,8 @@ async fn an_event_says_who_did_it_and_nobody_acts_on_their_own(pool: PgPool) {
         (team, "'refused'", "NULL", "NULL", "NULL"),
         (team, "'refused'", "'other'", "NULL", "NULL"),
         (team, "'suspended'", "'not_found'", "'dez letras'", "NULL"),
+        (team, "'refused'", "'reported'", "NULL", "NULL"),
+        (team, "'suspended'", "'card_unreadable'", "NULL", "NULL"),
         (team, "'looked'", "NULL", "NULL", "NULL"),
     ] {
         let code = event(who, what, reason, message, source).await;
@@ -160,4 +163,15 @@ async fn a_person_is_in_the_team_once_and_may_come_back(pool: PgPool) {
     let leave = "UPDATE auth.platform_members SET removed_at = now()";
     assert_eq!(answer(&pool, leave.into()).await, None);
     assert_eq!(answer(&pool, enter).await, None);
+
+    for (lasts, code) in [
+        ("4 hours", None),
+        ("4 hours 1 second", Some("23514")),
+        ("0 hours", Some("23514")),
+    ] {
+        let entry = format!(
+            "INSERT INTO auth.platform_entries VALUES (gen_random_uuid(), '{ana}', gen_random_uuid(), now(), now() + interval '{lasts}')"
+        );
+        assert_eq!(answer(&pool, entry).await.as_deref(), code, "{lasts}");
+    }
 }

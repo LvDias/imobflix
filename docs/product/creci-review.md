@@ -70,9 +70,9 @@ Read on 2026-12-26. No broker was searched and no form was sent.
 
 13. **A role apart** [B]: a row in `auth.platform_members`, for a person and not for an account. It gives nothing in any account, and no role of an account gives it. There is one role: whoever is in the team does everything in the area. [R]
 14. **Only we add and remove somebody,** with `docs/ops/platform-team.sql`, as the owner of the tables. The API may only read that table, so a flaw in the API never writes the row of the team. It refuses who has no confirmed e-mail and phone, or no two-step verification. **It writes which enrolment of the two steps the person had** (`two_factor_id`). Another enrolment closes the area until the script runs again: otherwise who has the mailbox and the password would turn the two steps on with a phone of their own, and enter. **At least two people [Q1].**
-15. **Same login, one more door.** The person signs in at `/entrar` and opens `/equipe`. The area asks for the **password and the code**, with `AuthContext::confirm_identity`. That spends nothing: the code is spent by `spend_identity` **in the transaction that inserts the entry**, and then `finish_identity`, as `app/src/departures.rs` does. So one code opens one entry, also when sent twice at once. Without two steps, or with another enrolment, it answers 403 `two_factor_required` before looking at the password. The entry is valid for **4 hours and only in that session** [Q2]: a session lives up to 90 days, too long for the documents of others.
-16. **Checked at every request:** the session, the row of the team, two-step verification still on **and still the enrolment written in that row**, and the entry. Removing somebody works at the next request.
-17. **For everybody else the area does not exist:** everything under `/api/platform` answers the 404 of a route that does not exist, also without a session, and never 401. **Who is of the team is decided before anything else:** before the method, the body, the new Terms, the channel and the refusal of a write from another site. Otherwise a wrong method would answer 405, and somebody with new Terms to accept would read the error of the Terms, and both would say that the area is there. For somebody signed in, the page is the one of an address that does not exist. Its address is in the public code of the site, so it is not a secret and protects nothing. No menu, no field in `GET /me`.
+15. **Same login, one more door.** The person signs in at `/entrar` and opens `/equipe`. The area asks for the **password and the code**, with `AuthContext::confirm_identity`. That spends nothing: the code is spent by `spend_identity` **in the transaction that inserts the entry**, and then `finish_identity`, as `app/src/departures.rs` does. So one code opens one entry, also when sent twice at once. Without two steps, or with another enrolment, it answers 403 `two_factor_required` before looking at the password. **And again at the insert:** `insert_entry`, in `postgres_platform_entry_repository.rs`, refuses an identity without a second step, which `spend_identity` accepts for a departure, and inserts by a `SELECT` of the row of the team with that same `two_factor_id`. The entry is valid for **4 hours and only in that session** [Q2], and never from before the person was added, or put back, in the team: a session lives up to 90 days, too long for the documents of others.
+16. **Checked at every request:** the session, the row of the team, two-step verification still on **and still the enrolment written in that row**, and the entry. Removing somebody works at the next request. An entry from before the row of the team, before the two steps of now, or before a new password opens nothing: the person enters again.
+17. **For everybody else the area does not exist:** everything under `/api/platform` answers the 404 of a route that does not exist, also without a session, and never 401. **Who is of the team is decided before anything else:** before the method, the body, the new Terms, the channel and the refusal of a write from another site. Otherwise a wrong method would answer 405, and somebody with new Terms to accept would read the error of the Terms, and both would say that the area is there. For somebody signed in, the page is the one of an address that does not exist. Its address is in the public code of the site, so it is not a secret and protects nothing. **Known limits:** with the switch on, `GET /api/openapi.json` lists these routes to anybody (the request of the broker and `creci_check` of the profile are there also with it off), and somebody signed in waits a query or two longer for their 404 than for the one of an unknown address. Both say that the area exists, and nothing else. No menu, no field in `GET /me`.
 
 ### What they see
 
@@ -82,10 +82,10 @@ Read on 2026-12-26. No broker was searched and no form was sent.
 |---|---|---|
 | "Para conferir" † | requests that wait and whose data did not change | the oldest first |
 | "Conferir de novo" † | checked, with the day to check again today or before | the oldest day first |
-| "Buscar uma inscrição" † | state and **exact** number of somebody already decided, to suspend. A number of their history finds them too, so changing it hides nobody | up to 20, by day |
+| "Buscar uma inscrição" † | state and **exact** number, compared as in 19, of somebody already decided, to suspend. A number of their history finds them too, so changing it hides nobody | up to 20, by day |
 
 19. **In a case:** full name, professional name, CRECI number, state and type, CPF or CNPJ **masked**, profile photo, the day it was asked, history, and the link to the page of the council. And the signs, which never decide alone:
-    - "Outra pessoa já foi conferida com este número." † Same state, and same number without spaces, dots and case. Normal for a company; for a person, it asks for care.
+    - "Outra pessoa já foi conferida com este número." † Same state, and same number without spaces, dots, case and the zeros on the left. Normal for a company; for a person, it asks for care.
     - "Já recusamos ou suspendemos esta pessoa antes." †
 20. **Never in the area:** e-mail, phone, address, bank data, accounts, customers, properties, finance, the CPF in full.
 21. **Nobody checks their own request.** The server refuses it and the database too, by a `CHECK`.
@@ -170,6 +170,7 @@ auth.platform_members
 
 auth.platform_entries                         -- one row for each time somebody enters
   id UUID PK · user_id → auth.users · session_id UUID · entered_at · expires_at
+  CHECK (expires_at > entered_at AND expires_at <= entered_at + interval '4 hours')
   INDEX (session_id, expires_at)
 
 auth.creci_checks                             -- one row for each person: how it is now
@@ -185,7 +186,7 @@ auth.creci_checks                             -- one row for each person: how it
   decided_at NULL · decided_by_user_id NULL · check_again_on DATE NULL
   barred_at TIMESTAMPTZ NULL                  -- criterion 33: only an approval empties it
   version BIGINT · created_at · updated_at
-  CHECK (decision <> 'approved' OR barred_at IS NULL OR asked_at IS NOT NULL)
+  CHECK (decision <> 'approved' OR (barred_at IS NOT NULL) = (asked_at IS NOT NULL))   -- asked again after an approval: always barred
   CHECK (decision <> 'suspended' OR barred_at IS NOT NULL)
   CHECK (decided_by_user_id <> user_id)
   CHECK (asked_at IS NOT NULL OR decision IS NOT NULL)
@@ -193,7 +194,7 @@ auth.creci_checks                             -- one row for each person: how it
   CHECK (reason is there only for refused and suspended; message only, and always, for 'other'; source only for approved)
   INDEX (asked_at, user_id) WHERE asked_at IS NOT NULL
   INDEX (check_again_on, user_id) WHERE decision = 'approved' AND asked_at IS NULL
-  INDEX (creci_state, upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')))
+  INDEX (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'))
 
 auth.creci_check_events                       -- only grows
   id UUID PK · user_id → auth.users (whose CRECI) · team_user_id NULL (null: the person)
@@ -202,7 +203,7 @@ auth.creci_check_events                       -- only grows
   session_id UUID · occurred_at
   CHECK (team_user_id <> user_id) · CHECK ((event = 'asked') = (team_user_id IS NULL))
   INDEX (user_id, occurred_at DESC, id DESC) · INDEX (team_user_id, occurred_at DESC, id DESC)
-  INDEX (creci_state, upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')))   -- the search, by an old number
+  INDEX (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'))   -- the search, by an old number
 
 auth.notices.kind  + 'creci_check_ended'
 ```
@@ -210,7 +211,7 @@ auth.notices.kind  + 'creci_check_ended'
 - **Grants** (`grants.sql`): `platform_members`, only `SELECT`. `platform_entries` and `creci_check_events`, `SELECT, INSERT`. `creci_checks`, `SELECT, INSERT, UPDATE`. The record of who looked cannot be changed nor erased by the API.
 - **The record is not `audit.records`** nor `person_events`. The first belongs to an account, and the profile does not; the second belongs to the caller, and here somebody looks at another. `data-conventions.md` gets this exception.
 - **Who of the team decided or looked has no foreign key:** a restore may lose the sign-up of somebody of the team, and must not lose with it who is barred.
-- **Locks,** always in this order: profile, check. The change, its event and its notice are one transaction.
+- **Locks,** always in this order: profile, check. The change, its event and its notice are one transaction. **One file writes these two tables,** `infra/database/creci_check_rows.rs`: `lock` begins the transaction, `save` stores the row with its event, and `insert_event` alone is for the look at the card. Nobody else has an `INSERT` or an `UPDATE` of them.
 - **`barred_at`** is written by a suspension, by a refusal for any reason but `card_unreadable`, and by asking again after a change of the data ended an approval. The last one goes in the transaction of the request, before the copy takes the new data.
 - **Later, with the catalogue, which is not in this build,** a suspension, and a refusal that writes `barred_at`, also raise `access_epoch` of the individual account of that person, in the same transaction: the released addresses end at once, and approving again does not bring them back (K 29). Changing the data by their own hand does not raise it: there the tolerance of K 29 is the one that counts.
 - **`platform_entries` is never cleaned,** and the API may not delete from it: it is a record.
@@ -222,7 +223,7 @@ auth.notices.kind  + 'creci_check_ended'
 
 | Route | Who | Does |
 |---|---|---|
-| `GET /api/profile` | `Actor` | gains `creci_check`: null with the review off or the account out of the list; else `state`, `since`, `reason`, `message`, `missing`, and `history`, the last 20 |
+| `GET /api/profile` | `Actor` | gains `creci_check`: null with the review off or the account out of the list; else `state`, `is_barred` (criterion 33, in any state), `since`, `reason`, `message`, `missing`, and `history`, the last 20 |
 | `POST /api/profile/creci-check-requests` | `Actor`, web | asks. Body: `identification_version`, `creci_version`, the ones on the screen; another is 409. 422 with the first missing field; 409 `refused` when already waiting or checked |
 | `GET /api/platform/entry` | team, not entered yet | `has_two_factor`, `entered_until` or null |
 | `POST /api/platform/entries` | same | password and code; 403 `two_factor_required` without two steps |
@@ -239,7 +240,7 @@ auth.notices.kind  + 'creci_check_ended'
 - **For who is of the team,** the routes start closed while there are new Terms to accept (`terms_routes.rs`), without a new line there. `channel_routes.rs` does not close them, because it only looks at `Actor`: the gate refuses by itself any `Actor` that is not of the web. Who is not of the team gets the 404 before that.
 - **The database down** is a 404 here too, for who is of the team and for who is not. An unknown address never asks the database, so a 500 would say that the area is there. The page finds out by `GET /api/me`.
 - **The photos are cleaned** by the port `PhotoCleaner`, which `app` gives to `auth` with `properties::prepare_portrait`: WebP, turned the right way up, never larger than the file.
-- The photo goes through the memory of the API, up to 10 MB each, one at a time for each person of the team.
+- The photo goes through the memory of the API, up to 10 MB each. They are opened one at a time for the whole team, because a large one takes some 200 MB: the others wait, and nobody can forget it, because the wait is inside `PhotosWithoutMetadata`.
 
 ## 6. Personal data
 
@@ -255,7 +256,7 @@ auth.notices.kind  + 'creci_check_ended'
 
 39. **Erasing** (`erase-account.sql`): the four tables enter the list of the person. It refuses somebody who is still in the team: first `platform-team.sql`.
 40. **"Baixar meus dados":** what was checked, decisions, reasons, days and looks at the card. Never who, nor the session.
-41. **Restore.** The complete one keeps the four tables as they are now. The plain one goes back in time: somebody removed may be in the team again, and a suspension may be an approval again. So `docs/ops/` keeps two lists **outside the database**, as for suspended accounts, with ids and days only: who is of the team, and who is barred. Both are applied before the site opens, and every approval gets today as the day to check again. The complete one stops when somebody is barred and the version restored has no `creci_checks`, as it does for a suspended account.
+41. **Restore.** The complete one keeps the four tables as they are now. The plain one goes back in time: somebody removed may be in the team again, and a suspension may be an approval again. So `docs/ops/` keeps two lists **outside the database**, as for suspended accounts, with ids and days only: who is of the team, and who is barred. Both are applied before the site opens, and every approval gets today as the day to check again. The complete one stops when somebody is barred, also by a change of the data that no column says, and the version restored has no `creci_checks`, as it does for a suspended account. It also stops the other way around: the backup has checks, and the current database has no place for them.
 
 ## 7. Threats
 
@@ -271,7 +272,7 @@ auth.notices.kind  + 'creci_check_ended'
 | Someone of the team looks out of curiosity | only who asked, only while waiting; the look is recorded, and its owner reads it |
 | Someone approves a friend, or without looking | not their own; card opened by them; source written; the record is not erasable by the API. Two people for each approval was left out [Q1] |
 | A flaw in the API gives the role | the API has no permission to write that table |
-| The area is found by an outsider | 404 everywhere, in body, status and headers, also with a wrong method, a wrong body, a write from another site or new Terms to accept |
+| The area is found by an outsider | with the known limits of 17, 404 everywhere, in body, status and headers, also with a wrong method, a wrong body, a write from another site or new Terms to accept |
 | Link or photo passed on | no link exists. A photo of the screen is possible |
 | Text typed by the broker (name, number) attacks the team's screen | React escapes it; the CSP stays; the link to the council never has data of the broker, and goes with `noreferrer` |
 | A file that is not a photo | the type is checked by content at the upload, as today; `nosniff`; shown only as an image |
@@ -305,7 +306,7 @@ Beside the rules above, which are criteria too:
 
 | Level | What |
 |---|---|
-| Unit | state for each combination of decision, waiting and changed field; same number with dots, spaces and case; day to check again in `America/Sao_Paulo`; reasons and message; no intern |
+| Unit | state for each combination of decision, waiting and changed field; same number with dots, spaces, case and zeros on the left; day to check again in `America/Sao_Paulo`; reasons and message; no intern |
 | Database | each `CHECK`; two decisions at the same time; a change of the profile during a decision; the two lists and their order |
 | HTTP | criteria 43 to 49; limits; exact names of each JSON; `no-store` |
 | `app` | grants, erasure, restore, copy of the data, switches, Terms, channels |
@@ -331,7 +332,7 @@ Part 0 is the tables and then the contract. After it A, B1, B2, C and D run at t
 | **G** | Journey | `frontend/e2e-stack/creci-check.spec.ts` | all above |
 | **H** | The list of the site (criterion 33) | `crates/sites/src/application/door.rs`; `app/src/{site_ports,config}.rs`, `app/src/tests/{sites,site_ports}.rs`; in `crates/auth/src`: `infra/database/postgres_public_broker_repository.rs`, `enterprise/entities/public_broker.rs`, `infra/http/session/mod.rs`, `with_site_accounts` of `context.rs`; the text of the panel of the site | A, and the lot of the site merged |
 
-- **What 0 left ready, and what is still a 404:** every route is in the contract and answers 404; the gate lets nobody in until B1 writes `postgres_platform_access.rs`; the rule is whole in `enterprise/entities/creci_check.rs`; the e-mail is written; `AuthContext::creci_check` answers an error until A writes `answer` in `postgres_creci_check_repository.rs`.
+- **What 0 left ready, and what is still a 404:** every route is in the contract and answers 404; the gate lets nobody in until B1 writes `postgres_platform_access.rs`; the rule is whole in `enterprise/entities/creci_check.rs`; the reading and the writing of the row and its events, for A and B2, in `infra/database/creci_check_rows.rs`; the e-mail is written; **A is in:** the block of the profile, the request, and `AuthContext::creci_check`.
 - **Each part has its modules declared and empty.** It uses them by their path (`repositories::traits::creci_check_repository::…`), so that no `mod.rs` changes. Each file with `allow(dead_code)` says who takes that line out.
 - **Until H is in, nobody leaves a site by this rule:** our team takes the id out of the list by hand, as criterion 33 says of the time before the review.
 - **The switch:** `CRECI_REVIEW_ENABLED=true` stops the API out of `APP_ENV=development`. That line leaves `config.rs` only after `security-qa` reads the code of A, B1 and B2.
