@@ -11,6 +11,7 @@ use super::erasure::refuse_open_erasure;
 use super::membership;
 use super::owned_properties::OwnedProperties;
 use super::ownership_requests::{self, Cancelled};
+use super::referrals::made_by;
 use super::scope::sees_contact;
 use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
@@ -94,10 +95,11 @@ struct BirthdayRow {
 }
 
 /// How many values `filtered` takes. The next one of a query is after them.
-pub(super) const FILTER_BINDS: u8 = 11;
+pub(super) const FILTER_BINDS: u8 = 12;
 
 pub(super) fn filtered() -> String {
     let sees = sees_contact("c", 10);
+    let made = made_by("c.id", 10);
     format!(
         "FROM customers.contacts c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL \
      AND ($2::text IS NULL OR strpos(c.name_key, (SELECT customers.search_key($2))) > 0 \
@@ -113,7 +115,8 @@ pub(super) fn filtered() -> String {
           AND d.deleted_at IS NULL)) \
      AND (NOT $11 OR EXISTS (SELECT 1 FROM customers.arrivals a \
           WHERE a.workspace_id = c.workspace_id AND a.contact_id = c.id \
-          AND (a.told_at IS NULL OR a.reviewed_at IS NULL))) AND {sees}"
+          AND (a.told_at IS NULL OR a.reviewed_at IS NULL))) \
+     AND (NOT $12 OR EXISTS (SELECT 1 {made})) AND {sees}"
     )
 }
 
@@ -337,11 +340,12 @@ impl ContactRepository for PostgresContactRepository {
                 .bind(source)
                 .bind(scope.only_member())
                 .bind(filter.has_pending_arrival)
+                .bind(filter.has_made_referral)
                 .fetch_one(&mut *conn)
                 .await?;
         let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT c.id, c.contact_type, c.name, c.whatsapp, c.email, c.profiles, c.first_contact_on \
-             {filtered} ORDER BY c.name_key, c.id LIMIT $12 OFFSET $13"
+             {filtered} ORDER BY c.name_key, c.id LIMIT $13 OFFSET $14"
         )))
         .bind(workspace_id)
         .bind(text)
@@ -354,6 +358,7 @@ impl ContactRepository for PostgresContactRepository {
         .bind(source)
         .bind(scope.only_member())
         .bind(filter.has_pending_arrival)
+.bind(filter.has_made_referral)
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(&mut *conn)
@@ -623,6 +628,7 @@ mod tests {
             label_id,
             source,
             has_pending_arrival: false,
+            has_made_referral: false,
         };
         for (filter, expected) in [
             (by(Some(ContactProfile::Investor), None, None), 1),

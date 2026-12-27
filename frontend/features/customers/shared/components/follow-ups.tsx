@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { MapPin, Plus } from "lucide-react";
 import Link from "next/link";
 import { createContext, use, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { useCurrentUser } from "@/lib/session";
 import type { SearchContacts } from "./contact-search";
 import type { DealRef } from "./deal-link";
 import { dueText, type DueDate } from "./dates";
@@ -22,6 +23,7 @@ import { CompletionForm, type FollowUpResult } from "./completion-form";
 import { HandOverForm } from "./hand-over-form";
 import { FollowUpForm, type FollowUpStart, type FollowUpValues } from "./follow-up-form";
 import { goneText, isGone } from "./is-gone";
+import type { PropertySlots } from "./property-slots";
 
 export type FollowUp = DueDate & {
   id: string;
@@ -29,6 +31,8 @@ export type FollowUp = DueDate & {
   contact: components["schemas"]["FollowUpContactDto"];
   deal?: DealRef | null;
   assignee?: { id: string; name: string } | null;
+  // Only of a visit, also with visits turned off.
+  visit?: components["schemas"]["VisitDto"] | null;
 };
 
 export type FollowUpSource = {
@@ -38,7 +42,7 @@ export type FollowUpSource = {
   create: (values: FollowUpValues, actionId: string) => Promise<unknown>;
   // `seen`: as it was when the sheet opened, never as the list reads it again behind.
   update: (id: string, values: FollowUpValues, seen: FollowUpValues) => Promise<unknown>;
-  complete: (id: string, result: FollowUpResult | null) => Promise<unknown>;
+  complete: (id: string, result: (FollowUpResult & { seen?: FollowUpValues }) | null) => Promise<unknown>;
   remove: (followUp: FollowUp) => Promise<unknown>;
   reload: () => Promise<unknown>;
 };
@@ -46,7 +50,7 @@ export type FollowUpSource = {
 type Step =
   | { kind: "create"; start?: FollowUpStart }
   // `onRemove`: only "Editar" offers it.
-  | { kind: "edit" | "complete" | "handOver"; followUp: FollowUp; onRemove?: () => void };
+  | { kind: "edit" | "complete" | "handOver"; followUp: FollowUp; onRemove?: () => void; cancels?: boolean };
 
 const titles = {
   create: "Novo follow-up",
@@ -54,6 +58,7 @@ const titles = {
   complete: "Concluir follow-up",
   handOver: "Passar follow-up",
 };
+const visitTitles = { ...titles, create: "Marcar visita", edit: "Editar visita", complete: "Como foi a visita?" };
 
 const FollowUpContext = createContext<{
   open: (step: Step, returnFocus: () => void) => void;
@@ -69,10 +74,15 @@ export function useFollowUps() {
 export function FollowUpProvider({
   source,
   fixed,
+  visitAt,
+  PropertySearch,
   children,
 }: {
   source: FollowUpSource;
   fixed?: Pick<FollowUpStart, "contact" | "deal">;
+  // Where a visit scheduled from this page would be.
+  visitAt?: Pick<FollowUpStart, "action" | "visit">;
+  PropertySearch?: PropertySlots["Search"];
   children: React.ReactNode;
 }) {
   const [step, setStep] = useState<Step>({ kind: "create" });
@@ -86,8 +96,8 @@ export function FollowUpProvider({
     setOpen(true);
   }
 
-  function showNext({ action, contact, deal, assignee }: FollowUp) {
-    show({ kind: "create", start: { action, contact, deal, assignee } });
+  function showNext({ action, contact, deal, assignee, visit }: FollowUp) {
+    show({ kind: "create", start: { action: visit ? undefined : action, contact, deal, assignee } });
   }
 
   function close() {
@@ -143,6 +153,8 @@ export function FollowUpProvider({
     if (shown.current === from) then();
   }
 
+  const visit = step.kind === "create" ? step.start?.visit : step.followUp.visit;
+
   return (
     <FollowUpContext
       value={{
@@ -155,7 +167,7 @@ export function FollowUpProvider({
     >
       {children}
       <FormSheet
-        title={titles[step.kind]}
+        title={(visit ? visitTitles : titles)[step.kind]}
         description={step.kind === "complete" || step.kind === "handOver" ? step.followUp.action : undefined}
         open={open}
         startsAtTitle={step.kind === "edit"}
@@ -184,11 +196,17 @@ export function FollowUpProvider({
         )}
         {step.kind === "complete" && (
           <CompletionForm
-            onComplete={(result) => readAgainIfUnsure(source, source.complete(step.followUp.id, result))}
+            visitOn={visit ? step.followUp.due_on : undefined}
+            cancels={step.cancels}
+            onComplete={(result) => {
+              const seen = visit && result ? { ...result, seen: valuesOf(step.followUp) } : result;
+              return readAgainIfUnsure(source, source.complete(step.followUp.id, seen));
+            }}
             onCompleted={(another) => {
               const { deal } = step.followUp;
               // Not over the next follow-up, nor in the page of that deal.
-              toast.success("Follow-up concluído.", deal && !another && !fixed?.deal ? toDeal(deal.id) : undefined);
+              const said = visit ? "Resultado da visita salvo." : "Follow-up concluído.";
+              toast.success(said, deal && !another && !fixed?.deal ? toDeal(deal.id) : undefined);
               finish(step, () => {
                 if (another) showNext(step.followUp);
                 else close();
@@ -206,7 +224,8 @@ export function FollowUpProvider({
           <NewFollowUpForm
             source={source}
             fixed={fixed}
-            start={{ ...step.start, ...fixed }}
+            start={{ ...step.start, ...(visit && visitAt), ...fixed }}
+            PropertySearch={PropertySearch}
             onSaved={(said) => {
               toast.success(said);
               finish(step, close);
@@ -218,6 +237,7 @@ export function FollowUpProvider({
             source={source}
             fixed={fixed}
             start={step.followUp}
+            PropertySearch={PropertySearch}
             recordId={step.followUp.id}
             keepsNobody={!step.followUp.assignee}
             startsInText={false}
@@ -232,8 +252,19 @@ export function FollowUpProvider({
               finish(step, close);
             }}
             end={
-              step.onRemove && (
-                <RemoveButton followUp={step.followUp} onRemove={step.onRemove} onClosed={() => finish(step, close)} />
+              visit ? (
+                <Button
+                  variant="outline"
+                  type="button"
+                  className="h-11 w-full md:h-9 md:w-auto"
+                  onClick={() => show({ kind: "complete", followUp: step.followUp, cancels: true })}
+                >
+                  Cancelar visita
+                </Button>
+              ) : (
+                step.onRemove && (
+                  <RemoveButton followUp={step.followUp} onRemove={step.onRemove} onClosed={() => finish(step, close)} />
+                )
               )
             }
           />
@@ -276,13 +307,14 @@ function RemoveButton({
   );
 }
 
-const valuesOf = ({ action, due_on, due_time, assignee, contact, deal }: FollowUp): FollowUpValues => ({
+const valuesOf = ({ action, due_on, due_time, assignee, contact, deal, visit }: FollowUp): FollowUpValues => ({
   action,
   due_on,
   due_time: due_time?.slice(0, 5) ?? null,
   assignee_id: assignee?.id ?? null,
   contact_id: contact.id,
   deal_id: deal?.id ?? null,
+  ...(visit && { visit: { property_id: visit.property_id ?? null, note: visit.note ?? null } }),
 });
 
 const toDeal = (id: string) => {
@@ -311,7 +343,7 @@ async function readAgainIfUnsure(source: FollowUpSource, request: Promise<unknow
 function NewFollowUpForm({
   source,
   ...props
-}: Pick<React.ComponentProps<typeof FollowUpForm>, "fixed" | "start" | "onSaved"> & { source: FollowUpSource }) {
+}: Pick<React.ComponentProps<typeof FollowUpForm>, "fixed" | "start" | "onSaved" | "PropertySearch"> & { source: FollowUpSource }) {
   const actionId = useActionId();
   const create = (values: FollowUpValues) => readAgainIfUnsure(source, source.create(values, actionId(values)));
   return <FollowUpForm {...props} source={source} unconfirmed={maybeRegistered} onSave={create} />;
@@ -351,12 +383,21 @@ export function useOfferFollowUp(openerRef: React.RefObject<HTMLElement | null>)
   };
 }
 
+const newVisit: Step = { kind: "create", start: { visit: {} } };
+
+export function NewVisitButton(props: Pick<React.ComponentProps<typeof NewFollowUpButton>, "headingRef" | "variant">) {
+  const { data: user } = useCurrentUser();
+  return user?.visits_enabled ? <NewFollowUpButton {...props} visit /> : null;
+}
+
 export function NewFollowUpButton({
   headingRef,
+  visit = false,
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "children" | "onClick"> & {
   // Takes the focus when the first follow-up takes this button away.
   headingRef?: React.RefObject<HTMLElement | null>;
+  visit?: boolean;
 }) {
   const { open } = useFollowUps();
   return (
@@ -366,11 +407,11 @@ export function NewFollowUpButton({
       {...props}
       onClick={(event) => {
         const button = event.currentTarget;
-        open({ kind: "create" }, () => (button.isConnected ? button : headingRef?.current)?.focus());
+        open(visit ? newVisit : { kind: "create" }, () => (button.isConnected ? button : headingRef?.current)?.focus());
       }}
     >
-      <Plus aria-hidden />
-      Novo follow-up
+      {visit ? <MapPin aria-hidden /> : <Plus aria-hidden />}
+      {visit ? "Marcar visita" : "Novo follow-up"}
     </Button>
   );
 }

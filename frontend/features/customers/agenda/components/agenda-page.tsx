@@ -9,7 +9,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
-import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
+import { FollowUpProvider, NewFollowUpButton, NewVisitButton } from "@/features/customers/shared/components/follow-ups";
+import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { isInAgency, useCurrentUser } from "@/lib/session";
 import {
   useBirthdays,
@@ -44,10 +45,16 @@ function resultText(count: number, one: string, many: string) {
   return count === 0 ? `Nenhum ${one}.` : `${count} ${count === 1 ? one : many}.`;
 }
 
-export function AgendaPage() {
+export function AgendaPage({ PropertySearch }: { PropertySearch?: PropertySlots["Search"] }) {
   const { data: user } = useCurrentUser();
   if (user?.workspace?.permissions.includes("customer:read")) {
-    return <Agenda managesOthers={user.workspace.permissions.includes("customer:manage")} inAgency={isInAgency(user)} />;
+    return (
+      <Agenda
+        managesOthers={user.workspace.permissions.includes("customer:manage")}
+        inAgency={isInAgency(user)}
+        PropertySearch={PropertySearch}
+      />
+    );
   }
   return (
     <div className="space-y-6">
@@ -57,7 +64,15 @@ export function AgendaPage() {
   );
 }
 
-function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency: boolean }) {
+function Agenda({
+  managesOthers,
+  inAgency,
+  PropertySearch,
+}: {
+  managesOthers: boolean;
+  inAgency: boolean;
+  PropertySearch?: PropertySlots["Search"];
+}) {
   const [{ ver, responsavel }, setAddress] = useQueryStates(address);
   const { data: members, isError: membersFailed } = useAllMembers();
   const { data: left = 0, isError: leftFailed } = useUnassignedCount(managesOthers);
@@ -94,9 +109,17 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
   };
 
   return (
-    <FollowUpProvider source={source}>
+    <FollowUpProvider source={source} PropertySearch={PropertySearch}>
       <div className="max-w-3xl space-y-6">
-        <PageHeader title="Agenda" actions={<NewFollowUpButton />} />
+        <PageHeader
+          title="Agenda"
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <NewFollowUpButton />
+              <NewVisitButton variant="outline" />
+            </div>
+          }
+        />
         <nav aria-label="Agenda" className="flex border-b large-text:flex-wrap">
           <ViewLink href={{ pathname: "/agenda", query: person === mine ? {} : { responsavel: person } }} active={!showsBirthdays}>
             Follow-ups

@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
+import { focusNext, rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 import { dropDoubt } from "@/components/shared/lasting-notice";
 import { ApiError } from "@/lib/api/client";
 import { sayActionFailure } from "../../shared/action-doubt";
@@ -41,6 +41,8 @@ export function useReviewStep<Row extends HTMLElement>(headingRef: HeadingRef) {
     landingRef.current = (rowRef.current && rowAfter(rowRef.current)) ?? headingRef.current;
     await step.mutateAsync(asked).catch(() => {});
     sending.current = false;
+    // The row stayed, and the button that was pressed left it.
+    setTimeout(() => focusNext(null, rowRef.current));
   };
   return { rowRef, take, pending: step.isPending };
 }

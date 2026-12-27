@@ -760,6 +760,62 @@ async fn a_version_without_invitations_to_create_an_account_loses_only_them(pool
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+/// Of the five partners of the backup, only the first is still the same. A version without them has none to list.
+#[sqlx::test(migrations = false)]
+async fn a_partner_taken_out_after_the_backup_is_listed_to_be_taken_out_again(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let commissions = "INSERT INTO finance.commissions (id, workspace_id, deal_id, closing_id, closed_on, \
+             sale_value_cents, fee_cents, fee_percentage, status, book_id, amount_cents, reviewed_at, version) \
+         SELECT id('fc', n), id('a', 1), id('fd', n), id('fe', n), '2026-12-22', 100000, 10000, 10, 'confirmed', \
+             id('o', 1), 10000, now(), 2 FROM generate_series(1, 5) n";
+    let partners = "UPDATE finance.commissions SET partner_name = 'Corretora Inventada', \
+         partner_creci = '12345', partner_creci_state = 'GO', partner_share_cents = 4000";
+    let after = "UPDATE finance.commissions SET partner_name = NULL, partner_creci = NULL, \
+             partner_creci_state = NULL, partner_share_cents = NULL WHERE id = id('fc', 2); \
+         UPDATE finance.commissions SET partner_name = 'Outra Corretora' WHERE id = id('fc', 3); \
+         UPDATE finance.commissions SET partner_creci = '54321' WHERE id = id('fc', 4); \
+         UPDATE finance.commissions SET partner_creci_state = 'SP' WHERE id = id('fc', 5)";
+    let label = "commission with a partner taken out or changed after the backup";
+    let expected: [(bool, &[i32]); 2] = [(true, &[2, 3, 4, 5]), (false, &[])];
+    run(&pool, include_str!("restore/backup.sql")).await;
+    run(&pool, commissions).await;
+    run(&pool, partners).await;
+    run(&pool, after).await;
+    for (has_partners, numbers) in expected {
+        let (name, restored) = empty_database(&pool).await;
+        migrate(&restored).await.unwrap();
+        run(&restored, include_str!("restore/backup.sql")).await;
+        run(&restored, commissions).await;
+        let change = if has_partners {
+            partners
+        } else {
+            "ALTER TABLE finance.commissions DROP COLUMN partner_name, DROP COLUMN partner_creci, \
+             DROP COLUMN partner_creci_state, DROP COLUMN partner_percentage, DROP COLUMN partner_share_cents, \
+             DROP COLUMN partner_planned_on"
+        };
+        run(&restored, change).await;
+        let rows = keep_from(&pool, &restored).await;
+        let mut listed: Vec<Uuid> = rows
+            .iter()
+            .filter(|row| {
+                row.try_get::<String, _>("lost")
+                    .is_ok_and(|lost| lost == label)
+            })
+            .map(|row| row.get("id"))
+            .collect();
+        listed.sort();
+        let mut again: Vec<Uuid> = sqlx::query_scalar("SELECT id('fc', n) FROM unnest($1) n")
+            .bind(numbers)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        again.sort();
+        assert_eq!(listed, again, "with partners in the backup: {has_partners}");
+        restored.close().await;
+        run(&pool, &format!("DROP DATABASE {name}")).await;
+    }
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_version_without_departures_is_refused_only_after_someone_left(pool: PgPool) {
     migrate(&pool).await.unwrap();
@@ -773,7 +829,7 @@ async fn a_version_without_departures_is_refused_only_after_someone_left(pool: P
     let tables = "DROP TABLE customers.departure_losses, customers.broker_requests, customers.departure_requests, customers.departure_contests, customers.departure_commissions, customers.departure_settlements, \
                   customers.arrivals, customers.departure_wait_emails, customers.departure_package_files, customers.departure_package_fields, \
                   customers.departure_package_deals, customers.departure_packages, \
-                  customers.departure_follow_ups, customers.departure_files, customers.departure_fields, \
+                  customers.departure_referrals, customers.departure_follow_ups, customers.departure_files, customers.departure_fields, \
                   customers.departure_deals, customers.departure_contacts, customers.departures";
     run(&restored, tables).await;
     run(&restored, include_str!("restore/backup.sql")).await;
@@ -792,6 +848,8 @@ async fn a_version_without_departures_is_refused_only_after_someone_left(pool: P
 /// The last migration of the customers before each of these tables: some of the others have fewer columns there.
 const BEFORE_DEPARTURE_REQUESTS: i64 = 20261226100700;
 const BEFORE_BROKER_REQUESTS: i64 = 20261226101000;
+const BEFORE_REFERRALS: i64 = 20261229150000;
+const BEFORE_REFERRAL_AUTHORS: i64 = 20261229160100;
 
 async fn migrate_customers_to(pool: &PgPool, version: i64) {
     shared_kernel::migrate(pool).await.unwrap();
@@ -1534,4 +1592,141 @@ async fn a_plain_restore_stops_before_anything_while_a_property_was_copied(pool:
     // It is the first thing that is read, and what it stops is only written after it.
     let first = command_between("-qAt \\\n     -c \"", "\" \\\n     -c \"SELECT");
     assert!(first.ends_with(stop), "{first}");
+}
+
+fn referred(rows: &str) -> String {
+    format!(
+        "INSERT INTO customers.referrals (workspace_id, contact_id, referrer_id, note, recorded_at, recorded_by_user_id) \
+         SELECT id('a', 1), id('c', referred), id('c', referrer), note, now(), id('u', 1) \
+         FROM (VALUES {rows}) rows (referred, referrer, note)"
+    )
+}
+
+/// Going back to a backup keeps the referrals of now: one changed, emptied or removed since does not come back.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_brings_back_no_referral_changed_since(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, &referred("(5, 6, 'old'), (8, 9, 'old')")).await;
+    }
+    let since = "DELETE FROM customers.referrals WHERE contact_id = id('c', 8); \
+                 UPDATE customers.referrals SET note = NULL, version = 2";
+    run(&pool, since).await;
+    run(&pool, &referred("(4, 5, 'new')")).await;
+    // Registered after the backup, on one side and on the other: lost, and so are their referrals.
+    let after = "INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, \
+                 first_contact_on, legal_basis, version, created_at, updated_at, ownership) \
+                 SELECT id('c', n), id('a', 1), 'person', 'Cliente', '', '{}', current_date, 'consent', 1, now(), now(), 'agency' \
+                 FROM generate_series(901, 902) n";
+    run(&pool, after).await;
+    run(&pool, &referred("(901, 6, 'lost'), (9, 902, 'lost')")).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = "SELECT format('%s %s %s', contact_id = id('c', 4), note, version) AS found \
+                FROM customers.referrals ORDER BY version";
+    let left: Vec<String> = run(&restored, rows)
+        .await
+        .iter()
+        .map(|row| row.get("found"))
+        .collect();
+    assert_eq!(left, ["t new 1", "f  2"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_referrals_goes_on_and_loses_only_them(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate_customers_to(&restored, BEFORE_REFERRALS).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+    }
+    run(&pool, &referred("(5, 6, 'lost')")).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let left = "SELECT to_regclass('customers.referrals') IS NULL AS is_absent, \
+                (SELECT count(*) FROM customers.contacts WHERE id IN (id('c', 5), id('c', 6))) AS customers";
+    let left = &run(&restored, left).await[0];
+    assert_eq!(
+        (left.get("is_absent"), left.get("customers")),
+        (true, 2_i64)
+    );
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// The place and the note of a visit are texts of a customer, and what was emptied since the backup stays empty.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_brings_back_no_text_of_a_visit_erased_since(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    let visits = "UPDATE customers.follow_ups SET is_visit = true, note = 'old' WHERE id IN (id('w', 1), id('w', 2))";
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, visits).await;
+    }
+    let since = "UPDATE customers.follow_ups SET action = '', note = NULL WHERE id = id('w', 1)";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = "SELECT format('%s %s %s', action, is_visit, note) AS found FROM customers.follow_ups \
+                WHERE id IN (id('w', 1), id('w', 2)) ORDER BY id = id('w', 2)";
+    let left: Vec<String> = run(&restored, rows)
+        .await
+        .iter()
+        .map(|row| row.get("found"))
+        .collect();
+    assert_eq!(left, [" t ", "old t old"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// A version from before `has_other_author` loses it, and the migration that creates it finds it again by `version`:
+/// a referral that somebody else may have written in never goes with a broker.
+#[sqlx::test(migrations = false)]
+async fn a_referral_changed_before_the_mark_counts_as_written_by_others(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate_customers_to(&restored, BEFORE_REFERRAL_AUTHORS).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+    }
+    run(&pool, &referred("(5, 6, 'same'), (8, 9, 'changed')")).await;
+    let change = "UPDATE customers.referrals SET version = 2, has_other_author = true WHERE note = 'changed'";
+    run(&pool, change).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    migrate(&restored).await.unwrap();
+
+    let marked: Vec<(String, bool)> =
+        sqlx::query_as("SELECT note, has_other_author FROM customers.referrals ORDER BY note")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    let expected = [("changed".to_owned(), true), ("same".to_owned(), false)];
+    assert_eq!(marked, expected);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
 }

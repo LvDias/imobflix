@@ -15,6 +15,7 @@ pub struct ListContactsRequest {
     pub label_id: Option<Uuid>,
     pub source: Option<LeadSource>,
     pub has_pending_arrival: bool,
+    pub has_made_referral: bool,
     pub page: PageRequest,
 }
 
@@ -45,6 +46,7 @@ impl ListContactsUseCase {
             label_id: request.label_id,
             source: request.source,
             has_pending_arrival: request.has_pending_arrival,
+            has_made_referral: request.has_made_referral,
         };
         let (data, total) = self
             .contact_repository
@@ -74,6 +76,7 @@ mod tests {
             label_id: None,
             source: None,
             has_pending_arrival: false,
+            has_made_referral: false,
             page: PageRequest::new(None, Some(1)).unwrap(),
         }
     }

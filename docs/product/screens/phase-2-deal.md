@@ -38,7 +38,7 @@ List grouped by person, then by deal: "Ana Souza: CPF, RG, endereço", "Negócio
 
 ### Próxima ação
 
-Open follow-ups, earliest first, as `FollowUpItem`, and "Novo follow-up" (`phase-2-agenda.md`). Empty: "Nenhuma próxima ação." + the button.
+Open follow-ups, earliest first, as `FollowUpItem`, and "Novo follow-up" (`phase-2-agenda.md`). Empty: "Nenhuma próxima ação." + the button. With `VISITS_ENABLED`, also "Marcar visita", with the property of the deal already filled (`../visits.md`).
 
 ### Responsáveis e data
 

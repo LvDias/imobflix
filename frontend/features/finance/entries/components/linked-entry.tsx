@@ -145,7 +145,7 @@ function LinkedForm({ book, entry, catalog, headingRef, onClose, onOpenTransfer 
   );
 }
 
-type Origin = { text: string; action?: string; path?: string; params?: Record<string, string> };
+type Origin = { text: string; action?: string; path?: string; params?: Record<string, string>; after?: string };
 
 function originOf(entry: Entry, hasInvoice: boolean): Origin | undefined {
   const { origin, transfer_id, invoice_payment_id, card } = entry;
@@ -169,6 +169,23 @@ function originOf(entry: Entry, hasInvoice: boolean): Origin | undefined {
       text: `Criado por uma parcela de empréstimo. ${change}`,
       action: "abra o empréstimo",
       path: "/financeiro/dividas",
+    };
+  }
+  if (origin === "commission_share" && !transfer_id) {
+    const commission = { action: "abra a comissão", path: "/financeiro/comissoes" };
+    // Only a reopened deal cancels it, and then its commission is in Encerradas.
+    if (entry.status === "cancelled") {
+      return {
+        ...commission,
+        text: "Este repasse foi cancelado porque o negócio foi reaberto. Para tirar o parceiro,",
+        params: { ver: "encerradas" },
+      };
+    }
+    return {
+      ...commission,
+      text: `É a parte do parceiro numa comissão. ${change}`,
+      params: { ver: "confirmadas" },
+      after: "Se ela não estiver em Confirmadas, procure em Pendências.",
     };
   }
   if (!transfer_id) return undefined;
@@ -235,7 +252,7 @@ function OriginNote({
             {origin.action}
           </button>
         )}
-        .
+        .{origin.after && ` ${origin.after}`}
       </p>
       <LeaveDialog
         open={asking}

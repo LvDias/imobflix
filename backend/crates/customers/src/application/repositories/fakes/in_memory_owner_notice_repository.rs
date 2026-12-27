@@ -79,4 +79,12 @@ impl OwnerNoticeRepository for InMemoryOwnerNoticeRepository {
         *self.cleared.lock().unwrap() = Some(before);
         Ok(())
     }
+
+    async fn erase_previous_before(&self, _limit: OffsetDateTime) -> Result<u64, UseCaseError> {
+        Ok(0)
+    }
+
+    async fn delete_seen_before(&self, _limit: OffsetDateTime) -> Result<u64, UseCaseError> {
+        Ok(0)
+    }
 }

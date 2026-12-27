@@ -1,5 +1,6 @@
 pub mod confirm;
 pub mod list;
+pub mod partner;
 pub mod register;
 pub mod reopen;
 pub mod review;
@@ -19,8 +20,10 @@ use crate::application::ports::{DealDirectory, DealName};
 use crate::application::repositories::traits::{
     CommissionChange, CommissionRepository, EntryListRepository, EntryRepository,
 };
-use crate::enterprise::entities::{Book, Commission, CommissionTotals};
+use crate::enterprise::entities::{Book, Commission, CommissionTotals, Entry};
 use crate::enterprise::value_objects::{Amount, BookKind, CommissionStatus, EntryOrigin};
+
+const TITLE_MAX: usize = 150;
 
 #[derive(Clone)]
 pub struct CommissionDetails {
@@ -28,6 +31,8 @@ pub struct CommissionDetails {
     pub deal: Option<DealName>,
     pub book: Option<Book>,
     pub totals: CommissionTotals,
+    /// The expense with what the partner has to receive.
+    pub share: Option<Entry>,
     pub has_other_issue: bool,
 }
 
@@ -99,6 +104,25 @@ impl CommissionDesk {
         names.into_iter().map(|name| (name.deal_id, name)).collect()
     }
 
+    async fn description(&self, actor: &Actor, commission: &Commission, what: &str) -> String {
+        let deal = &commission.record().deal;
+        let mut names = self.deal_names(actor, &[deal.deal_id]).await;
+        let title = names
+            .remove(&deal.deal_id)
+            .and_then(|name| name.property_title);
+        match title {
+            Some(title) => {
+                let title: String = title.chars().take(TITLE_MAX).collect();
+                format!("{what}: {title}")
+            }
+            None => {
+                let (year, month, day) = deal.closed_on.to_calendar_date();
+                let month = u8::from(month);
+                format!("{what} do negócio fechado em {day:02}/{month:02}/{year}")
+            }
+        }
+    }
+
     async fn details(
         &self,
         actor: &Actor,
@@ -132,6 +156,8 @@ impl CommissionDesk {
                 let record = commission.record();
                 let origin = EntryOrigin::Commission(record.id);
                 let own = entries.iter().filter(|entry| entry.data().origin == origin);
+                let share = EntryOrigin::CommissionShare(record.id);
+                let share = entries.iter().find(|entry| entry.data().origin == share);
                 CommissionDetails {
                     deal: names.get(&record.deal.deal_id).cloned(),
                     book: books
@@ -139,6 +165,7 @@ impl CommissionDesk {
                         .find(|book| Some(book.id()) == record.book_id)
                         .cloned(),
                     totals: CommissionTotals::of(own),
+                    share: share.cloned(),
                     has_other_issue: record.status == CommissionStatus::ToReview
                         && with_issue.contains(&record.deal.deal_id),
                     commission,
@@ -155,20 +182,21 @@ impl CommissionDesk {
         batch: &EntryBatch,
         action: Option<&Action>,
     ) -> Result<(), UseCaseError> {
-        let event = audit::updated(
-            actor,
-            FinanceEntity::Commission,
-            before.record().id,
-            audit_fields(before),
-            audit_fields(after),
-        )?;
+        let (fields, changed) = (audit_fields(before), audit_fields(after));
+        // Passing the share on changes only its entry, which has a record of its own.
+        let event = (fields != changed)
+            .then(|| {
+                let id = before.record().id;
+                audit::updated(actor, FinanceEntity::Commission, id, fields, changed)
+            })
+            .transpose()?;
         self.commission_repository
             .save(&CommissionChange {
                 before,
                 after,
                 batch,
                 action,
-                event: Some(&event),
+                event: event.as_ref(),
             })
             .await
     }
@@ -176,6 +204,7 @@ impl CommissionDesk {
 
 fn audit_fields(commission: &Commission) -> Vec<AuditField> {
     let record = commission.record();
+    let partner = record.partner.as_ref();
     vec![
         AuditField::shown("status", record.status.as_str()),
         AuditField::shown(
@@ -183,6 +212,25 @@ fn audit_fields(commission: &Commission) -> Vec<AuditField> {
             Value::from(record.book_id.map(|id| id.to_string())),
         ),
         AuditField::shown("amount_cents", record.amount.map(Amount::cents)),
+        AuditField::private("partner_name", partner.map(|partner| partner.name.as_str())),
+        AuditField::private(
+            "partner_creci",
+            partner.map(|partner| partner.creci.as_str()),
+        ),
+        AuditField::private(
+            "partner_creci_state",
+            partner.map(|partner| partner.creci_state.as_str()),
+        ),
+        AuditField::shown(
+            "partner_percentage",
+            partner
+                .and_then(|partner| partner.percentage)
+                .map(|percentage| percentage.normalize().to_string()),
+        ),
+        AuditField::shown(
+            "partner_share_cents",
+            partner.map(|partner| partner.share.cents()),
+        ),
     ]
 }
 
