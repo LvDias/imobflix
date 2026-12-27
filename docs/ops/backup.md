@@ -561,6 +561,11 @@ SQL
 
 **If the database in use was lost or cannot be read, nobody has this list, and the addresses chosen after the copy are free.** Before step 7, take `BROKER_SITES_ENABLED` out of EasyPanel: with it out, no site opens and nobody chooses an address. **It only goes back after somebody checked the addresses:** write to every broker who had a site and ask for the address on their cards, and compare each one with the list below. Give it to the last command above, in place of the one that reads `imobflix_before`: `printf '%s\n' '<address>' '<address>'`, with every address that is not on the list. The brokers who had them choose others.
 
+**Asking does not reach every address.** A broker may not answer, and an account created after the copy was lost with everything that said it existed: nobody knows whom to ask, nor that it had a site. An address that nobody told stays free, and whoever chooses it receives who opens the card of the other broker.
+
+- Write down, outside the database, who answered and who did not, and write again to the ones who did not.
+- While an answer is missing, `BROKER_SITES_ENABLED` stays out. **Turning it on with somebody who did not answer is a decision of Luan,** and of nobody else: tell him who they are, and that the accounts lost after the copy cannot be asked.
+
 ```
 docker exec <postgres container> psql -U imobflix -d imobflix -c 'SELECT address, workspace_id AS account, is_current FROM sites.addresses ORDER BY 1'
 ```
