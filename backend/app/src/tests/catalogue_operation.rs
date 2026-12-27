@@ -42,7 +42,7 @@ async fn shut(pool: &PgPool, copy: &str) -> Result<String, String> {
     answer(pool, script(AFTER_RESTORE, &[("copy", copy)])).await
 }
 
-async fn block(pool: &PgPool, step: &str, account: &str) -> Result<String, String> {
+pub(super) async fn block(pool: &PgPool, step: &str, account: &str) -> Result<String, String> {
     answer(pool, script(BLOCK, &[("step", step), ("account", account)])).await
 }
 
