@@ -95,7 +95,7 @@ function LocationForm(props: PropertyFormProps) {
   const [district, typedCity] = useWatch({ control, name: ["district", "city"] });
   // The property goes on saying it after the account may not have a site any more.
   const hasSite = useCurrentUser().data?.site_enabled;
-  const isMoved = district.trim() !== property.district || typedCity.trim() !== property.city;
+  const isMoved = district.trim() !== property.district || typedCity.trim() !== property.city || state.trim().toUpperCase() !== property.state;
 
   const field = (name: keyof LocationValues, label: string, help?: string) => (
     <FormField key={name} label={label} help={help} error={formState.errors[name]?.message}>
@@ -115,7 +115,7 @@ function LocationForm(props: PropertyFormProps) {
         <>
           {hasSite && property.site?.is_checked && isMoved && (
             <p role="status" className="text-sm">
-              Ao salvar o bairro ou a cidade, este imóvel sai do site até alguém conferir os textos e as fotos de novo.
+              Ao salvar o bairro, a cidade ou o estado, este imóvel sai do site até alguém conferir os textos e as fotos de novo.
             </p>
           )}
           {matches.length > 0 && <SameAddress matches={matches} />}

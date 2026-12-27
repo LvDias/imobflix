@@ -960,7 +960,7 @@ BEGIN
                AND NOT EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
         END IF;
         -- What is on the site is what is on it now: nothing taken off comes back. What it shows of a property follows the
-        -- property, and one whose district or city is not the one checked is to be checked again.
+        -- property, and one whose district, city or state is not the one checked is to be checked again.
         IF to_regclass('properties.site_listings') IS NOT NULL THEN
             CALL pg_temp.replace_rows('properties.site_listings', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id
                 AND p.deleted_at IS NULL AND p.anonymized_at IS NULL)');
@@ -974,7 +974,7 @@ BEGIN
                  = (p.code_number, p.category, p.sale_price_cents, p.accepts_financing, p.accepts_exchange, p.rent_cents, p.guarantees,
                     p.available_from, p.condominium_fee_cents, p.property_tax_cents, p.property_tax_period, p.private_area, p.total_area,
                     p.bedrooms, p.suites, p.bathrooms, p.parking_spaces, p.rooms, p.floors, p.built_in, p.furnished, p.private_bathroom,
-                    p.state, p.city, p.district, l.is_checked AND (l.city, l.district) = (p.city, p.district), l.version + 1, now())
+                    p.state, p.city, p.district, l.is_checked AND (l.state, l.city, l.district) = (p.state, p.city, p.district), l.version + 1, now())
               FROM properties.properties p WHERE p.id = l.property_id;
         END IF;
         INSERT INTO properties.code_counters AS t (workspace_id, last_number)

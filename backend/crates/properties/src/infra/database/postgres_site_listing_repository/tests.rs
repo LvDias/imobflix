@@ -650,6 +650,7 @@ async fn a_public_text_that_changes_has_to_be_checked_again(pool: PgPool) {
     for (version, place) in [
         (2, json!({ "district": "Rua Inventada, 12" })),
         (4, json!({ "city": "Outra Cidade" })),
+        (6, json!({ "city": "Outra Cidade", "state": "SP" })),
     ] {
         scene.change(id, place).await;
         assert_eq!(scene.open(id).await, (false, false));
@@ -672,6 +673,7 @@ async fn a_check_that_was_open_does_not_accept_a_property_that_changed(pool: PgP
         for change in [
             json!({ "district": "Setor Inventado" }),
             json!({ "city": "Anápolis" }),
+            json!({ "state": "SP" }),
             json!({ "description": "Texto corrigido do imóvel." }),
         ] {
             let id = scene.property(json!({})).await;

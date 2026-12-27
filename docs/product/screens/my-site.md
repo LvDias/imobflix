@@ -92,7 +92,7 @@ The list of "Imóveis no site", below, with "Pular por enquanto". At the end: "S
 | "Fora: sem autorização" | `TriangleAlert` | none, ended or expired in every purpose. One given only for the other purpose says it: "A autorização é só para venda." | "Ver autorização" |
 | "Fora: falta o arquivo assinado" | `TriangleAlert` | without the file **[confirmar]** | "Enviar arquivo" |
 | "Fora: sem preço", "Fora: sem foto" | `TriangleAlert` | in every purpose: without the sale price nor the rent | link to the section |
-| "Falta conferir" | `ListTodo` | texts not checked, or the neighbourhood or the city changed after the check. These come first in the list | "Conferir" |
+| "Falta conferir" | `ListTodo` | texts not checked, or the neighbourhood, the city or the state changed after the check. These come first in the list | "Conferir" |
 
 More than one reason: the first in this order, and "e mais 1" opens them all. In the last 7 days of an authorization, under the row: "Sai do site em 31/12/2026, quando a autorização vence.", and with another purpose that goes on, "O aluguel sai do site em 31/12/2026, quando a autorização vence."
 
@@ -113,7 +113,7 @@ More than one reason: the first in this order, and "e mais 1" opens them all. In
 - **"O texto do imóvel mudou depois que você conferiu o do site.":** the one of the property under "No imóvel", and the one of the site in its field above, with "Usar o do imóvel" and "Manter o do site".
 - **"2 fotos novas não estão no site.":** + "Conferir".
 
-**In the record of the property** the row "Site" † says "No site" or the reason, with "Abrir em Meu site". In "Localização", of one that is on the site, before saving: "Ao salvar o bairro ou a cidade, este imóvel sai do site até alguém conferir os textos e as fotos de novo." After it, "Este imóvel saiu do site, porque o bairro ou a cidade mudou. Ele volta quando os textos e as fotos forem conferidos." + "Conferir textos e fotos" (`/meu-site?conferir={id}`, which leaves the address when the sheet closes, so that the same link opens it again), or "Quem pode conferir: {nomes}." for whoever may not.
+**In the record of the property** the row "Site" † says "No site" or the reason, with "Abrir em Meu site". In "Localização", of one that is on the site, before saving: "Ao salvar o bairro, a cidade ou o estado, este imóvel sai do site até alguém conferir os textos e as fotos de novo." After it, "Este imóvel saiu do site, porque o bairro, a cidade ou o estado mudou. Ele volta quando os textos e as fotos forem conferidos." + "Conferir textos e fotos" (`/meu-site?conferir={id}`, which leaves the address when the sheet closes, so that the same link opens it again), or "Quem pode conferir: {nomes}." for whoever may not.
 
 ## 4. Preview (`/meu-site/previa`)
 

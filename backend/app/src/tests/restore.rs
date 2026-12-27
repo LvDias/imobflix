@@ -499,13 +499,13 @@ async fn going_back_puts_nothing_again_on_a_site_and_frees_no_address(pool: PgPo
     }
     assert_eq!(lines(retired).await.len(), 3);
     assert_eq!(lines(sites).await.len(), 2);
-    // 3 shows the price of the backup, as the property, and its broker checks it again.
+    // 3 shows the price of the backup, as the property, and its broker checks it again. So does 2, whose state changed.
     let listings = "SELECT concat_ws(' ', code_number, title, is_chosen, is_checked, sale_price_cents, district, \
                     highlight_position, (SELECT count(*) FROM properties.site_listing_photos f \
                     WHERE f.property_id = l.property_id)) FROM properties.site_listings l ORDER BY code_number";
     assert_eq!(
         lines(listings).await,
-        ["2 new f t 100 Bairro 1", "3 new t f 100 Bairro 1 0"]
+        ["2 new f f 100 Bairro 1", "3 new t f 100 Bairro 1 0"]
     );
 
     // What is on now goes on: nothing of it was lost, and the broker has nothing to check.

@@ -1,7 +1,7 @@
--- After the backup: 1 left the site with its property, 2 was taken off it, 3 has another price and another district, and the
+-- After the backup: 1 left the site with its property, 2 was taken off it and has another state, 3 has another price and another district, and the
 -- site is off, with another address. Runs only in the current database, after modules_after.sql.
 DELETE FROM properties.site_listings WHERE property_id = id('i', 1);
-UPDATE properties.site_listings SET is_chosen = false, title = 'new', version = 2 WHERE property_id = id('i', 2);
+UPDATE properties.site_listings SET is_chosen = false, title = 'new', state = 'SP', version = 2 WHERE property_id = id('i', 2);
 UPDATE properties.site_listings SET sale_price_cents = 200, district = 'Outro', title = 'new', highlight_position = 1, version = 2
  WHERE property_id = id('i', 3);
 UPDATE sites.sites SET is_on = false, turned_on_at = NULL, off_reason = 'broker', headline = 'new', look = '{"format": 1}', version = 2;

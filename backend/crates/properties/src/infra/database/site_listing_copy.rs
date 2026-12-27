@@ -83,7 +83,7 @@ pub async fn refresh(
     workspace_id: Uuid,
     property_id: Uuid,
 ) -> Result<(), UseCaseError> {
-    let is_new = "(l.city, l.district) IS DISTINCT FROM (p.city, p.district)";
+    let is_new = "(l.state, l.city, l.district) IS DISTINCT FROM (p.state, p.city, p.district)";
     let sql = format!(
         "UPDATE properties.site_listings l SET ({}) = ROW ({}), changed_at = now(), \
          is_checked = l.is_checked AND NOT (l.is_chosen AND {is_new}), \

@@ -378,7 +378,7 @@ const PANEL: &str = "p.id AS property_id, p.code_number, l.title, p.category, p.
 
 /// Of the texts of the property that a check is made from, and that nothing else would tell that changed.
 const SOURCE_HASH: &str = "encode(sha256(convert_to(\
-     jsonb_build_array(p.description, p.city, p.district)::text, 'UTF8')), 'hex')";
+     jsonb_build_array(p.description, p.state, p.city, p.district)::text, 'UTF8')), 'hex')";
 
 impl PanelRow {
     fn automatic_title(&self) -> Result<String, UseCaseError> {
