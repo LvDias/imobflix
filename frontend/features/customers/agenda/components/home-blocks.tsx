@@ -29,6 +29,7 @@ import {
   useBirthdays,
   useFollowUpsForHome,
   useFirstFollowUp,
+  useNewLeads,
   useStoppedDeals,
 } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
@@ -292,6 +293,51 @@ export function TodayBlock() {
         </ul>
       </HomeBlock>
     </FollowUpProvider>
+  );
+}
+
+function waitingText(since: string) {
+  const minutes = Math.floor((Date.now() - Date.parse(since)) / 60_000);
+  if (minutes < 1) return "Espera há menos de 1 minuto";
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  const [count, unit] = days ? [days, "dia"] : hours ? [hours, "hora"] : [minutes, "minuto"];
+  return `Espera há ${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+// Above the work of the day, and only with somebody in it. Its failure shows, unlike the notices beside it: nobody would
+// know that a person waits.
+export function NewLeadsBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const { data: user } = useCurrentUser();
+  const leads = useNewLeads(user?.workspace?.permissions.includes("customer:read") ?? false);
+  if (!leads.data?.total && !hasFailed(leads)) return null;
+  return (
+    <HomeBlock title="Contatos novos pelo site" count={leads.data?.total} empty="" query={leads} headingRef={headingRef}>
+      <p className="text-sm text-muted-foreground">Anote a conversa ou marque um follow-up, e a pessoa sai daqui.</p>
+      <ul ref={listRef} className="divide-y">
+        {leads.data?.rows.map((deal) => (
+          <li key={deal.id} tabIndex={-1} className="space-y-1 py-3 text-sm">
+            <p className="text-base font-semibold wrap-anywhere md:text-sm">{deal.customer.name}</p>
+            <p>
+              <DealLink
+                deal={{ id: deal.id, property_title: deal.property_title || `Negócio de ${deal.customer.name}` }}
+              />
+            </p>
+            {deal.waiting_since && (
+              <p className="inline-flex items-center gap-1 text-warning">
+                <Hourglass className="size-4 shrink-0" aria-hidden />
+                {waitingText(deal.waiting_since)}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <LoadMore query={leads} listRef={listRef}>
+        Mostrar mais
+      </LoadMore>
+    </HomeBlock>
   );
 }
 
