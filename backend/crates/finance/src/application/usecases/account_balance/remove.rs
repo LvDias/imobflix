@@ -31,6 +31,7 @@ impl RemoveAccountBalanceUseCase {
         actor: &Actor,
         request: RemoveAccountBalanceRequest,
     ) -> Result<RemoveAccountBalanceResponse, UseCaseError> {
+        actor.require_change()?;
         let catalog = self.desk.catalog(actor, request.book_id).await?;
         active_account(&catalog, request.account_id).ok_or(UseCaseError::NotFound("account"))?;
         let current = self

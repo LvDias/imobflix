@@ -38,6 +38,7 @@ impl RegisterAccountMoveUseCase {
         actor: &Actor,
         request: RegisterAccountMoveRequest,
     ) -> Result<RegisterAccountMoveResponse, UseCaseError> {
+        actor.require_change()?;
         let catalog = self.desk.catalog(actor, request.book_id).await?;
         let action = Action::new(actor, "account_move.register", request.action_id);
         let done = self.desk.entry_list_repository.registered_by(&action);

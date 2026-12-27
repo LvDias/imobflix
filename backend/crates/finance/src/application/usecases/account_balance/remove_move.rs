@@ -27,6 +27,7 @@ impl RemoveAccountMoveUseCase {
         actor: &Actor,
         request: RemoveAccountMoveRequest,
     ) -> Result<RemoveAccountMoveResponse, UseCaseError> {
+        actor.require_change()?;
         let catalog = self.desk.catalog(actor, request.book_id).await?;
         let record = self
             .desk

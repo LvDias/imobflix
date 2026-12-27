@@ -33,6 +33,7 @@ impl SetAccountBalanceUseCase {
         actor: &Actor,
         request: SetAccountBalanceRequest,
     ) -> Result<SetAccountBalanceResponse, UseCaseError> {
+        actor.require_change()?;
         let catalog = self.desk.catalog(actor, request.book_id).await?;
         active_account(&catalog, request.account_id).ok_or(UseCaseError::NotFound("account"))?;
         ensure_not_after(request.date, request.today)?;

@@ -84,7 +84,7 @@ pub(super) fn with_ids(path: &str) -> String {
         "{channel}" => "email".into(),
         "{year}" => "2026".into(),
         "{month}" => "2027-01".into(),
-        "{closing_on}" => "2026-01-10".into(),
+        "{closing_on}" | "{date}" => "2026-01-10".into(),
         part if part.starts_with('{') => id.clone(),
         part => part.to_string(),
     };
@@ -651,6 +651,9 @@ async fn without_the_route_lock_the_chat_is_refused_before_a_write_of_finance_re
                 with(&body, json!({ "answer": "discarded", "amount": null }))
             }
             path if path.contains("/transfers/") => with(&body, json!({ "version": "1" })),
+            path if path.ends_with("/account-moves") => {
+                with(&body, json!({ "sender": id, "receiver": Uuid::now_v7() }))
+            }
             _ => body.clone(),
         };
         let uri = format!(
@@ -664,7 +667,7 @@ async fn without_the_route_lock_the_chat_is_refused_before_a_write_of_finance_re
         refused += 1;
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert!(refused >= 60, "{refused}");
+    assert!(refused >= 68, "{refused}");
     assert_eq!(before, stored(&pool).await);
 }
 
