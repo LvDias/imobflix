@@ -85,9 +85,9 @@ test("a site opens with the real API, shows a property, takes a request for cont
     await test.step("off, it is as one that never existed", async () => {
       await ask("PUT", "/site/address", { address, version: (await mine()).version });
       await ask("PUT", "/site/form", { version: 0, is_active: true, consent_text: consent, policy_url: null });
-      const { version } = await ask<{ version: number }>("GET", `/site/listings/${property.id}`);
+      const { source_hash, version } = await ask<{ source_hash: string; version: number }>("GET", `/site/listings/${property.id}`);
       await ask("PUT", `/site/listings/${property.id}`, {
-        version, title: "Casa inventada com quintal", description: "Uma casa para este teste.", photos: [{ photo_id: property.photoId }], is_checked: true,
+        source_hash, version, title: "Casa inventada com quintal", description: "Uma casa para este teste.", photos: [{ photo_id: property.photoId }], is_checked: true,
       });
       expect(await statusOf(address)).toBe(404);
       const closed = await page.getByRole("main").innerText();

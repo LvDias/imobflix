@@ -32822,7 +32822,7 @@
             }
           },
           "409": {
-            "description": "conflict: someone else saved it first. refused, with the message to show: the site already has 200 properties",
+            "description": "conflict: someone else saved it first, or the property changed after it was read. refused, with the message to show: the site already has 200 properties",
             "content": {
               "application/json": {
                 "schema": {
@@ -48582,7 +48582,8 @@
             "type": "object",
             "required": [
               "automatic_title",
-              "photos"
+              "photos",
+              "source_hash"
             ],
             "properties": {
               "automatic_title": {
@@ -48614,6 +48615,10 @@
                   "null"
                 ],
                 "description": "Null: automatic_title is shown."
+              },
+              "source_hash": {
+                "type": "string",
+                "description": "Of the texts and the place of the property that were read here. Saving sends it back."
               }
             }
           }
@@ -57779,6 +57784,7 @@
         "description": "All of it: the photos that are not here stay out. A null title shows the automatic one. is_checked: the person read the texts and the photos, and there is no name, phone or address of the owner",
         "required": [
           "version",
+          "source_hash",
           "title",
           "description",
           "photos",
@@ -57807,6 +57813,10 @@
             "items": {
               "$ref": "#/components/schemas/ChosenSitePhotoBody"
             }
+          },
+          "source_hash": {
+            "type": "string",
+            "description": "The one that was read with the texts. The property changed after it: conflict."
           },
           "title": {
             "type": [

@@ -100,9 +100,11 @@ async fn publish(
     let key = format!("property-photos/{photo}/320.webp");
     let put = storage.put(ana.workspace_id, &key, vec![7], "image/webp");
     put.await.unwrap();
-    let listing = json!({ "version": 0, "title": "Apartamento claro", "description": null,
-        "photos": [{ "photo_id": photo, "caption": null }], "is_checked": true, "accepts_findings": false });
     let uri = format!("/api/site/listings/{id}");
+    let (_, draft) = get_as(router, session, &uri).await;
+    let listing = json!({ "version": 0, "source_hash": draft["data"]["source_hash"], "title": "Apartamento claro",
+        "description": null, "photos": [{ "photo_id": photo, "caption": null }], "is_checked": true,
+        "accepts_findings": false });
     let (status, saved) = call(router, session, "PUT", &uri, listing).await;
     assert_eq!(status, 200, "{saved}");
     id

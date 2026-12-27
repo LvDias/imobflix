@@ -183,6 +183,7 @@ const others = [
 
 const draftOf = (listing: Listing): Draft => ({
   ...listing,
+  source_hash: "lido",
   automatic_title: listing.title,
   site_title: null,
   site_description: "Apartamento claro, com sol da manhã.",

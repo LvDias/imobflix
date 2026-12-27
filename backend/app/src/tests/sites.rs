@@ -213,6 +213,7 @@ pub(super) fn any_body(path: &str) -> Value {
         "/api/site/look/undo" => json!({ "version": 1 }),
         _ => json!({
             "version": 1, "address": "bia-exemplo", "is_on": true, "is_used": true, "headline": null, "accent": "blue",
+            "source_hash": "x",
             "whatsapp": null, "property_ids": [], "title": null, "description": null, "photos": [], "is_checked": true,
             "is_active": true, "consent_text": "Autorizo o contato.", "notice": null, "policy_url": null,
         }),

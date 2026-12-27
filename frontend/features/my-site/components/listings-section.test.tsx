@@ -50,7 +50,7 @@ function open({ chosen = [], others, checking }: { chosen?: Listing[]; others?: 
     http.put("*/api/site/listings/:id", async ({ params, request }) => {
       const body = (await request.json()) as components["schemas"]["SaveMySiteListingBody"];
       sent.push({ what: `PUT ${String(params.id).slice(-2)}`, body });
-      if (body.version !== given.version) return refuse(409, "Mudou", null, "conflict");
+      if (body.version !== given.version || body.source_hash !== given.source_hash) return refuse(409, "Mudou", null, "conflict");
       return HttpResponse.json({ data: listing({ property_id: String(params.id), version: given.version + 1 }) });
     }),
     http.delete("*/api/site/listings/:id", ({ params, request }) => {
@@ -119,6 +119,7 @@ describe("choosing", () => {
     expect(sent.map(({ what }) => what)).toEqual(["PUT f1", "PUT f2"]);
     expect(sent[0].body).toEqual({
       version: 0,
+      source_hash: "lido",
       title: null,
       description: "Sol da manhã.",
       photos: given.photos.map(({ caption, photo_id }) => ({ photo_id, caption })),
@@ -129,6 +130,21 @@ describe("choosing", () => {
 });
 
 describe("checking the texts", () => {
+  it("does not publish what was read before the property changed, and shows what is there now", async () => {
+    const free = { version: 0, is_chosen: false };
+    given = draft(free);
+    open({ checking: listing().property_id });
+    const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+    await userEvent.click(await sheet.findByRole("checkbox", { name: check }));
+    given = draft({ ...free, source_hash: "mudou", site_description: "Texto corrigido." });
+    await click("Salvar e pôr no site", sheet);
+    expect(await sheet.findByText(staleVersion)).toBeInTheDocument();
+    expect(sent[0].body).toMatchObject({ version: 0, source_hash: "lido" });
+    await click("Recarregar", sheet);
+    await waitFor(() => expect(sheet.getByRole("textbox", { name: "Descrição no site" })).toHaveValue("Texto corrigido."));
+    expect(sheet.getByRole("checkbox", { name: check })).not.toBeChecked();
+  });
+
   it("saves with the version that the texts were read with, also when the draft is read again under the form", async () => {
     const { client } = open({ chosen: [listing()], checking: listing().property_id });
     const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));

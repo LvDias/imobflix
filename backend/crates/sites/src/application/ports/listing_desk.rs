@@ -94,6 +94,8 @@ pub struct ListingDraft {
     pub property_description: Option<String>,
     /// In the order of the property.
     pub photos: Vec<DraftPhoto>,
+    /// Of what was read of the property. The change sends it back, and with another one now it is a conflict.
+    pub source_hash: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +108,7 @@ pub struct ChosenPhoto {
 pub struct SaveListing {
     pub property_id: Uuid,
     pub version: i64,
+    pub source_hash: String,
     pub title: Option<String>,
     pub description: Option<String>,
     pub photos: Vec<ChosenPhoto>,

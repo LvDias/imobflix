@@ -90,6 +90,7 @@ export const listing = (data: Partial<Schemas["MySiteListingRowDto"]> = {}): Sch
 
 export const draft = (data: Partial<Schemas["MySiteListingDto"]> = {}): Schemas["MySiteListingDto"] => ({
   ...listing(),
+  source_hash: "lido",
   automatic_title: "Apartamento de 3 quartos, Setor Exemplo",
   site_title: null,
   site_description: "Sol da manhã.",

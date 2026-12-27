@@ -369,6 +369,10 @@ const PANEL: &str = "p.id AS property_id, p.code_number, l.title, p.category, p.
        AS new_photos, \
      coalesce(l.version, 0) AS version";
 
+/// Of the texts of the property that a check is made from, and that nothing else would tell that changed.
+const SOURCE_HASH: &str = "encode(sha256(convert_to(\
+     jsonb_build_array(p.description, p.city, p.district)::text, 'UTF8')), 'hex')";
+
 impl PanelRow {
     fn automatic_title(&self) -> Result<String, UseCaseError> {
         let category = category(&self.category)?;
@@ -518,6 +522,28 @@ async fn held(
     let (version, is_chosen) = row.unwrap_or_default();
     match version == read_version {
         true => Ok(is_chosen),
+        false => Err(UseCaseError::Conflict("site_listing".into())),
+    }
+}
+
+/// With the property locked. A place or a text that changed after it was read was not checked by who saves.
+async fn same_source(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    change: &SiteListingChange,
+) -> Result<(), UseCaseError> {
+    let sql = format!(
+        "SELECT {SOURCE_HASH} = $3 FROM properties.properties p \
+         WHERE p.workspace_id = $1 AND p.id = $2"
+    );
+    let is_same: bool = sqlx::query_scalar(AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(change.property_id)
+        .bind(&change.source_hash)
+        .fetch_one(conn)
+        .await?;
+    match is_same {
+        true => Ok(()),
         false => Err(UseCaseError::Conflict("site_listing".into())),
     }
 }
@@ -887,6 +913,7 @@ impl SiteListingRepository for PostgresSiteListingRepository {
             bedrooms: Option<i16>,
             district: String,
             city: String,
+            source_hash: String,
         }
         #[derive(sqlx::FromRow)]
         struct Row {
@@ -899,17 +926,19 @@ impl SiteListingRepository for PostgresSiteListingRepository {
         let Some(row) = panel_row(&mut tx, workspace_id, property_id).await? else {
             return Ok(None);
         };
-        let texts: Texts = sqlx::query_as(
+        let sql = format!(
             "SELECT l.title, CASE WHEN l.property_id IS NULL THEN p.description ELSE l.description END \
-               AS description, p.description AS property_description, p.category, p.bedrooms, p.district, p.city \
+               AS description, p.description AS property_description, p.category, p.bedrooms, p.district, p.city, \
+               {SOURCE_HASH} AS source_hash \
              FROM properties.properties p LEFT JOIN properties.site_listings l \
                ON l.workspace_id = p.workspace_id AND l.property_id = p.id \
-             WHERE p.workspace_id = $1 AND p.id = $2",
-        )
-        .bind(workspace_id)
-        .bind(property_id)
-        .fetch_one(&mut *tx)
-        .await?;
+             WHERE p.workspace_id = $1 AND p.id = $2"
+        );
+        let texts: Texts = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(property_id)
+            .fetch_one(&mut *tx)
+            .await?;
         let sql = format!(
             "SELECT {}, sp.photo_id IS NOT NULL AS is_chosen, \
              CASE WHEN sp.photo_id IS NULL THEN ph.caption ELSE sp.caption END AS site_caption \
@@ -942,6 +971,7 @@ impl SiteListingRepository for PostgresSiteListingRepository {
             description: texts.description,
             property_description: texts.property_description,
             photos: photos.collect::<Result<_, UseCaseError>>()?,
+            source_hash: texts.source_hash,
         }))
     }
 
@@ -972,6 +1002,7 @@ impl SiteListingRepository for PostgresSiteListingRepository {
                 return Err(UseCaseError::Refused(FULL.into()));
             }
         }
+        same_source(&mut tx, workspace_id, &change).await?;
         let sql = format!(
             "INSERT INTO properties.site_listings AS l (property_id, workspace_id, title, description, \
              is_chosen, is_checked, checked_at, checked_by_member_id, source_text_hash, published_at, changed_at, version, {}) \

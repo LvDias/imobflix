@@ -171,6 +171,8 @@ pub struct MySiteListingDto {
     property_description: Option<String>,
     /// In the order of the property.
     photos: Vec<MySiteListingPhotoDto>,
+    /// Of the texts and the place of the property that were read here. Saving sends it back.
+    source_hash: String,
 }
 
 impl From<ListingDraft> for MySiteListingDto {
@@ -182,6 +184,7 @@ impl From<ListingDraft> for MySiteListingDto {
             site_description: draft.description,
             property_description: draft.property_description,
             photos: draft.photos.into_iter().map(Into::into).collect(),
+            source_hash: draft.source_hash,
         }
     }
 }
@@ -232,6 +235,8 @@ pub struct ChosenSitePhotoBody {
 )]
 pub struct SaveMySiteListingBody {
     version: i64,
+    /// The one that was read with the texts. The property changed after it: conflict.
+    source_hash: String,
     #[serde(deserialize_with = "Option::deserialize")]
     #[schema(required, max_length = 200)]
     title: Option<String>,
@@ -256,6 +261,7 @@ impl SaveMySiteListingBody {
         SaveListing {
             property_id,
             version: self.version,
+            source_hash: self.source_hash,
             title: self.title,
             description: self.description,
             photos: photos.collect(),
@@ -342,7 +348,7 @@ async fn get_my_site_listing(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The account may not have a site, or the property is not of it", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: the site already has 200 properties", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first, or the property changed after it was read. refused, with the message to show: the site already has 200 properties", body = ErrorBody),
         (status = 422, description = "Invalid field; on is_checked, nobody said that the texts were checked; on accepts_findings, a text looks like it has a phone, a document, an e-mail, the address or a price, with what was found in the message", body = ErrorBody),
     )
 )]

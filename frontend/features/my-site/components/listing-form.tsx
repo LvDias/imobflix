@@ -65,7 +65,7 @@ function DraftForm({ draft: current, onSaved, onReload }: { draft: ListingDraft;
   const { saveListing } = useSiteWrites();
   // As it was opened: read again under the form, a newer version would go with the texts of the one before.
   const [draft] = useState(current);
-  const { code, has_changed_text, is_chosen: isOnSite, new_photos, photos, property_id: id, version } = draft;
+  const { code, has_changed_text, is_chosen: isOnSite, new_photos, photos, property_id: id, source_hash, version } = draft;
   const [failure, setFailure] = useState<Error>();
   // What the server found in these texts. With another text it looks again.
   const [found, setFound] = useState<{ texts: string; message: string }>();
@@ -95,6 +95,7 @@ function DraftForm({ draft: current, onSaved, onReload }: { draft: ListingDraft;
     const texts = textsOf(values);
     try {
       await saveListing(id, version, {
+        source_hash,
         title: values.title || null,
         description: values.description || null,
         photos: values.photos

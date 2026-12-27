@@ -13,6 +13,8 @@ const DESCRIPTION: usize = 5000;
 pub struct SaveSiteListingRequest {
     pub property_id: Uuid,
     pub version: i64,
+    /// The one of the draft that the person read.
+    pub source_hash: String,
     pub title: Option<String>,
     pub description: Option<String>,
     pub photos: Vec<ChosenPhoto>,
@@ -75,6 +77,7 @@ impl SaveSiteListingUseCase {
         let change = SiteListingChange {
             property_id,
             version: request.version,
+            source_hash: request.source_hash,
             title,
             description,
             photos,

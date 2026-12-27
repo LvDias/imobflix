@@ -287,6 +287,7 @@ customers.site_lead_notices
 
 - `changed_at` moves only when something public changes. It is the `lastmod` of the sitemap.
 - `source_text_hash` is of the internal description at the check: it only tells that it changed.
+- The draft of the check has `source_hash`, of the description, the city and the district of the property that were read. It is not stored: saving sends it back, and another one now is 409. `version` alone says nothing of a property that was never chosen, nor of the internal description.
 - `checked_at` also tells which photos are new. A property that only comes back, by "Desfazer", keeps the one of before (`keeps_new_photos`).
 - Three migrations, one for each module, all `20261230100000`. The one of `customers` begins with `SET LOCAL lock_timeout = '3s';`. **Only additions:** the previous version of the API goes on reading everything.
 - **Refresh of the copy:** one function of `properties`, called by the only repository method that changes these columns, in its transaction. Statuses changed by a rental, a departure or an erasure need no refresh: the gate reads the property.

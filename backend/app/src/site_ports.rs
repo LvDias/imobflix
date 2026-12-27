@@ -252,6 +252,7 @@ impl ListingDesk for DeskOfSites {
                     caption: shown.caption,
                 })
                 .collect(),
+            source_hash: found.draft.source_hash,
         })
     }
 
@@ -260,6 +261,7 @@ impl ListingDesk for DeskOfSites {
         let request = properties::SaveSiteListingRequest {
             property_id: listing.property_id,
             version: listing.version,
+            source_hash: listing.source_hash,
             title: listing.title,
             description: listing.description,
             photos: photos

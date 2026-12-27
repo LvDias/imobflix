@@ -187,9 +187,10 @@ export function useSiteWrites() {
     // With the texts and the photos that were checked before it was taken off. False, and nothing sent, when they changed
     // since the answer of taking it off: nobody here read what would be published.
     async putBack({ property_id: id, version }: Listing) {
-      const { has_changed_text, photos, site_description, site_title, version: current } = await readDraft(id);
+      const { has_changed_text, photos, site_description, site_title, source_hash, version: current } = await readDraft(id);
       if (current !== version || has_changed_text) return false;
       await saveListing(id, version, {
+        source_hash,
         title: site_title ?? null,
         description: site_description ?? null,
         photos: photos.filter(({ is_chosen }) => is_chosen).map(({ caption, photo_id }) => ({ caption, photo_id })),

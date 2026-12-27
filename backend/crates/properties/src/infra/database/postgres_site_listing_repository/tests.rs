@@ -198,6 +198,8 @@ impl Scene {
         SaveSiteListingRequest {
             property_id,
             version,
+            // Of now, unless the test says another one: see `try_save`.
+            source_hash: String::new(),
             title: None,
             description: Some("Claro e ventilado.".into()),
             photos: photos.collect(),
@@ -208,7 +210,23 @@ impl Scene {
     }
 
     async fn save(&self, request: SaveSiteListingRequest) -> ListingRowView {
-        self.panel.save.handle(&self.ana, request).await.unwrap()
+        self.try_save(request).await.unwrap()
+    }
+
+    async fn try_save(
+        &self,
+        mut request: SaveSiteListingRequest,
+    ) -> Result<ListingRowView, UseCaseError> {
+        if request.source_hash.is_empty() {
+            request.source_hash = self.source_hash(request.property_id).await;
+        }
+        self.panel.save.handle(&self.ana, request).await
+    }
+
+    async fn source_hash(&self, id: Uuid) -> String {
+        let sql = format!("SELECT {SOURCE_HASH} FROM properties.properties p WHERE p.id = $1");
+        let hash = sqlx::query_scalar(AssertSqlSafe(sql)).bind(id);
+        hash.fetch_one(&self.api.pool).await.unwrap()
     }
 
     /// For sale and for rent, with one photo, and on the site when `purposes` are authorized.
@@ -615,6 +633,46 @@ async fn a_public_text_that_changes_has_to_be_checked_again(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_check_that_was_open_does_not_accept_a_property_that_changed(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    for is_there in [false, true] {
+        for change in [
+            json!({ "district": "Setor Inventado" }),
+            json!({ "city": "Anápolis" }),
+            json!({ "description": "Texto corrigido do imóvel." }),
+        ] {
+            let id = scene.property(json!({})).await;
+            let photo = scene.photo(id).await;
+            if is_there {
+                scene.save(Scene::request(id, 0, &[photo])).await;
+            }
+            let read = scene.panel.get_draft.handle(&scene.ana, id).await.unwrap();
+            let same = json!({ "sale_price_cents": 70_000_000, "private_notes": "outro segredo" });
+            scene.change(id, same).await;
+            assert_eq!(scene.source_hash(id).await, read.draft.source_hash);
+
+            scene.change(id, change.clone()).await;
+            let kept = scene.row(id).await.has_changed_text;
+            let request = |source_hash, version| SaveSiteListingRequest {
+                source_hash,
+                ..Scene::request(id, version, &[photo])
+            };
+            let version = scene.row(id).await.version;
+            let old = request(read.draft.source_hash, version);
+            let old = scene.try_save(old).await.err();
+            assert!(
+                matches!(old, Some(UseCaseError::Conflict(_))),
+                "{is_there} {change}"
+            );
+            assert_eq!(scene.is_kept(id).await, is_there);
+            assert_eq!(scene.row(id).await.has_changed_text, kept);
+            let new = request(scene.source_hash(id).await, version);
+            assert!(scene.save(new).await.row.is_chosen);
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn only_a_place_that_really_changed_takes_out_what_was_on_the_site(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let id = scene.listed(&["sale", "rent"]).await;
@@ -849,8 +907,7 @@ async fn what_is_saved_was_checked(pool: PgPool) {
     let refused = async |change: fn(&mut SaveSiteListingRequest, Uuid)| {
         let mut request = Scene::request(id, 0, &[photo]);
         change(&mut request, foreign);
-        let saved = scene.panel.save.handle(&scene.ana, request).await;
-        field(saved.unwrap_err())
+        field(scene.try_save(request).await.unwrap_err())
     };
     assert_eq!(
         refused(|request, _| request.is_checked = false).await,

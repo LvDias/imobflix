@@ -208,6 +208,8 @@ pub struct ListingDraft {
     pub property_description: Option<String>,
     /// In the order of the property.
     pub photos: Vec<DraftPhoto>,
+    /// Of what was read of the property. The change sends it back.
+    pub source_hash: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -220,6 +222,7 @@ pub struct SiteListingChange {
     pub property_id: Uuid,
     /// The one that the person read. Zero when it was never chosen.
     pub version: i64,
+    pub source_hash: String,
     pub title: Option<String>,
     pub description: Option<String>,
     pub photos: Vec<ChosenPhoto>,
