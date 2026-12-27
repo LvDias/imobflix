@@ -323,6 +323,29 @@ async fn one_that_cannot_be_read_can_only_be_deleted_and_by_its_account() {
 }
 
 #[tokio::test]
+async fn a_site_does_not_say_that_one_that_cannot_be_read_was_deleted() {
+    let scene = Scene::new();
+    let template = made(&scene, body("Meu modelo")).await;
+    used(&scene, 1, &template).await;
+    let said = async || {
+        let mine = mine(&scene).await;
+        ["look_name", "own_template_state"].map(|field| mine[field].clone())
+    };
+    let delete = format!("{}?version=1", path_of(&template));
+    assert_eq!(scene.as_ana("DELETE", &delete, json!({})).await.status, 204);
+    let deleted = "Modelo próprio, já apagado da lista";
+    assert_eq!(said().await, [deleted, "deleted"]);
+    let of_later = UnreadableTemplate {
+        id: template["id"].as_str().unwrap().parse().unwrap(),
+        version: 2,
+        name: "Meu modelo".into(),
+    };
+    scene.templates.put_unreadable(scene.ana, of_later);
+    let unreadable = "Modelo próprio, que não deu para ler";
+    assert_eq!(said().await, [unreadable, "deleted"]);
+}
+
+#[tokio::test]
 async fn a_chosen_photo_leaves_the_site_with_its_property() {
     let scene = Scene::new();
     put_listings(&scene, 6, 1920);

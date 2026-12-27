@@ -13,6 +13,7 @@ use crate::enterprise::entities::Site;
 use crate::enterprise::value_objects::{LookOrigin, SiteAddress};
 
 const DELETED: &str = "Modelo próprio, já apagado da lista";
+const UNREADABLE: &str = "Modelo próprio, que não deu para ler";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SiteState {
@@ -26,6 +27,7 @@ pub enum SiteState {
 pub enum CopyState {
     Current,
     Changed,
+    /// Or it cannot be read any more: the site can only be saved as another one.
     Deleted,
 }
 
@@ -115,7 +117,13 @@ impl MySiteDesk {
             LookOrigin::Own { id, version } => (id, version),
         };
         let Some(template) = self.templates.find(site.workspace_id, id).await? else {
-            return Ok((DELETED.into(), Some(CopyState::Deleted)));
+            let is_there = self.templates.version_of(site.workspace_id, id).await?;
+            let name = if is_there.is_some() {
+                UNREADABLE
+            } else {
+                DELETED
+            };
+            return Ok((name.into(), Some(CopyState::Deleted)));
         };
         // Another name alone is not another version. The colour that was copied is not kept, so one that the site
         // changed since then also counts here, and updating puts the one of the template back: the screen says so.

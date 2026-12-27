@@ -48,7 +48,7 @@ After saving: "Modelo salvo.", "Usar no meu site" and "Agora não".
 
 - **"Apagar",** `ConfirmDialog`: "Apagar o modelo {nome}?", "Não dá para desfazer.", "Apagar". In use: "O seu site continua como está. Não dá para desfazer."
 - Changed, and the site has the one of before: "Seu site usa a versão anterior." + "Atualizar o site", with the same question of "Usar no meu site".
-- In use and deleted: the row says "Modelo próprio, já apagado da lista" + "Salvar como modelo".
+- In use and deleted: the row says "Modelo próprio, já apagado da lista" + "Salvar como modelo". One that is there and cannot be read: "Modelo próprio, que não deu para ler", with the same button.
 
 ## After a restore
 
