@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { CheckboxList } from "@/components/shared/checkbox-list";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
@@ -240,16 +240,18 @@ function Lines({
                 {priceFields
                   .filter((field) => field === "price" || (withTerms && parseMoney(now[field]) !== undefined))
                   .map((field) => (
-                    <span key={field} className="flex flex-wrap gap-x-4 tabular-nums">
-                      <span className="text-muted-foreground">
-                        {beforeAndAfter[field][0]}: R$ {now[field]}
+                    <Fragment key={field}>
+                      <span className="flex flex-wrap gap-x-4 tabular-nums">
+                        <span className="text-muted-foreground">
+                          {beforeAndAfter[field][0]}: R$ {now[field]}
+                        </span>{" "}
+                        {next && (
+                          <span>
+                            {beforeAndAfter[field][1]}: R$ {next[field]}
+                          </span>
+                        )}
                       </span>{" "}
-                      {next && (
-                        <span>
-                          {beforeAndAfter[field][1]}: R$ {next[field]}
-                        </span>
-                      )}{" "}
-                    </span>
+                    </Fragment>
                   ))}
               </span>
             ),

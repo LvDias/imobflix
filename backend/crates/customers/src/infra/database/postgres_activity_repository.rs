@@ -6,6 +6,7 @@ use uuid::Uuid;
 use super::activities::{self, ActivityRow, COLUMNS};
 use super::hold_facts;
 use super::membership;
+use super::referrals::HISTORY_KINDS;
 use super::scope::{names_who_left, sees_contact, sees_deal, shown_name};
 use super::targets::{self, visible};
 use crate::application::attempt::Attempt;
@@ -61,6 +62,7 @@ impl ActivityRepository for PostgresActivityRepository {
         scope: Scope,
         target: ActivityTarget,
         filter: Option<TimelineFilter>,
+        with_referrals: bool,
         page: PageRequest,
     ) -> Result<(Vec<TimelineItem>, u64), UseCaseError> {
         let workspace_id = scope.workspace_id();
@@ -108,7 +110,8 @@ impl ActivityRepository for PostgresActivityRepository {
         );
         let matching = format!(
             "FROM customers.activities t WHERE workspace_id = $1 AND deleted_at IS NULL AND {about} \
-             AND ($3::boolean IS NULL OR (kind = ANY ($4)) = $3) AND {visible}"
+             AND ($3::boolean IS NULL OR (kind = ANY ($4)) = $3) AND {visible} \
+             AND ($7 OR kind NOT IN {HISTORY_KINDS})"
         );
         let only_records = filter.map(|filter| filter == TimelineFilter::Records);
         let total: i64 =
@@ -119,6 +122,7 @@ impl ActivityRepository for PostgresActivityRepository {
                 .bind(record_kinds())
                 .bind(scope.only_member())
                 .bind(scope.only_user())
+                .bind(with_referrals)
                 .fetch_one(&mut *conn)
                 .await?;
         let rows: Vec<TimelineRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -128,7 +132,7 @@ impl ActivityRepository for PostgresActivityRepository {
               WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_name, \
              (SELECT d.property_title FROM customers.deals d \
               WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title \
-             {matching} ORDER BY occurred_at DESC, id DESC LIMIT $7 OFFSET $8"
+             {matching} ORDER BY occurred_at DESC, id DESC LIMIT $8 OFFSET $9"
         )))
         .bind(workspace_id)
         .bind(id)
@@ -136,6 +140,7 @@ impl ActivityRepository for PostgresActivityRepository {
         .bind(record_kinds())
         .bind(scope.only_member())
         .bind(scope.only_user())
+        .bind(with_referrals)
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(&mut *conn)

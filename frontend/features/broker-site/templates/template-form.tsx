@@ -347,7 +347,7 @@ export function TemplateForm({
     });
   };
 
-  const submit = form.handleSubmit(async (sent) => {
+  const submit = () => form.handleSubmit(async (sent) => {
     setFailure(undefined);
     const { accent, look } = toDraft(sent);
     const editing = start.editing && version !== undefined ? { id: start.editing.id, version } : undefined;
@@ -364,7 +364,7 @@ export function TemplateForm({
         if (!isMissing || (await takeNewer().catch(() => true))) setFailure(error);
       }
     }
-  }, showProblem);
+  }, showProblem)();
 
   // False when it was deleted, or cannot be read any more: what is in the form is then saved as a new one.
   async function takeNewer() {

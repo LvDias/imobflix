@@ -53,6 +53,7 @@ pub struct AuthConfig {
     pub rental_months_enabled: bool,
     pub ad_texts_enabled: bool,
     pub agency_properties_enabled: bool,
+    pub visits_enabled: bool,
     pub person_event_retention: Option<Duration>,
 }
 
@@ -149,6 +150,10 @@ impl AuthContext {
     /// They are part of the properties, and do not exist without them.
     pub fn agency_properties_enabled(&self) -> bool {
         self.config.properties_enabled && self.config.agency_properties_enabled
+    }
+
+    pub fn visits_enabled(&self) -> bool {
+        self.config.visits_enabled
     }
 
     pub fn departures_enabled(&self) -> bool {

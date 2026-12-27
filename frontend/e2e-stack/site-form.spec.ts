@@ -5,7 +5,7 @@ import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import type { Page, TestInfo } from "@playwright/test";
 import { removeOwner, resetLimits, webUrl } from "./stack";
-import { button, expect, get, newPhone, region, shownAccount, signUpOwner, test, type Schemas } from "./test";
+import { button, expect, get, newPhone, region, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
 // The form accepts only https sites with a domain, so the site is a real https server under an invented domain.
 test.use({ ignoreHTTPSErrors: true, launchOptions: { args: ["--host-resolver-rules=MAP *.example 127.0.0.1"] } });
@@ -141,6 +141,18 @@ site("who fills in the form on another site becomes a customer and a card in Nov
   expect((await get<Schemas["DealDto"]>(context, `/deals/${id}`)).leads).toHaveLength(2);
   const consents = await get<Schemas["ContactConsentDto"][]>(context, `/contacts/${contact.id}/consents`);
   expect(consents[0]).toMatchObject({ form_name: "Contato do site", text: consent, page_url: `${address}/contato` });
+
+  await test.step("Início shows them first, until a conversation is noted, also with an earlier date", async () => {
+    await page.goto("/");
+    const waiting = region(page, "Contatos novos pelo site (1)");
+    await expect(waiting.getByText(bia.name, { exact: true })).toBeVisible();
+    await expect(waiting.getByText(/^Espera há/)).toBeVisible();
+    await send(context, "POST", "/activities", { deal_id: id, kind: "call", occurred_at: "2026-01-02T12:00:00Z", text: "Conversa inventada" });
+    await page.reload();
+    await expect(region(page, /^Para hoje/)).toBeVisible();
+    await expect(page.locator("[data-loading]")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: /^Contatos novos/ })).toHaveCount(0);
+  });
 });
 
 site("only the listed site and the current key of a form that is on are accepted", async ({ page, context, newContext, site }) => {

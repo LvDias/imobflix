@@ -11,6 +11,13 @@ export type Commission = Schemas["CommissionDto"];
 export type CommissionView = operations["listCommissions"]["parameters"]["query"]["view"];
 export type Confirmation = Schemas["ConfirmCommissionBody"];
 
+export type Partner = Schemas["CommissionPartnerDto"];
+export type PartnerFields = Omit<Schemas["SaveCommissionPartnerBody"], "version">;
+// One that is in a book: only it can be divided.
+export type DividedCommission = Commission & { amount: number; book: NonNullable<Commission["book"]> };
+export const isInBook = (commission: Commission): commission is DividedCommission =>
+  typeof commission.amount === "number" && Boolean(commission.book);
+
 export type SimilarIncome = Schemas["SimilarIncomeDto"];
 
 export const commissionsScope = "commissions";
@@ -52,3 +59,16 @@ export const restoreCommission = (id: string) =>
   answered(api.POST("/api/finance/commissions/{id}/restore", commissionPath(id)));
 export const resolveCommission = (id: string) =>
   answered(api.POST("/api/finance/commissions/{id}/resolution", commissionPath(id)));
+
+const versioned = ({ id, version }: Commission) => ({ params: { path: { id }, query: { version } } });
+
+export const saveCommissionPartner = ({ id, version }: Commission, fields: PartnerFields) =>
+  answered(api.PUT("/api/finance/commissions/{id}/partner", { ...commissionPath(id), body: { ...fields, version } }));
+export const removeCommissionPartner = (commission: Commission) =>
+  answered(api.DELETE("/api/finance/commissions/{id}/partner", versioned(commission)));
+export const settleCommissionPartner = ({ id, version }: Commission, passing: { date: string; account: string | null }) =>
+  answered(
+    api.POST("/api/finance/commissions/{id}/partner/settlement", { ...commissionPath(id), body: { ...passing, version } }),
+  );
+export const undoCommissionPartnerSettlement = (commission: Commission) =>
+  answered(api.DELETE("/api/finance/commissions/{id}/partner/settlement", versioned(commission)));

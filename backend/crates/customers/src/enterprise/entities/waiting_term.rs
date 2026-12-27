@@ -31,6 +31,18 @@ pub struct WaitingTerm {
 }
 
 impl WaitingTerm {
+    /// Of who was not told anything yet.
+    pub fn since(left_on: Date) -> Self {
+        Self {
+            left_on,
+            told_days: None,
+            refused_since: None,
+            warned_on: None,
+            refused_days: 0,
+            days_without_provider: 0,
+        }
+    }
+
     /// The documents still arrive on this day. Nobody gets less than 7 days from the warning, also
     /// who was already waiting when this was turned on.
     pub fn last_day(&self, today: Date) -> Date {
@@ -88,14 +100,7 @@ mod tests {
     }
 
     fn waiting() -> WaitingTerm {
-        WaitingTerm {
-            left_on: LEFT_ON,
-            told_days: None,
-            refused_since: None,
-            warned_on: None,
-            refused_days: 0,
-            days_without_provider: 0,
-        }
+        WaitingTerm::since(LEFT_ON)
     }
 
     #[test]

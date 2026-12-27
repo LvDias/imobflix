@@ -57,6 +57,8 @@ mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod customer_referrals;
+mod customer_visits;
 mod dashboard_numbers;
 mod deal_developments;
 mod deal_properties;
@@ -310,7 +312,10 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
         site_form_limits: SiteFormLimits::default(),
-        departures: customers::DepartureSwitches::default(),
+        departures: DepartureSwitches::default(),
+        referrals_enabled: true,
+        visits_enabled: auth.visits_enabled(),
+        owner_notice_retention: None,
     }
 }
 
@@ -350,6 +355,7 @@ fn auth_config() -> AuthConfig {
         rental_months_enabled: true,
         ad_texts_enabled: true,
         agency_properties_enabled: false,
+        visits_enabled: false,
         person_event_retention: None,
     }
 }
@@ -799,6 +805,10 @@ fn openapi_documents_every_route() {
         "/api/contacts/{id}/merge-comparison",
         "/api/contacts/{id}/exports",
         "/api/contacts/{id}/anonymize",
+        "/api/contacts/{id}/referral",
+        "/api/contacts/{id}/referral/remove",
+        "/api/contacts/{id}/referral/validity",
+        "/api/contacts/{id}/referrals-made",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -2239,6 +2249,7 @@ async fn a_card_goes_through_the_board_and_its_texts_reach_neither_outbox_nor_au
         ("?assignee=nobody", 0),
         ("?source=none", 0),
         ("?stopped=true&sort=longest_stopped", 0),
+        ("?new_leads=true&sort=longest_waiting", 0),
         ("?sort=highest_value&per_page=1", 1),
     ] {
         let (status, list) = api("GET", &format!("/api/deals{query}"), json!({})).await;

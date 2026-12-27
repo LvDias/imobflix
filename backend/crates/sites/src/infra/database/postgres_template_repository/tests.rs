@@ -175,8 +175,8 @@ async fn one_that_cannot_be_read_is_not_shown_and_stays_as_it_was(pool: PgPool) 
     assert_eq!(version, Some(1));
     let refused = repository.delete(other, (one.id, 1), &event(&one)).await;
     assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
-    let deleted = repository.delete(account, (one.id, 1), &event(&one));
-    deleted.await.unwrap();
+    let deleted = repository.delete(account, (one.id, 1), &event(&one)).await;
+    deleted.unwrap();
     assert!(repository.unreadable(account).await.unwrap().is_empty());
 }
 

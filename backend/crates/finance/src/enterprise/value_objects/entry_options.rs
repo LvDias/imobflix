@@ -81,6 +81,7 @@ text_enum!(OriginKind {
     Charge = "charge",
     Loan = "loan",
     Commission = "commission",
+    CommissionShare = "commission_share",
 });
 
 impl EntryGroup {
@@ -101,6 +102,8 @@ pub enum EntryOrigin {
     Charge(Uuid),
     Loan(Uuid),
     Commission(Uuid),
+    /// What the partner has to receive of a commission.
+    CommissionShare(Uuid),
 }
 
 impl EntryOrigin {
@@ -112,6 +115,7 @@ impl EntryOrigin {
             (OriginKind::Charge, Some(id)) => Ok(Self::Charge(id)),
             (OriginKind::Loan, Some(id)) => Ok(Self::Loan(id)),
             (OriginKind::Commission, Some(id)) => Ok(Self::Commission(id)),
+            (OriginKind::CommissionShare, Some(id)) => Ok(Self::CommissionShare(id)),
             _ => Err(UseCaseError::Internal("invalid entry origin".into())),
         }
     }
@@ -124,12 +128,16 @@ impl EntryOrigin {
             Self::Charge(_) => OriginKind::Charge,
             Self::Loan(_) => OriginKind::Loan,
             Self::Commission(_) => OriginKind::Commission,
+            Self::CommissionShare(_) => OriginKind::CommissionShare,
         }
     }
 
     pub fn id(self) -> Option<Uuid> {
         match self {
-            Self::Charge(id) | Self::Loan(id) | Self::Commission(id) => Some(id),
+            Self::Charge(id)
+            | Self::Loan(id)
+            | Self::Commission(id)
+            | Self::CommissionShare(id) => Some(id),
             Self::Manual | Self::Statement | Self::Transfer => None,
         }
     }
@@ -175,6 +183,7 @@ mod tests {
             EntryOrigin::Charge(id),
             EntryOrigin::Loan(id),
             EntryOrigin::Commission(id),
+            EntryOrigin::CommissionShare(id),
         ] {
             assert_eq!(
                 EntryOrigin::restore(origin.kind(), origin.id()).unwrap(),

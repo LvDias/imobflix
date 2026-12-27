@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use shared_kernel::{Encryption, Storage};
 use sqlx::PgPool;
+use time::Duration;
 
 use crate::application::ports::{
     Limits, MemberDirectory, PasswordCheck, PropertyDirectory, SiteFormLimits,
@@ -25,4 +26,10 @@ pub struct CustomersContext {
     pub site_form_limits: SiteFormLimits,
     /// The routines and what the pages promise read the same ones.
     pub departures: DepartureSwitches,
+    /// Who referred a customer: docs/product/referral-and-reviews.md, R1a.
+    pub referrals_enabled: bool,
+    /// `VISITS_ENABLED`: off, no new visit is scheduled.
+    pub visits_enabled: bool,
+    /// None: no notice to who brought a customer is erased by time.
+    pub owner_notice_retention: Option<Duration>,
 }

@@ -1,3 +1,4 @@
+import { openChannel } from "@/lib/open-channel";
 import type { components } from "./schema";
 
 type Transport = (request: Request) => Promise<Response>;
@@ -8,7 +9,7 @@ const signUpRoutes = /^\/api\/sign-ups(\/|$)/;
 const switchRoute = "/api/active-workspace";
 const sessionRoutes = /^\/api\/(active-workspace$|sign-(in|out)(\/|$)|sign-ups\/current\/[^/]+\/confirm$)/;
 const accountNotice = "account";
-const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("session");
+const channel = openChannel("session");
 
 type Leaving = { path?: string; notice?: string | { warning: string }; signedOut?: boolean; saysLoss?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
 type PageWatch = { leave: (leaving: Leaving) => void; stop: (accountName?: string) => void; recheck: () => void };
@@ -148,8 +149,27 @@ async function changeSession(request: Request) {
   return response;
 }
 
-async function refreshSession(url: string, refreshedAt: string | null) {
-  if (localStorage.getItem(refreshedAtKey) !== refreshedAt) return true;
+let refreshesHere = 0;
+
+// Another value means that somebody refreshed: this tab, or another one, which only localStorage tells. Where the browser
+// blocks it, each tab refreshes for itself, one at a time and with the cookie of the last refresh.
+function refreshMark() {
+  try {
+    return `${refreshesHere} ${localStorage.getItem(refreshedAtKey)}`;
+  } catch {
+    return String(refreshesHere);
+  }
+}
+
+function markRefresh() {
+  refreshesHere++;
+  try {
+    localStorage.setItem(refreshedAtKey, String(Date.now()));
+  } catch {}
+}
+
+async function refreshSession(url: string, mark: string) {
+  if (refreshMark() !== mark) return true;
   const response = await globalThis.fetch(new URL("/api/sessions/refresh", url), {
     method: "POST",
     keepalive: true,
@@ -157,7 +177,7 @@ async function refreshSession(url: string, refreshedAt: string | null) {
   });
   if (response.status === 401) return false;
   if (!response.ok) throw new Error(`Session refresh responded ${response.status}`);
-  localStorage.setItem(refreshedAtKey, String(Date.now()));
+  markRefresh();
   return true;
 }
 
@@ -225,10 +245,10 @@ async function sendThrough(request: Request, transport: Transport) {
     await confirmAccount(response, copy.method === "GET");
     return response;
   };
-  const refreshedAt = localStorage.getItem(refreshedAtKey);
+  const mark = refreshMark();
   const response = await attempt(request.clone());
   if (response.status !== 401) return response;
-  const refreshed = await navigator.locks.request(sessionLock, () => refreshSession(request.url, refreshedAt));
+  const refreshed = await navigator.locks.request(sessionLock, () => refreshSession(request.url, mark));
   if (refreshed) return attempt(request);
   if (page) watch.leave({ signedOut: true });
   return response;

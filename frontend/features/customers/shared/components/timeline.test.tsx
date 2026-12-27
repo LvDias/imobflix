@@ -223,6 +223,8 @@ describe("Timeline", () => {
       [{ kind: "contact_edited", fields: ["novo_campo"] }, "Cadastro alterado"],
       [{ kind: "contact_merged" }, "Outro cadastro unido a este"],
       [{ kind: "contact_assigned" }, "Responsável pelo cliente alterado"],
+      [{ kind: "referral_changed" }, "Quem indicou este cliente mudou"],
+      [{ kind: "referral_removed" }, "Indicação removida"],
       [{ kind: "deal_edited", fields: ["due_on", "fee"] }, "Negócio alterado: prazo, honorários"],
       [{ kind: "deal_edited", fields: [] }, "Negócio alterado"],
     ];

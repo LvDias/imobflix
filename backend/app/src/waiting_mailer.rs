@@ -71,11 +71,20 @@ impl WaitingMailer for EmailWaitingMailer {
         user_id: Uuid,
         customers: i64,
         has_properties: bool,
+        last_day: Option<Date>,
     ) -> Result<(), UseCaseError> {
         let to = self.address_of(user_id).await?;
+        let account = match last_day {
+            Some(day) => format!(
+                "Para receber tudo, crie a sua conta individual até o fim do dia {}. Depois, os documentos e \
+                 arquivos dos clientes podem ser apagados, e não dá para desfazer. A conta é grátis",
+                written(day)
+            ),
+            None => "Para receber, crie a sua conta individual. É grátis".into(),
+        };
         let text = format!(
             "Você saiu de uma imobiliária, e {} por você no Imobflix.\n\n\
-             {}Para receber, crie a sua conta individual. É grátis:\n{}{NEW_ACCOUNT}\n{NEVER_ASKS}",
+             {}{account}:\n{}{NEW_ACCOUNT}\n{NEVER_ASKS}",
             who_waits(customers),
             properties_too(has_properties),
             self.web_url

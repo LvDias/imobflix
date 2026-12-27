@@ -64,6 +64,9 @@ async fn scene_with(pool: PgPool, held_version: i64) -> Scene {
         properties: no_properties(),
         site_form_limits: Default::default(),
         departures: Default::default(),
+        referrals_enabled: false,
+        visits_enabled: false,
+        owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(

@@ -3,6 +3,7 @@ use customers::DepartureSwitches;
 use properties::PhotoSpace;
 use sites::SiteSwitches;
 use sqlx::PgPool;
+use time::Duration;
 
 /// What the guide of the deploy asks about the server, as the API itself sees it.
 #[derive(Default)]
@@ -65,9 +66,15 @@ fn open_files(limits: &str) -> Option<String> {
 
 /// What counts after the defaults and what each switch depends on: a misspelled name never reaches the API, and only
 /// shows here. Field by field: never a key, a password, an address or an e-mail.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each switch comes from the part that reads it"
+)]
 pub fn log(
     auth: &AuthConfig,
     departures: DepartureSwitches,
+    referrals_enabled: bool,
+    owner_notice_retention: Option<Duration>,
     photos: &PhotoSpace,
     has_chat: bool,
     sites: &SiteSwitches,
@@ -75,6 +82,8 @@ pub fn log(
 ) {
     let database = server.database.as_ref();
     let on = |is_on: bool| if is_on { "on" } else { "off" };
+    let kept_days =
+        |term: Option<Duration>| term.map_or("all".into(), |term| term.whole_days().to_string());
     let gigabytes = |bytes: i64| bytes / 1_000_000_000;
     // In words: a misspelled name of the variable gives this same answer.
     let inviters = auth.only_own_account_inviters().map_or_else(
@@ -101,13 +110,14 @@ pub fn log(
         departure_packages = on(departures.packages),
         departure_originals_term = on(departures.originals),
         departure_wait_term = on(departures.waits),
+        referrals = on(referrals_enabled),
+        visits = on(auth.visits_enabled),
         chat = on(has_chat),
         broker_sites = on(sites.is_enabled),
         broker_sites_accounts = sites.accounts.len(),
         broker_sites_indexed = on(sites.is_enabled && sites.is_indexed),
-        person_events_kept_days = %auth
-            .person_event_retention
-            .map_or("all".into(), |term| term.whole_days().to_string()),
+        person_events_kept_days = %kept_days(auth.person_event_retention),
+        owner_notices_kept_days = %kept_days(owner_notice_retention),
         photos_gb_per_account = gigabytes(photos.account_bytes),
         photos_gb_total = gigabytes(photos.total_bytes),
         database_role = database.map(|database| database.role.as_str()),

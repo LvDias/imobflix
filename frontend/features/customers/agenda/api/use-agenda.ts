@@ -127,12 +127,14 @@ export function useBirthdays(enabled = true) {
   });
 }
 
-export function useStoppedDeals() {
+type DealQuery = NonNullable<operations["listDeals"]["parameters"]["query"]>;
+
+function useDealsForHome(name: string, query: DealQuery, enabled = true) {
   return useInfiniteQuery({
-    queryKey: ["customers", "stopped-deals"],
+    queryKey: ["customers", name],
     queryFn: async ({ pageParam, signal }) => {
       const { data, error, response } = await api.GET("/api/deals", {
-        params: { query: { stopped: true, sort: "longest_stopped", page: pageParam, per_page: homeItems } },
+        params: { query: { ...query, page: pageParam, per_page: homeItems } },
         signal,
       });
       if (!data) throw new ApiError(response, error);
@@ -140,5 +142,11 @@ export function useStoppedDeals() {
     },
     ...pages,
     select: joinPages,
+    enabled,
   });
 }
+
+export const useStoppedDeals = () => useDealsForHome("stopped-deals", { stopped: true, sort: "longest_stopped" });
+
+export const useNewLeads = (enabled: boolean) =>
+  useDealsForHome("new-leads", { new_leads: true, sort: "longest_waiting" }, enabled);

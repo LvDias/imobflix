@@ -847,8 +847,8 @@ async fn a_photo_comes_back_after_a_check_and_not_after_leaving_the_site(pool: P
     let id = scene.listed(&["sale"]).await;
     let first = scene.found(id).await.unwrap().photos[0].public_key;
     let keyed = async |key: Uuid| {
-        let photos = scene.public.keyed_photos(scene.account(), &[key]);
-        let photos = photos.await.unwrap();
+        let photos = scene.public.keyed_photos(scene.account(), &[key]).await;
+        let photos = photos.unwrap();
         photos.first().map(|photo| photo.shown.is_some())
     };
     scene.change(id, json!({ "city": "Outra Cidade" })).await;

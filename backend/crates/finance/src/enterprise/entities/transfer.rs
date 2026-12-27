@@ -72,7 +72,7 @@ impl Transfer {
             entry.data().invoice_payment_id.is_some()
                 || matches!(
                     entry.data().origin,
-                    EntryOrigin::Charge(_) | EntryOrigin::Loan(_)
+                    EntryOrigin::Charge(_) | EntryOrigin::Loan(_) | EntryOrigin::CommissionShare(_)
                 )
         })
     }
@@ -151,6 +151,13 @@ mod tests {
             (
                 EntryData {
                     origin: EntryOrigin::Loan(Uuid::now_v7()),
+                    ..expense.clone()
+                },
+                true,
+            ),
+            (
+                EntryData {
+                    origin: EntryOrigin::CommissionShare(Uuid::now_v7()),
                     ..expense
                 },
                 true,

@@ -4,7 +4,7 @@ use time::macros::{date, datetime};
 
 use super::*;
 use crate::application::entry_batch::EntryBatch;
-use crate::enterprise::entities::EntryData;
+use crate::enterprise::entities::{EntryData, PartnerData, ShareInput};
 use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus};
 use crate::test_support::{Catalog, cents, insert_transfer, migrated, owner};
 
@@ -250,4 +250,60 @@ async fn the_same_closing_of_another_workspace_is_another_commission(pool: PgPoo
         .find_by_closing(stored.actor.workspace_id(), deal.closing_id)
         .await;
     assert!(kept.unwrap() == Some(stored.commission.clone()));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_partner_reads_back_with_one_live_share_and_the_database_keeps_the_limits(pool: PgPool) {
+    let stored = stored(&pool).await;
+    let confirmed = stored.confirm().await;
+    let partner = |percentage: &str| {
+        let data = PartnerData {
+            name: "Corretora Inventada".into(),
+            creci: "12345-F".into(),
+            creci_state: "GO".into(),
+            share: ShareInput::Percentage(percentage.into()),
+        };
+        Partner::new(data, cents(910_000)).unwrap()
+    };
+    let id = confirmed.record().id;
+    let share = || {
+        let data = EntryData {
+            origin: EntryOrigin::CommissionShare(id),
+            amount: partner("33.3333").share,
+            ..stored.catalog.entry(EntryGroup::Expense)
+        };
+        Entry::new(&stored.catalog.book, data).unwrap()
+    };
+    let shared = confirmed.with_partner(partner("33.3333")).unwrap();
+    let batch = EntryBatch::new(&stored.actor).create([share()]);
+    stored.save(&confirmed, &shared, &batch).await.unwrap();
+    let workspace_id = stored.actor.workspace_id();
+    let found = stored.repository.find(workspace_id, id).await.unwrap();
+    assert!(found.unwrap() == shared);
+    let entries = stored.repository.entries_of(workspace_id, &[id]).await;
+    assert_eq!(entries.unwrap().len(), 2);
+
+    let changed = shared.with_partner(partner("50")).unwrap();
+    let batch = EntryBatch::new(&stored.actor).create([share()]);
+    assert!(stored.save(&shared, &changed, &batch).await.is_err());
+    let found = stored.repository.find(workspace_id, id).await.unwrap();
+    assert!(found.unwrap() == shared, "a second share saves nothing");
+
+    for wrong in [
+        "partner_share_cents = amount_cents + 1",
+        "partner_share_cents = 0",
+        "partner_percentage = 0",
+        "partner_percentage = 100.0001",
+        "partner_name = NULL",
+        "partner_creci = NULL",
+        "partner_creci_state = NULL",
+        "partner_name = NULL, partner_creci = NULL, partner_creci_state = NULL, \
+         partner_share_cents = NULL",
+    ] {
+        let update = format!("UPDATE finance.commissions SET {wrong}");
+        let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(update))
+            .execute(&pool)
+            .await;
+        assert!(refused.is_err(), "{wrong}");
+    }
 }

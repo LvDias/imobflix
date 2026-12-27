@@ -459,3 +459,122 @@ test("the card of who arrived fits in 320px", async ({ page }) => {
   await expect(region(page, "Este cliente chegou de uma imobiliária")).toBeVisible();
   await expectAccessible(page, 320);
 });
+
+const caio = { id: "0193e0a0-0000-7000-8000-0000000000b7", name: "Caio Inventado de Sobrenome Bastante Comprido" };
+
+async function serveReferrals(page: Page) {
+  await serve(page);
+  let details: Schemas["ReferralDetailsDto"] | undefined;
+  const sent: unknown[] = [];
+  const person = { ...bia, ...caio, email: null, labels: [] };
+  const meta = { page: 1, per_page: 20, total: 1 };
+  const save = (change: Partial<Schemas["ReferralDetailsDto"]>) => {
+    details = {
+      version: 1,
+      state: "in_progress",
+      referrer: caio,
+      note: null,
+      invalid_reason: null,
+      recorded_at: "2026-12-10T13:30:00Z",
+      recorded_by: "Ana Exemplo",
+      registered_on: "2026-12-01",
+      is_old: true,
+      ...details,
+      ...change,
+    };
+  };
+  await page.route(`**/api/contacts/${bia.id}`, (route) => route.fulfill({ json: { data: { ...bia, has_referrals: true } } }));
+  await page.route("**/api/contacts?*", (route) => route.fulfill({ json: { data: [person], meta, has_referrals: true } }));
+  await page.route(`**/api/contacts/${bia.id}/referrals-made**`, (route) => {
+    const made = { contact_id: caio.id, name: caio.name, recorded_at: "2026-11-20T15:00:00Z", state: "succeeded" };
+    return route.fulfill({ json: { data: [made], succeeded: 1, meta } });
+  });
+  await page.route(`**/api/contacts/${bia.id}/referral{,/**}`, (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fulfill({ json: { data: details ? { details } : null } });
+    const body = request.postDataJSON();
+    sent.push(body);
+    if (request.url().endsWith("/remove")) details = undefined;
+    else if (request.url().endsWith("/validity")) save({ version: 2, state: "invalid", invalid_reason: body.reason });
+    else save({ note: body.note });
+    return route.fulfill({ status: 204 });
+  });
+  return sent;
+}
+
+for (const width of [320, 360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`who referred is registered, marked and removed by keyboard at ${width}px ${colorScheme}`, async ({ page }) => {
+      const sent = await serveReferrals(page);
+      await open(page, record, width, colorScheme);
+      const block = region(page, "Indicado por");
+      await block.getByRole("button", { name: "Registrar quem indicou" }).press("Enter");
+      const form = page.getByRole("dialog", { name: "Indicado por" });
+      await form.getByRole("searchbox").fill("Caio");
+      await form.getByRole("button", { name: new RegExp(caio.name) }).press("Enter");
+      const note = form.getByLabel("Observação (opcional)");
+      await expect(note).toBeFocused();
+      await note.fill("Vizinho dela.");
+      await expectAccessible(page, width);
+      await form.getByRole("button", { name: "Salvar" }).press("Enter");
+      await expect(form).toBeHidden();
+      await expect(block.getByRole("link", { name: caio.name })).toBeVisible();
+      await expect(block.getByText("Este cliente já estava cadastrado em 01/12/2026.")).toBeVisible();
+      await expect(region(page, "Indicações feitas").getByText("1 indicação · 1 deu certo").last()).toBeVisible();
+      await expect(block.getByRole("heading", { name: "Indicado por" })).toBeFocused();
+      await expectAccessible(page, width);
+
+      const mark = block.getByRole("button", { name: "Marcar como não válida" });
+      await mark.press("Enter");
+      const invalid = page.getByRole("dialog", { name: "Marcar como não válida" });
+      await invalid.getByLabel("Motivo").fill("Já era cliente.");
+      await expectAccessible(page, width);
+      await invalid.getByRole("button", { name: "Marcar como não válida" }).press("Enter");
+      await expect(invalid).toBeHidden();
+      await expect(block.getByText("Já era cliente.")).toBeVisible();
+
+      await block.getByRole("button", { name: "Remover indicação" }).press("Enter");
+      const remove = page.getByRole("dialog", { name: "Remover indicação" });
+      await remove.getByRole("button", { name: "Remover indicação" }).press("Enter");
+      await expect(remove.getByText("Conte o motivo.")).toBeVisible();
+      await expect(remove.getByLabel("Motivo")).toBeFocused();
+      await expectAccessible(page, width);
+      await page.keyboard.type("Engano.");
+      await remove.getByRole("button", { name: "Remover indicação" }).press("Enter");
+      await expect(remove).toBeHidden();
+      await expect(block.getByRole("button", { name: "Registrar quem indicou" })).toBeVisible();
+      expect(sent).toEqual([
+        { referrer_id: caio.id, note: "Vizinho dela.", reason: null },
+        { version: 1, is_valid: false, reason: "Já era cliente." },
+        { version: 2, reason: "Engano." },
+      ]);
+    });
+  }
+
+  test(`who referred someone is a filter of the list at ${width}px`, async ({ page }) => {
+    await serveReferrals(page);
+    await open(page, "/clientes", width);
+    if (width < 1024) await page.getByRole("button", { name: "Filtros" }).press("Enter");
+    const filter = page.getByRole("combobox", { name: "Indicações" }).filter({ visible: true });
+    const asked = page.waitForRequest(/referrals=made/);
+    await filter.selectOption("Quem indicou alguém");
+    await asked;
+    await expect(page).toHaveURL("/clientes?indicou=1");
+    await expectAccessible(page, width);
+  });
+}
+
+test("who referred fits at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await serveReferrals(page);
+  await open(page, record, 320);
+  await region(page, "Indicado por").getByRole("button", { name: "Registrar quem indicou" }).click();
+  const form = page.getByRole("dialog", { name: "Indicado por" });
+  await form.getByRole("searchbox").fill("Caio");
+  await form.getByRole("button", { name: new RegExp(caio.name) }).click();
+  const save = form.getByRole("button", { name: "Salvar" });
+  await expectNothingLost(page, save);
+  await save.click();
+  await expect(form).toBeHidden();
+  await expectNothingLost(page);
+});

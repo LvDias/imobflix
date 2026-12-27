@@ -37,6 +37,26 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 **Remover,** in "Editar": `ConfirmDialog` "Remover este follow-up?", "“{ação}”. Data: {data}. Depois de remover, você tem alguns segundos para desfazer." †. The toast "Follow-up removido." has "Desfazer" for 10 seconds: it registers an open follow-up equal to the one removed, with the same person in charge, and says "O follow-up voltou para a lista." †. Refused: "O follow-up não voltou." † and the reason. No answer: "Não deu para confirmar se o follow-up voltou. …" † with "Tentar de novo", which sends the same `action_id`. "Cancelar" goes back to the sheet, with what was typed. "Remover" closes it, and what was typed goes. It removes also when the list was read again behind the sheet. Without a person in charge, whom the API asks for, there is no "Desfazer" and the question says "Não dá para desfazer.". 404 (someone already completed or removed it): "Este follow-up já foi concluído ou removido." 409 (someone changed it or handed it over in the meantime): "Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista." † In both, in every action, the list reloads.
 
+## Visit, with `VISITS_ENABLED`
+
+`../visits.md`. The same item and the same sheets, with these differences. Every text here is new and waits for Luan.
+
+- **Item:** the mark `MapPin` "Visita", the place as the title, and the note at the end. The names of the buttons for who hears them are the ones of a follow-up, "Concluir: Visita: {lugar}". A property that the reader can open has the link "Ver imóvel IM-0042".
+- **"Marcar visita"** beside "Novo follow-up", here, in the customer and in the deal. The sheet is called "Marcar visita" or "Editar visita":
+
+| Field | Notes |
+|---|---|
+| "Imóvel ou lugar" | required: "Escolha um imóvel ou escreva o lugar da visita." With access to properties, the button "Escolher um imóvel cadastrado" opens the search below the field; choosing fills the field and shows "Imóvel cadastrado: IM-0042" with "Tirar o vínculo", or "O imóvel ligado não está mais disponível." Typing over it takes the link away. In a deal, it starts with the property of the deal |
+| "Data", "Horário" | both required. "Informe o horário da visita." |
+| "Responsável", "Cliente", "Negócio (opcional)" | as in a follow-up |
+| "Observação (opcional)" | up to 500 characters. "Por exemplo: pegar a chave na portaria." |
+
+  Under the day and the hour: "Esta data já passou. A visita vai aparecer como atrasada." and "Este horário já passou. A visita fica em Hoje." Toasts "Visita salva.", and "Visita salva para 26/12/2026." for a later day. Without an answer, or already completed elsewhere, the texts of the follow-up.
+- **With visits on,** the form of a follow-up loses the help "Em uma visita, escreva qual é o imóvel.". The form of a visit never has it, also with visits off.
+- **Editing** has "Cancelar visita" in the place of "Remover follow-up". It opens "Como foi a visita?" with "Foi cancelada" chosen. What was typed in the edit is not saved.
+- **"Como foi a visita?":** "O que aconteceu?", radios "Aconteceu", "Não aconteceu", "Foi cancelada", none chosen ("Diga o que aconteceu com a visita."; "Aconteceu" before the day: "O dia desta visita ainda não chegou. Se ela já aconteceu, corrija a data antes."); "Conte em poucas palavras (opcional)"; "Criar o próximo follow-up". Saves with "Salvar resultado". Toast "Resultado da visita salvo.", and without an answer "Não deu para confirmar se o resultado da visita foi salvo. … toque de novo em Salvar resultado…". The next follow-up is a plain one, with an empty text.
+- **In the timeline:** "Aconteceu. Visita: {lugar}, 22/12/2026 às 10:00." and, below, what was typed.
+
 ## Agenda (`/agenda`)
 
 - `h1` "Agenda", action "Novo follow-up". Two links switch the view: "Follow-ups" and "Aniversários" (`?ver=aniversarios`).
@@ -67,11 +87,12 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 | 3 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | not there |
 
 - Follow-ups can be completed right here.
-- **Today before late.** A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Passou da hora" †. The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
+- **Today before late.** With `VISITS_ENABLED`, the visits of today come first and all of them show, also past the 5. A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Passou da hora" †. The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
 - **"Clientes que chegaram ({N})"**, above the blocks, only in an individual account and only while there is one (`arrival=pending`): "Avise cada um e confira o cadastro." and "Ver clientes" → `/clientes?chegada=pendentes`.
 - **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right. With nothing on the right, "Para hoje" takes the width, up to `max-w-3xl`. It keeps to its half until every block on the right answered, and then grows once, to the right.
+- **"Contatos novos pelo site ({N})"** †, at the top, right after the requests to erase data: see "New leads" below.
 - **Only "Para hoje" says that it is empty.** Birthdays, stopped deals and charges are there only with something to say, or when their reading failed, as the blocks of properties. The next birthdays stay in Agenda. A block that leaves gives the focus to the title of the page only when the focus was in it.
-- **Nothing jumps.** A block that shows only when it has something may arrive late. Until its first answer, the blocks after it wait; a failure does not hold them.
+- **Nothing jumps.** A block that shows only when it has something may arrive late. Until its first answer, the blocks after it wait; a failure does not hold them. At the top of the page, only "Contatos novos pelo site" makes the rest wait, for 1 second at most, also with reduced motion: a slow answer must not leave Início blank. After that the rest shows, and the block pushes it down if it still comes. The other notices there are rarer, and can still push the page down when they arrive.
 - **How many are not there.** The link to the whole list says it: "Ver imóveis (mais 4)" †.
 - **Loading:** 3 rows per block. **Error in a block:** "Não foi possível carregar." + "Tentar novamente", small, inside the card.
 - **New workspace, no customer at all:** the blocks of this file are not rendered. In their place, "Comece pelo primeiro cliente", "Com nome e WhatsApp, você cadastra o cliente e abre o primeiro negócio dele." †, "Cadastrar cliente e negócio" † → `/negocios?novo=1`, which opens the form. Limit: the sheet is still called "Novo negócio", because other places open it too. Below, as lines with a link, only what is still missing:
@@ -87,6 +108,20 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 
   The block of charges stays for who has a book. While it is not known whether there are customers, the page shows the skeleton, not the empty blocks.
 - **No block for the role** (Financeiro, until Phase 3): shared empty state, "Disponível em breve", as in the placeholders.
+
+### New leads
+
+Who wrote through a form, the one that the broker pasted in their own site or the one of the site that we host, is seen first, with how long they have waited.
+
+1. **What is new:** a deal in an open stage with an entry from a form that nobody has acted on. Any open stage, because who already has an open deal joins it, wherever it is. A lead typed by a person, also with the source "Site", is not of this list: only a form gives an entry.
+2. **What ends it,** when it was recorded after the person wrote: a call, message, visit, proposal or note, on the deal or on the customer; a move to another stage, or the reopening of the deal; a follow-up created or completed, for the deal or for the customer without a deal. What is of another deal of the same person does not end it: the two may have different brokers. It counts by when it was recorded, not by the date typed in it. Opening the deal, or changing its value, people, labels or data, does not end it: the person still has no answer. Removing that record brings the lead back.
+3. **It also ends by itself** after the days that make a deal stopped (7). From there it is in "Negócios parados", which is where a deal without movement already goes, so nobody is lost and an old request does not stay forever before the ones of today. Who writes again starts again.
+4. **Out of the list:** a closed, lost or removed deal, and a customer who was erased, removed, or left with a broker.
+5. **How long:** since the first entry that nobody acted on, also when the person wrote again later: "Espera há 3 horas" †, in minutes, then hours, then days, always rounded down, and "Espera há menos de 1 minuto" †. The time is the one of the last reading of the list.
+6. **The block:** up to 5, who waits longest first, with the name of who wrote, who may be a seller or a second buyer, the link to the deal and how long, and "Mostrar mais", 5 at a time. Below the title, how it ends: "Anote a conversa ou marque um follow-up, e a pessoa sai daqui." † It is there only with somebody in it, or when the reading failed, because a silent failure would hide who waits. One person with two deals, to buy and to sell, is in two lines.
+7. **Who sees it:** the same as the list of deals. In an individual account, everyone with `customer:read`. In an agency, a broker sees only the deals in which they are in charge, and the owner and the admins see all.
+8. **No switch and no new table:** it only reads what is already kept, in a list that the person already sees, and without an entry from a form nothing shows. The site that we host keeps its own switch.
+9. Limit: writing on WhatsApp is not recorded by itself, so who answered there stays in the list until something is noted.
 
 ## Keyboard and screen readers
 
