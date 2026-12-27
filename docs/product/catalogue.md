@@ -132,7 +132,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
     - it is not waiting for the captor to confirm it after a plain restore (criterion 42);
     - the reader is in its audience.
 12. **"A autorização assinada permite que outros corretores ofereçam este imóvel."** The captor marks it when offering, never marked before. It is kept with the id of the authorization **and its signed file** (the `storage_key` of that day, never in an answer), the person and the day. Another authorization in its place, **or another file in the same one,** asks for it again, and until then the offer is out. **It also ends every released address and cancels the open requests** (criterion 29): the owner agreed under the other one. **[confirmar]** what the authorization has to say.
-13. **Audience:** "Todos os corretores do catálogo" or "Só quem eu escolher", up to 30 accounts for each offer. An account is chosen by its CRECI, number and state, both whole, compared without spaces, dots and case, and the answer is only the professional name. The same answer for a CRECI that does not exist, is not in the catalogue, or appears twice. 20 searches a day for each account. There is no list of brokers to look through. Who was chosen and does not take part now comes only as a number, and saving keeps only the ones sent.
+13. **Audience:** "Todos os corretores do catálogo" or "Só quem eu escolher", up to 30 accounts for each offer. An account is chosen by its CRECI, number and state, both whole, compared without spaces, dots and case, and the answer is only the professional name. The same answer for a CRECI that does not exist, is not in the catalogue, or appears twice; twice counts only accounts that take part. 20 searches a day for each account. **Each CRECI that is new in "Quem vê" counts as one of the 20, also when saving and when confirming (criterion 42);** the ones already there do not. There is no list of brokers to look through. Who was chosen and does not take part now comes only as a number, and saving keeps only the ones sent.
 14. **In the step that publishes on the site** (S 20) the sheet gains "Onde aparece": "No meu site" and "No catálogo". For a property that was never published, both come marked, and the text says who sees each one before saving. **[Q1]** The confirmation of criterion 12 still has to be marked by hand, or "No catálogo" taken off.
     - **Each place is its own choice:** what is marked only "No catálogo" is not on the public site, neither its page nor its photos.
     - **Nothing that exists enters alone:** a property already on the site when the catalogue is turned on stays out of it until somebody offers it.
@@ -201,7 +201,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 | Kept | Captor reads | Asker reads |
 |---|---|---|
 | Who asked: professional name and CRECI of that day | yes | its own |
-| WhatsApp for partners of the asker | yes, until the request ends | its own |
+| WhatsApp for partners of the asker | yes, until the request ends, and never after `expires_at` or `released_until`, also before the routine of criterion 29 writes the end | its own |
 | Reason, day and time | yes | yes |
 | Code of the property | yes, with the link | yes |
 | Answer, day, until when | yes | yes |
@@ -212,13 +212,14 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 | The address itself | **never stored in the request** | |
 
 29. **Opening it** is an action with a record of its own, one line for each account and day, and an audit record in the account of who opens. The screen shows the address with "Endereço liberado para você até 26/01/2027. Não repasse." It leaves the memory of the page after 5 minutes, as the registry number does.
+    - **The day and the audit record are stored before the address is answered:** if storing fails, no address leaves. The opening locks the row of the request, so it and an end of the release never cross.
     - **The release ends, and never opens again,** by: its date; "Encerrar acesso" of the captor; the closing of the offer; another authorization in the place of the one confirmed, or another signed file in it; a change of the owners; **a change of any address column of criterion 25** (`floor` is not one), also of a corrected typing; the asker taken out of "Quem vê"; or when either account no longer takes part. Who still needs the address asks again.
     - **At once, without any tolerance:** another authorization or another file in it, a change of the owners, a change of the address, leaving "Quem vê", and what **our team** does to either account: suspending the account, suspending or refusing the CRECI (release 5), blocking the catalogue. Undone one second later, the address still does not open. Two numbers do it, both only of the server:
         - **of the reader in the offer,** `epoch` of `properties.catalogue_accesses`: a line for each account that asked for that offer. It goes up, in the same transaction, for **every** reader when the owners change, when an address column changes, when another authorization becomes the one in force for sale, when its signed file changes or when it is confirmed (criterion 12); and for **each one who is out of the new audience** when "Quem vê" changes, also from "Todos os corretores" to chosen ones;
         - **of the account,** `access_epoch` of `auth.workspaces`: it goes up in the transaction of the suspension of the account, of the suspension or refusal of the CRECI and of the block, also when a script does it. Lifting any of them does not bring it down.
       The request keeps the three numbers of when it was made: reader in the offer, captor and asker. It is only released, and only opens, while the three are equal. `property.offer_access_ended` in the outbox, with ids only, lets its consumer write `cancelled` or `ended` afterwards, with the cause.
     - **An authorization that takes the place by its first day** has no transaction. So opening and releasing also ask that the authorization confirmed was the one in force on every day since the request: one that took its place, even for a day, ended the release.
-    - **With a tolerance of up to 5 minutes, only for who leaves by their own will or for an item missing in the profile:** changing the profile or the situation of the CRECI, changing one of the checked data, or asking to close the account. A routine of `catalogue`, when the API starts and every 5 minutes, writes `cancelled` in what is open and `ended` in what is released with an account that does not take part now. Who leaves and is back between two rounds keeps the release, **also when somebody tried to open meanwhile:** that attempt reads the 404 and writes nothing. While they were out, nothing opened.
+    - **With a tolerance of up to 5 minutes, only for who leaves by their own will or for an item missing in the profile:** changing the profile or the situation of the CRECI, changing one of the checked data, or asking to close the account. A routine of `catalogue`, when the API starts and every 5 minutes, writes `cancelled` in what is open and `ended` in what is released with an account that does not take part now. The same routine closes what is past its date, an open request after `expires_at` and a release after `released_until`, with the cause `date`. Who leaves and is back between two rounds keeps the release, **also when somebody tried to open meanwhile:** that attempt reads the 404 and writes nothing. While they were out, nothing opened.
     - **Out of the list** (`CATALOGUE_WORKSPACES`) only changes when the API starts, and the first round of the routine ends **before the API answers anything**.
     - **With `CATALOGUE_ENABLED` off, no released address opens,** by any route. Nothing ends by it: when it is on again, the address opens if its date did not pass and nothing above happened meanwhile. The days that it was off are not given back. While it is off, the numbers go on going up and the routine goes on running, without counting the switch as a reason: otherwise who left and came back would have the whole time off as tolerance, and not 5 minutes. Emptying the list is not the way to turn it off: that ends the releases.
     - **While the gate is only shut** for another reason, as a missing price, the address does not open, and opens again when it is solved.
@@ -388,7 +389,7 @@ catalogue.blocks                            only read by the API
 | `GET /api/catalogue/notices` | the numbers for Início |
 
     `PUT`, `DELETE` and the actions carry `version`: an old one is 409. `GET /api/me` gains `catalogue_enabled`, true when the switch is on, the account is individual, and the list has its id. What else is missing is said by the participation (criterion 3). The routes stay out of the chat and of the MCP (`channel_routes.rs` keeps them closed).
-37. **A photo has a key of its own in the catalogue,** `catalogue_key`, random and new at each offer. It never is the `public_key` of the site, whose route answers anybody: with the same key, who left the audience would go on opening the photo there, and one key would say that the property is on the site. The route of the site does not know the ones of the catalogue, nor the other way. Photos answer `private, no-store`: a signed address would go on opening for minutes after the gate shut. The photo route never shows a path of the storage.
+37. **A photo has a key of its own in the catalogue,** `catalogue_key`, random and new at each offer. **It is looked for together with the offer:** the key of a photo of another offer is 404. The width is one that the photo has, up to 1,024. It never is the `public_key` of the site, whose route answers anybody: with the same key, who left the audience would go on opening the photo there, and one key would say that the property is on the site. The route of the site does not know the ones of the catalogue, nor the other way. Photos answer `private, no-store`: a signed address would go on opening for minutes after the gate shut. The photo route never shows a path of the storage.
 
 ### Switches
 
@@ -540,17 +541,6 @@ Beside the rules above, which are criteria too:
 - Everything goes in turned off, and the API refuses `CATALOGUE_ENABLED=true` outside `APP_ENV=development` until F and G are in.
 
 **Documents to update with the code:** `multi-tenancy.md` (criterion 44), `docs/ops/backup.md` (the step of criterion 42), `properties.md` (P 68 to 71 cite this file), `broker-site.md` (S 20: "Onde aparece"), ADR 0004 (the offer in the order of the locks), `decisions.md`, `properties-frontend.md`, `screens/my-site.md`, `screens/properties.md`.
-
-## Proposed, waiting for a decision
-
-Not in the criteria above. Each says who would write it.
-
-| | Proposal | Changes | Part |
-|---|---|---|---|
-| **P1** | Each CRECI that is new in "Quem vê" counts in the 20 of the day, also when saving and when confirming; the ones already there do not. "Appears twice" counts only accounts that take part | 13 | A1, C |
-| **P2** | The WhatsApp of the asker is not answered after `expires_at` or `released_until`, and the routine of 5 minutes closes what is past its date, with the cause `date` | 28, 29 | A2 |
-| **P3** | The key of a photo is looked for together with the offer: one of another offer is 404. The width is one that the photo has, up to 1,024 | 37 | B2 |
-| **P4** | The day and the audit record are stored **before** the address is answered: if storing fails, no address leaves. The opening locks the row of the request | 29 | A2 |
 
 ## For the legal review [confirmar]
 
