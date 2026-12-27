@@ -407,6 +407,10 @@ pub struct DeskDraft {
     pub photos: Vec<DeskPhoto>,
     /// Somebody asked for the address of this offer.
     pub has_askers: bool,
+    /// The text of the property changed after the one of the copy was checked.
+    pub has_changed_text: bool,
+    /// Added after the last check, and out of the copy.
+    pub new_photos: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

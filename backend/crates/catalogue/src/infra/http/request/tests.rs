@@ -507,6 +507,8 @@ async fn each_side_reads_only_its_own_column(pool: PgPool) {
         property_description: None,
         photos: Vec::new(),
         has_askers: true,
+        has_changed_text: false,
+        new_photos: 0,
     };
     scene.catalogue.desk.lock().unwrap().push((a.id, draft));
 

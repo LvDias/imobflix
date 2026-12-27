@@ -402,7 +402,7 @@ const DECIDED: [(&str, &[Decision]); 31] = [
         "postgres_site_listing_repository.rs",
         &[
             ("photos_of", 1, LISTED),
-            ("PANEL", 2, HIDES),
+            ("PANEL", 3, HIDES),
             ("covers", 3, LISTED),
             ("lock_listings", 1, SITE),
             ("held", 1, HELD),

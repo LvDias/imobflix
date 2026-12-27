@@ -109,6 +109,8 @@ fn draft(offer: DeskOffer) -> DeskDraft {
         property_description: None,
         photos: Vec::new(),
         has_askers: false,
+        has_changed_text: false,
+        new_photos: 0,
     }
 }
 

@@ -71,6 +71,8 @@ impl From<ShownDraft> for CatalogueDeskDto {
             readers: shown.readers.iter().map(Into::into).collect(),
             absent_readers: shown.absent_readers,
             has_askers: draft.has_askers,
+            has_changed_text: draft.has_changed_text,
+            new_photos: draft.new_photos,
         }
     }
 }

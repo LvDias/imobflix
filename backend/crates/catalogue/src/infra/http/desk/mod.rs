@@ -144,6 +144,10 @@ pub struct CatalogueDeskDto {
     absent_readers: u32,
     /// Somebody asked for the address: who leaves the list loses it.
     has_askers: bool,
+    /// The text of the property changed after the one of the copy was checked.
+    has_changed_text: bool,
+    /// Added after the last check, and out of the copy.
+    new_photos: u32,
 }
 
 #[derive(Serialize, ToSchema)]
