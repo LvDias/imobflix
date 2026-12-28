@@ -423,13 +423,7 @@ fn site_switches(
     )?;
     let is_indexed = switch("BROKER_SITES_INDEXED")?;
     let is_enabled = switch("BROKER_SITES_ENABLED")?;
-    // The screens and the address of the visitor behind the server of the pages come in another version.
-    if is_enabled && !development {
-        return Err(
-            "BROKER_SITES_ENABLED: this version only accepts it when APP_ENV=development"
-                .to_string(),
-        );
-    }
+    // Its web part is half built, and the legal reading comes before any search engine.
     if is_indexed && !development {
         return Err(
             "BROKER_SITES_INDEXED: this version only accepts it when APP_ENV=development"
@@ -1041,27 +1035,55 @@ mod tests {
     }
 
     #[test]
-    fn the_site_is_off_and_only_turned_on_in_development() {
-        let read = |name: &'static str, value: &str| {
-            site_switches(false, |asked| (asked == name).then(|| value.to_string()))
+    fn production_accepts_the_sites_and_refuses_the_search_engines() {
+        let read = |development: bool, name: &'static str, value: &str| {
+            site_switches(development, |asked| {
+                (asked == name).then(|| value.to_string())
+            })
         };
-        for off in ["", "false"] {
-            let switches = read("BROKER_SITES_ENABLED", off).unwrap();
-            assert!(!switches.is_enabled && !switches.is_indexed);
+        for development in [false, true] {
+            for off in ["", "false"] {
+                let switches = read(development, "BROKER_SITES_ENABLED", off).unwrap();
+                assert!(!switches.is_enabled && !switches.is_indexed);
+            }
+            let on = read(development, "BROKER_SITES_ENABLED", "true").unwrap();
+            assert!(on.is_enabled && !on.is_indexed);
+            assert!(!on.let_in(Uuid::from_u128(1)), "without a list, nobody");
+            for name in ["BROKER_SITES_ENABLED", "BROKER_SITES_INDEXED"] {
+                let error = read(development, name, "yes").unwrap_err();
+                assert_eq!(error, format!("{name} must be true or false"));
+            }
         }
-        let on = site_switches(true, |name| {
-            matches!(name, "BROKER_SITES_ENABLED" | "BROKER_SITES_INDEXED")
-                .then(|| "true".to_string())
-        });
-        let on = on.unwrap();
-        assert!(on.is_enabled && on.is_indexed);
-        for name in ["BROKER_SITES_ENABLED", "BROKER_SITES_INDEXED"] {
-            let refused = read(name, "true").unwrap_err();
-            assert!(refused.starts_with(name), "{refused}");
-            assert!(refused.contains("APP_ENV=development"), "{refused}");
-            let error = read(name, "yes").unwrap_err();
-            assert_eq!(error, format!("{name} must be true or false"));
-        }
+        let indexed = |development| read(development, "BROKER_SITES_INDEXED", "true");
+        assert!(indexed(true).unwrap().is_indexed);
+        let refused = indexed(false).unwrap_err();
+        assert!(refused.starts_with("BROKER_SITES_INDEXED"), "{refused}");
+        assert!(refused.contains("APP_ENV=development"), "{refused}");
+    }
+
+    /// The values that a Deploy gives with nothing in the panel: a wrong id stops here, and not in production.
+    #[test]
+    fn production_starts_with_the_sites_of_the_compose() {
+        let compose = include_str!("../../../deploy/compose.prod.yml");
+        let default = |name: &str| {
+            let start = format!("{name}: ${{{name}:-");
+            let mut found = compose
+                .lines()
+                .filter_map(|line| line.trim().strip_prefix(&start)?.strip_suffix('}'));
+            let value = found.next().unwrap_or_else(|| panic!("no line of {name}"));
+            assert_eq!(found.next(), None, "two lines of {name}");
+            value.to_string()
+        };
+        let list = default("BROKER_SITES_WORKSPACES");
+        let switches = site_switches(false, |name| Some(default(name))).unwrap();
+
+        assert!(switches.is_enabled && !switches.is_indexed);
+        let SiteAccounts::Only(accounts) = switches.accounts else {
+            panic!("only the accounts chosen by hand");
+        };
+        let written = list.split(',').filter(|id| !id.is_empty()).count();
+        assert_eq!(accounts.len(), written, "an id twice");
+        assert!(!accounts.contains(&Uuid::nil()));
     }
 
     #[test]
@@ -1309,6 +1331,7 @@ mod tests {
             "RENT_FUNNEL_ENABLED",
             "PUSH_NOTICES_ENABLED",
             "ACCOUNT_EXPORT_ENABLED",
+            "BROKER_SITES_ENABLED",
         ];
         let compose = include_str!("../../../deploy/compose.prod.yml");
         let keys: Vec<&str> = compose

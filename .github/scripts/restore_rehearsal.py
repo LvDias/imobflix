@@ -484,15 +484,19 @@ def new_cnpj():
     return "".join(map(str, digits))
 
 
-def picture(shade):
-    """A PNG of 900 x 600, of another color for each shade."""
-    row = b"\0" + b"".join(bytes((shade, column % 256, 90)) for column in range(900))
-
+def png(width, height, rows):
+    """Each row starts with a zero, and has three bytes for each point."""
     def chunk(kind, content):
         return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", zlib.crc32(kind + content))
 
-    header = struct.pack(">IIBBBBB", 900, 600, 8, 2, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(row * 600)) + chunk(b"IEND", b"")
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def picture(shade):
+    """A PNG of 900 x 600, of another color for each shade."""
+    row = b"\0" + b"".join(bytes((shade, column % 256, 90)) for column in range(900))
+    return png(900, 600, row * 600)
 
 
 def pdf(name):
@@ -1312,7 +1316,7 @@ class Closed(Account):
         shutil.copy(f"{ROOT}/docs/ops/erase-account.sql", self.terminal.folder)
 
     def choose_a_site(self, workspace, address, text):
-        """Straight in the database, because production does not open the sites yet. The look and the template are the ones to come."""
+        """Straight in the database: by the panel it would take a list, a complete profile and a form. The look and the template are the ones to come."""
         site, look = uuid.uuid4(), '{"format": 1, "accent": "blue"}'
         psql("INSERT INTO sites.sites (id, workspace_id, user_id, is_on, headline, accent, look, previous_look, turned_on_at, "
              f"version, created_at, updated_at) SELECT '{site}', workspace_id, user_id, true, '{text}', 'blue', '{{\"format\": 1}}', "

@@ -1422,6 +1422,17 @@ Decided by the product owner: he does not want a finished screen to arrive hidde
 - **Still off, because this version does not let them work or they need an answer first:** agencies and the departure of a broker, the public sites, the check of the CRECI, new terms, what erases by a term, and what needs a key of another company.
 - **A new switch is born with this default** when its function is finished in the same pull request.
 
+## 2026-12-28 — The public site opens for accounts chosen by hand
+
+Decided by the product owner, for his own account only and with invented data, before the lawyer answers. It takes the place of "the public sites" in the section above.
+
+- **Real customers still wait for the lawyer.** Until then no other account enters the list.
+- **The switch comes on by itself, and the list is of the version:** by id, in `deploy/compose.prod.yml`. An empty list lets nobody in, and a wrong id fails in the CI, not in production.
+- **Emptying the list in the panel stops nothing,** because the one of the version comes back. The emergency stop is `BROKER_SITES_ENABLED=false`.
+- **Search engines stay out,** and `*` still needs the check of the CRECI.
+
+**Assumed while preparing it; Luan may revisit:** the measure of the 40 visitors passes with the API under 80% of its memory limit, the room that `docs/ops/deploy.md` already asks for, and the panel in up to 150 ms in p95, or twice its time alone when that is more. The machine of the measure is not the server.
+
 ## 2026-12-27 — The file with the customers and deals of an account
 
 **Assumed while writing `docs/product/account-export.md`, which comes on by itself; Luan may revisit:**

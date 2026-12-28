@@ -47,7 +47,8 @@ const stored = (account: string) =>
 async function settled(account: string) {
   let lines: string[] = [];
   const waiting = () => {
-    lines = stored(account);
+    // Every five minutes the API sends the e-mail of the notices, whoever looks at whatever.
+    lines = stored(account).filter((line) => !line.startsWith("INSERT INTO customers.owner_notice_emails "));
     return lines.filter((line) => line.startsWith("INSERT INTO kernel.outbox ") && / NULL, \d+, '[^']+', (NULL|'.*'), NULL\);$/.test(line)).length;
   };
   await expect.poll(waiting).toBe(0);
