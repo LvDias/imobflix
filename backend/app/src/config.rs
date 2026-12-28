@@ -430,6 +430,12 @@ fn site_switches(
                 .to_string(),
         );
     }
+    if is_indexed && !development {
+        return Err(
+            "BROKER_SITES_INDEXED: this version only accepts it when APP_ENV=development"
+                .to_string(),
+        );
+    }
     Ok(SiteSwitches {
         is_enabled,
         accounts,
@@ -1043,12 +1049,16 @@ mod tests {
             let switches = read("BROKER_SITES_ENABLED", off).unwrap();
             assert!(!switches.is_enabled && !switches.is_indexed);
         }
-        let refused = read("BROKER_SITES_ENABLED", "true").unwrap_err();
-        assert!(refused.contains("APP_ENV=development"), "{refused}");
-        let on = |name: &str| (name == "BROKER_SITES_ENABLED").then(|| "true".to_string());
-        assert!(site_switches(true, on).unwrap().is_enabled);
-        assert!(read("BROKER_SITES_INDEXED", "true").unwrap().is_indexed);
+        let on = site_switches(true, |name| {
+            matches!(name, "BROKER_SITES_ENABLED" | "BROKER_SITES_INDEXED")
+                .then(|| "true".to_string())
+        });
+        let on = on.unwrap();
+        assert!(on.is_enabled && on.is_indexed);
         for name in ["BROKER_SITES_ENABLED", "BROKER_SITES_INDEXED"] {
+            let refused = read(name, "true").unwrap_err();
+            assert!(refused.starts_with(name), "{refused}");
+            assert!(refused.contains("APP_ENV=development"), "{refused}");
             let error = read(name, "yes").unwrap_err();
             assert_eq!(error, format!("{name} must be true or false"));
         }
