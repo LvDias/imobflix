@@ -21,10 +21,11 @@ use crate::enterprise::entities::{Deal, DealEnding, DealParty};
 use crate::enterprise::value_objects::{Fee, FeePercentage, LeadIntent, LeadSource, Placement};
 use crate::infra::http::lead::LeadDto;
 use crate::infra::http::options::{
-    ChosenOwnershipDto, LeadIntentDto, LeadSourceDto, LossReasonDto, MissingDealFieldDto,
-    MissingPartyFieldDto, PartyRoleDto, PropertyUseDto, iso_date, sent, sent_date,
+    ChosenOwnershipDto, FunnelKindDto, LeadIntentDto, LeadSourceDto, LossReasonDto,
+    MissingDealFieldDto, MissingPartyFieldDto, PartyRoleDto, PropertyUseDto, iso_date, sent,
+    sent_date,
 };
-use crate::infra::http::stage::StageDto;
+use crate::infra::http::stage::{StageDto, rental};
 
 #[derive(Serialize, ToSchema)]
 struct CardCustomerDto {
@@ -107,6 +108,9 @@ pub struct DealCardDto {
     id: Uuid,
     version: i64,
     stage_id: Uuid,
+    /// Only when it is of the rental funnel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    funnel: Option<FunnelKindDto>,
     customer: CardCustomerDto,
     property_title: Option<String>,
     value_cents: Option<i64>,
@@ -156,6 +160,7 @@ impl From<CardView> for DealCardDto {
             id: card.id,
             version: card.version,
             stage_id: card.stage_id,
+            funnel: rental(card.funnel),
             customer: CardCustomerDto {
                 contact_id: card.contact_id,
                 name: card.customer_name,
@@ -463,12 +468,15 @@ impl LinkedDevelopmentDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both. It is null outside the web, in an agency, without property:read and while developments are turned off, and then a link that exists stays as it is"
+    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost, and empty in a rental, which asks only for the day. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both. It is null outside the web, in an agency, without property:read and while developments are turned off, and then a link that exists stays as it is"
 )]
 pub struct DealDto {
     id: Uuid,
     version: i64,
     stage_id: Uuid,
+    /// Only when it is of the rental funnel. It never changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    funnel: Option<FunnelKindDto>,
     linked_property: Option<LinkedPropertyDto>,
     /// Only in an agency: the deal is linked to a property that was removed or that the reader does not see, and the answer does not say which. property_id null takes the link away.
     is_link_unavailable: bool,
@@ -567,6 +575,7 @@ impl From<DealView> for DealDto {
             id: detail.deal.id(),
             version: detail.deal.version(),
             stage_id: data.stage_id,
+            funnel: rental(card.card.funnel),
             linked_property: linked_property.map(|property| {
                 let captor_follows = is_in_agency.then_some(followed_by);
                 LinkedPropertyDto::new(property, &data.parties, captor_follows)
@@ -652,6 +661,8 @@ pub struct BoardQuery {
     property: Option<String>,
     #[param(max_length = 200)]
     customer: Option<String>,
+    #[param(inline)]
+    funnel: Option<FunnelKindDto>,
 }
 
 impl TryFrom<BoardQuery> for DealSearch {
@@ -664,6 +675,7 @@ impl TryFrom<BoardQuery> for DealSearch {
             query.source,
             query.property,
             query.customer,
+            query.funnel,
         )
     }
 }
@@ -680,6 +692,8 @@ pub struct ListDealsQuery {
     property: Option<String>,
     #[param(max_length = 200)]
     customer: Option<String>,
+    #[param(inline)]
+    funnel: Option<FunnelKindDto>,
     pub contact_id: Option<Uuid>,
     pub property_id: Option<Uuid>,
     pub development_id: Option<Uuid>,
@@ -698,6 +712,7 @@ impl ListDealsQuery {
             self.source,
             self.property,
             self.customer,
+            self.funnel,
         )
     }
 }
@@ -708,6 +723,7 @@ fn search(
     source: Option<String>,
     property: Option<String>,
     customer: Option<String>,
+    funnel: Option<FunnelKindDto>,
 ) -> Result<DealSearch, UseCaseError> {
     let invalid = |field| UseCaseError::validation(field, "Parâmetros de consulta inválidos.");
     let assignee = assignee
@@ -733,6 +749,7 @@ fn search(
         source,
         property,
         customer,
+        funnel: funnel.map(Into::into),
     })
 }
 

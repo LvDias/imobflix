@@ -21,6 +21,7 @@ import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDay, localDateTime, toInstant } from "@/features/customers/shared/components/dates";
+import { isRental } from "@/features/customers/shared/components/history-text";
 import { proposalState, proposalTitle } from "@/features/customers/shared/components/proposal-text";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -57,8 +58,8 @@ const said: Record<ProposalMode, string> = {
   answer: "Resposta registrada.",
   edit: "Proposta salva.",
 };
-const sideOptions: { value: Side; label: string }[] = [
-  { value: "buyer", label: "Comprador" },
+const sideOptions = (buyer: string): { value: Side; label: string }[] => [
+  { value: "buyer", label: buyer },
   { value: "owner", label: "Proprietário" },
 ];
 const answerOptions: { value: Answer; label: string }[] = [
@@ -69,7 +70,6 @@ const answerOptions: { value: Answer; label: string }[] = [
 ];
 
 const isWaiting = ({ proposal: { status } }: Proposal) => status === "open" || status === "expired";
-const titleOf = ({ proposal, amount_cents }: Proposal) => proposalTitle(proposal, amount_cents);
 const now = () => {
   const { date, time } = localDateTime();
   return toInstant(date, time);
@@ -77,6 +77,7 @@ const now = () => {
 
 export function ProposalsSection({ deal, ...section }: { id: string; title: string; deal: Deal }) {
   const { closed_on, id: dealId, value_cents, version } = deal;
+  const titleOf = ({ proposal, amount_cents }: Proposal) => proposalTitle(proposal, amount_cents, isRental(deal));
   const listId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const control = useSheet(headingRef);
@@ -315,6 +316,7 @@ export function ProposalsSection({ deal, ...section }: { id: string; title: stri
         <ProposalForm
           key={reloads}
           step={step}
+          sides={sideOptions(isRental(deal) ? "Inquilino" : "Comprador")}
           onSave={(draft, actionId) => readAgainIfRefused(save(draft, actionId))}
           onSaved={() => control.sheet.onOpenChange(false)}
           onReload={reload}
@@ -326,11 +328,13 @@ export function ProposalsSection({ deal, ...section }: { id: string; title: stri
 
 function ProposalForm({
   step,
+  sides,
   onSave,
   onSaved,
   onReload,
 }: {
   step: Step;
+  sides: { value: Side; label: string }[];
   onSave: (draft: Draft, actionId: string) => Promise<unknown>;
   onSaved: () => void;
   onReload: () => Promise<unknown>;
@@ -358,7 +362,7 @@ function ProposalForm({
 
   const submit = form.handleSubmit(async ({ amount, text, valid_until, ...chosen }) => {
     setFailure(undefined);
-    const typed = sideOptions.find(({ value }) => value === chosen.made_by)?.value;
+    const typed = sides.find(({ value }) => value === chosen.made_by)?.value;
     const otherSide = saved?.proposal.made_by === "buyer" ? "owner" : "buyer";
     const answer = answerOptions.find(({ value }) => value === chosen.status)?.value;
     const draft: Draft = {
@@ -397,7 +401,7 @@ function ProposalForm({
             <RadioField
               {...field}
               legend="Quem fez a proposta?"
-              options={sideOptions}
+              options={sides}
               onValueChange={onChange}
               error={errors.made_by?.message}
               className="gap-0"

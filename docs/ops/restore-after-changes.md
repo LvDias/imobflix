@@ -125,7 +125,7 @@ What the script copies from the current database:
 | What | Result |
 |---|---|
 | E-mail, phone, password, two-step verification, consent, bank data | as they are now |
-| Links and codes in progress, sessions | cancelled; everyone signs in again |
+| Links and codes in progress, sessions, devices with the reminders | cancelled; everyone signs in again, and turns the reminders on again |
 | Roles, who left, invitations, deadline and rules accepted | as they are now. An invitation sent after the backup is lost: its link stops working, and it has to be sent again. A version from before `20261229140000` cannot send the ones only to create an account |
 | Accounts closed at the request of the owner | as they are now, with the same day to be erased. The data of one already erased comes back with the backup, until `erase` runs again. A version from before `auth.account_closures` keeps them closed and has no place for the rest: it is only in the list kept outside the database |
 | Files with the customers and deals of an account, asked by its owner | as they are now, with the file that is in the storage and the same 24 hours. A version from before `auth.account_exports` has no place for them: a file left in the storage is erased by the cleanup of a newer version, 2 days after it was asked |
@@ -487,6 +487,11 @@ DELETE FROM auth.password_recoveries;
 DO $$ BEGIN
     IF to_regclass('auth.recovery_links') IS NOT NULL THEN
         DELETE FROM auth.recovery_links;
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('auth.push_devices') IS NOT NULL THEN
+        DELETE FROM auth.push_devices;
     END IF;
 END $$;
 DELETE FROM auth.contact_changes;

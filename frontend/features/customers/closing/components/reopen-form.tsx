@@ -10,6 +10,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { useStages } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
+import { isRental } from "@/features/customers/shared/components/history-text";
 import { hasMainLeft } from "@/features/customers/shared/components/restricted-data";
 import { isOpenStage, reopeningForbidden } from "@/features/customers/shared/components/stage-rules";
 import { useCurrentUser } from "@/lib/session";
@@ -22,7 +23,7 @@ export function ReopenForm({ deal, stage, onFinished, onReload, onUnsure }: Endi
   const { data: stages = [stage] } = useStages();
   const { reopen } = useClosingWrites(deal.id);
   const { data: user } = useCurrentUser();
-  const seesFinances = user?.workspace?.permissions.includes("finance:access");
+  const seesFinances = !isRental(deal) && user?.workspace?.permissions.includes("finance:access");
   const rootRef = useRef<HTMLFormElement>(null);
   const warningId = useId();
   // The card of the board does not say who left.
@@ -39,6 +40,7 @@ export function ReopenForm({ deal, stage, onFinished, onReload, onUnsure }: Endi
     resolver: zodResolver(reopeningSchema),
     defaultValues: { reason: "", stage_id: stage.id },
   });
+  const reopensIn = stages.filter((other) => isOpenStage(other) && isRental(other) === isRental(stage));
   const { formState, register } = form;
   const { errors, isDirty, isSubmitting } = formState;
 
@@ -61,7 +63,7 @@ export function ReopenForm({ deal, stage, onFinished, onReload, onUnsure }: Endi
       <FormField label="Voltar para a etapa" error={errors.stage_id?.message}>
         {(field) => (
           <NativeSelect {...field} {...register("stage_id")}>
-            {stages.filter(isOpenStage).map(({ id, name }) => (
+            {reopensIn.map(({ id, name }) => (
               <NativeSelectOption key={id} value={id}>
                 {name}
               </NativeSelectOption>

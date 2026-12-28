@@ -41,7 +41,7 @@ async fn scene(pool: PgPool) -> Scene {
             Arc::new(InMemoryPropertyDirectory::default()),
             no_properties(),
         ),
-        stages: PostgresStageRepository::new(pool.clone())
+        stages: PostgresStageRepository::new(pool.clone(), false)
             .list(workspace_id)
             .await
             .unwrap(),
@@ -150,7 +150,7 @@ async fn a_new_card_goes_to_the_top_and_a_failure_stores_nothing(pool: PgPool) {
     assert_eq!(scene.count("kernel.outbox").await, 2);
 
     let foreign = insert_contact(&scene.pool, Uuid::now_v7(), "Bia Inventada").await;
-    let elsewhere = PostgresStageRepository::new(scene.pool.clone())
+    let elsewhere = PostgresStageRepository::new(scene.pool.clone(), false)
         .list(foreign.workspace_id())
         .await
         .unwrap()[0]
@@ -463,6 +463,7 @@ fn app(pool: &PgPool, members: InMemoryMemberDirectory) -> Router {
         property_visits_enabled: false,
         property_match_enabled: false,
         proposals_enabled: false,
+        rent_funnel_enabled: false,
         owner_notice_retention: None,
         limits: Arc::new(crate::application::ports::fakes::InMemoryLimits::default()),
     };
@@ -650,7 +651,7 @@ async fn two_closings_of_the_same_version_store_and_publish_only_the_first(pool:
             before: &deal,
             after: &after,
             change: HistoryChange::DealClosed {
-                sale_value_cents: 1,
+                sale_value_cents: Some(1),
             },
             checked_contacts: Vec::new(),
             events: &events,

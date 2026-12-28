@@ -8,6 +8,15 @@ use crate::application::queries::{
     DealFilter, Group, Measure, NumberQuery, Numbers, Period, Total,
 };
 use crate::application::scope::Scope;
+use crate::enterprise::value_objects::FunnelKind;
+
+/// A rent never enters the same sum as the price of a sale.
+fn sales() -> DealFilter {
+    DealFilter {
+        funnel: Some(FunnelKind::Sale),
+        ..DealFilter::default()
+    }
+}
 
 pub struct PostgresNumberQuery {
     pool: PgPool,
@@ -25,11 +34,11 @@ impl PostgresNumberQuery {
              count(seen.stage_id) - count(seen.value_cents) AS without_value \
              FROM customers.stages s LEFT JOIN (SELECT d.stage_id, d.value_cents",
         );
-        push_matching(&mut query, scope, &DealFilter::default());
+        push_matching(&mut query, scope, &sales());
         query
             .push(format!(
                 " AND {IS_OPEN}) seen ON seen.stage_id = s.id \
-                 WHERE s.deleted_at IS NULL AND s.kind IN ('new', 'open', 'documentation') \
+                 WHERE s.deleted_at IS NULL AND s.funnel = 'sale' AND s.kind IN ('new', 'open', 'documentation') \
                  AND s.workspace_id = "
             ))
             .push_bind(scope.workspace_id())
@@ -54,7 +63,7 @@ impl PostgresNumberQuery {
              coalesce(sum(d.value_cents), 0)::bigint AS value_cents, \
              count(*) - count(d.value_cents) AS without_value"
         ));
-        push_matching(&mut query, scope, &DealFilter::default());
+        push_matching(&mut query, scope, &sales());
         query.push(format!(" AND {ended}"));
         if let Some((day, period)) = period {
             query

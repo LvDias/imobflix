@@ -11,6 +11,7 @@ import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
+import { currentUserKey } from "@/lib/session";
 import type { Column } from "../api/use-deals";
 import { DealsPage, type EndingRequest } from "./deals-page";
 import { findSpot, moveCard } from "./moves";
@@ -131,6 +132,7 @@ describe("DealsPage", () => {
     }
     expect(card.getByRole("link")).toHaveAttribute("href", "/negocios/a");
     expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute("href", "/agenda");
+    expect(screen.queryByRole("navigation", { name: "Funil" })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -189,6 +191,90 @@ describe("DealsPage", () => {
     columns = cards([]);
     open(address);
     expect((await card()).getByText("Sem responsável")).toBeInTheDocument();
+  });
+
+  describe("with a rental funnel", () => {
+    const rental = (id: string, kind: "new" | "open" | "closed" | "lost", name: string, deals: ReturnType<typeof deal>[] = []) => {
+      const made = column(id, kind, deals, name);
+      return { ...made, stage: { ...made.stage, funnel: "rent" as const } };
+    };
+    const turnOn = ({ client }: ReturnType<typeof open>) =>
+      act(() => client.setQueryData(currentUserKey, (user: object | undefined) => user && { ...user, rent_funnel_enabled: true }));
+
+    beforeEach(() => {
+      const rentals = [
+        rental("novo-l", "new", "Novo", [deal("r", "novo-l", { funnel: "rent" })]),
+        rental("contrato", "open", "Contrato"),
+        rental("alugado", "closed", "Alugado"),
+        rental("perdido-l", "lost", "Perdido"),
+      ];
+      const every = [...columns, ...rentals];
+      server.use(
+        http.get("*/api/stages", () => HttpResponse.json({ data: every.map(({ stage }) => stage) })),
+        http.get("*/api/deals/board", ({ request }) => {
+          const { search, searchParams } = new URL(request.url);
+          asked.push(search);
+          const shown = searchParams.get("funnel") === "rent" ? rentals : columns;
+          return HttpResponse.json({ data: shown.map(({ stage, total, deals }) => ({ stage, total, deals })) });
+        }),
+      );
+    });
+
+    it("shows sales until the person chooses rentals", async () => {
+      open();
+      expect(await screen.findByRole("region", { name: "Visita" })).toBeInTheDocument();
+      expect(asked.every((search) => !search.includes("funnel"))).toBe(true);
+      const choice = within(await screen.findByRole("navigation", { name: "Funil" }));
+      expect(choice.getByRole("link", { name: "Vendas" })).toHaveAttribute("aria-current", "true");
+      expect(choice.getByRole("link", { name: "Aluguel" })).toHaveAttribute("href", "/negocios?funil=aluguel");
+    });
+
+    it("shows the rentals of the address, and offers no stage of the other funnel", async () => {
+      open("?funil=aluguel");
+      expect(await screen.findByRole("region", { name: "Contrato" })).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Visita" })).not.toBeInTheDocument();
+      expect(asked).toContain("?funnel=rent");
+      await userEvent.click(button("Mover negócio de Cliente r"));
+      const sheet = within(await screen.findByRole("dialog"));
+      expect(await sheet.findByRole("radio", { name: "Contrato" })).toBeInTheDocument();
+      expect(sheet.queryByRole("radio", { name: "Visita" })).not.toBeInTheDocument();
+    });
+
+    it("leads to the stages of the funnel that is shown", async () => {
+      open("?funil=aluguel", { permissions: ["customer:read", "customer:write", "workspace:write"] });
+      await screen.findByRole("region", { name: "Contrato" });
+      expect(screen.getByRole("link", { name: "Editar etapas" })).toHaveAttribute("href", "/configuracoes/funil#etapas-de-aluguel");
+    });
+
+    it("asks the list for one funnel at a time", async () => {
+      open("?ver=lista");
+      await waitFor(() => expect(asked.at(-1)).toContain("funnel=sale"));
+    });
+
+    it("creates in Novo of the rentals, in the words of a rental", async () => {
+      const sent: Record<string, unknown>[] = [];
+      server.use(
+        http.get("*/api/contacts/:id", () => HttpResponse.json({ data: { id: labelId, name: "Bia Inventada" } })),
+        http.post("*/api/deals", async ({ request }) => {
+          sent.push((await request.json()) as Record<string, unknown>);
+          return HttpResponse.json({ data: { id: "z", version: 1, stage_id: "novo-l" } }, { status: 201 });
+        }),
+      );
+      turnOn(open(`?funil=aluguel&novo=1&cliente=${labelId}`));
+      const sheet = within(await screen.findByRole("dialog"));
+      await userEvent.click(await sheet.findByRole("radio", { name: "Alugar" }));
+      await fill(sheet.getByLabelText("Aluguel por mês em reais (opcional)"), "2.000,00");
+      await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).toMatchObject({ stage_id: "novo-l", intent: "buy", value_cents: 200_000 });
+    });
+
+    it("keeps the rentals and takes no other after it is turned off", async () => {
+      open("?funil=aluguel");
+      expect(await screen.findByRole("link", { name: "Cliente r" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Novo negócio" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Adicionar negócio/ })).not.toBeInTheDocument();
+    });
   });
 
   it.each(["", "?ver=lista"])("marks a card that may be repeated, in words, at %o", async (address) => {

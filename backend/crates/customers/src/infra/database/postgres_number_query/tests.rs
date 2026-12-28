@@ -44,7 +44,7 @@ impl Scene {
         let owner = actor(workspace_id, &["customer:read"]);
         // Reading them for the first time makes them.
         let mut tx = pool.begin().await.unwrap();
-        let stages = stages::list(&mut tx, workspace_id).await.unwrap();
+        let stages = stages::list(&mut tx, workspace_id, false).await.unwrap();
         tx.commit().await.unwrap();
         let stages = stages.iter().map(|stage| stage.id()).collect();
         Self {

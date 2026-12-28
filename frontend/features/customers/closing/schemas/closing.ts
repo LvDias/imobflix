@@ -15,6 +15,13 @@ export const requiredToClose = {
   closed_on: "Informe a data de fechamento.",
 };
 
+const closedOn = z
+  .string()
+  .refine(isValidDate, invalidDate)
+  .refine((date) => !isValidDate(date) || date <= businessDate(), "A data não pode ser futura.");
+
+export const rentedSchema = z.object({ ...feeShape, property_title: z.string(), closed_on: closedOn });
+
 export const closingSchema = z
   .object({
     ...feeShape,
@@ -24,10 +31,7 @@ export const closingSchema = z
       if (!value.trim() || cents === 0) context.addIssue({ code: "custom", message: requiredToClose.value });
       else if (cents === undefined) context.addIssue({ code: "custom", message: invalidMoney });
     }),
-    closed_on: z
-      .string()
-      .refine(isValidDate, invalidDate)
-      .refine((date) => !isValidDate(date) || date <= businessDate(), "A data não pode ser futura."),
+    closed_on: closedOn,
   })
   .superRefine((values, context) => {
     const typed = `fee_${values.fee_typed}` as const;

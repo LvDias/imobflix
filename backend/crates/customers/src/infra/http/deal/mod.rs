@@ -53,7 +53,10 @@ pub fn router(context: &CustomersContext) -> Router {
     let pool = &context.pool;
     let members = &context.members;
     let stopped_after = Duration::days(context.deal_stopped_after_days);
-    let stages = Arc::new(PostgresStageRepository::new(pool.clone()));
+    let stages = Arc::new(PostgresStageRepository::new(
+        pool.clone(),
+        context.rent_funnel_enabled,
+    ));
     let query = Arc::new(PostgresDealQuery::new(
         pool.clone(),
         context.properties.clone(),
@@ -89,8 +92,10 @@ pub fn router(context: &CustomersContext) -> Router {
             stages.clone(),
             deals.clone(),
             context.property_directory.clone(),
+            context.rent_funnel_enabled,
         )),
         update: Arc::new(UpdateDealUseCase::new(
+            stages.clone(),
             deals.clone(),
             members.clone(),
             context.property_directory.clone(),
@@ -122,10 +127,10 @@ pub fn deal_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseErr
     description = "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal",
     params(BoardQuery),
     responses(
-        (status = 200, description = "Every stage in order, with how many deals match and the first 30; the next ones come from listDeals with stage_id, sort=board, per_page=30 and page=2", body = BoardResponse),
+        (status = 200, description = "Every stage of one funnel in order, the one of sales when funnel is omitted, with how many deals match and the first 30; the next ones come from listDeals with stage_id, sort=board, per_page=30 and page=2", body = BoardResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 422, description = "Invalid query", body = ErrorBody),
+        (status = 422, description = "Invalid query, or funnel=rent in an account without a rental funnel", body = ErrorBody),
     )
 )]
 async fn get_board(
@@ -151,7 +156,7 @@ async fn get_board(
     description = "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; new_leads=true keeps only the open deals of who wrote through a form in the last days and nobody acted on since; property_id is the one of a registered property, and development_id of a development, refused without property:read or while developments are turned off",
     params(ListDealsQuery),
     responses(
-        (status = 200, description = "OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before; longest_waiting is for new_leads", body = DealListResponse),
+        (status = 200, description = "OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; funnel keeps the deals of one funnel, and without it come the ones of both; open_first puts the open ones first, the last changed before; longest_waiting is for new_leads", body = DealListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
@@ -219,7 +224,7 @@ async fn get_deal(
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The deal of this action_id was removed, came from somebody else or is no longer seen", body = ErrorBody),
         (status = 409, description = "The action_id already registered a deal with another content", body = ErrorBody),
-        (status = 422, description = "Invalid field, a contact that is not registered, a stage that is not open, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development", body = ErrorBody),
+        (status = 422, description = "Invalid field, a contact that is not registered, a stage that is not open, a stage of the rental funnel while it is turned off or together with a property or development, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development", body = ErrorBody),
     )
 )]
 async fn create_deal(
@@ -245,7 +250,7 @@ async fn create_deal(
         (status = 403, description = "No permission, no workspace yet, fee without deal:close, or contract_url without customer:document", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "conflict: the deal, or the property or development being linked, was changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked, and a deal that still has a development takes no property while developments are turned off", body = ErrorBody),
-        (status = 422, description = "Invalid field, a person in charge who is not a member, a contact that is not registered, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development", body = ErrorBody),
+        (status = 422, description = "Invalid field, a property or development in a rental deal, a person in charge who is not a member, a contact that is not registered, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development", body = ErrorBody),
     )
 )]
 async fn update_deal(
@@ -278,7 +283,7 @@ async fn update_deal(
         (status = 403, description = "No permission, no workspace yet, or the closed stage without deal:close", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "conflict: the card changed, or the one above is no longer in that stage; refused: closing, losing and reopening have their own routes, and the message says what to do", body = ErrorBody),
-        (status = 422, description = "A stage that does not exist, or place and after_deal_id that do not match", body = ErrorBody),
+        (status = 422, description = "A stage that does not exist or is of the other funnel, or place and after_deal_id that do not match", body = ErrorBody),
     )
 )]
 async fn place_deal(

@@ -47,6 +47,7 @@ impl CleanupRepository for PostgresCleanupRepository {
         .fetch_all(&mut *tx)
         .await?;
         for statement in [
+            "DELETE FROM auth.push_devices WHERE session_id = ANY ($1)",
             "DELETE FROM auth.refresh_tokens WHERE session_id = ANY ($1)",
             "DELETE FROM auth.sessions WHERE id = ANY ($1)",
         ] {

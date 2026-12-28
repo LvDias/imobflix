@@ -6,9 +6,10 @@ use time::Duration;
 use super::property_link::linked_floor_plans;
 use super::{CardView, DealSearch};
 use crate::application::ports::{MemberDirectory, PropertyDirectory};
-use crate::application::queries::DealQuery;
+use crate::application::queries::{DealFilter, DealQuery};
 use crate::application::repositories::traits::StageRepository;
-use crate::enterprise::entities::Stage;
+use crate::enterprise::entities::{Funnel, Stage};
+use crate::enterprise::value_objects::FunnelKind;
 
 pub const CARDS_PER_STAGE: u32 = 30;
 
@@ -60,8 +61,14 @@ impl GetBoardUseCase {
 
         let workspace_id = actor.workspace_id();
         let members = self.members.list(workspace_id).await?;
-        let filter = request.search.into_filter(actor, &members)?;
+        let kind = request.search.funnel.unwrap_or(FunnelKind::Sale);
+        let filter = DealFilter {
+            funnel: Some(kind),
+            ..request.search.into_filter(actor, &members)?
+        };
         let stages = self.stage_repository.list(workspace_id).await?;
+        let funnel = Funnel::restore(workspace_id, kind, stages);
+        funnel.require_stages()?;
         let mut pages = self
             .deal_query
             .board(actor.into(), &filter, i64::from(CARDS_PER_STAGE))
@@ -70,8 +77,10 @@ impl GetBoardUseCase {
         let ids = cards.filter_map(|card| card.floor_plan_id).collect();
         let floor_plans = linked_floor_plans(self.properties.as_ref(), actor, ids).await?;
         let now = clock::now();
-        let data = stages
-            .into_iter()
+        let data = funnel
+            .stages()
+            .iter()
+            .cloned()
             .map(|stage| {
                 let page = pages
                     .iter()
@@ -143,6 +152,15 @@ mod tests {
         assert_eq!(card.assignees, [here]);
         assert_eq!(card.stopped_days, Some(9));
         assert!(!card.is_late);
+
+        let rent = GetBoardRequest {
+            search: DealSearch {
+                funnel: Some(FunnelKind::Rent),
+                ..DealSearch::default()
+            },
+        };
+        let refused = use_case.handle(&reader, rent).await.err().unwrap();
+        assert_eq!(refused.body().error.field.as_deref(), Some("funnel"));
 
         let finance = actor(workspace_id, &["finance:access"]);
         let refused = use_case.handle(&finance, request()).await;

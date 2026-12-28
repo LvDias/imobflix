@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::{BoardPage, DealCard, DealDetail, DealFilter, DealQuery, DealSort, DealTotals};
 use crate::application::scope::Scope;
-use crate::enterprise::value_objects::StageKind;
+use crate::enterprise::value_objects::{FunnelKind, StageKind};
 
 pub fn card(stage_kind: StageKind, last_movement_at: OffsetDateTime) -> DealCard {
     DealCard {
@@ -15,6 +15,7 @@ pub fn card(stage_kind: StageKind, last_movement_at: OffsetDateTime) -> DealCard
         version: 1,
         stage_id: Uuid::now_v7(),
         stage_kind,
+        funnel: FunnelKind::Sale,
         contact_id: Uuid::now_v7(),
         customer_name: "Ana Inventada".into(),
         property_title: None,

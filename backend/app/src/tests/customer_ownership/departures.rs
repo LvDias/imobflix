@@ -4122,3 +4122,51 @@ async fn a_hold_says_that_someone_already_out_of_the_deal_leaves_too(pool: PgPoo
     let left = "SELECT count(*)::text FROM customers.departure_contacts WHERE left_at IS NOT NULL";
     assert_eq!(text(&pool, left).await, "2");
 }
+
+/// The individual account never had rentals, and the switch is already off when they arrive.
+#[sqlx::test(migrations = false)]
+async fn a_rental_deal_that_leaves_arrives_in_the_rental_funnel(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let config = AuthConfig {
+        rent_funnel_enabled: true,
+        ..auth_config()
+    };
+    let on = crate::tests::properties::configured(&app, config);
+    let (agency_id, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&on).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let tenant = register(&on, &of_bia, "Inquilina Inventada", Some("me")).await;
+    let (_, stages) = get_as(&on, &of_bia, "/api/stages").await;
+    let analysis = &stages["data"][11];
+    assert_eq!(analysis["name"], "Análise cadastral");
+    let rental = json!({ "contact_id": tenant, "stage_id": analysis["id"] });
+    create(&on, &of_bia, "/api/deals", rental).await;
+
+    let mine = preview(&on, &of_bia, "").await;
+    leave(&app, agency_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    let own_id = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Conta Inventada', 'individual', 'cpf', '11144477735', now(), now() WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+         VALUES (gen_random_uuid(), $1, $2, 'owner', 'individual', now(), now())",
+    ] {
+        let run = sqlx::query(sql).bind(own_id).bind(bia.user_id);
+        run.execute(&pool).await.unwrap();
+    }
+    let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+    let context = customers_context(&app, &auth);
+    let copies = customers::departure_copies(&context);
+    copies.handle(clock::now()).await.unwrap();
+    let arrivals = customers::departure_arrivals(&context);
+    arrivals.handle(clock::now()).await.unwrap();
+
+    let off = router(app.clone());
+    let of_bia = bia.sign_in(&off).await;
+    let (status, board) = get_as(&off, &of_bia, "/api/deals/board?funnel=rent").await;
+    assert_eq!(status, StatusCode::OK, "{board}");
+    assert_eq!(board["data"][4]["stage"]["name"], "Análise cadastral");
+    assert_eq!(board["data"][4]["total"], 1);
+}

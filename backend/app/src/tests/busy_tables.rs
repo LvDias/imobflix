@@ -251,6 +251,15 @@ async fn the_simple_stages_give_up_on_a_busy_table(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_rental_funnel_gives_up_on_a_busy_table(pool: PgPool) {
+    let migrator = customers_migrator();
+    let version = 20270106100000;
+    let tables = "customers.stages";
+    let created = "stages.funnel";
+    gives_up_on(&pool, "customers", migrator, version, tables, created).await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_unit_of_a_deal_gives_up_on_a_busy_table(pool: PgPool) {
     let migrator = customers_migrator();
     let version = 20261231140100;
@@ -380,4 +389,19 @@ async fn the_command_stops_at_once_on_any_other_error(pool: PgPool) {
         .unwrap_err();
 
     assert!(stopped.to_string().contains("already exists"), "{stopped}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_devices_with_reminders_give_up_on_a_busy_table(pool: PgPool) {
+    let version = 20270105100000;
+    let tables = "auth.sessions";
+    gives_up_on(
+        &pool,
+        "auth",
+        auth_migrator(),
+        version,
+        tables,
+        "push_devices",
+    )
+    .await;
 }

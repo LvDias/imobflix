@@ -15,7 +15,7 @@ use crate::enterprise::entities::{
     ContactDocument, ContractTemplate, Deal, DealData, DealEnding, DealParty, ErasureStatus,
     ErasureTarget, FollowUp, Label, Lead, LeadForm, RequestStatus, Stage,
 };
-use crate::enterprise::value_objects::{LeadSource, PropertyUse, SiteAddress};
+use crate::enterprise::value_objects::{FunnelKind, LeadSource, PropertyUse, SiteAddress};
 
 pub fn contact_event(
     actor: &Actor,
@@ -410,6 +410,9 @@ pub fn stage_event(
     let is_in_agency = actor.agency_member_id().is_some();
     if is_in_agency && before.map(Stage::simple) != Some(after.simple()) {
         changes = changes.value("simple_stage", after.simple().as_str());
+    }
+    if after.funnel() == FunnelKind::Rent {
+        changes = changes.value("funnel", after.funnel().as_str());
     }
     AuditEntry::new(actor, action, "stage", after.id(), changes).into_event(actor.workspace_id())
 }

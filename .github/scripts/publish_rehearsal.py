@@ -48,15 +48,15 @@ MUST_HAVE_ROWS = {
     "customers.deal_checklist_items", "customers.activities", "customers.follow_ups", "finance.books", "finance.accounts",
     "finance.categories", "finance.entries", "finance.transfers", "finance.commissions",
 }
-# The answer leaves out the last sixteen while they are off.
+# The answer leaves out the last eighteen while they are off.
 SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled",
             "rental_fees_enabled", "contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled", "site_enabled",
             "catalogue_enabled", "ad_texts_enabled", "property_match_enabled", "contract_extra_fields_enabled",
             "proposals_on_home_enabled", "authorization_fee_hint_enabled", "transfer_shares_enabled", "morning_email_enabled",
-            "property_visits_enabled", "owner_search_enabled", "undo_import_enabled", "auto_charges_enabled", "account_export_enabled")
+            "property_visits_enabled", "owner_search_enabled", "undo_import_enabled", "auto_charges_enabled", "rent_funnel_enabled", "account_export_enabled")
 # These come on by themselves, and the second ones only where Imóveis is on.
 ON_ALONE = ("contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled", "contract_extra_fields_enabled",
-            "proposals_on_home_enabled", "undo_import_enabled", "auto_charges_enabled", "morning_email_enabled")
+            "proposals_on_home_enabled", "undo_import_enabled", "auto_charges_enabled", "morning_email_enabled", "rent_funnel_enabled")
 # Only for the owner of an individual account, who here is Ana.
 ON_FOR_HOLDER = "account_export_enabled"
 ON_WITH_PROPERTIES = ("properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled", "rental_fees_enabled",
@@ -171,6 +171,8 @@ def read(person):
     # Their values are checked apart.
     for switch in SWITCHES:
         pages["/me"]["data"].pop(switch, None)
+    # The ones of rentals come with this version, after the ones that the account had.
+    pages["/stages"]["data"] = [stage for stage in pages["/stages"]["data"] if stage.get("funnel") != "rent"]
     return pages
 
 
@@ -263,7 +265,7 @@ def start_the_version_of_before(published, new, ana, before):
 
 def simple_stages(person):
     """In the order of the board."""
-    rows = psql(f"SELECT name, simple_stage FROM customers.stages WHERE workspace_id = '{person.workspace}' AND deleted_at IS NULL ORDER BY position")
+    rows = psql(f"SELECT name, simple_stage FROM customers.stages WHERE workspace_id = '{person.workspace}' AND funnel = 'sale' AND deleted_at IS NULL ORDER BY position")
     return [tuple(row.split("|")) for row in rows.split("\n")]
 
 

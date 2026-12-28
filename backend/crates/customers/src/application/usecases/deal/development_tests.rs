@@ -9,7 +9,7 @@ use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryProperty
 use crate::application::ports::{
     ListedPrice, RegisteredDevelopment, RegisteredFloorPlan, RegisteredUnit,
 };
-use crate::application::repositories::fakes::InMemoryDealRepository;
+use crate::application::repositories::fakes::{InMemoryDealRepository, InMemoryStageRepository};
 use crate::enterprise::entities::{Deal, DealData, Property};
 use crate::enterprise::value_objects::PropertyUse;
 use crate::test_support::{actor, buyer, deal_with, registered_property};
@@ -63,6 +63,7 @@ impl Setup {
         Self {
             writer: actor(workspace_id, &["customer:write", "property:read"]),
             use_case: UpdateDealUseCase::new(
+                Arc::new(InMemoryStageRepository::default()),
                 deals.clone(),
                 Arc::new(InMemoryMemberDirectory::default()),
                 Arc::new(directory),

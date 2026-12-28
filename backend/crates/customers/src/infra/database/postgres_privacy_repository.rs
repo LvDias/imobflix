@@ -25,6 +25,7 @@ use super::postgres_contact_document_repository::ContactDocumentRow;
 use super::postgres_contact_repository::phone_digits;
 use super::postgres_site_lead_repository::consents;
 use super::scope::{sees_contact, sees_deal, sees_deal_of};
+use super::stored;
 use super::targets::LIVE;
 use super::{
     closing_owners, contacts, data_facts, deals, leads, ownership_requests,
@@ -38,7 +39,7 @@ use crate::application::repositories::traits::{
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
-use crate::enterprise::value_objects::retention;
+use crate::enterprise::value_objects::{FunnelKind, retention};
 
 /// To who may not see the deal or the property that stops it. The same for both, or the answer would say which.
 const HIDDEN_REASON: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
@@ -390,9 +391,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await?;
 
         let sees = sees_deal("d", 3);
-        let takes_part: Vec<(Uuid, String, bool, bool)> =
+        let takes_part: Vec<(Uuid, String, String, bool, bool)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT d.id, s.name, {ONLY_PERSON}, d.deleted_at IS NOT NULL FROM customers.deals d \
+                "SELECT d.id, s.name, s.funnel, {ONLY_PERSON}, d.deleted_at IS NOT NULL FROM customers.deals d \
                  JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
                  JOIN customers.deal_parties p ON p.workspace_id = d.workspace_id AND p.deal_id = d.id \
                  WHERE d.workspace_id = $1 AND p.contact_id = $2 AND {sees} ORDER BY d.id"
@@ -404,7 +405,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .await?;
         let mut exported_deals = Vec::new();
         let mut own_deals = Vec::new();
-        for (deal_id, stage, is_only_person, is_removed) in takes_part {
+        for (deal_id, stage, funnel, is_only_person, is_removed) in takes_part {
             let Some(deal) = deals::find_even_removed(&mut tx, workspace_id, deal_id).await? else {
                 continue;
             };
@@ -433,6 +434,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                     developer: None,
                     units: Vec::new(),
                     stage,
+                    funnel: stored("stages.funnel", FunnelKind::parse(&funnel))?,
                     is_only_person,
                     checklist,
                 },

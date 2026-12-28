@@ -44,10 +44,15 @@ impl Encryption {
         String::from_utf8(plaintext.to_vec()).map_err(|_| failed())
     }
 
+    /// Another key, of 32 bytes, which says nothing about this one. `label` is of a single use in the whole system.
+    pub fn derive_key(&self, label: &[u8]) -> hmac::Tag {
+        hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &self.key), label)
+    }
+
     /// Finds an equal value without reading any. The key comes from the encryption key, and is
     /// another one.
     pub fn search_hash(&self, context: &str, value: &str) -> Vec<u8> {
-        let key = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &self.key), SEARCH_KEY);
+        let key = self.derive_key(SEARCH_KEY);
         let mut hash = hmac::Context::with_key(&hmac::Key::new(hmac::HMAC_SHA256, key.as_ref()));
         for part in [context.as_bytes(), &[0], value.as_bytes()] {
             hash.update(part);

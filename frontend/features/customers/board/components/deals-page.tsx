@@ -15,6 +15,7 @@ import { useStages, type Stage } from "@/features/customers/shared/api/use-stage
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { MoveSheet, type MoveChoice } from "@/features/customers/shared/components/move-sheet";
+import { isRental } from "@/features/customers/shared/components/history-text";
 import { passage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
 import { useRequestedSheet } from "@/features/customers/shared/components/use-requested-sheet";
 import { useCurrentUser } from "@/lib/session";
@@ -36,7 +37,7 @@ const focusSheetTitle = () => shownElement("[data-slot=sheet-title]")?.focus();
 
 export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<EndingRequest> }) {
   const deals = useDealAddress();
-  const { address, setAddress, showsList } = deals;
+  const { address, setAddress, rentals, showsList } = deals;
   const { data: user } = useCurrentUser();
   const router = useRouter();
   const moving = useRequestedSheet<DealCard>();
@@ -52,6 +53,11 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
   const stagesQuery = useStages();
   const stages = stagesQuery.data ?? [];
   const pickedStage = stages.find(({ id }) => id === picked?.stage_id);
+  // Turned off, the rental funnel keeps the deals it has, and takes no other.
+  const canAdd = !rentals || Boolean(user?.rent_funnel_enabled);
+  const rentStage = rentals ? stages.find((stage) => isRental(stage) && stage.kind === "new") : undefined;
+  // Without the stage, the deal would enter the funnel of sales.
+  const lacksStage = rentals && !rentStage;
   const canClose = Boolean(user?.workspace?.permissions.includes("deal:close"));
   const canEditStages = user?.workspace?.permissions.includes("workspace:write");
 
@@ -115,19 +121,31 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
         title="Negócios"
         actions={
           <div className="flex flex-wrap gap-2">
+            {deals.hasRentals && (
+              <nav aria-label="Funil" className="flex large-text:flex-wrap">
+                <ViewLink href={deals.salesLink} active={!rentals}>
+                  Vendas
+                </ViewLink>
+                <ViewLink href={deals.rentalsLink} active={rentals}>
+                  Aluguel
+                </ViewLink>
+              </nav>
+            )}
             <Button asChild variant="outline" className="h-11 md:h-9">
               <Link href="/agenda">
                 <CalendarDays aria-hidden />
                 Agenda
               </Link>
             </Button>
-            <Button ref={newRef} className="h-11 md:h-9" onClick={openNew}>
-              <Plus aria-hidden />
-              Novo negócio
-            </Button>
+            {canAdd && (
+              <Button ref={newRef} className="h-11 md:h-9" onClick={openNew}>
+                <Plus aria-hidden />
+                Novo negócio
+              </Button>
+            )}
             {canEditStages && (
               <Button asChild variant="outline" className="h-11 md:h-9">
-                <Link href="/configuracoes/funil#etapas">
+                <Link href={`/configuracoes/funil#${rentals ? "etapas-de-aluguel" : "etapas"}`}>
                   <Settings2 aria-hidden />
                   Editar etapas
                 </Link>
@@ -152,10 +170,12 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
         </nav>
       </div>
       {showsList ? (
-        <DealList deals={deals} filtering={filtering} onMove={onMove} onNew={openNew} />
+        <DealList key={String(rentals)} deals={deals} filtering={filtering} onMove={onMove} onNew={canAdd ? openNew : undefined} />
       ) : (
         <Board
+          key={String(rentals)}
           deals={deals}
+          canAdd={canAdd}
           judge={judge}
           dialogOpen={dialogOpen}
           filtering={filtering}
@@ -213,7 +233,18 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
           opener?.focus();
         }}
       >
-        {customer.isLoading && <LoadingRows />}
+        {(customer.isLoading || (lacksStage && !stagesQuery.isError)) && <LoadingRows />}
+        {lacksStage && stagesQuery.isError && (
+          <LoadFailure
+            retrying={stagesQuery.isFetching}
+            onRetry={() => {
+              focusSheetTitle();
+              void stagesQuery.refetch();
+            }}
+          >
+            Não foi possível carregar as etapas.
+          </LoadFailure>
+        )}
         {customer.isError && !customer.isFetching && (
           <LoadFailure
             onRetry={() => {
@@ -225,9 +256,10 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
           </LoadFailure>
         )}
         {/* Reading the customer again keeps the form, with what was typed. */}
-        {(!customer.isLoading || customer.errorUpdateCount > 0) && (
+        {!lacksStage && (!customer.isLoading || customer.errorUpdateCount > 0) && (
           <NewDealForm
             customer={customer.data ?? null}
+            rentStage={rentStage}
             onCreated={async ({ id }, isFirst) => {
               // First the address: going back leads to the board, and not to the form.
               await setAddress({ novo: null, cliente: null });

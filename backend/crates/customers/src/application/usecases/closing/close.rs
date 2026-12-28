@@ -13,7 +13,7 @@ use crate::application::repositories::traits::{
     DealOutcome, DealRepository, HoldTakes, RequestsToErase, StageRepository,
 };
 use crate::enterprise::entities::{Closing, Deal, DealData, DealEnding, HistoryChange, Property};
-use crate::enterprise::value_objects::{Fee, MissingDealField, StageKind};
+use crate::enterprise::value_objects::{Fee, FunnelKind, MissingDealField, StageKind};
 
 const FIRST_YEAR: i32 = 1900;
 
@@ -91,40 +91,58 @@ impl CloseDealUseCase {
             }
         }
 
-        let draft = before.updated(DealData {
-            property: Property {
-                title: request.property_title,
-                ..before.data().property.clone()
-            },
-            value_cents: request.sale_value_cents,
-            fee: request.fee,
-            ..before.data().clone()
-        })?;
+        let funnel = detail.card.funnel;
+        let is_rental = funnel == FunnelKind::Rent;
+        let draft = if is_rental {
+            let sent_a_sale = request.property_title.is_some()
+                || request.sale_value_cents.is_some()
+                || request.fee.is_some();
+            if sent_a_sale {
+                return Err(UseCaseError::validation(
+                    "sale_value_cents",
+                    "Num negócio de aluguel, só a data é registrada aqui.",
+                ));
+            }
+            before.clone()
+        } else {
+            before.updated(DealData {
+                property: Property {
+                    title: request.property_title,
+                    ..before.data().property.clone()
+                },
+                value_cents: request.sale_value_cents,
+                fee: request.fee,
+                ..before.data().clone()
+            })?
+        };
         let data = draft.data();
         let mut missing = detail.missing_to_close(data);
         if request.closed_on.is_none() {
             missing.deal.push(MissingDealField::ClosedOn);
         }
-        let amounts = data.value_cents.zip(data.fee).and_then(|(value, fee)| {
+        let agreed = data.value_cents.zip(data.fee).filter(|_| !is_rental);
+        let sale = agreed.and_then(|(value, fee)| {
             let fee_cents = fee.cents(Some(value))?;
             Some((value, fee_cents, fee.percentage(Some(value))?))
         });
-        let (true, Some(closed_on), Some((sale_value_cents, fee_cents, fee_percentage))) =
-            (missing.is_empty(), request.closed_on, amounts)
-        else {
+        let (true, Some(closed_on), true) = (
+            missing.is_empty(),
+            request.closed_on,
+            is_rental || sale.is_some(),
+        ) else {
             return Ok(CloseDealResponse {
                 data: ClosingAttempt::Incomplete(missing),
             });
         };
-        if let Some(fee) = data.fee {
-            fee.within(Some(sale_value_cents))?;
+        if let Some((value, fee)) = agreed {
+            fee.within(Some(value))?;
         }
         check_date(closed_on)?;
 
         let stages = self.stage_repository.list(workspace_id).await?;
         let closed_stage = stages
             .iter()
-            .find(|stage| stage.kind() == StageKind::Closed)
+            .find(|stage| stage.funnel() == funnel && stage.kind() == StageKind::Closed)
             .ok_or_else(|| UseCaseError::Internal("no closed stage".into()))?;
         let closing = Closing {
             id: Uuid::now_v7(),
@@ -140,28 +158,38 @@ impl CloseDealUseCase {
             .iter()
             .map(|party| json!({ "contact_id": party.contact_id, "role": party.role.as_str() }))
             .collect();
-        let payload = json!({
-            "deal_id": after.id(),
-            "closing_id": closing.id,
-            "closed_on": closed_on.to_string(),
-            "sale_value_cents": sale_value_cents,
-            "fee_cents": fee_cents,
-            "fee_percentage": fee_percentage.to_string(),
-            "parties": parties,
-        });
-        let events = [
-            OutboxEvent::new(workspace_id, DEAL_CLOSED, payload),
-            deal_event(actor, AuditAction::Updated, Some(before), &after)?,
-        ];
+        let mut events = Vec::new();
+        // The commission of finance is born from this. A rental has none of its own yet.
+        if let Some((sale_value_cents, fee_cents, fee_percentage)) = &sale {
+            let payload = json!({
+                "deal_id": after.id(),
+                "closing_id": closing.id,
+                "closed_on": closed_on.to_string(),
+                "sale_value_cents": sale_value_cents,
+                "fee_cents": fee_cents,
+                "fee_percentage": fee_percentage.to_string(),
+                "parties": parties,
+            });
+            events.push(OutboxEvent::new(workspace_id, DEAL_CLOSED, payload));
+        }
+        events.push(deal_event(
+            actor,
+            AuditAction::Updated,
+            Some(before),
+            &after,
+        )?);
         let people = self.members.list(workspace_id).await?.into();
         let audit = |change| erasure_request_event(actor, "deal_closed", change);
         let outcome = DealOutcome {
             actor,
             before,
             after: &after,
-            change: HistoryChange::DealClosed { sale_value_cents },
+            change: HistoryChange::DealClosed {
+                sale_value_cents: sale.map(|(value, _, _)| value),
+            },
             checked_contacts: detail
                 .buying()
+                .filter(|_| !is_rental)
                 .map(|detail| (detail.party.contact_id, detail.version))
                 .collect(),
             events: &events,

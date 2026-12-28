@@ -11,11 +11,15 @@ use crate::infra::database::stages;
 
 pub struct PostgresStageRepository {
     pool: PgPool,
+    rent_funnel_enabled: bool,
 }
 
 impl PostgresStageRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, rent_funnel_enabled: bool) -> Self {
+        Self {
+            pool,
+            rent_funnel_enabled,
+        }
     }
 }
 
@@ -23,7 +27,7 @@ impl PostgresStageRepository {
 impl StageRepository for PostgresStageRepository {
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<Stage>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        let stages = stages::list(&mut tx, workspace_id).await?;
+        let stages = stages::list(&mut tx, workspace_id, self.rent_funnel_enabled).await?;
         tx.commit().await?;
         Ok(stages)
     }

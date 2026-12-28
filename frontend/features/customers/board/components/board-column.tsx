@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { useMutation } from "@tanstack/react-query";
 import { Ban } from "lucide-react";
 import { Fragment, useRef } from "react";
+import { isRental } from "@/features/customers/shared/components/history-text";
 import { isOpenStage } from "@/features/customers/shared/components/stage-rules";
 import { LoadMore } from "@/features/customers/shared/components/load-more";
 import { useCurrentUser } from "@/lib/session";
@@ -19,6 +20,7 @@ export function BoardColumn({
   nextStage,
   drag,
   refused,
+  canAdd,
   firstUse,
   cardProps,
   onLoadMore,
@@ -28,6 +30,7 @@ export function BoardColumn({
   nextStage?: Column["stage"];
   drag: Drag | null;
   refused: boolean;
+  canAdd: boolean;
   firstUse: boolean;
   cardProps: (deal: Column["deals"][number]) => Omit<React.ComponentProps<typeof DealCard>, "deal" | "ended">;
   onLoadMore: (column: Column) => Promise<void>;
@@ -91,7 +94,7 @@ export function BoardColumn({
           Não aceita este cartão.
         </p>
       )}
-      {isOpenStage(stage) && <QuickCreate stage={stage} onCreated={onCreated} />}
+      {canAdd && isOpenStage(stage) && <QuickCreate stage={stage} onCreated={onCreated} />}
       {deals.length === 0 && gapIndex === undefined && (
         <div className="px-1 py-3 text-sm">
           {firstUse && stage.kind === "new" ? (
@@ -102,7 +105,7 @@ export function BoardColumn({
           ) : (
             <>
               <p className="text-muted-foreground">Nenhum negócio nesta etapa.</p>
-              {stage.kind === "closed" && canClose && (
+              {stage.kind === "closed" && canClose && !isRental(stage) && (
                 <p className="mt-2">
                   Para fechar um negócio, você vai precisar do CPF ou CNPJ, do RG e do endereço de quem compra.
                 </p>

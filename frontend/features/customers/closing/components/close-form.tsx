@@ -23,6 +23,7 @@ import { useRefusal } from "@/components/shared/use-refused-record";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, takesData, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, propertyLeavesText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
 import { developmentPath, priceOfToday, titleHelp } from "@/features/customers/shared/components/development-texts";
+import { isRental } from "@/features/customers/shared/components/history-text";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
@@ -31,7 +32,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useClosingWrites, useDealToEnd, type Deal, type Missing, type Parties } from "../api/use-closing";
 import { useReadOnReturn } from "../api/use-read-on-return";
 import { useRefusedDeal } from "../api/use-refused-deal";
-import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
+import { closingSchema, rentedSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
 import { AuthorizationFee } from "./authorization-fee";
 import type { EndingFormProps } from "./ending-sheet";
 import { OwnerNotice } from "./owner-notice";
@@ -77,6 +78,8 @@ const withoutTheDeal = ({ hold, ...deal }: Deal) =>
   hold && takesData(hold) ? { ...deal, hold: { ...hold, deal_leaves: false } } : undefined;
 
 export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormProps) {
+  const rental = isRental(deal);
+  const ended = rental ? "marcado como alugado" : "fechado";
   const formId = useId();
   const router = useRouter();
   const client = useQueryClient();
@@ -110,13 +113,13 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
   const { failure, unconfirmed, attempt, finish, isFinished } = useEnding({
     dealId: deal.id,
     forbidden: closingForbidden,
-    undone: "O negócio não foi fechado",
+    undone: `O negócio não foi ${ended}`,
     rootRef,
     onFinished,
     onUnsure,
   });
   const form = useForm<ClosingValues>({
-    resolver: zodResolver(closingSchema),
+    resolver: rental ? zodResolver(rentedSchema) : zodResolver(closingSchema),
     defaultValues: {
       ...toFeeValues(deal.value_cents, undefined),
       property_title: deal.property_title ?? "",
@@ -183,7 +186,8 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
 
   function finishClosing(values: ClosingValues) {
     const fee = parseMoney(values.fee_typed === "percentage" ? calculatedFee(values) : values.fee_amount_cents) ?? 0;
-    const closed = held ? deliveredText("Negócio fechado", held) : "Negócio fechado.";
+    const closed = held ? deliveredText(`Negócio ${ended}`, held) : `Negócio ${ended}.`;
+    if (rental) return finish(closed, { hold: held?.hold });
     // It may be the one that leaves: the API does not say which.
     const opens = canRead && !held?.hold.property_leaves && loaded?.linked_property?.is_removed === false;
     const property = opens ? loaded.linked_property : undefined;
@@ -242,9 +246,11 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
       }
       const body = {
         version: version.current,
-        property_title: values.property_title,
-        sale_value_cents: parseMoney(values.value),
-        fee: toFeeBody(values),
+        ...(!rental && {
+          property_title: values.property_title,
+          sale_value_cents: parseMoney(values.value),
+          fee: toFeeBody(values),
+        }),
         closed_on: values.closed_on,
         // Only what the page warned about: another request asks its own question.
         erasure_request_ids: loaded.erasure_request_ids,
@@ -260,7 +266,7 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
           return isLeavingRefused || showFieldFailure(form, error, names);
         },
         held?.hold,
-        "o negócio foi fechado",
+        `o negócio foi ${ended}`,
       );
       if (isLeavingRefused) {
         const { isSuccess } = await query.refetch();
@@ -314,27 +320,31 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
             if (!isSubmitting && !checking) void submit();
           }}
         >
-          <FormField
-            label="Título do imóvel"
-            help={titleHelp(Boolean(loaded?.linked_development))}
-            error={errors.property_title?.message}
-          >
-            {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
-          </FormField>
-          <ValueAndFee
-            label="Valor de venda em reais"
-            withFee
-            valueHelp={canReadDevelopments && loaded && priceOfToday(loaded)}
-            feeHelp="Use o que foi combinado. Se não houver honorários, informe zero."
-          />
-          {loaded && <AuthorizationFee deal={loaded} />}
+          {!rental && (
+            <>
+              <FormField
+                label="Título do imóvel"
+                help={titleHelp(Boolean(loaded?.linked_development))}
+                error={errors.property_title?.message}
+              >
+                {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
+              </FormField>
+              <ValueAndFee
+                label="Valor de venda em reais"
+                withFee
+                valueHelp={canReadDevelopments && loaded && priceOfToday(loaded)}
+                feeHelp="Use o que foi combinado. Se não houver honorários, informe zero."
+              />
+              {loaded && <AuthorizationFee deal={loaded} />}
+            </>
+          )}
           <Controller
             control={control}
             name="closed_on"
             render={({ field }) => (
               <DateField
                 {...field}
-                label="Data de fechamento"
+                label={rental ? "Alugado em" : "Data de fechamento"}
                 max={businessDate()}
                 help={before && "Esta data veio do fechamento anterior. Troque se mudou."}
                 error={errors.closed_on?.message}
@@ -368,7 +378,7 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
                   {(user?.properties_enabled || loaded.linked_property || loaded.is_link_unavailable) &&
                     " ou é proprietário do imóvel"}.
                 </strong>{" "}
-                Fechar este negócio guarda os dados por 5 anos.
+                {rental ? "Marcar como alugado" : "Fechar este negócio"} guarda os dados por 5 anos.
               </p>
               <a
                 href="/clientes/apagamentos"
@@ -399,7 +409,7 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
       <LeavingWarning id={`${formId}-leaving`} shown={leavingChanges}>
         {held && (
           <>
-            O negócio fechado fica na imobiliária.{" "}
+            O negócio {ended} fica na imobiliária.{" "}
             <strong className="font-semibold">
               {leaving &&
                 `${capitalized(leaving.names)} ${leaving.many ? "saem e são entregues" : "sai e é entregue"} ${leaving.to}. `}
@@ -418,6 +428,11 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
           }}
         />
       )}
+      {rental && (
+        <p className="text-sm">
+          Isto só marca o negócio. A locação não é registrada na ficha do imóvel, e nenhuma comissão vai para o Financeiro.
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.
         {leaving && (leaving.many ? " Os clientes não voltam." : " O cliente não volta.")}
@@ -431,7 +446,7 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
         isChecking={checking && !isSending}
         pendingLabel={checking ? "Verificando…" : "Fechando…"}
       >
-        Fechar negócio
+        {rental ? "Marcar como alugado" : "Fechar negócio"}
       </FormSheetFooter>
     </div>
   );

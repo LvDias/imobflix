@@ -30,7 +30,9 @@ export function useStageWrites() {
     ...shared,
     mutationFn: async ({ id, refusalsSeen }: { id: string; by: 1 | -1; refusalsSeen: number }) => {
       if (refusalsSeen !== refusals.current) return undefined;
-      const stages = read();
+      const all = read();
+      const funnel = all.find((stage) => stage.id === id)?.funnel;
+      const stages = all.filter((stage) => stage.funnel === funnel);
       const stage_ids = stages.filter((stage) => !isFixed(stage)).map((stage) => stage.id);
       await answer(api.PUT("/api/stages/order", { body: { stage_ids } }));
       return { position: stages.findIndex((stage) => stage.id === id) + 1, total: stages.length };
@@ -52,9 +54,9 @@ export function useStageWrites() {
 
   const add = useMutation({
     ...shared,
-    mutationFn: async (name: string) => {
-      const stage = await answer(api.POST("/api/stages", { body: { name } }));
-      await write((stages) => stages.toSpliced(-2, 0, stage));
+    mutationFn: async ({ name, funnel }: { name: string; funnel?: "rent" }) => {
+      const stage = await answer(api.POST("/api/stages", { body: { name, funnel } }));
+      await write((stages) => stages.toSpliced(stages.findLastIndex((last) => last.funnel === funnel) - 1, 0, stage));
       return stage;
     },
   });

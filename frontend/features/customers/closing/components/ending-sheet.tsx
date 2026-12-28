@@ -6,6 +6,7 @@ import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { openSheet } from "@/features/customers/shared/api/use-lost-participants";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
+import { isRental } from "@/features/customers/shared/components/history-text";
 import type { Ending } from "@/features/customers/shared/components/stage-rules";
 import type { components } from "@/lib/api/schema";
 import { useClosingWrites, type Deal } from "../api/use-closing";
@@ -92,11 +93,12 @@ export function EndingSheet({
     onOpenChange(false);
   }
 
+  const isRented = ending === "close" && isRental(deal);
   const form = { deal: start.deal, stage, onFinished, onReload, onUnsure: () => void (isUnsure.current = true) };
   return (
     <FormSheet
-      title={titles[ending](customerOf(deal))}
-      noticeName={noticeNames[ending]}
+      title={isRented ? `Marcar negócio de ${customerOf(deal)} como alugado` : titles[ending](customerOf(deal))}
+      noticeName={isRented ? "Marcar negócio como alugado" : noticeNames[ending]}
       open={open}
       startsAtTitle
       onOpenChange={onOpenChange}

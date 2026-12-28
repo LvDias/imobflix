@@ -119,9 +119,11 @@ export function useClosingWrites(dealId: string) {
         closeDeal(dealId, body),
         (now) =>
           now.closed_on === body.closed_on &&
-          now.value_cents === body.sale_value_cents &&
-          now.property_title === body.property_title &&
-          hasFee(now, body.fee),
+          // A rental is asked only for the day.
+          (now.funnel === "rent" ||
+            (now.value_cents === body.sale_value_cents &&
+              now.property_title === body.property_title &&
+              hasFee(now, body.fee))),
         leaves(body),
       );
       // A closed deal lacks nothing.

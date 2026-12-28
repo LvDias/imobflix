@@ -1,4 +1,5 @@
 mod account_sheets;
+mod appointments;
 mod assistant_chat;
 mod assistant_config;
 mod assistant_members;
@@ -68,6 +69,7 @@ use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 
 use crate::account_sheets::SheetsOfModules;
+use crate::appointments::AppointmentsOfCustomers;
 use crate::charge_mailer::EmailChargeMailer;
 use crate::cleanup::CleanupStorage;
 use crate::config::Config;
@@ -182,6 +184,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.owner_notice_retention,
         &config.photo_space,
         chat.is_some(),
+        config.push_gateway.is_some(),
         &config.sites,
         &config.catalogue,
         &settings::Server::read(&pool).await,
@@ -209,7 +212,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         storage.clone(),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount))
-    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata::default()));
+    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata::default()))
+    .with_push_gateway(config.push_gateway);
     let operator_alert = Arc::new(OperatorAlert {
         to: alert_email,
         email_gateway: email_gateway.clone(),
@@ -263,6 +267,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         property_visits_enabled: auth.property_visits_enabled(),
         property_match_enabled: auth.property_match_enabled(),
         proposals_enabled: auth.proposals_enabled(),
+        rent_funnel_enabled: auth.rent_funnel_enabled(),
         owner_notice_retention: config.owner_notice_retention,
     };
     routines::start(
@@ -295,6 +300,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         &operator_alert,
         (auth.clone(), sheets),
         |(auth, sheets)| auth::prepare_account_exports(auth, sheets),
+    );
+    routines::start(
+        "notices to the devices",
+        &operator_alert,
+        (auth.clone(), pool.clone()),
+        |(auth, pool)| auth::send_push_notices(auth, Arc::new(AppointmentsOfCustomers(pool))),
     );
     routines::start(
         "erasure requests",

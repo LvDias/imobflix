@@ -16,9 +16,9 @@ pub use email::Email;
 pub use fee::{Fee, FeePercentage};
 pub use missing::{MissingDealField, MissingPartyField};
 pub use options::{
-    ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
-    LossReason, MaritalStatus, PartyRole, PropertyUse, ProposalSide, ProposalStatus, RecordKind,
-    SearchPurpose, SearchedCategory, SimpleStage, StageKind, TemplateKind,
+    ContactProfile, ContactType, DocumentKind, FunnelKind, LabelColor, LeadIntent, LeadSource,
+    LegalBasis, LossReason, MaritalStatus, PartyRole, PropertyUse, ProposalSide, ProposalStatus,
+    RecordKind, SearchPurpose, SearchedCategory, SimpleStage, StageKind, TemplateKind,
 };
 pub use ownership::{Origin, Ownership};
 pub use placement::Placement;

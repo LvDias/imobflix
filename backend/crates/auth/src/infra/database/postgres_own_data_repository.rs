@@ -142,20 +142,29 @@ impl PostgresOwnDataRepository {
         user_id: Uuid,
         now: OffsetDateTime,
     ) -> Result<Vec<OwnSession>, UseCaseError> {
-        let rows: Vec<(Uuid, Option<String>, bool, OffsetDateTime, OffsetDateTime)> =
-            sqlx::query_as(
-                "SELECT id, device, mobile, last_used_at, created_at FROM auth.sessions \
+        let rows: Vec<(
+            Uuid,
+            Option<String>,
+            bool,
+            OffsetDateTime,
+            OffsetDateTime,
+            bool,
+        )> = sqlx::query_as(
+            "SELECT id, device, mobile, last_used_at, created_at, \
+                 EXISTS (SELECT 1 FROM auth.push_devices d WHERE d.session_id = sessions.id) \
+                 FROM auth.sessions \
                  WHERE user_id = $1 AND ended_at IS NULL AND last_used_at > $2 AND created_at > $3 \
                  ORDER BY last_used_at DESC, id",
-            )
-            .bind(user_id)
-            .bind(Session::idle_cutoff(now))
-            .bind(Session::start_cutoff(now))
-            .fetch_all(&self.pool)
-            .await?;
-        let session = |(id, name, mobile, last_used_at, started_at)| OwnSession {
+        )
+        .bind(user_id)
+        .bind(Session::idle_cutoff(now))
+        .bind(Session::start_cutoff(now))
+        .fetch_all(&self.pool)
+        .await?;
+        let session = |(id, name, mobile, last_used_at, started_at, gets_reminders)| OwnSession {
             session: Session::restore(id, user_id, Device { name, mobile }, last_used_at),
             started_at,
+            gets_reminders,
         };
         Ok(rows.into_iter().map(session).collect())
     }
@@ -516,7 +525,7 @@ mod tests {
         stays: &'static str,
     }
 
-    const DECIDED: [Decided; 29] = [
+    const DECIDED: [Decided; 30] = [
         // Written by whoever answers the request to leave, for a person who no longer signs in.
         Decided {
             table: "account_closures",
@@ -600,6 +609,12 @@ mod tests {
             table: "previous_emails",
             goes: "",
             stays: "email replaced_at user_id",
+        },
+        // The session says only whether it has one.
+        Decided {
+            table: "push_devices",
+            goes: "",
+            stays: "created_at endpoint_hash session_id subscription told",
         },
         Decided {
             table: "rate_limits",

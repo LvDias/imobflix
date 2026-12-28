@@ -153,14 +153,21 @@ for (const [path, isAgency] of [
   test(`the page does not roll in ${path}${isAgency ? " of an agency" : ""}, and the notices open in a popup`, async ({ page }) => {
     await serve(page);
     if (isAgency) await asAgency(page);
+    await page.route("**/api/me/push-device", (route) =>
+      route.fulfill({ json: { data: { public_key: "AAAA", is_on: false } } }),
+    );
     await page.setViewportSize({ width: 1280, height: 750 });
     await page.goto(path);
     await expect(page.getByRole("region", { name: "Calendário" })).toHaveAttribute("aria-busy", "false");
     if (path.includes("mes")) await expect(button(page, /^\+2 em quarta-feira, 13 de janeiro de 2027/)).toBeVisible();
     if (isAgency) await expect(page.getByLabel("De quem")).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
-    await button(page, "Avisos com som: desligados").click();
-    await expect(page.getByRole("dialog", { name: "Avisos com som" })).toBeVisible();
+    const rolls = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    expect(await rolls()).toBeLessThanOrEqual(0);
+    await expect(page.getByText("Com o Imobflix fechado")).toHaveCount(0);
+    await button(page, "Avisos da agenda: desligados").click();
+    const popup = page.getByRole("dialog", { name: "Avisos da agenda" });
+    await expect(popup.getByRole("region", { name: "Com o Imobflix fechado" })).toBeVisible();
+    expect(await rolls()).toBeLessThanOrEqual(0);
     await expectAccessible(page, 1280);
   });
 }

@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::application::ports::{FloorPlanLink, Member};
 use crate::application::queries::{AssigneeFilter, DealCard, DealFilter, SourceFilter};
+use crate::enterprise::value_objects::FunnelKind;
 use crate::enterprise::value_objects::text::{self, TITLE};
 
 const MAX_ASSIGNEES: usize = 20;
@@ -33,6 +34,7 @@ pub struct DealSearch {
     pub source: Option<SourceFilter>,
     pub property: Option<String>,
     pub customer: Option<String>,
+    pub funnel: Option<FunnelKind>,
 }
 
 impl DealSearch {
@@ -53,6 +55,7 @@ impl DealSearch {
             source: self.source,
             property: text::line("property", self.property, TITLE)?,
             customer: text::line("customer", self.customer, TITLE)?,
+            funnel: self.funnel,
             ..DealFilter::default()
         })
     }
