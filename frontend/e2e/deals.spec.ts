@@ -193,6 +193,52 @@ for (const [width, isLarge] of [[320, false], [320, true], [360, false], [1280, 
   });
 }
 
+const rentStages: Schemas["StageDto"][] = (
+  [
+    ["new", "Novo"],
+    ["open", "Análise cadastral"],
+    ["documentation", "Contrato"],
+    ["closed", "Alugado"],
+    ["lost", "Perdido"],
+  ] as const
+).map(([kind, name], index) => ({ id: id("b", index), kind, name, funnel: "rent" }));
+
+async function serveRentals(page: Page) {
+  await serve(page);
+  await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, rent_funnel_enabled: true } } }));
+  await page.route("**/api/stages", (route) => route.fulfill({ json: { data: [...stages, ...rentStages] } }));
+  await page.route("**/api/deals/board?*funnel=rent*", (route) => {
+    const rental = { ...deal(80, 0), stage_id: rentStages[0]!.id, funnel: "rent" as const, value_cents: 200_000 };
+    const data = rentStages.map((stage, index) => ({ stage, total: index ? 0 : 1, deals: index ? [] : [rental] }));
+    return route.fulfill({ json: { data } });
+  });
+}
+
+for (const [width, isLarge] of [[320, true], [360, false], [1280, false]] as const) {
+  test(`the rentals have a board of their own at ${width}px ${isLarge ? "with the text at 200%" : "with the common text"}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    const check = () => (isLarge ? expectNothingLost(page) : expectAccessible(page, width));
+    await serveRentals(page);
+    await open(page, "/negocios", width);
+    const funnel = page.getByRole("navigation", { name: "Funil", exact: true });
+    await expect(funnel.getByRole("link", { name: "Vendas" })).toHaveAttribute("aria-current", "true");
+    await expect(card(page, 1)).toBeVisible();
+    await check();
+    await funnel.getByRole("link", { name: "Aluguel" }).click();
+    await expect(page).toHaveURL("/negocios?funil=aluguel");
+    await expect(card(page, 80)).toBeVisible();
+    await expect(stage(page, "Contrato")).toBeAttached();
+    await expect(stage(page, "Documentação")).toHaveCount(0);
+    await check();
+    await page.getByRole("button", { name: "Novo negócio" }).click();
+    const sheet = page.getByRole("dialog", { name: "Novo negócio" });
+    await sheet.getByRole("button", { name: "Cadastrar novo cliente" }).click();
+    await expect(sheet.getByRole("radio", { name: "Colocar para alugar" })).toBeVisible();
+    await expect(sheet.getByLabel("Aluguel por mês em reais (opcional)")).toBeVisible();
+    await check();
+  });
+}
+
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`the board has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {

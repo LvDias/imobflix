@@ -169,6 +169,8 @@ def read(person):
     # Their values are checked apart.
     for switch in SWITCHES:
         pages["/me"]["data"].pop(switch, None)
+    # The ones of rentals come with this version, after the ones that the account had.
+    pages["/stages"]["data"] = [stage for stage in pages["/stages"]["data"] if stage.get("funnel") != "rent"]
     return pages
 
 
@@ -261,7 +263,7 @@ def start_the_version_of_before(published, new, ana, before):
 
 def simple_stages(person):
     """In the order of the board."""
-    rows = psql(f"SELECT name, simple_stage FROM customers.stages WHERE workspace_id = '{person.workspace}' AND deleted_at IS NULL ORDER BY position")
+    rows = psql(f"SELECT name, simple_stage FROM customers.stages WHERE workspace_id = '{person.workspace}' AND funnel = 'sale' AND deleted_at IS NULL ORDER BY position")
     return [tuple(row.split("|")) for row in rows.split("\n")]
 
 

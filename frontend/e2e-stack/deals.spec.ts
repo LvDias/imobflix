@@ -24,7 +24,7 @@ const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Pa
 const handle = (page: Page, name: string) => button(page, `Arrastar negócio de ${name}`);
 const mover = (page: Page, name: string) => button(page, `Mover negócio de ${name}`);
 const stagesOf = async (context: BrowserContext) =>
-  Object.fromEntries((await get<Stage[]>(context, "/stages")).map(({ id, name }) => [name, id]));
+  Object.fromEntries((await get<Stage[]>(context, "/stages")).filter(({ funnel }) => funnel !== "rent").map(({ id, name }) => [name, id]));
 
 async function pressTabUntil(page: Page, target: Locator) {
   await expect(target).toBeVisible();
@@ -375,6 +375,47 @@ for (const height of [720, 900]) {
     });
   }
 }
+
+test("a rental goes through a board of its own, and is only marked as rented", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const name = "Bia Inventada";
+
+  await test.step("it enters by the board of rentals, and not by the one of sales", async () => {
+    await page.goto("/negocios");
+    await page.getByRole("navigation", { name: "Funil", exact: true }).getByRole("link", { name: "Aluguel" }).click();
+    await expect(region(page, "Análise cadastral")).toBeAttached();
+    await button(page, "Adicionar negócio em Novo").click();
+    const form = page.getByRole("form", { name: "Adicionar negócio em Novo" });
+    await form.getByLabel("Nome").fill(name);
+    await form.getByLabel("WhatsApp").fill(newPhone());
+    await form.getByRole("button", { name: "Adicionar" }).click();
+    await expect(region(page, "Novo").getByRole("link", { name })).toBeVisible();
+    await page.goto("/negocios");
+    await expect(region(page, "Documentação")).toBeAttached();
+    await expect(page.getByRole("link", { name })).toHaveCount(0);
+  });
+
+  await test.step("only the day is asked to mark it", async () => {
+    const [{ id }] = await get<{ id: string }[]>(context, "/deals?funnel=rent");
+    await page.goto(`/negocios/${id}`);
+    await button(page, "Marcar como alugado").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Marcar como alugado" }).click();
+    await expect(page.getByText("Negócio marcado como alugado.", { exact: true })).toBeVisible();
+    expect(await get<Deal>(context, `/deals/${id}`)).toMatchObject({ funnel: "rent", closed_on: today() });
+  });
+
+  await test.step("its stages are changed apart from the ones of sales", async () => {
+    await page.goto("/configuracoes/funil");
+    const rentals = region(page, "Etapas de aluguel");
+    await rentals.getByLabel("Nova etapa de aluguel").fill("Vistoria");
+    await rentals.getByLabel("Nova etapa de aluguel").press("Enter");
+    await expect(rentals.getByText("Vistoria", { exact: true })).toBeVisible();
+    await expect(region(page, "Etapas").getByText("Vistoria", { exact: true })).toHaveCount(0);
+    await rentals.getByRole("button", { name: "Remover Vistoria, de aluguel" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Remover etapa" }).click();
+    await expect(rentals.getByText("Vistoria", { exact: true })).toHaveCount(0);
+  });
+});
 
 test("Mover opens before the stages arrive, and stays closed for who gave up", async ({ page, context }) => {
   await signUpOwner(context, "Ana");
