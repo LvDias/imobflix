@@ -150,3 +150,12 @@ A column that does not accept the card is dimmed during the drag, with the icon 
 - Each column starts with a link visible on focus, "Pular para {próxima etapa}", because a full column has 90 stops.
 - The horizontal area is a `<section aria-label="Quadro de negócios">`. Focusing a card scrolls it into view, clear of the bottom bar.
 - Enter on the customer's name opens the card. "Voltar ao quadro" there returns to the same filters, scroll and card.
+
+## With a rental funnel (`docs/product/rent-funnel.md`)
+
+In an account that has it, in the header, before "Agenda":
+
+- `<nav aria-label="Funil">` with the links "Vendas" and "Aluguel" †, in the look of "Quadro" and "Lista", with `aria-current`. The address keeps `funil=aluguel`; without it, Vendas. Changing keeps the filters, except the stage. "Editar etapas" leads to the stages of the funnel that is shown.
+- In Aluguel, "Novo negócio" asks "Alugar" or "Colocar para alugar" † and "Aluguel por mês em reais (opcional)" †, and creates in Novo of Aluguel. The card that ended says "Alugado em" †.
+- Turned off with rental deals left, Aluguel stays, without "Novo negócio" and "Adicionar negócio".
+- The help of "O cliente quer" in Vendas, for who registers properties: "Para alugar, crie o negócio em Negócios, no funil Aluguel." †

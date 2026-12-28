@@ -717,3 +717,71 @@ test("a follow-up with an hour is told with one sound on another page, leads to 
   await expect(page).toHaveURL("/agenda?ver=follow-ups");
   await expect(way).toHaveCount(0);
 });
+
+for (const permission of ["granted", "denied", "unsupported"] as const) {
+  test(`the notices with the site closed, with the browser ${permission}`, async ({ page }) => {
+    // No push service answers in a test: only the browser is made up, never the page.
+    await page.addInitScript((permission) => {
+      const replace = (target: object, name: string, value: unknown) =>
+        Object.defineProperty(target, name, { configurable: true, value });
+      if (permission === "unsupported") return void Reflect.deleteProperty(window, "PushManager");
+      let kept: object | null = null;
+      const pushManager = {
+        getSubscription: async () => kept,
+        subscribe: async () =>
+          (kept = {
+            // The bytes of "AAAA", the key that the simulation of the API gives.
+            options: { applicationServerKey: new Uint8Array(3).buffer },
+            toJSON: () => ({ endpoint: "https://push.example.com/a", keys: { p256dh: "key", auth: "secret" } }),
+            unsubscribe: async () => {
+              kept = null;
+              return true;
+            },
+          }),
+      };
+      const worker = { pushManager };
+      replace(navigator, "serviceWorker", {
+        register: async () => worker,
+        ready: Promise.resolve(worker),
+        getRegistration: async () => worker,
+      });
+      replace(Notification, "permission", permission);
+      replace(Notification, "requestPermission", async () => permission);
+    }, permission);
+    let isOn = false;
+    const sent: unknown[] = [];
+    await page.route("**/api/me/push-device", (route) => {
+      const method = route.request().method();
+      if (method === "GET") return route.fulfill({ json: { data: { public_key: "AAAA", is_on: isOn } } });
+      isOn = method === "PUT";
+      if (isOn) sent.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    });
+    await open(page, "/configuracoes/avisos", 360);
+    const card = region(page, "Com o Imobflix fechado");
+    await expect(card.getByText("No iPhone e no iPad, só com o Imobflix aberto pela tela de início")).toBeVisible();
+    const turnOn = card.getByRole("button", { name: "Ligar neste aparelho", exact: true });
+    const turnOff = card.getByRole("button", { name: "Desligar neste aparelho" });
+    if (permission === "unsupported") {
+      await expect(card.getByText("este navegador não recebe esses avisos")).toBeVisible();
+      await expect(card.getByRole("button")).toHaveCount(0);
+    } else {
+      await turnOn.click();
+    }
+    if (permission === "denied") {
+      await expect(card.getByRole("status")).toContainText("O navegador não permitiu os avisos.");
+      await expect(turnOn).toBeVisible();
+    }
+    if (permission === "granted") {
+      await expect(card.getByRole("status")).toHaveText("Avisos ligados neste aparelho.");
+      expect(sent).toEqual([{ endpoint: "https://push.example.com/a", p256dh: "key", auth: "secret" }]);
+      await expectAccessible(page, 360);
+      await turnOff.click();
+      await expect(card.getByRole("status")).toHaveText("Avisos desligados neste aparelho.");
+      await expect(turnOn).toBeVisible();
+      expect(isOn).toBe(false);
+    }
+    expect(sent).toHaveLength(permission === "granted" ? 1 : 0);
+    await expectAccessible(page, 360);
+  });
+}

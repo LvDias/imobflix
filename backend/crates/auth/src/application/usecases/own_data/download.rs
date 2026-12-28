@@ -198,7 +198,7 @@ fn refused() -> UseCaseError {
     }
 }
 
-fn on_hold(available_at: OffsetDateTime, now: OffsetDateTime) -> UseCaseError {
+pub fn on_hold(available_at: OffsetDateTime, now: OffsetDateTime) -> UseCaseError {
     UseCaseError::LimitReached {
         code: "data_copy_on_hold",
         message: format!(

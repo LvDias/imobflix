@@ -7,7 +7,7 @@ use crate::application::audit::deal_event;
 use crate::application::repositories::traits::{
     DealOutcome, DealRepository, HoldTakes, StageRepository,
 };
-use crate::enterprise::entities::{Deal, DealData, DealEnding, HistoryChange};
+use crate::enterprise::entities::{Deal, DealData, DealEnding, Funnel, HistoryChange};
 use crate::enterprise::value_objects::text::{self, LONG};
 use crate::enterprise::value_objects::{LossReason, StageKind};
 
@@ -83,7 +83,9 @@ impl LoseDealUseCase {
         }
 
         let stages = self.stage_repository.list(workspace_id).await?;
-        let lost_stage = stages
+        let funnel = Funnel::with(workspace_id, Some(before.data().stage_id), stages);
+        let lost_stage = funnel
+            .stages()
             .iter()
             .find(|stage| stage.kind() == StageKind::Lost)
             .ok_or_else(|| UseCaseError::Internal("no lost stage".into()))?;

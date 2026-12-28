@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Storage, UseCaseError};
+use shared_kernel::{OpenedFile, Storage, UseCaseError};
 use time::Duration;
 use tokio::sync::{Semaphore, SemaphorePermit};
 use uuid::Uuid;
@@ -14,7 +14,8 @@ const WIDTHS: [u32; 3] = [160, 480, 960];
 const CONTENT_TYPE: &str = "image/webp";
 const IMAGES_AT_A_TIME: usize = 20;
 
-/// Each file is read whole into the memory, so only some at a time in each room, of all the sites together.
+/// Only some files are being opened at a time in each room, of all the sites together. The way to the visitor is
+/// not counted here.
 #[derive(Clone)]
 pub struct ImageRoom(Arc<Semaphore>);
 
@@ -53,13 +54,13 @@ impl PortraitFiles {
         }
     }
 
-    pub async fn read(&self, site: &Site, width: u32) -> Result<Vec<u8>, UseCaseError> {
+    pub async fn open(&self, site: &Site, width: u32) -> Result<OpenedFile, UseCaseError> {
         let portrait = site.portrait.as_ref();
         let file = portrait.and_then(|portrait| portrait.file(width));
         let file = file.ok_or_else(no_site)?;
         let _place = self.room.enter()?;
-        let bytes = self.storage.read(site.workspace_id, &file).await?;
-        bytes.ok_or_else(no_site)
+        let opened = self.storage.open(site.workspace_id, &file).await?;
+        opened.ok_or_else(no_site)
     }
 
     pub async fn list(&self, workspace_id: Uuid) -> Result<Vec<String>, UseCaseError> {

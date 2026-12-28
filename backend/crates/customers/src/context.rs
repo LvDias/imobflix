@@ -36,6 +36,8 @@ pub struct CustomersContext {
     pub property_match_enabled: bool,
     /// `PROPOSALS_ENABLED`: off, a proposal with a state is shown as the line it is, and none is registered or answered.
     pub proposals_enabled: bool,
+    /// `RENT_FUNNEL_ENABLED`: docs/product/rent-funnel.md. Off, no rental deal enters, and the ones that exist go on.
+    pub rent_funnel_enabled: bool,
     /// None: no notice to who brought a customer is erased by time.
     pub owner_notice_retention: Option<Duration>,
 }

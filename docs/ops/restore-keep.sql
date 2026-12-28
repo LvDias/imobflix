@@ -341,6 +341,11 @@ DO $$ BEGIN
         DELETE FROM auth.recovery_links;
     END IF;
 END $$;
+DO $$ BEGIN
+    IF to_regclass('auth.push_devices') IS NOT NULL THEN
+        DELETE FROM auth.push_devices;
+    END IF;
+END $$;
 DELETE FROM auth.contact_changes;
 DELETE FROM auth.verification_codes;
 UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL;
@@ -352,6 +357,9 @@ UPDATE auth.invitations SET deleted_at = now() WHERE deleted_at IS NULL;
 CALL pg_temp.copy_rows('auth.invitations', '{workspace_id,invited_by}');
 -- Who closed their account since the backup goes on waiting, with the same day and what a withdrawal gives back.
 CALL pg_temp.replace_rows('auth.account_closures');
+-- The files of the whole account are in the storage, which stays as it is now.
+CALL pg_temp.replace_rows('auth.account_exports', 'EXISTS (SELECT 1 FROM auth.workspaces a WHERE a.id = w.workspace_id) '
+    'AND EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 UPDATE auth.workspaces t SET hold_days = w.hold_days, deleted_at = w.deleted_at FROM was_auth.workspaces w WHERE w.id = t.id;
 -- An account suspended since the backup stays so, and one that opened again stays open.
 DO $$ BEGIN

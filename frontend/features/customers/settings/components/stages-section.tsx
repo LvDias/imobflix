@@ -12,6 +12,7 @@ import { useStages, type Stage } from "@/features/customers/shared/api/use-stage
 import { rowAfter, useLandingAfterRow, useRemovalLanding } from "@/components/shared/focus-next";
 import { EditItemForm, NewItemForm } from "@/features/customers/shared/components/item-forms";
 import { ItemAction, ItemOptions } from "@/features/customers/shared/components/item-options";
+import { isRental } from "@/features/customers/shared/components/history-text";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { simpleStages, type SimpleStage } from "@/components/shared/simple-stage";
@@ -35,15 +36,18 @@ function reportFailure(error: unknown, key: string, what: string) {
   else toast.error(failureText(error));
 }
 
-export function StagesSection() {
+export function StagesSection({ funnel }: { funnel?: "rent" }) {
+  const rentals = funnel === "rent";
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [message, setMessage] = useState("");
   const query = useStages();
   const { move, add, rename, setSimple, remove } = useStageWrites();
   const canManage = usePermissions().includes("workspace:write");
-  // Only an agency has it, and it only matters with Imóveis.
+  // Only an agency has it, and it only matters with Imóveis. No captor follows a rental deal yet.
   const hasProperties = useCurrentUser().data?.properties_enabled;
-  const captorStageOf = ({ simple_stage }: Stage) => (hasProperties && simple_stage) || undefined;
+  const captorStageOf = ({ simple_stage }: Stage) => (hasProperties && !rentals && simple_stage) || undefined;
+
+  const addKey = rentals ? "add-rent-stage" : "add-stage";
 
   async function moveStage({ id, name }: Stage, by: 1 | -1) {
     const key = `move-${id}`;
@@ -58,13 +62,19 @@ export function StagesSection() {
     }
   }
 
+  const stages = query.data?.filter((stage) => isRental(stage) === rentals) ?? [];
+  if (rentals && stages.length === 0) return null;
   return (
-    <RecordSection id="etapas" title="Etapas" headingRef={headingRef}>
+    <RecordSection
+      id={rentals ? "etapas-de-aluguel" : "etapas"}
+      title={rentals ? "Etapas de aluguel" : "Etapas"}
+      headingRef={headingRef}
+    >
       {!canManage && (
         <p className="text-sm text-muted-foreground">Só o titular e os administradores mudam as etapas.</p>
       )}
       <RecordBlock query={query} headingRef={headingRef}>
-        {(stages) => (
+        {() => (
           <>
             {stages.some(captorStageOf) && (
               <p className="text-sm">
@@ -94,12 +104,12 @@ export function StagesSection() {
             </p>
             {canManage && stages.length < maxStages && (
               <NewItemForm
-                label="Nova etapa"
+                label={rentals ? "Nova etapa de aluguel" : "Nova etapa"}
                 noun="etapa"
                 schema={stageSchema}
-                onFailure={(error) => reportFailure(error, "add-stage", "a etapa foi adicionada")}
+                onFailure={(error) => reportFailure(error, addKey, "a etapa foi adicionada")}
                 onAdd={async (name) => {
-                  const seen = captorStageOf(await answered("add-stage", add(name)));
+                  const seen = captorStageOf(await answered(addKey, add({ name, funnel })));
                   setMessage(
                     `${name}, posição ${stages.length - 1} de ${stages.length + 1}.${seen ? ` Para o captador: ${simpleStages[seen].label}.` : ""}`,
                   );
@@ -149,7 +159,10 @@ function StageRow({
   const [showsOptions, setShowsOptions] = useState(false);
   const [editing, setEditing] = useState(false);
   const [refusal, setRefusal] = useState<string>();
-  const documentation = kind === "documentation";
+  const rental = isRental(stage);
+  // Two stages may have one name, each in its funnel.
+  const item = rental ? `${name}, de aluguel` : name;
+  const documentation = kind === "documentation" && !rental;
 
   function moveBy(by: 1 | -1) {
     setRefusal(undefined);
@@ -203,12 +216,12 @@ function StageRow({
         </p>
       )}
       {!isFixed(stage) && canManage && (
-        <ItemOptions item={name} open={showsOptions} onOpenChange={setShowsOptions}>
-          <ItemAction icon={ArrowUp} label="Subir" item={name} disabled={isFirst} onClick={() => moveBy(-1)} />
-          <ItemAction icon={ArrowDown} label="Descer" item={name} disabled={isLast} onClick={() => moveBy(1)} />
-          <ItemAction data-edit icon={Pencil} label="Renomear" item={name} onClick={() => setEditing(true)} />
+        <ItemOptions item={item} open={showsOptions} onOpenChange={setShowsOptions}>
+          <ItemAction icon={ArrowUp} label="Subir" item={item} disabled={isFirst} onClick={() => moveBy(-1)} />
+          <ItemAction icon={ArrowDown} label="Descer" item={item} disabled={isLast} onClick={() => moveBy(1)} />
+          <ItemAction data-edit icon={Pencil} label="Renomear" item={item} onClick={() => setEditing(true)} />
           <ConfirmDialog
-            trigger={<ItemAction icon={Trash2} label="Remover" item={name} />}
+            trigger={<ItemAction icon={Trash2} label="Remover" item={item} />}
             title={`Remover a etapa ${name}?`}
             description={
               documentation
@@ -236,7 +249,7 @@ function StageRow({
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
           <span>
             {refusal}{" "}
-            <Link href={`/negocios?ver=lista&etapa=${id}`} className="text-primary underline">
+            <Link href={`/negocios?ver=lista${rental ? "&funil=aluguel" : ""}&etapa=${id}`} className="text-primary underline">
               Ver negócios <span className="sr-only">da etapa {name}</span>
             </Link>
           </span>

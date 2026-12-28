@@ -109,11 +109,17 @@ async fn requests(
                 .map(|(offer_id, captor)| ((*account, offer_id), captor)),
         );
     }
+    let read = rows.iter().map(AddressRequest::from_row);
+    let read = read.collect::<Result<Vec<_>, _>>()?;
+    let same = list.with_numbers_of_now(&read).await?;
     let mut requests = Vec::new();
-    for row in &rows {
+    for (row, request) in rows.iter().zip(read) {
         let asker: Option<Uuid> = row.try_get("asked_by_member_id")?;
         let owner_agreed_version: Option<i16> = row.try_get("owner_agreed_version")?;
-        let request = AddressRequest::from_row(row)?.at(clock::now());
+        let mut request = request.at(clock::now());
+        if !same.contains(&request.id) {
+            request.asker_whatsapp = None;
+        }
         let captor = request.asker_workspace_id;
         let captor = captor.and_then(|account| captors.get(&(account, request.offer_id)));
         // A person with two accounts may be on both sides.

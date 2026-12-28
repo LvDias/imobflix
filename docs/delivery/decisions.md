@@ -32,6 +32,11 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **The sound is made in the browser,** with two notes and no file, so there is no licence to keep.
 - **Every tab shows the notice and one makes the sound.** Why: a notice only in a hidden tab would not be seen.
 - **A tab left open reads the list every 5 minutes,** so its session counts as in use. It still ends 90 days after the sign-in.
+- **With the site closed, one notice, 10 minutes before, only with the hour.** Why: it shows on a locked screen. Two follow-ups at the same hour are one notice.
+- **A notice that may have arrived is never sent again.** The cost: when a push service does not answer in time, that one may be lost.
+- **The device is of the session, and follows its active account.** Why: signing out has to end it without anybody remembering to. The cost: who takes part in two accounts only gets the ones of the account open last on that device.
+- **On by itself in production, with nothing to fill in** (Luan: a screen may not arrive hidden). The key comes from `AUTH_ENCRYPTION_KEY`, the secret that changes least, with a label of its own, and the contact is the e-mail of the support or, without it, the address of the site. The cost: whoever changes that secret also changes the key of every device, which subscribes again when Imobflix is opened there. No new library: the cryptography is `aws-lc-rs`, already in the API, checked against the example of RFC 8291.
+- **Imobflix added to a home screen opens as an app of its own,** because an iPhone only gives notices to those. The cost: there it has no button to go back, which nobody tested yet.
 
 ## 2026-12-27 — The fee of the rentals goes to Financeiro through a review
 
@@ -1272,6 +1277,15 @@ Decided by the Maestro; the product owner may review it:
 - **No access to Docker.** It reads the database with a role that only reads, and the files through the API of the storage, with a key that only reads. It shares a network with those two and nothing else.
 - **One stream, no disk:** the database first, then the files, straight into restic. When any part fails, no copy exists. Before, the open copy stayed on the disk for some minutes and the storage was paused.
 - **A file sent during the copy may be left out of it, or be left over; one that the copied database mentions is there,** unless somebody erased it in between, and the log counts those.
+- **A copy without a file is kept, and never called complete.** The list of files comes from the database (`deploy/backup/cited.sql`), read before the copy and at its end: missing is what is on both and was not copied. One lost file must not leave the database without copies. It sends an e-mail a day, with how many; the ids of who mentions each file are only in the log of the server.
+- **The list follows every column that holds a file** (2026-12-28, for the tables created after it was written):
+  1. The files of a development, and each size of the photo of the broker on the site, are in it.
+  2. A column that only repeats the path of a file of another column is not: the photo that a CRECI check compares, and the signed authorization that an offer of the catalogue was confirmed with. The file may be replaced with good reason, and it is already in the list by the column that owns it.
+  3. A new column that ends in `key`, `path` or `file_id` fails a test until it is in the list, or declared as one that owns no file.
+- **A file that the storage answers with 503 is asked again at the end, a minute later,** and only then counts as not delivered. Measured on 2026-12-26: this is what RustFS answers for a file that it lists and whose content it lost, and also when it has too much to do. Any other failure undoes the copy: a wrong key is not a lost file.
+- **A file whose reading is cut in the middle is asked again too,** because one damaged file must not undo the copies of every day. It counts as not delivered only when it is cut again at the end and, right after, the largest file that already came is delivered whole once more. If that one fails too, what fell is the network or the storage, and the copy is undone and tried again. The same when ten files stop answering for a minute each, so that a storage that stalls does not hold the copy for hours without an e-mail. Two limits: a storage that sends a few bytes a minute is not noticed, and one that says nothing before the answer begins undoes the copy at once.
+- **When no file comes whole and the storage still answers its list,** the copy is kept with the database and every file as missing. A failure that passes, if it cut every one of them, leaves that day with the database and without files until the next 03:30, unless `BACKUP_NOW` asks for one with a new word.
+- **While files are missing, only the last complete copy waits,** 14 days more than `BACKUP_KEEP_DAYS`, counted from its own date. The others expire as always, because they also have what people asked to erase. Approved by the Maestro and by security on 2026-12-25; the number is still to be confirmed with the lawyer.
 - **It never stops the site:** it is in a profile of the Compose, so that a Deploy with it off downloads and builds nothing of it. No variable of it is required, and one that is missing goes to the log and to the e-mail.
 - **`BACKUP_NOW` asks for a copy** before a change of version. The word goes in the copy itself, so that a restart does not repeat it.
 
@@ -1407,3 +1421,13 @@ Decided by the product owner: he does not want a finished screen to arrive hidde
 - **The default in `deploy/compose.prod.yml` is `true` for what is finished** and passed the tests. The variable stays only to turn one off in a hurry, with `false`.
 - **Still off, because this version does not let them work or they need an answer first:** agencies and the departure of a broker, the public sites, the check of the CRECI, new terms, what erases by a term, and what needs a key of another company.
 - **A new switch is born with this default** when its function is finished in the same pull request.
+
+## 2026-12-27 — The file with the customers and deals of an account
+
+**Assumed while writing `docs/product/account-export.md`, which comes on by itself; Luan may revisit:**
+
+- **Customers and deals first.** Properties and finance enter by the same port. Until then no text says "conta inteira".
+- **The file never has a link.** It comes in the answer to who gave the password again, so there is nothing to leak or to forward. The cost: it cannot be opened from the e-mail.
+- **CPF, CNPJ and RG go masked, and files and photos stay out.** One stolen file is then worth less. The cost: who leaves takes less.
+- **A customer with an open request to erase stays out,** and one who asks after the file was made ends it.
+- **CSV inside a zip, made in memory up to 32 MB.** No new dependency, and no half file on the disk. Look at it again when an account passes that.

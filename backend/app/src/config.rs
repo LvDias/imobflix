@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use auth::{
     AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, CreciReviewAccounts, Email, PhoneCodeBudget,
-    TermsSchedule,
+    PushGateway, TermsSchedule, WebPushGateway,
 };
 use axum::http::Uri;
 use catalogue::{CatalogueSwitches, Creci, ReadingLimits};
@@ -34,6 +34,8 @@ pub struct Config {
     pub development: bool,
     pub auth: AuthConfig,
     pub gateways: Gateways,
+    /// None: no reminder leaves while the site is closed.
+    pub push_gateway: Option<Arc<dyn PushGateway>>,
     pub storage: StorageConfig,
     pub upload_limits: UploadLimits,
     pub photo_space: PhotoSpace,
@@ -74,13 +76,25 @@ impl Config {
         let sites = site_switches(development, |name| env::var(name).ok())?;
         let catalogue = catalogue_switches(development, |name| env::var(name).ok())?;
         let web_url = web_url(&env::var("WEB_URL").unwrap_or_default(), development)?;
+        let support_email = required_email(
+            "NEXT_PUBLIC_SUPPORT_EMAIL",
+            &env::var("NEXT_PUBLIC_SUPPORT_EMAIL").unwrap_or_default(),
+            development,
+        )?;
+        let keys = auth_keys(&hmac, &encryption, development)?;
+        let push_gateway = push_gateway(
+            switch("PUSH_NOTICES_ENABLED")?,
+            &keys,
+            support_email.as_ref(),
+            &web_url,
+        )?;
         Ok(Self {
             database_url: env::var("DATABASE_URL")
                 .map_err(|_| "DATABASE_URL is required".to_string())?,
             addr: addr_from_env(),
             development,
             auth: AuthConfig {
-                keys: auth_keys(&hmac, &encryption, development)?,
+                keys,
                 access_token_keys: access_token_keys(
                     &signing,
                     &previous,
@@ -101,11 +115,7 @@ impl Config {
                     &env::var("ALERT_EMAIL").unwrap_or_default(),
                     development,
                 )?,
-                support_email: required_email(
-                    "NEXT_PUBLIC_SUPPORT_EMAIL",
-                    &env::var("NEXT_PUBLIC_SUPPORT_EMAIL").unwrap_or_default(),
-                    development,
-                )?,
+                support_email,
                 web_url: web_url.clone(),
                 agency_creation_enabled,
                 departures_enabled,
@@ -134,9 +144,11 @@ impl Config {
                 auto_charges_enabled: switch("AUTO_CHARGES_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
+                rent_funnel_enabled: switch("RENT_FUNNEL_ENABLED")?,
                 proposals_on_home_enabled: switch("PROPOSALS_ON_HOME_ENABLED")?,
                 authorization_fee_hint_enabled: switch("AUTHORIZATION_FEE_HINT_ENABLED")?,
                 morning_email_enabled: switch("MORNING_EMAIL_ENABLED")?,
+                account_export_enabled: switch("ACCOUNT_EXPORT_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
@@ -148,6 +160,7 @@ impl Config {
                 )?,
             },
             gateways,
+            push_gateway,
             storage: storage(&web_url, development)?,
             upload_limits: upload_limits(|name| env::var(name).ok())?,
             photo_space: photo_space(|name| env::var(name).ok())?,
@@ -254,6 +267,23 @@ fn access_token_keys(
         "AUTH_JWT_KEY, and AUTH_JWT_PREVIOUS_KEY when set, must be 64 hexadecimal digits"
             .to_string()
     })
+}
+
+/// The push services of the browsers want to know whom to talk to when something is wrong.
+fn push_gateway(
+    is_enabled: bool,
+    keys: &AuthKeys,
+    support_email: Option<&Email>,
+    web_url: &str,
+) -> Result<Option<Arc<dyn PushGateway>>, String> {
+    if !is_enabled {
+        return Ok(None);
+    }
+    let contact = support_email.map_or(web_url.to_string(), |email| {
+        format!("mailto:{}", email.address())
+    });
+    let gateway = WebPushGateway::new(&keys.encryption(), contact)?;
+    Ok(Some(Arc::new(gateway)))
 }
 
 fn trusted_proxies(value: &str, development: bool) -> Result<Vec<auth::IpNet>, String> {
@@ -397,6 +427,12 @@ fn site_switches(
     if is_enabled && !development {
         return Err(
             "BROKER_SITES_ENABLED: this version only accepts it when APP_ENV=development"
+                .to_string(),
+        );
+    }
+    if is_indexed && !development {
+        return Err(
+            "BROKER_SITES_INDEXED: this version only accepts it when APP_ENV=development"
                 .to_string(),
         );
     }
@@ -685,6 +721,24 @@ mod tests {
             "::/64",
         ] {
             assert!(trusted_proxies(value, false).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn the_notices_to_the_devices_need_nothing_but_their_switch() {
+        let keys = AuthKeys::from_hex(&"0a".repeat(32), &"0b".repeat(32)).unwrap();
+        let start = |is_enabled| push_gateway(is_enabled, &keys, None, "https://example.com");
+        assert!(start(true).unwrap().is_some());
+        assert!(start(false).unwrap().is_none());
+
+        // The same in the API and in the pages, which ask for the site to open as an app of its own.
+        let line = "PUSH_NOTICES_ENABLED: ${PUSH_NOTICES_ENABLED:-";
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert_eq!(compose.matches(&format!("{line}true}}\n")).count(), 2);
+            assert_eq!(compose.matches(line).count(), 2);
         }
     }
 
@@ -995,12 +1049,16 @@ mod tests {
             let switches = read("BROKER_SITES_ENABLED", off).unwrap();
             assert!(!switches.is_enabled && !switches.is_indexed);
         }
-        let refused = read("BROKER_SITES_ENABLED", "true").unwrap_err();
-        assert!(refused.contains("APP_ENV=development"), "{refused}");
-        let on = |name: &str| (name == "BROKER_SITES_ENABLED").then(|| "true".to_string());
-        assert!(site_switches(true, on).unwrap().is_enabled);
-        assert!(read("BROKER_SITES_INDEXED", "true").unwrap().is_indexed);
+        let on = site_switches(true, |name| {
+            matches!(name, "BROKER_SITES_ENABLED" | "BROKER_SITES_INDEXED")
+                .then(|| "true".to_string())
+        });
+        let on = on.unwrap();
+        assert!(on.is_enabled && on.is_indexed);
         for name in ["BROKER_SITES_ENABLED", "BROKER_SITES_INDEXED"] {
+            let refused = read(name, "true").unwrap_err();
+            assert!(refused.starts_with(name), "{refused}");
+            assert!(refused.contains("APP_ENV=development"), "{refused}");
             let error = read(name, "yes").unwrap_err();
             assert_eq!(error, format!("{name} must be true or false"));
         }
@@ -1248,6 +1306,9 @@ mod tests {
             "UNDO_IMPORT_ENABLED",
             "AUTO_CHARGES_ENABLED",
             "MORNING_EMAIL_ENABLED",
+            "RENT_FUNNEL_ENABLED",
+            "PUSH_NOTICES_ENABLED",
+            "ACCOUNT_EXPORT_ENABLED",
         ];
         let compose = include_str!("../../../deploy/compose.prod.yml");
         let keys: Vec<&str> = compose

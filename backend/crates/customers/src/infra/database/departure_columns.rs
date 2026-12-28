@@ -321,7 +321,7 @@ const DECIDED: &[Decided] = &[
     },
     Decided {
         table: "stages",
-        goes: "kind name",
+        goes: "funnel kind name",
         goes_on_a_condition: "",
         stays: "created_at deleted_at id name_key position simple_stage updated_at workspace_id",
     },

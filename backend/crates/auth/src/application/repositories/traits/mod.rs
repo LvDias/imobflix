@@ -1,3 +1,4 @@
+mod account_export_repository;
 mod agency_rule_repository;
 mod cleanup_repository;
 mod contact_change_repository;
@@ -13,6 +14,7 @@ mod person_event_repository;
 pub mod platform_case_repository;
 pub mod platform_entry_repository;
 mod profile_repository;
+mod push_device_repository;
 mod rate_limit_repository;
 mod session_repository;
 mod sign_up_repository;
@@ -22,6 +24,7 @@ mod two_factor_repository;
 mod user_repository;
 mod workspace_repository;
 
+pub use account_export_repository::{AccountExportRepository, BuiltExport};
 pub use agency_rule_repository::{AcceptedRule, AgencyRuleRepository, RuleRecording};
 pub use cleanup_repository::CleanupRepository;
 pub use contact_change_repository::{ContactChangeOutcome, ContactChangeRepository};
@@ -34,6 +37,7 @@ pub use own_data_repository::{DataCopy, OwnDataRepository};
 pub use password_repository::{NewPassword, PasswordRepository};
 pub use person_event_repository::PersonEventRepository;
 pub use profile_repository::ProfileRepository;
+pub use push_device_repository::{PushDevice, PushDeviceRepository};
 pub use rate_limit_repository::{LimitHit, RateLimitRepository};
 pub use session_repository::{Rotation, SessionRepository};
 pub use sign_up_repository::{Confirmation, SignUpRepository};

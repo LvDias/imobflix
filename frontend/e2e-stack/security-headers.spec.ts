@@ -62,6 +62,7 @@ test("API answers are locked down and never cached", async ({ request }) => {
     expect(response.status(), path).toBe(status);
     expectCommonHeaders(response);
     expect(response.headers()["cache-control"], path).toContain("no-store");
+    expect(response.headers()["x-robots-tag"], path).toBe("noindex");
   }
   expect((await request.post("/api/webhooks/evolution", { data: {} })).status()).toBe(404);
 });

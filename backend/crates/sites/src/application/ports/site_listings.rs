@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use rust_decimal::Decimal;
-use shared_kernel::{PageRequest, UseCaseError};
+use shared_kernel::{OpenedFile, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -183,5 +183,6 @@ pub trait SiteListings: Send + Sync {
     async fn account_of_photo(&self, public_key: Uuid) -> Result<Option<Uuid>, UseCaseError>;
 
     /// `None` when the listing is out, or the photo does not have this width.
-    async fn photo(&self, public_key: Uuid, width: u32) -> Result<Option<Vec<u8>>, UseCaseError>;
+    async fn photo(&self, public_key: Uuid, width: u32)
+    -> Result<Option<OpenedFile>, UseCaseError>;
 }

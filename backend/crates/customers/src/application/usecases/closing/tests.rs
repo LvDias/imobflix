@@ -10,7 +10,7 @@ use super::lose::{LoseDealRequest, LoseDealUseCase};
 use super::reopen::{ReopenDealRequest, ReopenDealUseCase};
 use crate::application::ports::fakes::InMemoryMemberDirectory;
 use crate::application::queries::fakes::{InMemoryDealQuery, card};
-use crate::application::queries::{DealDetail, PartyDetail};
+use crate::application::queries::{DealCard, DealDetail, PartyDetail};
 use crate::application::repositories::fakes::{InMemoryDealRepository, InMemoryStageRepository};
 use crate::application::repositories::traits::{HoldTakes, StageRepository};
 use crate::enterprise::entities::{
@@ -18,8 +18,8 @@ use crate::enterprise::entities::{
     Property, Stage,
 };
 use crate::enterprise::value_objects::{
-    ContactType, Fee, FeePercentage, LossReason, MissingDealField, MissingPartyField, PartyRole,
-    Placement, StageKind, WhatsApp,
+    ContactType, Fee, FeePercentage, FunnelKind, LossReason, MissingDealField, MissingPartyField,
+    PartyRole, Placement, StageKind, WhatsApp,
 };
 use crate::test_support::{actor, buyer, deal_with};
 
@@ -66,9 +66,18 @@ struct Scene {
 
 impl Scene {
     async fn new(ending: Option<DealEnding>, people: &[(PartyRole, PartyIdentity)]) -> Self {
+        Self::of(FunnelKind::Sale, ending, people).await
+    }
+
+    async fn of(
+        funnel: FunnelKind,
+        ending: Option<DealEnding>,
+        people: &[(PartyRole, PartyIdentity)],
+    ) -> Self {
         let workspace_id = Uuid::now_v7();
-        let stages = Arc::new(InMemoryStageRepository::default());
-        let list = stages.list(workspace_id).await.unwrap();
+        let stages = Arc::new(InMemoryStageRepository::with_rent());
+        let mut list = stages.list(workspace_id).await.unwrap();
+        list.retain(|stage| stage.funnel() == funnel);
         let parties: Vec<PartyDetail> = people
             .iter()
             .map(|(role, identity)| PartyDetail {
@@ -87,8 +96,8 @@ impl Scene {
             .collect();
         let stage = match ending {
             None => 3,
-            Some(DealEnding::Closed(_)) => 5,
-            Some(DealEnding::Lost(_)) => 6,
+            Some(DealEnding::Closed(_)) => list.len() - 2,
+            Some(DealEnding::Lost(_)) => list.len() - 1,
         };
         let data = DealData {
             ending,
@@ -119,7 +128,10 @@ impl Scene {
     fn close(&self, deals: Arc<InMemoryDealRepository>) -> CloseDealUseCase {
         let detail = DealDetail {
             deal: self.deal.clone(),
-            card: card(StageKind::Open, clock::now()),
+            card: DealCard {
+                funnel: self.list[0].funnel(),
+                ..card(StageKind::Open, clock::now())
+            },
             parties: self.parties.clone(),
             leads: Vec::new(),
             created_at: clock::now(),
@@ -192,7 +204,7 @@ async fn closing_publishes_what_was_agreed_and_keeps_the_fee_out_of_history_and_
     assert_eq!(
         deals.outcomes(),
         [HistoryChange::DealClosed {
-            sale_value_cents: 35_000_000
+            sale_value_cents: Some(35_000_000)
         }]
     );
     let events = deals.events();
@@ -470,6 +482,75 @@ async fn reopening_needs_a_reason_and_names_the_closing_that_ended() {
     let scene = Scene::new(None, &[(PartyRole::Buyer, complete())]).await;
     let (result, _) = reopen(&scene, scene.who(CLOSER), 1, scene.list[2].id(), "a").await;
     assert!(matches!(result, Err(UseCaseError::Refused(_))));
+}
+
+#[tokio::test]
+async fn a_rental_ends_and_is_reopened_in_its_own_funnel_and_finance_never_knows() {
+    let people = [(PartyRole::Buyer, incomplete())];
+    let scene = Scene::of(FunnelKind::Rent, None, &people).await;
+    let closer = scene.who(CLOSER);
+    let rented = |closed_on| CloseDealRequest {
+        property_title: None,
+        sale_value_cents: None,
+        fee: None,
+        closed_on,
+        ..scene.agreed()
+    };
+    let deals = scene.deals();
+    let closing = scene.close(deals.clone());
+    let sale = closing.handle(&closer, scene.agreed()).await;
+    assert_eq!(sale.err().unwrap().status().as_u16(), 422);
+    let undated = closing.handle(&closer, rented(None)).await;
+    let ClosingAttempt::Incomplete(missing) = undated.unwrap().data else {
+        panic!("closed");
+    };
+    assert_eq!(missing.deal, [MissingDealField::ClosedOn]);
+    assert!(missing.contacts.is_empty() && deals.events().is_empty());
+
+    let response = closing.handle(&closer, rented(Some(today()))).await;
+    let ClosingAttempt::Closed(deal) = response.unwrap().data else {
+        panic!("incomplete");
+    };
+    assert_eq!(deal.data().stage_id, scene.list[6].id());
+    assert_eq!(
+        deals.outcomes(),
+        [HistoryChange::DealClosed {
+            sale_value_cents: None
+        }]
+    );
+    let events = deals.events();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events_of(&events, "audit.recorded").len(), 1);
+
+    let ended = Scene::of(FunnelKind::Rent, closed(today()), &people).await;
+    let sale_stage = ended.stages.list(ended.deal.workspace_id()).await.unwrap()[2].id();
+    for (stage_id, is_allowed) in [(sale_stage, false), (ended.list[2].id(), true)] {
+        let deals = ended.deals();
+        let request = ReopenDealRequest {
+            id: ended.deal.id(),
+            version: 1,
+            stage_id,
+            reason: "Engano".into(),
+        };
+        let reopened = ReopenDealUseCase::new(ended.stages.clone(), deals.clone())
+            .handle(&ended.who(CLOSER), request)
+            .await;
+        assert_eq!(reopened.is_ok(), is_allowed);
+        assert!(events_of(&deals.events(), "deal.reopened").is_empty());
+    }
+
+    let deals = scene.deals();
+    let request = LoseDealRequest {
+        id: scene.deal.id(),
+        version: 1,
+        reason: LossReason::BoughtElsewhere,
+        text: None,
+        confirmed: HoldTakes::default(),
+    };
+    let lost = LoseDealUseCase::new(scene.stages.clone(), deals)
+        .handle(&scene.who(ASSISTANT), request)
+        .await;
+    assert_eq!(lost.unwrap().data.data().stage_id, scene.list[7].id());
 }
 
 #[test]

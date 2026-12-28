@@ -185,7 +185,7 @@ mod tests {
             HistoryChange::AssigneeAdded { user_id: MINE },
             HistoryChange::AssigneeRemoved { user_id: MINE },
             HistoryChange::DealClosed {
-                sale_value_cents: 1,
+                sale_value_cents: Some(1),
             },
             HistoryChange::DealReopened { reason: None },
             HistoryChange::SiteForm {

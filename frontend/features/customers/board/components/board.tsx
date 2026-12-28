@@ -31,6 +31,7 @@ type Move = { deal: DealCard; from: Spot; to: Spot; place: DealPlace };
 
 export function Board({
   deals: { filters, filtered, clearAll },
+  canAdd,
   judge,
   dialogOpen,
   filtering,
@@ -38,6 +39,7 @@ export function Board({
   onEnding,
 }: {
   deals: DealAddress;
+  canAdd: boolean;
   judge: (from: Stage, to: Stage) => Passage;
   dialogOpen: boolean;
   filtering: boolean;
@@ -277,7 +279,8 @@ export function Board({
                 nextStage={columns[index + 1]?.stage}
                 drag={drag}
                 refused={drag !== null && passageTo(column.stage.id, drag.from).kind === "refused"}
-                firstUse={nothing && !filtered}
+                canAdd={canAdd}
+                firstUse={nothing && !filtered && canAdd}
                 cardProps={(deal) => ({
                   hidesAssignees,
                   held: drag?.deal.id === deal.id,

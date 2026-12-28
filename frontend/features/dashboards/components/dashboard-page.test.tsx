@@ -1070,9 +1070,12 @@ describe("only a part of the numbers", () => {
   it("counts the open deals of one stage", async () => {
     panels = [panelOf([{ id: "a", kind: "numbers", title: "Valor em negociação", width: 3, height: 4, chart: "number", source: "open_deals", measures: ["value"] }])];
     answers = [{ ...ok, id: "a", unit: "cents", columns: [column("Valor", 90_000)] }];
+    const stages = [{ id: "visita", name: "Visita", kind: "open" }, { id: "contrato", name: "Contrato", kind: "documentation", funnel: "rent" }];
     await edit();
+    server.use(http.get("*/api/stages", () => HttpResponse.json({ data: stages })));
     await press("Ajustar Valor em negociação");
     await screen.findByRole("option", { name: "Visita" });
+    // The numbers are of sales only.
     expect(optionsOf("Etapa")).toEqual(["Todas", "Visita"]);
     await userEvent.selectOptions(screen.getByLabelText("Etapa"), "Visita");
     await press("Aplicar");

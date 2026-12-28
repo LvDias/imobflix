@@ -13,7 +13,7 @@ const READS_SENT_AS_WRITES: [&str; 3] = [
     "POST /api/contacts/searches",
     "POST /api/properties/searches",
 ];
-pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 23] = [
+pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 25] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",
     "PUT /api/contact-changes/phone",
@@ -26,6 +26,8 @@ pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 23] = [
     "POST /api/departures/{id}/requests/{request_id}/answer",
     "PUT /api/marketing-consent",
     "POST /api/me/data-copy",
+    "PUT /api/me/push-device",
+    "DELETE /api/me/push-device",
     "PUT /api/me/morning-email",
     "POST /api/me/terms-acceptances",
     "POST /api/me/terms-notices",

@@ -26,6 +26,7 @@ import { RecordSection } from "@/features/customers/shared/components/record-sec
 import { Timeline } from "@/features/customers/shared/components/timeline";
 import { recordKindLabels } from "@/features/customers/shared/schemas/activity";
 import { useMediaQuery } from "@/lib/use-media-query";
+import type { Deal } from "../api/use-deal";
 import { useLatestContacts, useTimeline, useTimelineWrites } from "../api/use-timeline";
 import { commentSchema } from "../schemas/deal";
 
@@ -33,7 +34,7 @@ const typeLabels = { record: "Comentários e contatos", history: "Mudanças" };
 const options = [{ value: "", label: "Tudo" }, ...Object.entries(typeLabels).map(([value, label]) => ({ value, label }))];
 const typeParser = parseAsOption(typeLabels);
 
-export function TimelineSection({ dealId, ...section }: { id: string; title: string; dealId: string }) {
+export function TimelineSection({ deal: { funnel, id: dealId }, ...section }: { id: string; title: string; deal: Deal }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const offerFollowUp = useOfferFollowUp(openerRef);
@@ -120,6 +121,7 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
       ) : (
         <Timeline
           place="deal"
+          funnel={funnel}
           entries={entries}
           query={query}
           headingRef={headingRef}

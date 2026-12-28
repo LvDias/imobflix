@@ -57,15 +57,9 @@ struct Bodies {
 /// Small and large bodies have places apart, so an address full of one still sends the other.
 impl Bodies {
     fn new(limits: BodyLimits) -> Self {
-        let places = |limits| {
-            Arc::new(Places {
-                limits,
-                arriving: Mutex::default(),
-            })
-        };
         Self {
-            small: places(limits.small),
-            large: places(limits.large),
+            small: Places::new(limits.small),
+            large: Places::new(limits.large),
             seconds: limits.seconds,
         }
     }
@@ -85,9 +79,18 @@ impl Bodies {
     }
 }
 
-struct Places {
+pub struct Places {
     limits: AtOnce,
     arriving: Mutex<Arriving>,
+}
+
+impl Places {
+    pub fn new(limits: AtOnce) -> Arc<Self> {
+        Arc::new(Self {
+            limits,
+            arriving: Mutex::default(),
+        })
+    }
 }
 
 #[derive(Default)]
@@ -96,14 +99,15 @@ struct Arriving {
     per_address: HashMap<String, usize>,
 }
 
-/// Held only while the body arrives, never while the answer is made.
-struct Slot {
+/// Of a request, held only while its body arrives, never while the answer is made. Of a photo of a site, held
+/// while it is sent.
+pub struct Slot {
     places: Arc<Places>,
     address: String,
 }
 
 impl Slot {
-    fn take(places: &Arc<Places>, client: Option<ClientIp>) -> Result<Self, UseCaseError> {
+    pub fn take(places: &Arc<Places>, client: Option<ClientIp>) -> Result<Self, UseCaseError> {
         let address = client.map(|client| client.limit_subject());
         let address = address.unwrap_or_default();
         let mut arriving = places
@@ -113,7 +117,9 @@ impl Slot {
         let of_the_address = arriving.per_address.get(&address).copied().unwrap_or(0);
         if of_the_address >= places.limits.per_address {
             if client.is_some_and(is_private) {
-                tracing::warn!("a private address reached the limit of bodies per address");
+                tracing::warn!(
+                    "a private address reached the limit per address of bodies or of photos"
+                );
             }
             return Err(UseCaseError::RateLimited {
                 retry_after: RETRY_WHEN_BUSY,

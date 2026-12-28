@@ -726,7 +726,7 @@ mod tests {
 
     async fn stages(pool: &PgPool, workspace_id: Uuid) -> Vec<Stage> {
         let mut conn = pool.acquire().await.unwrap();
-        stages::list(&mut conn, workspace_id).await.unwrap()
+        stages::list(&mut conn, workspace_id, false).await.unwrap()
     }
 
     async fn save(

@@ -5,6 +5,8 @@ import { useId, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { usePushDevice } from "../api/use-push-device";
+import { PushReminders } from "./push-reminders";
 import { choose, useReminderChoice } from "./reminder-choice";
 import { playReminder } from "./reminder-sound";
 
@@ -59,8 +61,11 @@ export function SoundReminders() {
   );
 }
 
-export function SoundRemindersButton({ className }: { className?: string }) {
-  const isOn = useReminderChoice() === "on";
+export function RemindersButton({ className }: { className?: string }) {
+  // Only what `PushWatch` or the popup already read.
+  const { data: device } = usePushDevice({ enabled: false });
+  const hasSound = useReminderChoice() === "on";
+  const isOn = hasSound || !!device?.isOn;
   const Icon = isOn ? Bell : BellOff;
   return (
     <Popover>
@@ -68,14 +73,15 @@ export function SoundRemindersButton({ className }: { className?: string }) {
         <Button
           variant="ghost"
           className={cn("size-11 p-0 md:size-9", className)}
-          title="Avisos com som"
-          aria-label={`Avisos com som: ${isOn ? "ligados" : "desligados"}`}
+          title="Avisos da agenda"
+          aria-label={`Avisos da agenda: ${isOn ? "ligados" : "desligados"}`}
         >
           <Icon aria-hidden />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label="Avisos com som">
+      <PopoverContent align="end" aria-label="Avisos da agenda">
         <SoundReminders />
+        <PushReminders />
       </PopoverContent>
     </Popover>
   );

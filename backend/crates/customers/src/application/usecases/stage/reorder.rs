@@ -33,7 +33,7 @@ impl ReorderStagesUseCase {
 
         let workspace_id = actor.workspace_id();
         let stages = self.stage_repository.list(workspace_id).await?;
-        let before = Funnel::restore(workspace_id, stages);
+        let before = Funnel::with(workspace_id, request.stage_ids.first().copied(), stages);
         let after = before.reordered(&request.stage_ids)?;
         let events = after
             .stages()

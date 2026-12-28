@@ -716,14 +716,16 @@ describe("exporting", () => {
     expect(notice.closest("[tabindex]")).toHaveFocus();
   });
 
-  it("says after the download that the person was referred, and to answer who asks", async () => {
+  it("says after the download that the person was referred, and not to give the name for now", async () => {
     const referral = { recorded_at: "2026-12-10T13:30:00Z", note: null, invalid_reason: null };
     server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { activities: [], files_of_removed_deals: 0, referral } })));
     open();
     await press("Exportar dados");
     expect(screen.queryByText(/chegou por indicação/)).not.toBeInTheDocument();
     await press("Baixar arquivo");
-    const notice = await screen.findByText(/^Esta pessoa chegou por indicação\. .+ Se ela perguntar quem foi, responda\.$/);
+    const notice = await screen.findByText(
+      "Esta pessoa chegou por indicação. O arquivo diz que a conta sabe quem indicou, mas não traz o nome. Se ela perguntar quem foi, não informe o nome por enquanto: ele é dado de outra pessoa.",
+    );
     expect(notice.closest("[tabindex='-1']")).toHaveFocus();
   });
 

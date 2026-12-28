@@ -11,7 +11,7 @@ import { RowNote } from "@/components/shared/record-rows";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { reais } from "@/features/customers/shared/components/history-text";
+import { isRental, reais } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
 import { savedPercentage, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
@@ -70,7 +70,9 @@ export function PropertySection({
   developmentSlots: DevelopmentSlots | undefined;
   onEdit: (opener: HTMLElement) => void;
 }) {
-  const canClose = useCanClose();
+  const rental = isRental(deal);
+  // A rental has no commission yet, and its property is only typed.
+  const seesFee = useCanClose() && !rental;
   const { canRead, canReadDevelopments } = usePropertyAccess();
   const { closed_on, days_to_close, fee, property_use, value_cents } = deal;
   return (
@@ -81,7 +83,7 @@ export function PropertySection({
       summary={typeof value_cents === "number" ? reais(value_cents) : "Sem valor"}
       action={!closed_on && <EditButton of={section.title} onClick={(event) => onEdit(event.currentTarget)} />}
     >
-      {slots && canRead && (
+      {slots && canRead && !rental && (
         <div className="flex flex-wrap gap-2 empty:hidden">
           <RowNote text={deal.is_link_unavailable && "Imóvel não está mais disponível para você"} />
           <PropertyLink deal={deal} slots={slots} headingRef={headingRef} />
@@ -97,8 +99,8 @@ export function PropertySection({
           { label: "Planta", value: deal.floor_plan },
           { label: "Uso", value: property_use && propertyUseLabels[property_use] },
           { label: "Tipo", value: deal.property_type },
-          { label: "Valor", value: typeof value_cents === "number" && <Money cents={value_cents} /> },
-          canClose && { label: "Honorários", value: fee && <FeeText fee={fee} /> },
+          { label: rental ? "Aluguel por mês" : "Valor", value: typeof value_cents === "number" && <Money cents={value_cents} /> },
+          seesFee && { label: "Honorários", value: fee && <FeeText fee={fee} /> },
           Boolean(closed_on) && {
             label: "Data de fechamento",
             value: closed_on && <time dateTime={closed_on}>{formatDay(closed_on)}</time>,
@@ -111,7 +113,7 @@ export function PropertySection({
         ]}
       />
       <DealSheet title={`Editar ${section.title}`} deal={deal} control={control}>
-        {(props) => <PropertyForm {...props} first={first} canClose={canClose} />}
+        {(props) => <PropertyForm {...props} first={first} seesFee={seesFee} />}
       </DealSheet>
     </RecordSection>
   );
@@ -119,9 +121,9 @@ export function PropertySection({
 
 function PropertyForm({
   first,
-  canClose,
+  seesFee,
   ...props
-}: DealFormProps & { first: PropertyField | undefined; canClose: boolean }) {
+}: DealFormProps & { first: PropertyField | undefined; seesFee: boolean }) {
   const { deal } = props;
   const { update } = useDealWrites(deal.id);
   const form = useForm<z.input<typeof propertySchema>, unknown, z.output<typeof propertySchema>>({
@@ -151,7 +153,7 @@ function PropertyForm({
           property_use: values.property_use || null,
           property_type: values.property_type || null,
           value_cents: parseMoney(values.value) ?? null,
-          ...(canClose && { fee: toFeeBody(values) }),
+          ...(seesFee && { fee: toFeeBody(values) }),
         })
       }
     >
@@ -181,8 +183,8 @@ function PropertyForm({
         {(control) => <Input {...control} {...register("property_type")} autoComplete="off" />}
       </FormField>
       <ValueAndFee
-        label="Valor em reais (opcional)"
-        withFee={canClose}
+        label={isRental(deal) ? "Aluguel por mês em reais (opcional)" : "Valor em reais (opcional)"}
+        withFee={seesFee}
         first={first === "property_title" ? undefined : first}
       />
     </DealForm>

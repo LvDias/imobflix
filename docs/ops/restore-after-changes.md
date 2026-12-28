@@ -125,9 +125,10 @@ What the script copies from the current database:
 | What | Result |
 |---|---|
 | E-mail, phone, password, two-step verification, consent, bank data | as they are now |
-| Links and codes in progress, sessions | cancelled; everyone signs in again |
+| Links and codes in progress, sessions, devices with the reminders | cancelled; everyone signs in again, and turns the reminders on again |
 | Roles, who left, invitations, deadline and rules accepted | as they are now. An invitation sent after the backup is lost: its link stops working, and it has to be sent again. A version from before `20261229140000` cannot send the ones only to create an account |
 | Accounts closed at the request of the owner | as they are now, with the same day to be erased. The data of one already erased comes back with the backup, until `erase` runs again. A version from before `auth.account_closures` keeps them closed and has no place for the rest: it is only in the list kept outside the database |
+| Files with the customers and deals of an account, asked by its owner | as they are now, with the file that is in the storage and the same 24 hours. A version from before `auth.account_exports` has no place for them: a file left in the storage is erased by the cleanup of a newer version, 2 days after it was asked |
 | Versions of the terms: accepted, notices seen, e-mails | as they are now, and no e-mail already sent goes out again. A version from before `auth.terms_acceptances` has no place for them: the proof is only in the copy of step 4 |
 | The morning e-mail: who turned it on or off, and the one of today | as it is now, and one already sent does not go out again. A version from before `auth.morning_emails` has no place for it: whoever turned it on does it again after updating, and what the record of the person says of it is lost |
 | Copies of the own data in the record of the person, and the previous e-mails that hear about them | as they are now. A version from before `auth.previous_emails` has no place for them, and they are lost |
@@ -403,7 +404,7 @@ Then follow from step 6. What happened after the newest backup is lost.
 
 **Before step 7 too, take everybody out of our team, and off the air again who our team refused or suspended:** "After a restore", in `platform-team.md`, and then "After a restore", in `creci-check.md`. The newest backup does not know what was decided after it.
 
-**The addresses of sites chosen after the newest backup are lost, and somebody else could choose one.** Before step 7, take `BROKER_SITES_ENABLED` out of EasyPanel, and follow the last part of "The addresses of the sites", in `backup.md`: no site opens again before somebody checked them.
+**The addresses of sites chosen after the newest backup are lost, and somebody else could choose one.** Before step 7, set `BROKER_SITES_ENABLED` to `false` in EasyPanel, without only taking it out, and follow the last part of "The addresses of the sites", in `backup.md`: no site opens again before somebody checked them.
 
 **After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. On the page of a broker who left, the ones that were open there end too, and the ones the agency recorded after the departure have 10 new days: a contest made after the backup is lost. The routine of these requests starts only after this. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command ends the decisions to go on without a file, because one undone since would come back: decide them again. It turns the site of every broker off, because one turned off since would come back: each one turns it on again, after seeing which properties are on it. It also empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
 
@@ -486,6 +487,11 @@ DELETE FROM auth.password_recoveries;
 DO $$ BEGIN
     IF to_regclass('auth.recovery_links') IS NOT NULL THEN
         DELETE FROM auth.recovery_links;
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('auth.push_devices') IS NOT NULL THEN
+        DELETE FROM auth.push_devices;
     END IF;
 END $$;
 DELETE FROM auth.contact_changes;

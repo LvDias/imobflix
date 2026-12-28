@@ -60,17 +60,19 @@ impl PlaceDealUseCase {
         let moves = request.stage_id != before.data().stage_id;
         if moves {
             let stages = self.stage_repository.list(workspace_id).await?;
-            let kind_of = |id| {
-                stages
-                    .iter()
-                    .find(|stage| stage.id() == id)
-                    .map(|stage| stage.kind())
-            };
-            let from = kind_of(before.data().stage_id)
+            let find = |id| stages.iter().find(|stage| stage.id() == id);
+            let from = find(before.data().stage_id)
                 .ok_or_else(|| UseCaseError::Conflict("deal".into()))?;
-            let to = kind_of(request.stage_id).ok_or_else(|| {
+            let to = find(request.stage_id).ok_or_else(|| {
                 UseCaseError::validation("stage_id", "Esta etapa não existe mais. Escolha outra.")
             })?;
+            if from.funnel() != to.funnel() {
+                return Err(UseCaseError::validation(
+                    "stage_id",
+                    "Um negócio não muda de funil. Escolha uma etapa do funil dele.",
+                ));
+            }
+            let (from, to) = (from.kind(), to.kind());
             if to == StageKind::Closed {
                 actor.require("deal:close")?;
             }
@@ -195,6 +197,34 @@ mod tests {
                         assert!(!allowed, "{from} to {to}");
                         assert_eq!(error.body().error.code, "refused");
                     }
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_deal_moves_only_inside_its_own_funnel() {
+        let workspace_id = Uuid::now_v7();
+        let writer = actor(workspace_id, &["customer:write"]);
+        let stages = Arc::new(InMemoryStageRepository::with_rent());
+        let list = stages.list(workspace_id).await.unwrap();
+        for (from, to, is_allowed) in [(1, 9, false), (9, 1, false), (9, 12, true)] {
+            let deal = deal_with(workspace_id, list[from].id(), vec![buyer(Uuid::now_v7())]);
+            let deals = Arc::new(InMemoryDealRepository::default().with(deal.clone()));
+            let request = PlaceDealRequest {
+                id: deal.id(),
+                version: 1,
+                stage_id: list[to].id(),
+                placement: Placement::First,
+            };
+            let moved = PlaceDealUseCase::new(stages.clone(), deals)
+                .handle(&writer, request)
+                .await;
+            match moved {
+                Ok(_) => assert!(is_allowed, "{from} to {to}"),
+                Err(error) => {
+                    assert!(!is_allowed, "{from} to {to}");
+                    assert_eq!(error.body().error.field.as_deref(), Some("stage_id"));
                 }
             }
         }

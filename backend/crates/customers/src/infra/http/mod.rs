@@ -3,7 +3,7 @@ mod arrival;
 mod broker_request;
 mod checklist;
 mod closing;
-mod contact;
+pub(crate) mod contact;
 mod contact_document;
 mod contract_template;
 mod deal;

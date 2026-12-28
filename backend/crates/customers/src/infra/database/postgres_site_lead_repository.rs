@@ -15,7 +15,7 @@ use crate::application::repositories::traits::{
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, HistoryChange};
-use crate::enterprise::value_objects::{LeadIntent, Placement, StageKind, WhatsApp};
+use crate::enterprise::value_objects::{FunnelKind, LeadIntent, Placement, StageKind, WhatsApp};
 
 pub struct PostgresSiteLeadRepository {
     pool: PgPool,
@@ -69,7 +69,7 @@ async fn hold_open_deal(
          JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
          JOIN customers.deal_parties p ON p.workspace_id = d.workspace_id AND p.deal_id = d.id \
          WHERE d.workspace_id = $1 AND d.deleted_at IS NULL AND d.transferred_at IS NULL AND p.contact_id = $2 \
-         AND p.role = ANY ($3) AND s.kind = ANY ($4) \
+         AND p.role = ANY ($3) AND s.kind = ANY ($4) AND s.funnel = 'sale' \
          ORDER BY d.updated_at DESC, d.id DESC LIMIT 1 FOR SHARE OF d",
     )
     .bind(workspace_id)
@@ -217,10 +217,10 @@ impl SiteLeadRepository for PostgresSiteLeadRepository {
             [id] => hold_open_deal(&mut tx, workspace_id, *id, sent.lead.data().intent).await?,
             _ => None,
         };
-        let stage_id = stages::list(&mut tx, workspace_id)
+        let stage_id = stages::list(&mut tx, workspace_id, false)
             .await?
             .iter()
-            .find(|stage| stage.kind() == StageKind::New)
+            .find(|stage| stage.funnel() == FunnelKind::Sale && stage.kind() == StageKind::New)
             .map(|stage| stage.id())
             .ok_or_else(|| UseCaseError::Internal("workspace without its first stage".into()))?;
         let arrival = sent.arrive(stage_id, &same_whatsapp, open_deal)?;

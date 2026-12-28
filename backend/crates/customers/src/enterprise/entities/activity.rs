@@ -43,7 +43,8 @@ pub enum HistoryChange {
         to: PartyRole,
     },
     DealClosed {
-        sale_value_cents: i64,
+        /// None in a rental, which registers no value.
+        sale_value_cents: Option<i64>,
     },
     /// Without a reason, a colleague marked it before the broker left with it.
     DealLost {

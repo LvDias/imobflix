@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::UseCaseError;
+use shared_kernel::{OpenedFile, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::door::{OpenSite, PublicDoor, no_site};
@@ -66,7 +66,7 @@ impl PublicReading {
         })
     }
 
-    pub async fn photo(&self, public_key: Uuid, width: u32) -> Result<Vec<u8>, UseCaseError> {
+    pub async fn photo(&self, public_key: Uuid, width: u32) -> Result<OpenedFile, UseCaseError> {
         self.door.require_switch()?;
         let account = self.listings.account_of_photo(public_key).await?;
         self.door.by_account(account.unwrap_or_default()).await?;
@@ -75,8 +75,8 @@ impl PublicReading {
         photo.ok_or_else(no_site)
     }
 
-    pub async fn portrait(&self, key: Uuid, width: u32) -> Result<Vec<u8>, UseCaseError> {
+    pub async fn portrait(&self, key: Uuid, width: u32) -> Result<OpenedFile, UseCaseError> {
         let open = self.door.by_portrait(key).await?;
-        self.portraits.read(&open.site, width).await
+        self.portraits.open(&open.site, width).await
     }
 }

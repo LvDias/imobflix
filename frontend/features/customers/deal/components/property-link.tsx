@@ -20,8 +20,8 @@ import { useFailureReport } from "./failure-report";
 import { withSellers } from "./owners-to-include";
 import { quoted, useText, WhatChanges } from "./what-changes";
 
-export const canLinkProperty = ({ closed_on, is_link_unavailable, linked_development, linked_property }: Deal) =>
-  !closed_on && !is_link_unavailable && !linked_development && !linked_property;
+export const canLinkProperty = ({ closed_on, funnel, is_link_unavailable, linked_development, linked_property }: Deal) =>
+  funnel !== "rent" && !closed_on && !is_link_unavailable && !linked_development && !linked_property;
 
 export function PropertyLink({
   deal,

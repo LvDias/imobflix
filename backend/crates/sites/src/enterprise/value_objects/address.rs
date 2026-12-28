@@ -6,12 +6,11 @@ use super::text::hyphenated;
 
 const MIN: usize = 3;
 const MAX: usize = 40;
-const RESERVED: [&str; 18] = [
+const RESERVED: [&str; 17] = [
     "www",
     "api",
     "app",
     "admin",
-    "imobflix",
     "suporte",
     "ajuda",
     "conta",
@@ -26,6 +25,8 @@ const RESERVED: [&str; 18] = [
     "blog",
     "mail",
 ];
+/// Nobody else has a page that looks like ours.
+const OUR_NAME: &str = "imobflix";
 const MAX_SUGGESTIONS: usize = 9;
 
 /// The part of the link that names the site. It is also valid as a label of a domain.
@@ -54,7 +55,7 @@ impl SiteAddress {
     }
 
     pub fn is_reserved(&self) -> bool {
-        RESERVED.contains(&self.as_str())
+        RESERVED.contains(&self.as_str()) || self.0.contains(OUR_NAME)
     }
 
     /// From the name of the broker, the best one first. The others have a number at the end.

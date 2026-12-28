@@ -194,6 +194,14 @@ async fn the_morning_emails_give_up_on_a_busy_table(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_files_of_the_whole_account_give_up_on_a_busy_table(pool: PgPool) {
+    let version = 20270107100000;
+    let tables = "auth.notices, auth.users, auth.workspaces";
+    let created = "account_exports";
+    gives_up_on(&pool, "auth", auth_migrator(), version, tables, created).await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_suspended_accounts_give_up_on_a_busy_table(pool: PgPool) {
     let version = 20261229130000;
     let tables = "auth.workspaces";
@@ -239,6 +247,15 @@ async fn the_simple_stages_give_up_on_a_busy_table(pool: PgPool) {
     let version = 20261228145000;
     let created = "stages.simple_stage";
     let tables = "customers.deals";
+    gives_up_on(&pool, "customers", migrator, version, tables, created).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_rental_funnel_gives_up_on_a_busy_table(pool: PgPool) {
+    let migrator = customers_migrator();
+    let version = 20270106100000;
+    let tables = "customers.stages";
+    let created = "stages.funnel";
     gives_up_on(&pool, "customers", migrator, version, tables, created).await;
 }
 
@@ -372,4 +389,19 @@ async fn the_command_stops_at_once_on_any_other_error(pool: PgPool) {
         .unwrap_err();
 
     assert!(stopped.to_string().contains("already exists"), "{stopped}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_devices_with_reminders_give_up_on_a_busy_table(pool: PgPool) {
+    let version = 20270105100000;
+    let tables = "auth.sessions";
+    gives_up_on(
+        &pool,
+        "auth",
+        auth_migrator(),
+        version,
+        tables,
+        "push_devices",
+    )
+    .await;
 }

@@ -65,7 +65,7 @@ DO $$ DECLARE
         'customers.site_lead_notices', 'customers.stages',
         'billing.subscriptions', 'billing.usage_records',
         'catalogue.blocks', 'catalogue.daily_totals', 'catalogue.participants', 'catalogue.readings', 'catalogue.showings',
-        'auth.invitations', 'auth.rule_acceptances'
+        'auth.account_exports', 'auth.invitations', 'auth.rule_acceptances'
     ];
     of_person CONSTANT text[] := ARRAY[
         'customers.departure_wait_emails', 'auth.broker_profiles', 'auth.contact_changes', 'auth.creci_case_views', 'auth.creci_check_events',
@@ -304,6 +304,7 @@ BEGIN
            SET member_ids = ARRAY(SELECT id FROM unnest(c.member_ids) id WHERE id <> ALL (mine))
          WHERE c.user_id <> request.person AND c.withdrawn_at IS NULL AND c.erased_at IS NULL AND c.member_ids && mine;
 
+        DELETE FROM auth.push_devices WHERE session_id IN (SELECT id FROM auth.sessions WHERE user_id = request.person);
         DELETE FROM auth.refresh_tokens WHERE session_id IN (SELECT id FROM auth.sessions WHERE user_id = request.person);
         FOREACH target IN ARRAY of_person LOOP
             EXECUTE format('DELETE FROM %s WHERE user_id = $1', target::regclass) USING request.person;

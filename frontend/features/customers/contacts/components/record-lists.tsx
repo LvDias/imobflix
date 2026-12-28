@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { localDateTime, nearDay } from "@/features/customers/shared/components/dates";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
-import { partyRoleLabels, reais } from "@/features/customers/shared/components/history-text";
+import { reais, roleLabelsOf } from "@/features/customers/shared/components/history-text";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadMore } from "@/features/customers/shared/components/load-more";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -62,7 +62,7 @@ function DealRow({ deal }: { deal: Deal }) {
       <p>
         <DealLink deal={deal} />
       </p>
-      <p className="wrap-anywhere">{[stages?.get(deal.stage_id), role && partyRoleLabels[role]].filter(Boolean).join(" · ")}</p>
+      <p className="wrap-anywhere">{[stages?.get(deal.stage_id), role && roleLabelsOf(deal)[role]].filter(Boolean).join(" · ")}</p>
       <p className="flex flex-wrap gap-x-3 text-muted-foreground tabular-nums">
         {typeof deal.value_cents === "number" && <span>{reais(deal.value_cents)}</span>}
         <span>

@@ -77,7 +77,7 @@ pub fn build(
     archive(files).map_err(|error| UseCaseError::Internal(error.to_string()))
 }
 
-fn archive(files: Vec<(String, Vec<u8>)>) -> zip::result::ZipResult<Vec<u8>> {
+pub fn archive(files: Vec<(String, Vec<u8>)>) -> zip::result::ZipResult<Vec<u8>> {
     let size = files
         .iter()
         .map(|(name, bytes)| bytes.len() + 2 * name.len() + ENTRY_OVERHEAD);
@@ -580,6 +580,11 @@ fn session(own: &OwnSession, current: Uuid) -> Record {
             "Último uso em",
             Some(session.last_used_at()),
         )?,
+        yes_no(
+            "gets_reminders",
+            "Recebe avisos com o Imobflix fechado",
+            own.gets_reminders,
+        ),
         yes_no("current", "Sessão deste download", session.id() == current),
     ])
 }

@@ -13,7 +13,7 @@ use crate::infra::http::options::{LossReasonDto, iso_date};
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "What was agreed, replacing what the deal had. Anything empty comes back in the list of what is missing"
+    description = "What was agreed, replacing what the deal had. Anything empty comes back in the list of what is missing. A deal of the rental funnel takes only closed_on: it registers no rental and no commission"
 )]
 pub struct CloseDealBody {
     version: i64,

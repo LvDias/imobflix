@@ -41,7 +41,7 @@ impl UpdateStageUseCase {
 
         let workspace_id = actor.workspace_id();
         let stages = self.stage_repository.list(workspace_id).await?;
-        let before = Funnel::restore(workspace_id, stages);
+        let before = Funnel::with(workspace_id, Some(request.id), stages);
         let mut after = match request.name {
             Some(name) => before.renamed(request.id, name)?,
             None => before.clone(),

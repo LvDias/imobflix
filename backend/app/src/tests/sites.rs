@@ -8,7 +8,7 @@ use ::sites::{
     SiteSwitches, SitesContext,
 };
 use async_trait::async_trait;
-use shared_kernel::PageRequest;
+use shared_kernel::{OpenedFile, PageRequest};
 use sqlx::Row;
 
 use super::account_closure::{ASKED, run as run_script, script};
@@ -106,8 +106,8 @@ impl SiteListings for Ports {
         Ok(*self.account_of_the_photo.lock().unwrap())
     }
 
-    async fn photo(&self, _: Uuid, _: u32) -> Result<Option<Vec<u8>>, UseCaseError> {
-        Ok(Some(b"photo".to_vec()))
+    async fn photo(&self, _: Uuid, _: u32) -> Result<Option<OpenedFile>, UseCaseError> {
+        Ok(Some(b"photo".to_vec().into()))
     }
 }
 

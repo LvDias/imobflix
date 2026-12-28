@@ -1,3 +1,5 @@
+mod account_sheets;
+mod appointment_hours;
 mod day_agenda;
 #[cfg(test)]
 pub mod fakes;
@@ -9,6 +11,8 @@ mod platform_access;
 mod secrets;
 mod totp;
 
+pub use account_sheets::{AccountSheets, Sheet};
+pub use appointment_hours::AppointmentHours;
 pub use day_agenda::{AccountDay, DayAgenda};
 pub use own_dashboards::OwnDashboards;
 pub use own_records::OwnRecords;

@@ -34,7 +34,10 @@ struct ClosingState {
 
 pub fn router(context: &CustomersContext) -> Router {
     let pool = &context.pool;
-    let stages = Arc::new(PostgresStageRepository::new(pool.clone()));
+    let stages = Arc::new(PostgresStageRepository::new(
+        pool.clone(),
+        context.rent_funnel_enabled,
+    ));
     let deals = Arc::new(PostgresDealRepository::new(
         pool.clone(),
         context.encryption.clone(),
@@ -75,7 +78,7 @@ pub fn router(context: &CustomersContext) -> Router {
         (status = 403, description = "No deal:close or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "conflict: the deal or the data of who buys changed meanwhile, or the closing already arrived; refused: it is already closed, or lost, or a broker left and the term of the hold passed", body = ErrorBody),
-        (status = 422, description = "closing_incomplete, with everything that is missing by deal and by contact, or an invalid field", body = CloseDealErrorBody),
+        (status = 422, description = "closing_incomplete, with everything that is missing by deal and by contact, an invalid field, or a rental sent with title, value or fee", body = CloseDealErrorBody),
     )
 )]
 async fn close_deal(
@@ -137,7 +140,7 @@ async fn lose_deal(
         (status = 403, description = "No deal:close or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "conflict: changed by someone else meanwhile; refused: it is not closed", body = ErrorBody),
-        (status = 422, description = "No reason, or a stage that is not open", body = ErrorBody),
+        (status = 422, description = "No reason, or a stage that is not open or is of the other funnel", body = ErrorBody),
     )
 )]
 async fn reopen_deal(

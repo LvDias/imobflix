@@ -86,3 +86,9 @@ Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the his
   - Another version read with the page in sight, as when the window gets the focus back, does not go with the click: the version is the one that the person saw, and the API answers 409.
   - **Known limits:** when the API saved the ending but answered 500, the sheet closes saying "Este negócio mudou em outro lugar.", and not that it was this very ending. Nothing is lost.
 - Closing the sheet returns focus to the card, or to the button that opened it.
+
+## A rental deal (`docs/product/rent-funnel.md`)
+
+- "Marcar negócio de {cliente} como alugado" †, with one field, "Alugado em" †, and the text "Isto só marca o negócio. A locação não é registrada na ficha do imóvel, e nenhuma comissão vai para o Financeiro." †. Button "Marcar como alugado" †, toast "Negócio marcado como alugado." †. The warnings of erasure and of who leaves are the ones of a sale.
+- Among the reasons of a loss, "Alugou com outra pessoa" †.
+- Reopening offers only the stages of Aluguel, and says nothing of commissions.

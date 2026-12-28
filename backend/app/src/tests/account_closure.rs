@@ -64,7 +64,7 @@ async fn step(pool: &PgPool, step: &str, person: &Person) -> Result<usize, Strin
     run(pool, script(step, person, "now")).await
 }
 
-async fn change(pool: &PgPool, sql: &str) {
+pub(super) async fn change(pool: &PgPool, sql: &str) {
     sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string()))
         .execute(pool)
         .await
@@ -657,6 +657,7 @@ const STAYS: &[&str] = &[
     "audit.records.actor_id",
     "auth.account_closures.member_ids",
     "auth.account_closures.user_id",
+    "auth.account_exports.user_id",
     "auth.creci_case_views.team_user_id",
     "auth.creci_check_events.team_user_id",
     "auth.creci_checks.decided_by_user_id",
@@ -811,7 +812,7 @@ fn only(tables: &Tables, keep: impl Fn(&str, &Value) -> bool) -> Tables {
 }
 
 /// The filler writes any text in any column.
-async fn without_checks(pool: &PgPool) {
+pub(super) async fn without_checks(pool: &PgPool) {
     change(
         pool,
         "DO $$ DECLARE c record; BEGIN \
@@ -823,7 +824,7 @@ async fn without_checks(pool: &PgPool) {
 }
 
 /// One row in every table, of this person in this account.
-async fn fill(pool: &PgPool, account: Uuid, person: &Person) {
+pub(super) async fn fill(pool: &PgPool, account: Uuid, person: &Person) {
     let person = person.user_id;
     let sql = format!(
         "BEGIN; CREATE TEMP TABLE filling ON COMMIT DROP AS \
@@ -943,6 +944,7 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
     let children = [
         "assistant.messages",
         "assistant.conversation_records",
+        "auth.push_devices",
         "auth.refresh_tokens",
         "auth.recovery_codes",
     ];

@@ -8,6 +8,7 @@ export function FunnelPage() {
   return (
     <PageFrame title="Funil e etiquetas" permission="customer:read">
       <StagesSection />
+      <StagesSection funnel="rent" />
       <LabelsSection />
     </PageFrame>
   );

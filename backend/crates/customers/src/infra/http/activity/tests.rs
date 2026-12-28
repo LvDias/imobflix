@@ -68,6 +68,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         property_visits_enabled: false,
         property_match_enabled: false,
         proposals_enabled: true,
+        rent_funnel_enabled: false,
         owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),

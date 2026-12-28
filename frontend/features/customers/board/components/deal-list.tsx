@@ -41,7 +41,7 @@ export function DealList({
   deals: DealAddress;
   filtering: boolean;
   onMove: (deal: Deal) => void;
-  onNew: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onNew?: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { address, setAddress, filters, filtered, clearAll, options } = deals;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -91,11 +91,13 @@ export function DealList({
         <EmptyState
           icon={KanbanSquare}
           title="Nenhum negócio ainda"
-          description="Adicione o primeiro com nome e WhatsApp."
+          description={onNew && "Adicione o primeiro com nome e WhatsApp."}
           action={
-            <Button variant="outline" className="h-11 md:h-9" onClick={onNew}>
-              Novo negócio
-            </Button>
+            onNew && (
+              <Button variant="outline" className="h-11 md:h-9" onClick={onNew}>
+                Novo negócio
+              </Button>
+            )
           }
         />
       )}

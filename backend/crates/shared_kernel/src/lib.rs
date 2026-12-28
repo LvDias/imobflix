@@ -11,6 +11,7 @@ pub mod file_preview;
 pub mod outbox;
 pub mod pagination;
 pub mod pasted_text;
+pub mod sheet;
 pub mod storage;
 pub mod uploaded_file;
 
@@ -30,6 +31,7 @@ pub use outbox::{
 };
 pub use pagination::{PageMeta, PageRequest};
 pub use pasted_text::{pasted_line, without_invisible};
+pub use sheet::{Cell, SheetPage, csv_heading, csv_line};
 pub use storage::{InMemoryStorage, OpenedFile, S3Config, S3Storage, Storage};
 pub use uploaded_file::{
     FileType, HEIC_REFUSED, MAX_FILE_BYTES, UploadedFile, file_name_of_headers, is_heic,

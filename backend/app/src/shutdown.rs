@@ -1,5 +1,4 @@
 use std::io;
-use std::net::SocketAddr;
 use std::time::Duration;
 
 use axum::Router;
@@ -7,6 +6,8 @@ use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tokio::time::sleep;
+
+use crate::sending::{self, Connections};
 
 /// Below the 10 seconds after which Docker kills the container.
 pub const LIMIT: Duration = Duration::from_secs(8);
@@ -38,8 +39,8 @@ pub async fn serve(
     stopping: Stopping,
     limit: Duration,
 ) -> io::Result<()> {
-    let service = router.into_make_service_with_connect_info::<SocketAddr>();
-    let server = axum::serve(listener, service).with_graceful_shutdown(stopped(stopping.clone()));
+    let server = axum::serve(Connections(listener), sending::service(router))
+        .with_graceful_shutdown(stopped(stopping.clone()));
     tokio::select! {
         served = server => served,
         () = async { stopped(stopping).await; sleep(limit).await } => {

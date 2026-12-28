@@ -54,6 +54,27 @@ async fn the_copy_of_the_asker_names_the_captor_only_while_the_screen_does(pool:
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_copy_of_the_captor_has_the_whatsapp_only_with_the_numbers_of_when_it_was_asked(
+    pool: PgPool,
+) {
+    let mut scene = Scene::new(&pool).await;
+    let [ana, bruno] = scene.ana_and_bruno().await;
+    let offer = scene.offer(&ana, json!({}), None).await;
+    scene.released(&ana, &bruno, offer.offer_id).await;
+    let whatsapp = async || {
+        let copy = copy(&scene, &ana).await;
+        copy["catalogue_requests"][0]["asker_whatsapp"].clone()
+    };
+    assert!(whatsapp().await.is_string());
+    let id = bruno.person.workspace_id;
+    let raise =
+        format!("UPDATE auth.workspaces SET access_epoch = access_epoch + 1 WHERE id = '{id}'");
+    scene.run(&raise).await;
+    assert_eq!(whatsapp().await, Value::Null);
+    scene.app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn nothing_of_an_account_that_the_person_left_is_in_the_copy(pool: PgPool) {
     let mut scene = Scene::new(&pool).await;
     let [ana, bruno] = scene.ana_and_bruno().await;

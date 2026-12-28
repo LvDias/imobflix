@@ -48,15 +48,17 @@ MUST_HAVE_ROWS = {
     "customers.deal_checklist_items", "customers.activities", "customers.follow_ups", "finance.books", "finance.accounts",
     "finance.categories", "finance.entries", "finance.transfers", "finance.commissions",
 }
-# The answer leaves out the last sixteen while they are off.
+# The answer leaves out the last eighteen while they are off.
 SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled",
             "rental_fees_enabled", "contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled", "site_enabled",
             "catalogue_enabled", "ad_texts_enabled", "property_match_enabled", "contract_extra_fields_enabled",
             "proposals_on_home_enabled", "authorization_fee_hint_enabled", "transfer_shares_enabled", "morning_email_enabled",
-            "property_visits_enabled", "owner_search_enabled", "undo_import_enabled", "auto_charges_enabled")
+            "property_visits_enabled", "owner_search_enabled", "undo_import_enabled", "auto_charges_enabled", "rent_funnel_enabled", "account_export_enabled")
 # These come on by themselves, and the second ones only where Imóveis is on.
 ON_ALONE = ("contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled", "contract_extra_fields_enabled",
-            "proposals_on_home_enabled", "undo_import_enabled", "auto_charges_enabled", "morning_email_enabled")
+            "proposals_on_home_enabled", "undo_import_enabled", "auto_charges_enabled", "morning_email_enabled", "rent_funnel_enabled")
+# Only for the owner of an individual account, who here is Ana.
+ON_FOR_HOLDER = "account_export_enabled"
 ON_WITH_PROPERTIES = ("properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled", "rental_fees_enabled",
                       "ad_texts_enabled", "property_match_enabled", "authorization_fee_hint_enabled", "transfer_shares_enabled",
                       "property_visits_enabled", "owner_search_enabled")
@@ -169,6 +171,8 @@ def read(person):
     # Their values are checked apart.
     for switch in SWITCHES:
         pages["/me"]["data"].pop(switch, None)
+    # The ones of rentals come with this version, after the ones that the account had.
+    pages["/stages"]["data"] = [stage for stage in pages["/stages"]["data"] if stage.get("funnel") != "rent"]
     return pages
 
 
@@ -261,7 +265,7 @@ def start_the_version_of_before(published, new, ana, before):
 
 def simple_stages(person):
     """In the order of the board."""
-    rows = psql(f"SELECT name, simple_stage FROM customers.stages WHERE workspace_id = '{person.workspace}' AND deleted_at IS NULL ORDER BY position")
+    rows = psql(f"SELECT name, simple_stage FROM customers.stages WHERE workspace_id = '{person.workspace}' AND funnel = 'sale' AND deleted_at IS NULL ORDER BY position")
     return [tuple(row.split("|")) for row in rows.split("\n")]
 
 
@@ -282,7 +286,8 @@ def deploy_with(people, properties_enabled):
         expect(person.call("POST", "/sessions/refresh")[0], 204, f"the session of {name} goes on after the Deploy")
         # Never in an agency, which has a switch of its own.
         has_properties = properties_enabled and name == "Ana"
-        wanted = {**dict.fromkeys(SWITCHES, False), **dict.fromkeys(ON_ALONE, True), **dict.fromkeys(ON_WITH_PROPERTIES, has_properties)}
+        wanted = {**dict.fromkeys(SWITCHES, False), **dict.fromkeys(ON_ALONE, True), **dict.fromkeys(ON_WITH_PROPERTIES, has_properties),
+                  ON_FOR_HOLDER: name == "Ana"}
         me = person.ok("GET", "/me")
         expect({switch: me.get(switch, False) for switch in SWITCHES}, wanted, f"for {name}, properties are {'on' if has_properties else 'off'}")
     return json.loads(shell("docker", "inspect", "-f", "{{json .Config.Env}}", container("imobflix-api")))
@@ -320,11 +325,11 @@ def turn_properties_on_and_off(ana, people, tables):
     expect(opens, [True], "Ana registers a property of Rui, and every version of its photo opens")
     agency = [people[name].call("GET", "/properties")[0] for name in ("Dora", "Caio")]
     expect(agency, [404, 404], "an agency still has no properties")
-    expect(ana.call("GET", f"{house}/referral")[0], 404, "nobody says who referred a property")
-    # Each one answers with its own switch on: it is off, and not missing.
-    off = (f"{house}/ad-texts", f"{house}/matching-contacts", f"/contacts/{rui}/property-search", f"/contacts/{rui}/matching-properties",
+    # What comes on by itself opens together with the properties.
+    on = (f"{house}/referral", f"{house}/ad-texts", f"{house}/matching-contacts", f"/contacts/{rui}/property-search", f"/contacts/{rui}/matching-properties",
            f"{house}/visits")
-    expect([ana.call("GET", page)[0] for page in off], [404] * 5, "the texts of the ad, what a customer looks for and the visits of a property are off")
+    expect([ana.call("GET", page)[0] for page in on], [200] * 6,
+           "who referred a property, the texts of the ad, what a customer looks for and the visits of a property open")
 
     print("\n=== Properties off again", flush=True)
     turn_everything_off()
@@ -391,7 +396,7 @@ def main():
         person.cookies = {cookie: value for cookie, value in person.cookies.items() if cookie.endswith("refresh")}
         expect((len(person.cookies), person.call("POST", "/sessions/refresh")[0]), (1, 204), f"the session of {name} goes on, without the password")
         me = person.ok("GET", "/me")
-        expect({switch: me.get(switch, False) for switch in SWITCHES}, {**dict.fromkeys(SWITCHES, False), **dict.fromkeys(ON_ALONE, True)},
+        expect({switch: me.get(switch, False) for switch in SWITCHES}, {**dict.fromkeys(SWITCHES, False), **dict.fromkeys(ON_ALONE, True), ON_FOR_HOLDER: name == "Ana"},
                f"for {name}, only what comes on by itself is on")
         expect_same_pages(name, person, before[name])
     expect(rehearsal.digest(ana.ok("POST", file)["url"]), content, "the file of the customer still opens, the same")

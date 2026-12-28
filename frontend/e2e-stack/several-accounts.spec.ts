@@ -706,6 +706,8 @@ const ofTheChat = ["/api/assistant", "/api/assistant/conversations"];
 const closedToAgencies = /^\/api\/(developers|developments|finance\/rental-fees|properties\/rental-month)/;
 /** What the team of an agency reads of a property. An individual account has no team. */
 const ofTheTeam = "/api/properties/{id}/overview";
+/** The file of customers and deals is only of the owner of an individual account. */
+const ofAnIndividual = "/api/account-export";
 /** What came with a broker who left an agency. None arrives in an agency: `agency-properties.spec.ts` reads one there. */
 const ofAnArrival = "/api/properties/{id}/arrival";
 
@@ -716,6 +718,7 @@ function statusOf(template: string, { kind }: Account) {
   // Only a property of an agency has a captor who follows its deals.
   if (kind === "individual" && template === "/api/properties/{id}/followed-deals") return 404;
   if (kind === "agency" ? closedToAgencies.test(template) || template === ofAnArrival : template === ofTheTeam) return 404;
+  if (kind === "agency" && template === ofAnIndividual) return 403;
   return ofADeparture.includes(template) || (kind === "individual" && ofAnAgency.includes(template)) ? 403 : 200;
 }
 

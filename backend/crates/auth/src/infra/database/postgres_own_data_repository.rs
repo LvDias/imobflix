@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::{Document, DocumentType, PageRequest, UseCaseError};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -13,7 +13,7 @@ use crate::application::repositories::traits::{
 use crate::enterprise::entities::{
     ContactChange, LeftAccount, MarketingConsent, Notice, NoticeKind, OwnAccount, OwnContactChange,
     OwnCreciCheck, OwnCreciCheckEvent, OwnData, OwnRegistration, OwnRuleAcceptance, OwnSession,
-    PREVIOUS_EMAIL_LIFETIME, Session, TermsAcceptance,
+    PREVIOUS_EMAIL_LIFETIME, Session, TermsAcceptance, User,
 };
 use crate::enterprise::value_objects::{
     ContactChannel, CreciCheckDecision, CreciCheckEventKind, CreciCheckReason, CreciCheckSource,
@@ -142,20 +142,29 @@ impl PostgresOwnDataRepository {
         user_id: Uuid,
         now: OffsetDateTime,
     ) -> Result<Vec<OwnSession>, UseCaseError> {
-        let rows: Vec<(Uuid, Option<String>, bool, OffsetDateTime, OffsetDateTime)> =
-            sqlx::query_as(
-                "SELECT id, device, mobile, last_used_at, created_at FROM auth.sessions \
+        let rows: Vec<(
+            Uuid,
+            Option<String>,
+            bool,
+            OffsetDateTime,
+            OffsetDateTime,
+            bool,
+        )> = sqlx::query_as(
+            "SELECT id, device, mobile, last_used_at, created_at, \
+                 EXISTS (SELECT 1 FROM auth.push_devices d WHERE d.session_id = sessions.id) \
+                 FROM auth.sessions \
                  WHERE user_id = $1 AND ended_at IS NULL AND last_used_at > $2 AND created_at > $3 \
                  ORDER BY last_used_at DESC, id",
-            )
-            .bind(user_id)
-            .bind(Session::idle_cutoff(now))
-            .bind(Session::start_cutoff(now))
-            .fetch_all(&self.pool)
-            .await?;
-        let session = |(id, name, mobile, last_used_at, started_at)| OwnSession {
+        )
+        .bind(user_id)
+        .bind(Session::idle_cutoff(now))
+        .bind(Session::start_cutoff(now))
+        .fetch_all(&self.pool)
+        .await?;
+        let session = |(id, name, mobile, last_used_at, started_at, gets_reminders)| OwnSession {
             session: Session::restore(id, user_id, Device { name, mobile }, last_used_at),
             started_at,
+            gets_reminders,
         };
         Ok(rows.into_iter().map(session).collect())
     }
@@ -401,17 +410,17 @@ impl OwnDataRepository for PostgresOwnDataRepository {
 
     async fn record(&self, copy: DataCopy<'_>) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        let current: Option<String> = sqlx::query_scalar(
-            "SELECT email FROM auth.users \
+        let is_the_same = sqlx::query(
+            "SELECT 1 FROM auth.users \
              WHERE id = $1 AND password_hash = $2 AND deleted_at IS NULL FOR UPDATE",
         )
         .bind(copy.user.id())
         .bind(copy.user.password_hash())
         .fetch_optional(&mut *tx)
         .await?;
-        let Some(current) = current else {
+        if is_the_same.is_none() {
             return Ok(false);
-        };
+        }
         if let Some((id, factor)) = copy.second_factor {
             let left =
                 postgres_two_factor_repository::consume(&mut tx, id, factor, copy.at).await?;
@@ -422,25 +431,41 @@ impl OwnDataRepository for PostgresOwnDataRepository {
         for event in &copy.events {
             insert_person_event(&mut tx, event).await?;
         }
-        let previous: Vec<String> = sqlx::query_scalar(
-            "SELECT email FROM auth.previous_emails \
-             WHERE user_id = $1 AND replaced_at > $2 AND lower(email) <> lower($3) ORDER BY email",
-        )
-        .bind(copy.user.id())
-        .bind(copy.at - PREVIOUS_EMAIL_LIFETIME)
-        .bind(&current)
-        .fetch_all(&mut *tx)
-        .await?;
-        for recipient in std::iter::once(current).chain(previous) {
-            let notice = Notice {
-                recipient,
-                ..Notice::new(copy.user, NoticeKind::DataDownloaded, copy.at)
-            };
-            insert_notice(&mut tx, &notice).await?;
-        }
+        tell_person(&mut tx, copy.user, NoticeKind::DataDownloaded, copy.at).await?;
         tx.commit().await?;
         Ok(true)
     }
+}
+
+/// At the address of now and at the ones changed a little before: who took the login may have changed it. The row of
+/// the person is already locked.
+pub(super) async fn tell_person(
+    conn: &mut PgConnection,
+    user: &User,
+    kind: NoticeKind,
+    at: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let current: String = sqlx::query_scalar("SELECT email FROM auth.users WHERE id = $1")
+        .bind(user.id())
+        .fetch_one(&mut *conn)
+        .await?;
+    let previous: Vec<String> = sqlx::query_scalar(
+        "SELECT email FROM auth.previous_emails \
+         WHERE user_id = $1 AND replaced_at > $2 AND lower(email) <> lower($3) ORDER BY email",
+    )
+    .bind(user.id())
+    .bind(at - PREVIOUS_EMAIL_LIFETIME)
+    .bind(&current)
+    .fetch_all(&mut *conn)
+    .await?;
+    for recipient in std::iter::once(current).chain(previous) {
+        let notice = Notice {
+            recipient,
+            ..Notice::new(user, kind, at)
+        };
+        insert_notice(conn, &notice).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -500,12 +525,18 @@ mod tests {
         stays: &'static str,
     }
 
-    const DECIDED: [Decided; 28] = [
+    const DECIDED: [Decided; 30] = [
         // Written by whoever answers the request to leave, for a person who no longer signs in.
         Decided {
             table: "account_closures",
             goes: "",
             stays: "asked_at erase_from erased_at form_ids id member_ids user_id withdrawn_at workspace_id",
+        },
+        // Of the account and not of the person: the audit of the account has each request.
+        Decided {
+            table: "account_exports",
+            goes: "",
+            stays: "asked_at attempts expires_at id left_out started_at status user_id workspace_id",
         },
         Decided {
             table: "broker_profiles",
@@ -578,6 +609,12 @@ mod tests {
             table: "previous_emails",
             goes: "",
             stays: "email replaced_at user_id",
+        },
+        // The session says only whether it has one.
+        Decided {
+            table: "push_devices",
+            goes: "",
+            stays: "created_at endpoint_hash session_id subscription told",
         },
         Decided {
             table: "rate_limits",

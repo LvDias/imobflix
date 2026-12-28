@@ -78,6 +78,7 @@ RESTORE = "Restore"
 REQUESTS = "Requests to erase and the chat"
 ADDRESSES = "The addresses of the sites"
 ONE_FILE = "Files that left the bucket"
+LOST = "Files that the storage lost"
 GIVE_BACK = "Give the property back to its broker"
 LOST_FILE = "A file of a property"
 CLOSE, COPY = "1. Close the site", "4. Copy the current database"
@@ -114,6 +115,7 @@ NOT_NEEDED = {
     # For when the database in use was lost.
     (PLAIN, ADDRESSES): ["workspace_id AS account"],
     (PLAIN, ONE_FILE): [],
+    (PLAIN, LOST): [],
     (PLAIN, WITH_SERVICE): [],
     (PLAIN, TEST_SERVICE): [],
     (AFTER, LOST_FILE): [],
@@ -166,9 +168,10 @@ USED = {
     (PLAIN, ADDRESSES): ["> site-addresses.sql", "grep -qa reserve-site-addresses", "}}') reserve-site-addresses"],
     (PLAIN, ONE_FILE): ["-d imobflix_before -At > files-to-put-back.txt", "customers.contact_documents d WHERE d.id IN",
                         "test -s files-to-put-back.txt", "restore.py put files-to-put-back.txt", "FROM properties.departure_package_files f"],
-    # restore_service_rehearsal.py runs these.
+    # restore_service_rehearsal.py runs these, and the scene `lost` of backup_service_rehearsal.py the ones of LOST.
     (PLAIN, WITH_SERVICE): ["docker stop <backup container>", "restore.py copies", "restore.py get <id>", "docker start -a <rustfs key container>",
                             "restore.py put", "roles.sh"],
+    (PLAIN, LOST): ["mkdir -p /opt/imobflix-backup/lost", "get <newest id>", "get <id>", "docker rmi imobflix-restore"],
     (PLAIN, TEST_SERVICE): ["restore.py copies", "restore.py get latest", "tar xOf", "docker rm -fv restore-pg"],
     (AFTER, LOST_FILE): ["lost-property-files show", "AS outside", "lost-property-files accept", "lost-property-files undo"],
     (AFTER, GIVE_BACK): ["> brokers.sql"],
@@ -654,7 +657,8 @@ def turn_the_backup_on(terminal, commit):
 
 # What depends on who makes the copies. restore_service_rehearsal.py has its own of these and of turn_the_backup_on.
 
-def make_a_copy():
+def make_a_copy(is_whole=True):
+    """Only the service checks whether a file is missing."""
     shell(f"{BACKUPS}/backup.sh")
 
 
@@ -2031,8 +2035,8 @@ def restore_the_copy(terminal, account, agency, copy, copied_at, offer):
     terminal.run(PLAIN, RESTORE, "DROP DATABASE imobflix_before")
 
 
-def new_copy():
-    make_a_copy()
+def new_copy(is_whole=True):
+    make_a_copy(is_whole)
     copy, _ = newest_copy()
     use_this_copy(copy)
     return copy
@@ -2076,7 +2080,7 @@ def deliver_the_properties(terminal, delivery):
     body = {"name": "Conta do Davi", "document_type": "cpf", "document": new_cpf()}
     delivery.davi.ok("POST", "/workspaces", body)
     delivery.davi.sign_in()
-    copy = new_copy()
+    copy = new_copy(is_whole=False)
     delivery.let_the_request_end("Hugo")
     turn("DEPARTURE_PACKAGES_ENABLED", "true")
     delivery.expect_arrived(["Ugo", "Iris"], "the properties arrive")

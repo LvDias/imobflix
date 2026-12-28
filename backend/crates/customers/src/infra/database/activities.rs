@@ -218,7 +218,7 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
             ),
             HistoryChange::DealClosed { sale_value_cents } => Self {
                 kind: "deal_closed",
-                amount_cents: Some(*sale_value_cents),
+                amount_cents: *sale_value_cents,
                 ..base
             },
             HistoryChange::DealLost { reason, text } => Self {
@@ -457,7 +457,7 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
             }
         }
         ("deal_closed", None) => HistoryChange::DealClosed {
-            sale_value_cents: row.amount_cents?,
+            sale_value_cents: row.amount_cents,
         },
         ("deal_lost", Some(Details::Reason { reason })) => HistoryChange::DealLost {
             reason: Some(LossReason::parse(reason)?),
@@ -756,7 +756,10 @@ mod tests {
                 to: seller,
             },
             HistoryChange::DealClosed {
-                sale_value_cents: 35_000_000,
+                sale_value_cents: Some(35_000_000),
+            },
+            HistoryChange::DealClosed {
+                sale_value_cents: None,
             },
             HistoryChange::DealLost {
                 reason: Some(LossReason::Other),

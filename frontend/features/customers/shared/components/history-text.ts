@@ -4,6 +4,7 @@ import { contactAssigned, contactEdited, contactMerged, dealEdited } from "./cha
 
 export const partyRoleLabels = { buyer: "Comprador", co_buyer: "Outro comprador", seller: "Vendedor" };
 export type PartyRole = keyof typeof partyRoleLabels;
+const rentalRoleLabels: typeof partyRoleLabels = { buyer: "Inquilino", co_buyer: "Outro inquilino", seller: "Proprietário" };
 
 export const lossReasonLabels = {
   price: "Preço",
@@ -13,6 +14,12 @@ export const lossReasonLabels = {
   no_answer: "Sem resposta",
   other: "Outro",
 };
+
+export type OfFunnel = { funnel?: components["schemas"]["FunnelKindDto"] | null };
+export const isRental = ({ funnel }: OfFunnel) => funnel === "rent";
+export const roleLabelsOf = (deal: OfFunnel) => (isRental(deal) ? rentalRoleLabels : partyRoleLabels);
+export const lossReasonsOf = (deal: OfFunnel): typeof lossReasonLabels =>
+  isRental(deal) ? { ...lossReasonLabels, bought_elsewhere: "Alugou com outra pessoa" } : lossReasonLabels;
 
 type Ownership = components["schemas"]["OwnershipDto"];
 type RequestStatus = components["schemas"]["RequestStatusDto"];
@@ -51,7 +58,8 @@ export type HistoryChange =
 export const reais = (cents: number) => `R$ ${formatMoney(cents)}`;
 const optionalReais = (cents: number | null) => (cents === null ? "Não informado" : reais(cents));
 
-export function historyText(change: HistoryChange) {
+export function historyText(change: HistoryChange, funnel: OfFunnel = {}) {
+  const roles = roleLabelsOf(funnel);
   switch (change.kind) {
     case "deal_created":
       return "Negócio criado";
@@ -64,15 +72,15 @@ export function historyText(change: HistoryChange) {
     case "assignee_removed":
       return `Responsável removido: ${change.name}`;
     case "party_added":
-      return `Participante adicionado: ${change.name} (${partyRoleLabels[change.role]})`;
+      return `Participante adicionado: ${change.name} (${roles[change.role]})`;
     case "party_removed":
-      return `Participante removido: ${change.name} (${partyRoleLabels[change.role]})`;
+      return `Participante removido: ${change.name} (${roles[change.role]})`;
     case "party_role_changed":
-      return `Papel de ${change.name}: ${partyRoleLabels[change.from]} → ${partyRoleLabels[change.to]}`;
+      return `Papel de ${change.name}: ${roles[change.from]} → ${roles[change.to]}`;
     case "deal_closed":
-      return "Negócio fechado";
+      return isRental(funnel) ? "Negócio marcado como alugado" : "Negócio fechado";
     case "deal_lost": {
-      const reason = change.text || (change.reason && lossReasonLabels[change.reason]);
+      const reason = change.text || (change.reason && lossReasonsOf(funnel)[change.reason]);
       return reason ? `Negócio perdido: ${reason}` : "Negócio perdido";
     }
     case "deal_reopened":

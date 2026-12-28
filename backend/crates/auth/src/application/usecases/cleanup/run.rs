@@ -5,12 +5,14 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::CleanupRepository;
-use crate::enterprise::entities::{PREVIOUS_EMAIL_LIFETIME, Session, StoredFile};
+use crate::enterprise::entities::{AccountExport, PREVIOUS_EMAIL_LIFETIME, Session, StoredFile};
 
 const RATE_LIMIT_RETENTION: Duration = Duration::days(2);
 const CONTACT_CHANGE_RETENTION: Duration = Duration::DAY;
 const UNUSED_FILE_RETENTION: Duration = Duration::DAY;
 const PROFILE_FILES: &str = "profiles";
+/// Longer than any of them lives: only one that no row knows is that old, as after a restore of the database.
+const ACCOUNT_EXPORT_RETENTION: Duration = Duration::days(2);
 
 pub struct RunCleanupUseCase {
     pub cleanup_repository: Arc<dyn CleanupRepository>,
@@ -30,6 +32,7 @@ impl RunCleanupUseCase {
             previous_emails,
             person_events,
             files,
+            account_exports,
         ) = tokio::join!(
             repository.delete_rate_limits(now - RATE_LIMIT_RETENTION),
             repository.delete_sessions(Session::idle_cutoff(now)),
@@ -38,6 +41,7 @@ impl RunCleanupUseCase {
             repository.delete_previous_emails(now - PREVIOUS_EMAIL_LIFETIME),
             self.delete_person_events(now),
             self.delete_unused_files(now - UNUSED_FILE_RETENTION),
+            self.delete_forgotten_exports(now - ACCOUNT_EXPORT_RETENTION),
         );
         for (target, result) in [
             ("rate_limits", rate_limits),
@@ -47,6 +51,7 @@ impl RunCleanupUseCase {
             ("previous_emails", previous_emails),
             ("person_events", person_events),
             ("profile_files", files),
+            ("account_exports", account_exports),
         ] {
             if let Err(error) = result {
                 tracing::error!(target, %error, "cleanup failed, will run again");
@@ -63,6 +68,28 @@ impl RunCleanupUseCase {
             }
             None => Ok(()),
         }
+    }
+
+    async fn delete_forgotten_exports(
+        &self,
+        asked_before: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        for workspace_id in self.cleanup_repository.workspace_ids().await? {
+            let folder = AccountExport::FOLDER;
+            let keys = match self.storage.list(workspace_id, folder).await {
+                Ok(keys) => keys,
+                Err(error) => {
+                    tracing::error!(%workspace_id, %error, "the files of the whole account were not cleaned, will run again");
+                    continue;
+                }
+            };
+            for key in keys {
+                if uploaded_at(&key).is_some_and(|at| at < asked_before) {
+                    self.delete_file(&StoredFile { workspace_id, key }).await;
+                }
+            }
+        }
+        Ok(())
     }
 
     async fn delete_unused_files(
@@ -93,7 +120,7 @@ impl RunCleanupUseCase {
     async fn delete_file(&self, file: &StoredFile) {
         let deleted = self.storage.delete(file.workspace_id, &file.key).await;
         if let Err(error) = deleted {
-            tracing::warn!(workspace_id = %file.workspace_id, key = %file.key, %error, "unused profile file was not deleted");
+            tracing::warn!(workspace_id = %file.workspace_id, key = %file.key, %error, "a file that nobody uses was not deleted");
         }
     }
 }
@@ -171,6 +198,34 @@ mod tests {
         }
         assert!(storage.get(workspace_id, &unused).is_none());
         assert!(storage.get(other, &same_key_elsewhere).is_none());
+    }
+
+    #[tokio::test]
+    async fn only_a_file_of_the_whole_account_that_outlived_its_row_is_deleted() {
+        let workspace_id = Uuid::now_v7();
+        let of = |age| {
+            let owner = Uuid::now_v7();
+            key(owner, age).replace(&format!("profiles/{owner}/photo-"), "account-exports/")
+        };
+        let [forgotten, live] = [Duration::hours(49), Duration::hours(47)].map(of);
+        let storage = Arc::new(InMemoryStorage::default());
+        for key in [&forgotten, &live] {
+            let stored = storage.put(workspace_id, key, vec![1], "application/zip");
+            stored.await.unwrap();
+        }
+        let use_case = RunCleanupUseCase {
+            cleanup_repository: Arc::new(InMemoryCleanupRepository {
+                workspace_ids: vec![workspace_id],
+                ..InMemoryCleanupRepository::default()
+            }),
+            storage: storage.clone(),
+            person_event_retention: None,
+        };
+
+        use_case.handle().await;
+
+        assert!(storage.get(workspace_id, &forgotten).is_none());
+        assert!(storage.get(workspace_id, &live).is_some());
     }
 
     /// The folder of one account never opens.
