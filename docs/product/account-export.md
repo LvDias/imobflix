@@ -1,6 +1,6 @@
 # Download of the whole account
 
-**Status, 2026-12-27: written with its code for customers and deals, never compiled nor run, waiting for review and for Luan's yes.** Behind `ACCOUNT_EXPORT_ENABLED`, off.
+**Status, 2026-12-28: written with its code for customers and deals, reviewed, not compiled nor run yet.** Behind `ACCOUNT_EXPORT_ENABLED`, on by itself in production. `false` turns it off in a hurry.
 
 Marks: **[B]** in the request. **[R]** our choice, the most conservative one, for Luan to confirm. **†** a text that waits for his reading. **[confirmar]** a legal doubt.
 
@@ -14,7 +14,7 @@ This delivery goes end to end for **customers and deals**. Properties and financ
 
 ## Out of scope
 
-Files, photos and contracts (criterion 17); the history, follow-ups, comments, proposals, labels and searches of a customer; importing the file back; sending it by e-mail; an export for a member who is not the holder; an agency (criterion 2); one that repeats by itself.
+What criterion 17 names; importing the file back; sending it by e-mail; an export for a member who is not the holder; an agency (criterion 2); one that repeats by itself.
 
 ## Threats
 
@@ -24,8 +24,8 @@ One file has everything, so each line below is a criterion or a limit that is wr
 |---|---|---|
 | A stolen session | The password and the second step, to ask **and again** to open. 24 hours of wait after the password was recovered or the e-mail or phone changed. An e-mail at the request, before there is a file, also to the address that was changed in the last 7 days | 4, 5, 6, 14 |
 | A member who is not the holder | Only the role of holder, read in the database in the transaction of each step and not only in the session. The screen does not show the row | 1, 3 |
-| An account being closed or suspended | Its routes are closed. The request is not prepared, one in progress is thrown away, and a ready file is erased within a minute | 3, 11 |
-| A customer erased, or with an open request to erase | They are not in the file, nor their name in a deal. If it happens after the file was read, the file no longer opens and goes | 18, 19, 20 |
+| An account being closed or suspended | Its routes are closed. The request is not prepared, one in progress is thrown away, and a ready file is erased by the routine | 3, 11 |
+| A customer erased, or with an open request to erase | They are not in the file, nor their name in a deal. If it happens after the file was read, the file no longer opens, and is erased also when nobody tries to open it | 18, 19, 20 |
 | Data of another account | Each query has the account, taken from the request in the database and never from what the browser sends. The path of the file starts with the account | 3, 21 |
 | Formulas inside texts | Any text that a spreadsheet would run gets an apostrophe, as in the spreadsheets of the panels | 22 |
 | A link that leaks | There is no link. The file comes in the answer to who confirmed who they are, and nothing about it is in the address, in the e-mail or in the log | 13, 14, 15 |
@@ -53,11 +53,11 @@ One file has everything, so each line below is a criterion or a limit that is wr
 
 8. In the background, by a routine that starts within a minute. One account at a time in the whole API. The person may leave the page.
 9. 500 rows at a time, each reading short, so that nobody waits for it. The sheets are not one instant: something changed while they are read may be in one and not in the other. The file says when it was made.
-10. More than 32 MB, or more than 15 minutes in one attempt, ends it. Too large says so, and the support answers it. Any other failure is tried 3 times and then says that it failed, without the reason. The cause goes to the log with the id of the request, never with a name.
+10. An attempt that the API left in the middle, because it stopped or started again, is taken up 20 minutes later, and counts as one of the 3. More than 32 MB, or more than 15 minutes in one attempt, ends it. Too large says so, and the support answers it. Any other failure is tried 3 times and then says that it failed, without the reason. The cause goes to the log with the id of the request, never with a name.
 
 ### Keeping
 
-11. The file is in the private storage of the product, inside the folder of the account, and lives for **24 hours** [R]. The routine erases it then, or within a minute if the account closes or is suspended, the person is no longer the holder, or the switch goes off. The routine always runs, also with the switch off, so that nothing is forgotten.
+11. The file is in the private storage of the product, inside the folder of the account, and lives for **24 hours** [R]. The routine erases it then, or within a minute if the account closes or is suspended, the person is no longer the holder, a customer is erased or asks to be (20), or the switch goes off. While it prepares the file of another account it erases nothing, which takes at most 15 minutes: until then the file is there and nobody can open it. The routine always runs, also with the switch off, so that nothing is forgotten.
 12. The copy of each day to outside the server leaves these files out. The copy of the storage made by hand (`rustfs.tar`, in `backup.md`) has the ones of that moment, and is private. A file that a restored database no longer knows is erased by the cleanup 2 days after it was asked.
 
 ### Opening
@@ -69,10 +69,10 @@ One file has everything, so each line below is a criterion or a limit that is wr
 
 ### What is in the file
 
-17. One `.zip` with `clientes.csv`, `negocios.csv` and `LEIA-ME.txt`, which says when it was made, what is in it, what is masked and what is left out. **Files and photos stay out** [B], and the screen says so before the password.
-18. **Customers:** name, kind, WhatsApp, e-mail, CPF or CNPJ and RG **masked as in the screens**, with only the 2 last characters [B], issuer of the RG, birth date, marital status, profession, address, profiles, labels, first contact, source, legal basis, reference and notes. Out: removed, erased, merged into another, passed on to somebody, and **any with an open request to erase**, whatever it asks to erase [R].
+17. One `.zip` with `clientes.csv`, `negocios.csv` and `LEIA-ME.txt`, which says when it was made, what is in it, what is masked and what is left out. **Files and photos stay out** [B], and the screen says so before the password. Out too, each one named in `LEIA-ME.txt`: properties, rentals and developments, finance, contracts, history, follow-ups, visits, proposals, checklists, the labels and the link of the contract of a deal, what each customer looks for, who referred them, templates of contracts, forms and site, dashboards and the conversations with the AI. A test of the module of customers has every table of it as in the file or left out, and a new one fails until somebody decides.
+18. **Customers:** name, kind, WhatsApp, e-mail, CPF or CNPJ and RG **masked as in the screens**, with only the 2 last characters [B], issuer of the RG, birth date, marital status, profession, address, profiles, labels, first contact, source, legal basis, reference and notes. Out: removed, erased, merged into another, passed on to somebody, and **any with an open request to erase**, whatever it asks to erase [R], also one recorded in the agency from which the customer came with the broker.
 19. **Deals:** stage, property, development, floor plan, use, type, value, commission, dates, reason of a loss, reference, description, and the names of buyers and sellers. In place of a customer who is out by criterion 18, "Cliente fora do arquivo" †, and the description of that deal goes empty, because it may say who they are.
-20. `LEIA-ME.txt` says **how many** customers were left out by a request to erase, never who. If somebody was erased, or asked to be, after the file started to be read, the download is refused, the file ends at once and the person asks for another. What the holder already downloaded is theirs to handle, and the screen says so.
+20. `LEIA-ME.txt` says **how many** customers were left out by a request to erase, never who. If somebody was erased, or asked to be, after the file started to be read, the download is refused, the file ends at once and the person asks for another. The routine looks for it too, so that such a file does not wait for the 24 hours in the storage. What the holder already downloaded is theirs to handle, and the screen says so.
 21. Every reading has the account in its condition.
 22. As the spreadsheets of the panels (`frontend/lib/formula/csv.ts`): `;` between cells, comma in the decimals, every text between quotes, and an apostrophe before a text that a spreadsheet would run (`=`, `+`, `-`, `@`, also the wide ones and after spaces, tab and line break). A Brazilian phone goes as (62) 98765-0001, which is not a formula.
 
@@ -90,7 +90,7 @@ One file has everything, so each line below is a criterion or a limit that is wr
 
 The row, "Baixar clientes e negócios": "Um arquivo .zip com as planilhas de clientes e negócios desta conta. Fica pronto em alguns minutos e vale por 24 horas."
 
-Before the password: "**Não inclui** imóveis, finanças, arquivos, fotos, histórico e follow-ups. CPF, CNPJ e RG vão com só os 2 últimos caracteres. Quem pediu para ser apagado também fica de fora." "O arquivo tem dados pessoais dos seus clientes. Guarde em um lugar seguro e apague quando não precisar mais."
+Before the password: "**Não inclui** imóveis, finanças, arquivos, fotos, histórico, follow-ups, visitas e propostas. O LEIA-ME.txt do arquivo tem a lista completa. CPF, CNPJ e RG vão com só os 2 últimos caracteres. Quem pediu para ser apagado também fica de fora." "O arquivo tem dados pessoais dos seus clientes. Guarde em um lugar seguro e apague quando não precisar mais."
 
 | When | Text |
 |---|---|
@@ -113,10 +113,10 @@ The e-mail: subject "Alguém pediu uma cópia da sua conta no Imobflix"; "Uma c�
 
 ## To confirm with Luan
 
-- Whether this exists at all (Q2 of `legal-and-own-account.md`).
 - CPF, CNPJ and RG masked (18). Whole, the file is worth more to who leaves, and much more to who steals it.
 - Files and photos out (17).
 - Agencies out (2).
+- Properties and finance as more sheets, for the file to be of the whole account.
 - The second step required to ask, for who does not use it yet. Here it is not.
 - 24 hours and 2 a day (7, 11).
 - **[confirmar]** whether the customer who asked to be erased may be left out of the holder's own copy, and whether the holder needs to accept anything before taking the data of their customers.
