@@ -63,6 +63,11 @@ impl Scene {
             .map(|field| read["data"][field].as_i64().unwrap())
     }
 
+    async fn failed(&self) -> i64 {
+        let (_, read) = self.api.call(&self.owner, "GET", LOGO, vec![]).await;
+        read["data"]["photos_failed"].as_i64().unwrap()
+    }
+
     async fn files_of_logos(&self) -> Vec<String> {
         let account = self.owner.workspace_id();
         let files = self.api.storage.list(account, PhotoLogo::FOLDER);
@@ -109,6 +114,14 @@ impl Scene {
         }
     }
 
+    /// Two hours after the last change of the photos.
+    async fn clean_up_later(&self) {
+        self.api
+            .run("UPDATE properties.photos SET updated_at = now() - interval '2 hours'")
+            .await;
+        self.clean_up().await;
+    }
+
     async fn clean_up(&self) {
         let photos = PostgresPhotoRepository::new(self.api.pool.clone(), ample_space());
         let clean_up = CleanUpPhotosUseCase::new(Arc::new(photos), self.api.storage.clone());
@@ -131,7 +144,7 @@ async fn a_logo_reaches_the_old_photos_and_the_new_ones_and_leaves_them(pool: Pg
     let (_, none) = api.call(&api.ana, "GET", LOGO, vec![]).await;
     assert_eq!(
         none["data"],
-        json!({ "logo_url": null, "version": 0, "can_change": false, "photos_total": 1, "photos_waiting": 0 })
+        json!({ "logo_url": null, "version": 0, "can_change": false, "photos_total": 1, "photos_waiting": 0, "photos_failed": 0 })
     );
 
     let saved = scene.save(0, green()).await;
@@ -166,8 +179,12 @@ async fn a_logo_reaches_the_old_photos_and_the_new_ones_and_leaves_them(pool: Pg
     api.prepare_all().await;
     assert_eq!(scene.read().await, [1, 2, 0]);
     scene.every_photo_shows(1, DRAWN).await;
-    let files = api.files().await;
-    assert_eq!(files.len(), 8);
+    // A page that is open still shows the versions without the logo: they leave later.
+    scene.clean_up().await;
+    assert_eq!(api.files().await.len(), 11);
+    scene.clean_up_later().await;
+    assert_eq!(api.files().await.len(), 8);
+    scene.every_photo_shows(1, DRAWN).await;
     let originals = |files: &BTreeSet<String>| -> Vec<String> {
         let files = files.iter().filter(|key| key.ends_with("/original"));
         files.cloned().collect()
@@ -181,6 +198,7 @@ async fn a_logo_reaches_the_old_photos_and_the_new_ones_and_leaves_them(pool: Pg
     assert_eq!(scene.read().await, [2, 2, 2]);
     assert!(scene.files_of_logos().await.is_empty());
     api.prepare_all().await;
+    scene.clean_up_later().await;
     scene.every_photo_shows(2, [255; 3]).await;
     assert_eq!(
         (scene.read().await, api.files().await.len()),
@@ -226,6 +244,7 @@ async fn a_change_while_a_photo_is_made_ends_with_the_last_logo(pool: PgPool) {
     assert!(scene.api.prepare_with(changing).await);
     scene.api.prepare_all().await;
     assert_eq!(scene.read().await, [3, 2, 0]);
+    scene.clean_up_later().await;
     scene.every_photo_shows(3, [255; 3]).await;
     assert_eq!(
         scene.api.files().await.len(),
@@ -264,7 +283,7 @@ async fn a_photo_that_cannot_be_made_again_stays_and_does_not_hold_the_others(po
     scene.save(0, green()).await;
     // Its decoder breaks: it gives up at once, and the other one goes on.
     assert!(api.prepare_with(Breaking).await);
-    assert_eq!(scene.read().await, [1, 2, 1]);
+    assert_eq!((scene.read().await, scene.failed().await), ([1, 2, 1], 1));
     assert_eq!(api.files().await, before);
     scene.every_photo_shows(0, [255; 3]).await;
     api.prepare_all().await;
@@ -276,15 +295,15 @@ async fn a_photo_that_cannot_be_made_again_stays_and_does_not_hold_the_others(po
         .map(|(names, _)| names)
         .collect();
     assert_eq!(names.len(), 2, "one with the logo and one as it was");
-    // The cleanup leaves the one that stayed as it was.
-    let files = api.files().await;
-    scene.clean_up().await;
-    assert_eq!(api.files().await, files);
+    // The cleanup leaves the one that stayed as it was, and only takes the old versions of the other.
+    scene.clean_up_later().await;
+    assert_eq!((api.files().await.len(), scene.shown().await.len()), (8, 2));
+    assert_eq!(scene.failed().await, 1);
 
     // The next logo tries it again, and it was only that time.
     scene.save(1, green()).await;
     api.prepare_all().await;
-    assert_eq!(scene.read().await, [2, 2, 0]);
+    assert_eq!((scene.read().await, scene.failed().await), ([2, 2, 0], 0));
     scene.every_photo_shows(2, DRAWN).await;
 
     // The job dies three times in the middle of one: the fourth turn gives up without opening it.
@@ -311,6 +330,8 @@ async fn the_storage_down_makes_it_wait_and_a_lost_logo_never_holds_a_new_photo(
     let api = &scene.api;
     api.sent(white()).await;
     api.prepare_all().await;
+    api.run("UPDATE properties.photos SET updated_at = now() - interval '9 days'")
+        .await;
     scene.save(0, green()).await;
     let storage = Arc::new(FailingStorage(
         api.storage.clone(),
@@ -320,36 +341,41 @@ async fn the_storage_down_makes_it_wait_and_a_lost_logo_never_holds_a_new_photo(
     let prepare = PreparePhotoUseCase::new(photos, storage.clone(), Arc::new(WebpPreparer));
     for part in ["640-1.webp", "/original", "photo-logos", "640-1.webp"] {
         *storage.1.lock().unwrap() = part;
-        assert!(prepare.handle().await.unwrap());
         assert!(!prepare.handle().await.unwrap(), "{part}");
         assert_eq!(scene.read().await, [1, 1, 1], "{part}");
+        // By its own tries, and not by the age of the photo.
+        let wait =
+            "SELECT extract(epoch FROM next_attempt_at - now())::float8 FROM properties.photos";
+        let wait: f64 = sqlx::query_scalar(wait).fetch_one(&pool).await.unwrap();
+        assert!((40.0..=80.0).contains(&wait), "{wait}");
         scene.every_photo_shows(0, [255; 3]).await;
         api.run(NOW).await;
     }
     // One version of the new logo was stored before the fall, and the cleanup may not take it.
-    scene.clean_up().await;
+    scene.clean_up_later().await;
     let half_made = api.files().await;
     assert!(
         half_made.iter().any(|key| key.ends_with("/320-1.webp")),
         "{half_made:?}"
     );
-    // The old ones cannot be erased: the photo is as new and the cleanup takes them.
-    *storage.1.lock().unwrap() = "0.webp";
+    *storage.1.lock().unwrap() = "";
     assert!(prepare.handle().await.unwrap());
     scene.every_photo_shows(1, DRAWN).await;
     assert_eq!(api.files().await.len(), 7);
-    scene.clean_up().await;
+    scene.clean_up_later().await;
     assert_eq!(api.files().await.len(), 4);
     scene.every_photo_shows(1, DRAWN).await;
 
+    // As damaged as lost: it is not drawn, and nobody is told that it was.
     let account = scene.owner.workspace_id();
     for key in scene.files_of_logos().await {
-        api.storage.delete(account, &key).await.unwrap();
+        let damaged = api.storage.put(account, &key, vec![1], "image/png");
+        damaged.await.unwrap();
     }
     api.sent(white()).await;
     api.prepare_all().await;
     // Both are on the screen, and the new one, without the logo, was tried again and given up.
-    assert_eq!(scene.read().await, [1, 2, 0]);
+    assert_eq!((scene.read().await, scene.failed().await), ([1, 2, 0], 1));
     let names: Vec<_> = scene
         .shown()
         .await
@@ -528,4 +554,66 @@ async fn the_cleanup_erases_only_the_old_logos_that_were_replaced(pool: PgPool) 
     scene.api.run("DELETE FROM properties.photo_logos").await;
     scene.clean_up().await;
     assert!(!scene.files_of_logos().await.contains(&shown));
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_ends_late_never_puts_an_older_logo_over_a_newer_one(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    scene.api.sent(white()).await;
+    scene.api.prepare_all().await;
+    let photos = PostgresPhotoRepository::new(pool.clone(), ample_space());
+    scene.save(0, green()).await;
+    let late = photos.take_next().await.unwrap().unwrap();
+    scene.save(1, green()).await;
+    let newer = photos.take_next().await.unwrap().unwrap();
+    let versions = WebpPreparer.prepare(white(), PhotoKind::Property, None);
+    let versions = versions.unwrap();
+    for (taken, expected) in [(&newer, Recorded::Saved), (&late, Recorded::Ignored)] {
+        let photo = taken.photo.with_logo(taken.logo.version);
+        let recorded = photos.record_versions(&photo, &versions).await.unwrap();
+        assert!(recorded == expected, "{}", taken.logo.version);
+    }
+    let shown: i32 = sqlx::query_scalar("SELECT logo_version FROM properties.photos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!((shown, scene.read().await), (2, [2, 1, 0]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_large_account_does_not_hold_another_and_a_full_disk_only_holds_the_old_photos(
+    pool: PgPool,
+) {
+    let mut scene = Scene::new(&pool).await;
+    scene.api.sent(white()).await;
+    let all = [READ, WRITE, MANAGE, MANAGE_SITE];
+    let bia = scene.api.person(Uuid::now_v7(), &all);
+    scene.api.property = scene.api.new_property(&bia).await;
+    let keys = (Uuid::now_v7(), Uuid::now_v7(), 1);
+    assert_eq!(scene.api.send_as(&bia, keys, white()).await.0, 201);
+    scene.api.prepare_all().await;
+    scene
+        .api
+        .run(
+            "INSERT INTO properties.photos SELECT made.* FROM properties.photos ph, generate_series(1, 30) n, \
+             jsonb_populate_record(ph, jsonb_build_object('id', uuidv7(), 'file_id', uuidv7(), \
+             'action_id', uuidv7(), 'batch_id', uuidv7(), 'position', ph.position + n, \
+             'sha256', '\\x' || encode(sha256(uuidv7()::text::bytea), 'hex'))) made",
+        )
+        .await;
+    scene.save(0, green()).await;
+    let uri = format!("{LOGO}?version=0");
+    assert_eq!(scene.api.call(&bia, "PUT", &uri, green()).await.0, 200);
+
+    let full = photo_space(10_000_000_000, 20_000_000_000, 24);
+    let on_a_full_disk = PostgresPhotoRepository::new(pool.clone(), full);
+    assert!(on_a_full_disk.take_next().await.unwrap().is_none());
+    // Each has 31, so one of them alone would fill the 30 turns only by a chance of one in 500 million.
+    let photos = PostgresPhotoRepository::new(pool.clone(), ample_space());
+    let mut served = BTreeSet::new();
+    for _ in 0..30 {
+        let taken = photos.take_next().await.unwrap().unwrap();
+        served.insert(taken.photo.record().workspace_id);
+    }
+    assert_eq!(served.len(), 2);
 }

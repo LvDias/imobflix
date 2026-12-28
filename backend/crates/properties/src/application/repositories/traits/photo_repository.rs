@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use shared_kernel::{Actor, OutboxEvent, UseCaseError};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::ports::PreparedVersion;
@@ -68,6 +69,8 @@ pub struct PhotoLogoVersions {
     pub shown: i32,
     /// The last one that was drawn or given up.
     pub ended: i32,
+    /// The versions on the screen are the same at least since then. None while it is not ready.
+    pub since: Option<OffsetDateTime>,
 }
 
 /// Of the ready photos of an account that carry its logo.
@@ -75,6 +78,8 @@ pub struct PhotoLogoVersions {
 pub struct LogoProgress {
     pub total: i64,
     pub waiting: i64,
+    /// Given up: they show another logo, or none, until the next change.
+    pub failed: i64,
 }
 
 pub struct PhotoLogoChange {
@@ -139,7 +144,7 @@ pub trait PhotoRepository: Send + Sync {
     /// Any account: only the job that prepares photos calls it. The new ones first, and then the ready ones that
     /// show another logo.
     async fn take_next(&self) -> Result<Option<TakenPhoto>, UseCaseError>;
-    /// With the logo that `photo` says.
+    /// With the logo that `photo` says, unless a ready one already has a newer one.
     async fn record_versions(
         &self,
         photo: &Photo,

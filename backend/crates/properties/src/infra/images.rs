@@ -88,14 +88,15 @@ impl PhotoPreparer for WebpPreparer {
         kind: PhotoKind,
         logo: Option<Vec<u8>>,
     ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
-        // One that does not open is a defect of ours, and never a reason to lose a photo.
-        let logo = logo.and_then(|png| {
-            image::load_from_memory_with_format(&png, ImageFormat::Png)
-                .inspect_err(|error| tracing::error!(%error, "a kept logo does not open"))
-                .ok()
-        });
-        let logo = logo.map(DynamicImage::into_rgba8);
+        let logo = logo.as_deref().map(kept_logo).transpose();
+        let logo = logo.map_err(unreadable)?;
         prepare_file(original, kind, logo, PhotoVersion::of)
+    }
+
+    fn opens(&self, logo: &[u8]) -> bool {
+        kept_logo(logo)
+            .inspect_err(|error| tracing::error!(%error, "a kept logo does not open"))
+            .is_ok()
     }
 }
 
@@ -113,6 +114,10 @@ impl LogoPreparer for WebpPreparer {
             .map_err(unusable)?;
         Ok(png.into_inner())
     }
+}
+
+fn kept_logo(png: &[u8]) -> ImageResult<RgbaImage> {
+    image::load_from_memory_with_format(png, ImageFormat::Png).map(DynamicImage::into_rgba8)
 }
 
 fn unusable(error: ImageError) -> UnusableLogo {
@@ -183,14 +188,18 @@ fn resized_logo(mut logo: RgbaImage, (width, height): (u32, u32)) -> RgbaImage {
     logo
 }
 
-/// In the bottom right corner. The margin gives way in a photo with no room for it.
+/// In the bottom right corner, never larger than it is. The margin gives way in a photo with no room for it.
 fn draw(photo: &mut RgbImage, logo: RgbaImage) {
     let (width, height) = photo.dimensions();
     let room = (
         (width * LOGO_BOX.0 / 100).max(1),
         (height * LOGO_BOX.1 / 100).max(1),
     );
-    let size = fitted(logo.dimensions(), room);
+    let fits = fitted(logo.dimensions(), room);
+    let size = match fits.0 > logo.width() {
+        true => logo.dimensions(),
+        false => fits,
+    };
     let margin = width * LOGO_MARGIN / 100;
     let left = width.saturating_sub(size.0 + margin);
     let top = height.saturating_sub(size.1 + margin);
@@ -618,9 +627,22 @@ pub mod tests {
             assert!(is_drawn(small.get_pixel(300, 172)));
         }
         let plain = WebpPreparer.prepare(white(1000, 600), PhotoKind::Property, None);
-        let broken = Some(b"not a png".to_vec());
-        let without = WebpPreparer.prepare(white(1000, 600), PhotoKind::Property, broken);
-        assert_eq!(plain, without);
+        assert!(plain.is_ok());
+        assert!(!WebpPreparer.opens(b"not a png"));
+        assert!(WebpPreparer.opens(&logo(4, 4)));
+    }
+
+    #[test]
+    fn a_small_logo_is_drawn_with_its_own_pixels() {
+        // The box is 220 by 84: 40 by 20 ends 30 pixels from the right and from below.
+        let versions =
+            WebpPreparer.prepare(white(1000, 600), PhotoKind::Property, Some(logo(40, 20)));
+        let versions = versions.unwrap();
+        let whole = opened(versions.last().unwrap());
+        assert!(is_drawn(whole.get_pixel(950, 560)));
+        for (x, y) in [(922, 560), (950, 542)] {
+            assert!(is_close(whole.get_pixel(x, y), [255; 3]), "{x} {y}");
+        }
     }
 
     #[test]

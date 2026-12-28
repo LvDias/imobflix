@@ -21,6 +21,11 @@ pub trait PhotoPreparer: Send + Sync {
         kind: PhotoKind,
         logo: Option<Vec<u8>>,
     ) -> Result<Vec<PreparedVersion>, UnreadablePhoto>;
+
+    /// Whether a kept logo can be drawn.
+    fn opens(&self, _logo: &[u8]) -> bool {
+        true
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

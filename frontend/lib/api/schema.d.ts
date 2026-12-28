@@ -12054,6 +12054,11 @@ export interface components {
             logo_url: string | null;
             /**
              * Format: int64
+             * @description The ones that could not be made again: they stay with another logo, or none, until the next change.
+             */
+            photos_failed: number;
+            /**
+             * Format: int64
              * @description The ready photos of properties and developments, without the ones of floor plans.
              */
             photos_total: number;

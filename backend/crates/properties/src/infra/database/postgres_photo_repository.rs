@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use shared_kernel::{Actor, OutboxEvent, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::captor_notice::{Told, tell_captor};
@@ -309,6 +310,11 @@ async fn photos_waiting(
     };
     Ok(Some(PhotosWaiting { count, reason }))
 }
+
+/// Until the cleanup, a photo made again has its old versions too. Below this the operator is told, and what people
+/// send comes first.
+const FREE_TO_REDO: u64 = 25;
+const MAX_VERSIONS: u64 = MAX_VERSIONS_BYTES.unsigned_abs();
 
 /// The copies of who left are on the same disk, and of no account.
 const PACKAGED: &str = "SELECT coalesce(sum(k.size_bytes), 0)::bigint FROM properties.departure_package_files k \
@@ -657,10 +663,18 @@ impl PhotoRepository for PostgresPhotoRepository {
         .await?;
         let row = match new {
             Some(row) => row,
-            None => match logo::take_behind(&self.pool).await? {
-                Some(row) => row,
-                None => return Ok(None),
-            },
+            None if self
+                .space
+                .disk
+                .space()?
+                .keeps_free(FREE_TO_REDO, MAX_VERSIONS) =>
+            {
+                match logo::take_behind(&self.pool).await? {
+                    Some(row) => row,
+                    None => return Ok(None),
+                }
+            }
+            None => return Ok(None),
         };
         let attempts = row.attempts;
         let photo: Photo = row.try_into()?;
@@ -710,7 +724,8 @@ impl PhotoRepository for PostgresPhotoRepository {
         let written = sqlx::query(
             "UPDATE properties.photos SET status = 'ready', version_widths = $3, \
              version_heights = $4, versions_bytes = $5, logo_version = $6, logo_ended = $6, updated_at = now() \
-             WHERE workspace_id = $1 AND id = $2 AND status <> 'failed'",
+             WHERE workspace_id = $1 AND id = $2 \
+             AND (status = 'preparing' OR (status = 'ready' AND logo_ended <= $6))",
         )
         .bind(record.workspace_id)
         .bind(record.id)
@@ -775,15 +790,23 @@ impl PhotoRepository for PostgresPhotoRepository {
         &self,
         workspace_id: Uuid,
     ) -> Result<HashMap<Uuid, PhotoLogoVersions>, UseCaseError> {
-        let rows: Vec<(Uuid, i32, i32)> = sqlx::query_as(
-            "SELECT file_id, logo_version, logo_ended FROM properties.photos WHERE workspace_id = $1",
+        let rows: Vec<(Uuid, i32, i32, Option<OffsetDateTime>)> = sqlx::query_as(
+            "SELECT file_id, logo_version, logo_ended, CASE status WHEN 'ready' THEN updated_at END \
+             FROM properties.photos WHERE workspace_id = $1",
         )
         .bind(workspace_id)
         .fetch_all(&self.pool)
         .await?;
         let rows = rows.into_iter();
         Ok(rows
-            .map(|(file_id, shown, ended)| (file_id, PhotoLogoVersions { shown, ended }))
+            .map(|(file_id, shown, ended, since)| {
+                let versions = PhotoLogoVersions {
+                    shown,
+                    ended,
+                    since,
+                };
+                (file_id, versions)
+            })
             .collect())
     }
 

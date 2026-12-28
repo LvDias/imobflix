@@ -30,7 +30,7 @@ impl PreparePhotoUseCase {
         }
     }
 
-    /// Prepares the photo that waits for longer. False when none waits.
+    /// Prepares the next photo. False when none waits, or when the storage failed: the next one is not for now.
     pub async fn handle(&self) -> Result<bool, UseCaseError> {
         let Some(taken) = self.photo_repository.take_next().await? else {
             return Ok(false);
@@ -42,11 +42,12 @@ impl PreparePhotoUseCase {
             let id = photo.record().id;
             tracing::error!(photo = %id, %error, "a photo was not prepared, will try again");
             self.photo_repository.postpone(photo).await?;
+            return Ok(false);
         }
         Ok(true)
     }
 
-    /// A ready photo only stays without the logo of now, and nobody is told: the log is where it is found.
+    /// A ready photo only stays as it was: the page of the logo says how many, and the log which.
     async fn give_up(&self, photo: &Photo) -> Result<(), UseCaseError> {
         if photo.record().status == PhotoStatus::Ready {
             tracing::error!(photo = %photo.record().id, "a photo was not made again with the logo of now");
@@ -60,9 +61,11 @@ impl PreparePhotoUseCase {
             Some(key) => self.storage.read(workspace_id, key).await?,
             None => None,
         };
+        let drawn = drawn.filter(|logo| self.preparer.opens(logo));
         let mut photo = taken.with_logo(logo.version);
         if logo.storage_key.is_some() && drawn.is_none() {
-            // Changed since it was read, and then the photo is behind the next one. A new photo does not wait for it.
+            // Changed since it was read, and then the photo is behind the next one. Or it is lost, or does not open. A
+            // new photo does not wait for it.
             if taken.record().status == PhotoStatus::Ready {
                 return self.give_up(&photo).await;
             }
@@ -85,29 +88,11 @@ impl PreparePhotoUseCase {
                 .put(workspace_id, &key, prepared.webp.clone(), "image/webp")
                 .await?;
         }
-        match self
-            .photo_repository
-            .record_versions(&photo, &versions)
-            .await?
-        {
-            Recorded::Saved => self.erase_replaced(taken, &photo).await,
-            Recorded::Ignored => {}
-            Recorded::PhotoGone => erase_files(self.storage.as_ref(), &photo).await,
+        // The versions with another logo are left to the cleanup: a page that is open still shows them.
+        let recorded = self.photo_repository.record_versions(&photo, &versions);
+        if recorded.await? == Recorded::PhotoGone {
+            erase_files(self.storage.as_ref(), &photo).await;
         }
         Ok(())
-    }
-
-    /// The versions with another logo. What stays behind when it fails is left to the cleanup.
-    async fn erase_replaced(&self, before: &Photo, now: &Photo) {
-        if before.record().logo_version == now.record().logo_version {
-            return;
-        }
-        let workspace_id = before.record().workspace_id;
-        for version in &before.record().versions {
-            let key = before.version_key(*version);
-            if let Err(error) = self.storage.delete(workspace_id, &key).await {
-                tracing::error!(%workspace_id, %error, "a replaced photo was not erased, the cleanup will");
-            }
-        }
     }
 }

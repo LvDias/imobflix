@@ -7,7 +7,8 @@ use uuid::Uuid;
 use crate::application::repositories::traits::PhotoRepository;
 use crate::enterprise::entities::{Photo, PhotoLogo};
 
-/// Longer than an upload may take, because the file arrives before its row.
+/// Longer than an upload may take, because the file arrives before its row, and than the address of a photo lasts, because
+/// a page may still show the versions with another logo.
 const UNRECORDED_FILE_RETENTION: Duration = Duration::hours(1);
 
 pub struct CleanUpPhotosUseCase {
@@ -47,8 +48,11 @@ impl CleanUpPhotosUseCase {
             };
             let left_behind = match in_use.get(&file_id) {
                 // With a logo after the last one that ended, it may be the one being made now.
-                Some(logo) => Photo::logo_version_of(&key)
-                    .is_some_and(|version| version != logo.shown && version <= logo.ended),
+                Some(logo) => {
+                    Photo::logo_version_of(&key)
+                        .is_some_and(|version| version != logo.shown && version <= logo.ended)
+                        && logo.since.is_some_and(|at| at < sent_before)
+                }
                 None => sent_at(file_id).is_some_and(|at| at < sent_before),
             };
             if left_behind {

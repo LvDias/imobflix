@@ -62825,7 +62825,8 @@
           "version",
           "can_change",
           "photos_total",
-          "photos_waiting"
+          "photos_waiting",
+          "photos_failed"
         ],
         "properties": {
           "can_change": {
@@ -62837,6 +62838,11 @@
               "null"
             ],
             "description": "Lasts 10 minutes. Null without a logo."
+          },
+          "photos_failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ones that could not be made again: they stay with another logo, or none, until the next change."
           },
           "photos_total": {
             "type": "integer",

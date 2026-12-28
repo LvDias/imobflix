@@ -21,6 +21,8 @@ pub struct PhotoLogoDto {
     photos_total: i64,
     /// The ones among them that still show another logo, or none.
     photos_waiting: i64,
+    /// The ones that could not be made again: they stay with another logo, or none, until the next change.
+    photos_failed: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -37,6 +39,7 @@ impl From<PhotoLogoView> for PhotoLogoResponse {
                 can_change: view.can_change,
                 photos_total: view.progress.total,
                 photos_waiting: view.progress.waiting,
+                photos_failed: view.progress.failed,
             },
         }
     }

@@ -1160,7 +1160,10 @@ async fn a_storage_that_fails_is_waited_for_and_never_fails_the_photo(pool: PgPo
         *storage.1.lock().unwrap() = part;
         api.run(age).await;
         api.run(now).await;
-        assert!(prepare.handle().await.unwrap());
+        assert!(
+            !prepare.handle().await.unwrap(),
+            "the next one is not for now"
+        );
         let waited = waits().await;
         assert!(
             (expected - 20.0..=expected + 20.0).contains(&waited),
