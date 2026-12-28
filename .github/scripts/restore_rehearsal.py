@@ -657,7 +657,8 @@ def turn_the_backup_on(terminal, commit):
 
 # What depends on who makes the copies. restore_service_rehearsal.py has its own of these and of turn_the_backup_on.
 
-def make_a_copy():
+def make_a_copy(is_whole=True):
+    """Only the service checks whether a file is missing."""
     shell(f"{BACKUPS}/backup.sh")
 
 
@@ -2034,8 +2035,8 @@ def restore_the_copy(terminal, account, agency, copy, copied_at, offer):
     terminal.run(PLAIN, RESTORE, "DROP DATABASE imobflix_before")
 
 
-def new_copy():
-    make_a_copy()
+def new_copy(is_whole=True):
+    make_a_copy(is_whole)
     copy, _ = newest_copy()
     use_this_copy(copy)
     return copy
@@ -2079,7 +2080,7 @@ def deliver_the_properties(terminal, delivery):
     body = {"name": "Conta do Davi", "document_type": "cpf", "document": new_cpf()}
     delivery.davi.ok("POST", "/workspaces", body)
     delivery.davi.sign_in()
-    copy = new_copy()
+    copy = new_copy(is_whole=False)
     delivery.let_the_request_end("Hugo")
     turn("DEPARTURE_PACKAGES_ENABLED", "true")
     delivery.expect_arrived(["Ugo", "Iris"], "the properties arrive")
