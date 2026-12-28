@@ -342,8 +342,10 @@ Panel, with `Actor` and `workspace:write`:
     - So there is **no second copy to erase**: a property that leaves takes its photos with it, and P 80 stays for the portals, which need files that last. [R, to be read by `security-qa`]
     - `public_key` is random, says nothing of the property, and is new when the photo is chosen again.
     - Memory: a photo or a portrait goes from the storage to the visitor in pieces, by `Storage::open`. **Measure with 40 visitors before turning on.**
-    - Sending one takes up to 60 seconds. Then the connection is closed, also when the visitor stopped reading, and the photo arrives cut.
-    - Up to 60 photos on their way for each IP, and 400 in all. Beyond: 429 for the IP and 503 for all, with `Retry-After`. Each one counts until its connection ends, and not only until the API finished writing. **These places are of the photos only:** full, the pages of every site still open.
+    - The API has up to 60 seconds to hand a photo over to the proxy. Then it closes that connection if the proxy is still not taking the rest, and the photo arrives cut.
+    - Up to 60 photos on their way for each IP, and 400 in all. Beyond: 429 for the IP and 503 for all, with `Retry-After`. Each one counts until its connection with the proxy ends, and not only until the API finished writing.
+    - **The time and the places are of the connection between the API and the proxy,** not of how long the visitor takes: what the proxy already took no longer counts here. They depend on one connection for each request, `keepalive off` in the Caddyfile.
+    - **These places are of the photos only:** full, the pages of every site still open.
     - Cards ask for 320 or 640; the page, up to 1920. `srcset`, `sizes`, width and height always; `loading="lazy"` but in the first one, which has `fetchpriority="high"`.
 
 ### Limits of reading
