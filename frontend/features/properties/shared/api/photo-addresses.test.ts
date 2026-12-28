@@ -41,6 +41,12 @@ it("keeps the address of a cover until it is about to end, and never the one of 
   expect(coversWait(renewed)).toBe(8 * minute);
 });
 
+it("takes the new files of a photo that was made again", () => {
+  const made = list(2);
+  made.data[0].cover!.versions[0].url = "https://files.example.com/a-with-logo?signature=2";
+  expect(urlOf(keepCovers(made, keepCovers(list(1), undefined)))).toBe("https://files.example.com/a-with-logo?signature=2");
+});
+
 it("does not read again a list without covers", () => {
   expect(coversWait(keepCovers({ data: [{ cover: null }] }, undefined))).toBe(false);
 });

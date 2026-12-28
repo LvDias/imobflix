@@ -6,15 +6,18 @@ type Addresses = Record<string, { versions: Photo["versions"]; signedAt: number 
 export type WithAddresses<Data> = Data & { addresses: Addresses };
 
 // The addresses last 10 minutes.
-const addressLasts = 8 * 60_000;
+export const addressLasts = 8 * 60_000;
 export const shortestWait = 30_000;
+
+// A photo made again, as with another logo of the account, has other files under the same id, and the old ones are erased.
+const filesOf = (versions: Photo["versions"]) => versions.map(({ url }) => url.split("?")[0]).join();
 
 // A new signature would download again a photo that is already on the screen.
 export function keepAddresses(photos: Photo[], last: Addresses = {}): Addresses {
   return Object.fromEntries(
     photos.map(({ id, versions }) => {
       const known = last[id];
-      const isValid = known?.versions.length === versions.length && Date.now() - known.signedAt < addressLasts;
+      const isValid = known && filesOf(known.versions) === filesOf(versions) && Date.now() - known.signedAt < addressLasts;
       return [id, isValid ? known : { versions, signedAt: Date.now() }];
     }),
   );
