@@ -1,0 +1,123 @@
+use std::collections::BTreeMap;
+
+use super::account_closure::{change, fill, without_checks};
+use super::*;
+
+const CITED: &str = include_str!("../../../../deploy/backup/cited.sql");
+
+/// Columns with the name of one that holds a file, and that hold none.
+const NOT_FILES: [&str; 8] = [
+    "auth.broker_profiles.pix_key",
+    "customers.contacts.name_key",
+    "customers.labels.name_key",
+    "customers.lead_forms.public_key",
+    "customers.stages.name_key",
+    "properties.departure_losses.file_id",
+    "properties.developers.name_key",
+    "properties.floor_plans.name_key",
+];
+
+async fn cited(pool: &PgPool) -> BTreeMap<String, String> {
+    let rows: Vec<(String, String)> = sqlx::query_as(CITED).fetch_all(pool).await.unwrap();
+    let count = rows.len();
+    let cited = BTreeMap::from_iter(rows);
+    assert_eq!(cited.len(), count, "a path comes twice");
+    cited
+}
+
+async fn one(pool: &PgPool, sql: &str) -> String {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_backup_knows_every_column_that_holds_a_file(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    without_checks(&pool).await;
+    fill(&pool, ana.workspace_id, &ana).await;
+    change(
+        &pool,
+        "UPDATE customers.contact_documents SET deleted_at = NULL; \
+         UPDATE properties.photos SET version_widths = '{320,1280}'",
+    )
+    .await;
+
+    let columns: Vec<(String, String)> = sqlx::query_as(
+        "SELECT format('%s.%s', c.table_schema, c.table_name), c.column_name::text \
+         FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name) \
+         WHERE t.table_type = 'BASE TABLE' AND c.column_name ~ '(^|_)(key|path|file_id)$' \
+         AND c.table_schema NOT IN ('information_schema', 'pg_catalog')",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let files = cited(&pool).await;
+    let mut unknown = Vec::new();
+    for (table, column) in columns {
+        let key = one(&pool, &format!("SELECT {column}::text FROM {table}")).await;
+        if !files.keys().any(|path| path.contains(&key)) {
+            unknown.push(format!("{table}.{column}"));
+        }
+    }
+    unknown.sort();
+    assert_eq!(unknown, NOT_FILES, "deploy/backup/cited.sql, or NOT_FILES");
+
+    let photo = one(
+        &pool,
+        "SELECT workspace_id || '/property-photos/' || file_id FROM properties.photos",
+    )
+    .await;
+    for name in ["original", "320.webp", "1280.webp"] {
+        assert!(files.contains_key(&format!("{photo}/{name}")), "{name}");
+    }
+    let package = "SELECT k.departure_id || '/' || f.storage_key FROM customers.departure_package_files f \
+                   JOIN customers.departure_packages k ON k.id = f.package_id";
+    assert!(files.contains_key(&one(&pool, package).await));
+    // Three of the photo, and one of each of the other nine.
+    assert_eq!(files.len(), 12, "{files:?}");
+    for who in files.values() {
+        assert!(who.contains("; "), "the kind, and then the ids: {who}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_backup_waits_for_no_file_that_was_erased_or_declared_lost(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    without_checks(&pool).await;
+    fill(&pool, ana.workspace_id, &ana).await;
+    let of = |files: BTreeMap<String, String>, kind: &str| {
+        let start = format!("{kind}; ");
+        files.values().filter(|who| who.starts_with(&start)).count()
+    };
+    // The filler removed the document.
+    assert_eq!(of(cited(&pool).await, "documento de cliente"), 0);
+    change(
+        &pool,
+        "UPDATE customers.contact_documents SET deleted_at = NULL",
+    )
+    .await;
+    assert_eq!(of(cited(&pool).await, "documento de cliente"), 1);
+
+    let lost = "UPDATE customers.departure_losses SET reason = 'lost', ended_at = NULL, \
+                document_id = (SELECT id FROM customers.contact_documents); \
+                UPDATE properties.departure_losses SET reason = 'lost', ended_at = NULL, \
+                file_id = (SELECT id FROM properties.photos)";
+    change(&pool, lost).await;
+    let files = cited(&pool).await;
+    assert_eq!(of(files.clone(), "documento de cliente"), 0);
+    assert_eq!(of(files, "foto"), 0);
+
+    change(
+        &pool,
+        "UPDATE customers.departure_losses SET ended_at = now(); \
+         UPDATE properties.departure_losses SET reason = 'by_hand'",
+    )
+    .await;
+    let files = cited(&pool).await;
+    assert_eq!(of(files.clone(), "documento de cliente"), 1);
+    assert_eq!(of(files, "foto"), 1);
+}
