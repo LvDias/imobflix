@@ -1,5 +1,7 @@
 //! The logo of an account on its photos: docs/product/photo-logo.md.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use super::*;
 use crate::application::usecases::property::MANAGE_SITE;
 use crate::infra::images::tests::{DRAWN, png};
@@ -21,8 +23,14 @@ fn green() -> Vec<u8> {
     colored([20, 220, 20])
 }
 
+/// Each one with its black square on the top, because a property refuses the same photo twice.
 fn white() -> Vec<u8> {
-    let photo = image::RgbImage::from_pixel(1000, 600, image::Rgb([255, 255, 255]));
+    static SENT: AtomicU32 = AtomicU32::new(0);
+    let square = SENT.fetch_add(1, Ordering::Relaxed) % 125;
+    let photo = image::RgbImage::from_fn(1000, 600, |x, y| match (x / 8, y / 8) == (square, 0) {
+        true => image::Rgb([0, 0, 0]),
+        false => image::Rgb([255, 255, 255]),
+    });
     let mut jpg = std::io::Cursor::new(Vec::new());
     photo.write_to(&mut jpg, image::ImageFormat::Jpeg).unwrap();
     jpg.into_inner()
@@ -112,7 +120,8 @@ impl Scene {
 async fn a_logo_reaches_the_old_photos_and_the_new_ones_and_leaves_them(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let api = &scene.api;
-    api.sent(white()).await;
+    let sent = white();
+    api.sent(sent.clone()).await;
     api.prepare_all().await;
     let before = api.files().await;
     assert!(
@@ -165,7 +174,7 @@ async fn a_logo_reaches_the_old_photos_and_the_new_ones_and_leaves_them(pool: Pg
     };
     let original = &originals(&before)[0];
     let kept = api.storage.get(scene.owner.workspace_id(), original);
-    assert_eq!(kept, Some(white()));
+    assert_eq!(kept, Some(sent));
 
     let (status, removed) = scene.change("DELETE", 1, vec![]).await;
     assert_eq!((status, &removed["data"]["logo_url"]), (200, &Value::Null));
