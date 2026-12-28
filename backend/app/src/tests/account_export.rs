@@ -147,6 +147,11 @@ async fn the_holder_asks_waits_and_opens_only_their_account_until_the_file_goes(
     register(&router, &of_ana, "=Eva Reservada", None).await;
     let asked = register(&router, &of_ana, "Pediu Reservado", None).await;
     ask_to_erase(&pool, asked).await;
+    // Right before the file starts to be read, it would end the file.
+    sqlx::query("UPDATE customers.erasure_requests SET created_at = now() - interval '1 minute'")
+        .execute(&pool)
+        .await
+        .unwrap();
     register(&router, &of_bia, "Lia Alheia", None).await;
 
     let me = call(&router, &of_ana, "GET", "/api/me", Value::Null)

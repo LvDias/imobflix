@@ -657,6 +657,7 @@ const STAYS: &[&str] = &[
     "audit.records.actor_id",
     "auth.account_closures.member_ids",
     "auth.account_closures.user_id",
+    "auth.account_exports.user_id",
     "auth.creci_case_views.team_user_id",
     "auth.creci_check_events.team_user_id",
     "auth.creci_checks.decided_by_user_id",

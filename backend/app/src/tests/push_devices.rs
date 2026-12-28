@@ -250,7 +250,7 @@ async fn only_who_is_in_charge_now_and_still_sees_it_is_told(pool: PgPool) {
     let of_bia = bia.sign_in(&scene.router).await;
     scene.turn_on(&of_ana, "ana").await;
     scene.turn_on(&of_bia, "bia").await;
-    let contact = register(&scene.router, &of_bia, "Eva Reservada", Some("broker")).await;
+    let contact = register(&scene.router, &of_bia, "Eva Reservada", Some("me")).await;
     scene.follow_up(&of_bia, &bia, contact).await;
     let mut count = 0;
 
