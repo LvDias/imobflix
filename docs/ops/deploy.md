@@ -309,7 +309,7 @@ It ends with the number of lines; `(0 rows)` means that there is nothing to keep
 
 **If it is only in "Taxas de aluguel", in Financeiro,** set only `RENTAL_FEES_ENABLED=false`, the same way. The months and the books go on working.
 
-**If it is only in the amount proposed for each landlord, or in their percentages,** take only `TRANSFER_SHARES_ENABLED` out, the same way. Each transfer is typed by hand, as before.
+**If it is only in the amount proposed for each landlord, or in their percentages,** set only `TRANSFER_SHARES_ENABLED=false`, the same way. Each transfer is typed by hand, as before.
 
 For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same version. It is the first thing to try when the problem is only there. Empreendimentos and the months of the rentals go off too, even with their variables at `true`. Turning it off erases nothing: properties, photos, files, rentals, their months and developments come back when it is `true` again. Until then nobody sees or changes them, and the notices of rentals do not show. Whoever is in a rental stays protected: with one in force, or ended less than 5 years ago, a customer is not anonymized. To end a rental, turn it on again. **Before anonymizing a customer who only owned a property in the past, turn it on again too:** with it off, Anonimizar does not warn that the texts and files of that property may still have their name.
 
@@ -326,7 +326,7 @@ To turn the catalogue off for a while, change only `CATALOGUE_ENABLED` and keep 
 
 ### Go back to a version without Locação or Empreendimentos
 
-The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 53 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
+The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 61 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
 
 | What came | Migrations | Files, in `backend/crates/` |
 |---|---|---|
