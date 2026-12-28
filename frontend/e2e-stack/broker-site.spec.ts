@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { answerTo } from "../e2e/answer-to";
 import { fillProfile, registerAuthorized } from "./broker";
 import { photosOf } from "./files";
@@ -21,6 +21,10 @@ const askAt = (context: BrowserContext, url: string) => async <Data>(method: str
   return (isJson ? ((await response.json()) as { data: Data }).data : undefined) as Data;
 };
 
+/** As a link inside the app: no page of it has one to a site in the same tab. */
+const pushTo = (page: Page, path: string) =>
+  page.evaluate((to) => (window as unknown as { next: { router: { push(path: string): void } } }).next.router.push(to), path);
+
 /** Everything of a site but turning it on. */
 async function prepareSite(ask: ReturnType<typeof askAt>, address: string, property: { id: string; photoId: string }) {
   await ask("PUT", "/site/address", { address, version: (await ask<MySite>("GET", "/site")).version });
@@ -38,6 +42,8 @@ test("a site opens with the real API, shows a property, takes a request for cont
   const property = await registerAuthorized(context, photo.buffer);
   const account = (await shownAccount(context))["X-Workspace-Id"];
   const address = `ana-${account.slice(-12)}`;
+  const outsider = await newContext();
+  await signUpOwner(outsider, "Bia");
 
   await withSite(account, async (url) => {
     const ask = askAt(context, url);
@@ -47,6 +53,20 @@ test("a site opens with the real API, shows a property, takes a request for cont
     const visitor = await newContext();
     const page = await visitor.newPage();
     const statusOf = async (path: string) => (await page.goto(`${url}/corretor/${path}`))!.status();
+
+    await test.step("a broker out of the list has no menu, no page and no route", async () => {
+      const bia = await outsider.newPage();
+      await bia.goto(`${url}/meu-site`);
+      await expect(heading(bia, "Página não encontrada")).toBeVisible();
+      await expect(bia.getByRole("link", { name: "Imóveis", exact: true }).first()).toBeVisible();
+      await expect(bia.getByRole("link", { name: "Meu site", exact: true })).toHaveCount(0);
+      const headers = { Origin: url, ...(await shownAccount(outsider)) };
+      for (const [method, path] of [["GET", ""], ["GET", "/form"], ["GET", "/listings"], ["GET", "/templates"], ["PUT", "/address"]]) {
+        const data = method === "PUT" ? { address: `bia-${account.slice(-12)}`, version: 0 } : undefined;
+        const answer = await outsider.request.fetch(`${url}/api/site${path}`, { method, data, headers });
+        expect(answer.status(), `${method} /site${path}`).toBe(404);
+      }
+    });
 
     await test.step("off, it is as one that never existed", async () => {
       await prepareSite(ask, address, property);
@@ -90,16 +110,27 @@ test("a site opens with the real API, shows a property, takes a request for cont
       expect(await statusOf(`${address}/imoveis`)).toBe(404);
       expect((await context.request.get(new URL(images!, url).href)).status()).toBe(404);
     });
+
+    await test.step("a missing site and one turned off open the same page from inside the app", async () => {
+      const app = await context.newPage();
+      await app.goto(`${url}/meu-site`);
+      await expect(heading(app, "Meu site")).toBeVisible();
+      for (const to of ["nunca-existiu-aqui", address]) {
+        await pushTo(app, `/corretor/${to}`);
+        await expect(heading(app, "Esta página não está disponível.")).toBeVisible();
+        await app.goBack();
+        await expect(heading(app, "Meu site")).toBeVisible();
+      }
+    });
   });
-  // The API of the stack has the switch off, as production.
+  // The API of the stack has the switch on and nobody in the list.
   expect((await call(context, "GET", "/site")).status).toBe(404);
 
   await test.step("behind Caddy, a missing site also opens from inside the app", async () => {
     const app = await context.newPage();
     await app.goto("/configuracoes/perfil");
     await expect(heading(app, "Perfil")).toBeVisible();
-    // No page of the app links to a site in the same tab.
-    await app.evaluate(() => (window as unknown as { next: { router: { push(path: string): void } } }).next.router.push("/corretor/nunca-existiu-aqui"));
+    await pushTo(app, "/corretor/nunca-existiu-aqui");
     await expect(heading(app, "Esta página não está disponível.")).toBeVisible();
     await app.goBack();
     await expect(heading(app, "Perfil")).toBeVisible();

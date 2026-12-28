@@ -296,7 +296,7 @@ def misspell_the_sign_ups(panel):
 def expect_what_counts(terminal, sign_up, people):
     line = json.loads(terminal.run(DEPLOY, INSTANCE, "settings in force", api_container=container("imobflix-api")))
     fields = line["fields"]
-    expect([fields[name] for name in ("sign_up", "terms", "properties", "chat")], [sign_up, "none", "off", "off"],
+    expect([fields[name] for name in ("sign_up", "terms", "properties", "broker_sites", "chat")], [sign_up, "none", "off", "off", "off"],
            "the log says what counts")
     names = ("database_role", "database_role_is_superuser", "database_role_rewrites_audit", "database_log")
     expect([fields[name] for name in names], ["imobflix_app", False, False, "terse"], "and what the API may do in the database")

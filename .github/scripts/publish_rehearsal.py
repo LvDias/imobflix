@@ -27,7 +27,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import restore_rehearsal as rehearsal
-from restore_rehearsal import Agency, Person, ROOT, WORK, container, expect, key, new_cnpj, new_cpf, pdf, psql, shell
+from restore_rehearsal import Agency, Person, ROOT, WORK, container, expect, expect_that, key, new_cnpj, new_cpf, pdf, psql, shell
 
 SITE_FOLDER = f"{WORK}/site"
 ADDRESS = {"zip_code": "74000000", "street": "Rua Inventada", "number": "10", "district": "Centro", "city": "Goiânia", "state": "GO"}
@@ -330,6 +330,10 @@ def turn_properties_on_and_off(ana, people, tables):
            f"{house}/visits")
     expect([ana.call("GET", page)[0] for page in on], [200] * 6,
            "who referred a property, the texts of the ad, what a customer looks for and the visits of a property open")
+    # The sites come on by themselves, and only for the list of the Compose, which never has an account of this rehearsal.
+    expect_that("BROKER_SITES_ENABLED=true" in running, "the sites of the brokers are on")
+    pages = ("/site", "/site/form", "/site/listings", "/site/templates")
+    expect([person.call("GET", page)[0] for page in pages for person in people.values()], [404] * 12, "and who is not in the list has none")
 
     print("\n=== Properties off again", flush=True)
     turn_everything_off()

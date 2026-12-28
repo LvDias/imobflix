@@ -43,6 +43,8 @@ services:
       AUTHORIZATION_FEE_HINT_ENABLED: "true"
       MORNING_EMAIL_ENABLED: "true"
       ACCOUNT_EXPORT_ENABLED: "true"
+      # As in production for who is not in the list, which is empty here. `withSite` starts an API with one.
+      BROKER_SITES_ENABLED: "true"
   web:
     container_name: !reset null
     image: imobflix-web:e2e
