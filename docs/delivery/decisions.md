@@ -1410,7 +1410,7 @@ Decided by the product owner: he does not want a finished screen to arrive hidde
 
 ## 2026-12-27 — The file with the customers and deals of an account
 
-**Assumed while writing `docs/product/account-export.md`, which stays switched off; Luan may revisit:**
+**Assumed while writing `docs/product/account-export.md`, which comes on by itself; Luan may revisit:**
 
 - **Customers and deals first.** Properties and finance enter by the same port. Until then no text says "conta inteira".
 - **The file never has a link.** It comes in the answer to who gave the password again, so there is nothing to leak or to forward. The cost: it cannot be opened from the e-mail.

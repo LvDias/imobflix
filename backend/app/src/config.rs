@@ -1249,6 +1249,7 @@ mod tests {
             "UNDO_IMPORT_ENABLED",
             "AUTO_CHARGES_ENABLED",
             "MORNING_EMAIL_ENABLED",
+            "ACCOUNT_EXPORT_ENABLED",
         ];
         let compose = include_str!("../../../deploy/compose.prod.yml");
         let keys: Vec<&str> = compose
