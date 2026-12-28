@@ -91,4 +91,4 @@ Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the his
 
 - "Marcar negócio de {cliente} como alugado" †, with one field, "Alugado em" †, and the text "Isto só marca o negócio. A locação não é registrada na ficha do imóvel, e nenhuma comissão vai para o Financeiro." †. Button "Marcar como alugado" †, toast "Negócio marcado como alugado." †. The warnings of erasure and of who leaves are the ones of a sale.
 - Among the reasons of a loss, "Alugou com outra pessoa" †.
-- Reopening offers only the stages of Locação, and says nothing of commissions.
+- Reopening offers only the stages of Aluguel, and says nothing of commissions.

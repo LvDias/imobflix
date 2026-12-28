@@ -153,9 +153,9 @@ A column that does not accept the card is dimmed during the drag, with the icon 
 
 ## With a rental funnel (`docs/product/rent-funnel.md`)
 
-Only in an account that has it, beside "Quadro" and "Lista":
+In an account that has it, in the header, before "Agenda":
 
-- `<nav aria-label="Funil">` with the links "Venda" and "Locação" †, in the look of "Quadro" and "Lista", with `aria-current`. The address keeps `funil=locacao`; without it, Venda. Changing keeps the filters, except the stage.
-- In Locação, "Novo negócio" asks "Alugar" or "Colocar para alugar" † and "Aluguel por mês em reais (opcional)" †, and creates in Novo of Locação. The card that ended says "Alugado em" †.
-- Turned off with rental deals left, Locação stays, without "Novo negócio" and "Adicionar negócio".
-- The help of "O cliente quer" in Venda, for who registers properties: "Para alugar, crie o negócio no funil Locação." †
+- `<nav aria-label="Funil">` with the links "Vendas" and "Aluguel" †, in the look of "Quadro" and "Lista", with `aria-current`. The address keeps `funil=aluguel`; without it, Vendas. Changing keeps the filters, except the stage. "Editar etapas" leads to the stages of the funnel that is shown.
+- In Aluguel, "Novo negócio" asks "Alugar" or "Colocar para alugar" † and "Aluguel por mês em reais (opcional)" †, and creates in Novo of Aluguel. The card that ended says "Alugado em" †.
+- Turned off with rental deals left, Aluguel stays, without "Novo negócio" and "Adicionar negócio".
+- The help of "O cliente quer" in Vendas, for who registers properties: "Para alugar, crie o negócio em Negócios, no funil Aluguel." †
