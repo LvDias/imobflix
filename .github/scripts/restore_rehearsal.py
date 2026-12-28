@@ -697,7 +697,8 @@ class Account:
 
     def send_photo(self, album, shade):
         self.ana.upload(f"{album}?action_id={key()}&batch_id={key()}&place=1", "foto.png", picture(shade))
-        self.wait_for_photos(album)
+        # publish_rehearsal.py calls this with only `ana`.
+        Account.wait_for_photos(self, album)
 
     def wait_for_photos(self, album):
         for _ in range(120):

@@ -74,6 +74,9 @@ it("shows a small logo as small as it is in the photos", async () => {
   Object.defineProperties(image, { naturalWidth: { value: 192 }, naturalHeight: { value: 144 } });
   fireEvent.load(image);
   expect(image).toHaveStyle({ maxWidth: "10%", maxHeight: "10%" });
+  // The size stays with this one: another logo is another image.
+  await choose(file());
+  expect(example("escolhida")!.querySelector("img")).not.toBe(image);
 });
 
 it.each([

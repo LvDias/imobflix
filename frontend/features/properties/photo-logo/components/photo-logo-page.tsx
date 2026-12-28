@@ -318,6 +318,8 @@ function Example({ url, isPicked }: { url?: string | null; isPicked: boolean }) 
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
+            // One element for each logo: in the same one, the next could get the size of the one before.
+            key={url}
             src={url}
             alt=""
             referrerPolicy="no-referrer"
