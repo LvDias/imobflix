@@ -72,6 +72,7 @@ impl SendPhotoUseCase {
             size_bytes: i64::try_from(file.bytes().len())
                 .map_err(|_| PhotoFile::too_large(kind))?,
             versions: Vec::new(),
+            logo_version: 0,
             created_at: clock::now(),
         })?;
         let audit = photo_event(actor, AuditAction::Created, &photo, AuditChanges::new())?;

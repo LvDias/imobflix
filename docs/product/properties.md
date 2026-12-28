@@ -208,6 +208,8 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
     - **Space:** a limit per account, `PROPERTY_PHOTOS_MAX_GB`, 10 GB to begin with, counting originals and versions. Above it, sending is refused with a message and nothing is erased. The files share the server's disk with the database. Also a limit for the whole server, `PROPERTY_PHOTOS_TOTAL_GB`, and sending is refused when the disk has less than 20% free. Both are checked under a lock, so that simultaneous uploads do not pass them. The operator is told at 80%. There is also a limit of uploads per person and per hour. [M]
 38. Beside the button: "Evite fotos com pessoas, placas de carro ou documentos." [R]
 
+**The logo of the account on the photos:** `photo-logo.md`.
+
 ### Files (P2b)
 
 39. Matrícula, IPTU, Planta and Outro: same formats, limits, signed address and audit of each opening as customers' files. Seeing needs `customer:document`; changing needs `property:write` too. Without it the section is not shown and the API answers 403. A plan to be shown with the photos is sent as a photo.

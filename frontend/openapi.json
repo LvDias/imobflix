@@ -28934,6 +28934,247 @@
         }
       }
     },
+    "/api/photo-logo": {
+      "get": {
+        "tags": [
+          "property photo"
+        ],
+        "operationId": "showPhotoLogo",
+        "responses": {
+          "200": {
+            "description": "The logo that the photos of the account carry, and how many still wait for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoLogoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Properties are turned off, or the account is an agency and they are turned off for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "property photo"
+        ],
+        "operationId": "savePhotoLogo",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "description": "The one of the logo on screen, zero before the first.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Raw bytes of a JPG, PNG or WebP up to 5 MB",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved. The photos of the account get it one at a time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoLogoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without workspace:write or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Properties are turned off, or the account is an agency and they are turned off for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the logo changed meanwhile. server_full, with the message to show: the disk is almost full. In an agency also refused, with the message to show, when what the person may do changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field logo: wrong type, too large or unreadable. Or without version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many files today or at the same time, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "property photo"
+        ],
+        "operationId": "removePhotoLogo",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "description": "The one of the logo on screen, zero before the first.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Without a logo. The photos of the account lose it one at a time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoLogoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without workspace:write or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Properties are turned off, or the account is an agency and they are turned off for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the logo changed meanwhile. In an agency also refused, with the message to show, when what the person may do changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/platform/creci-checks": {
       "get": {
         "tags": [
@@ -62574,6 +62815,59 @@
           },
           "statement": {
             "$ref": "#/components/schemas/StatementDto"
+          }
+        }
+      },
+      "PhotoLogoDto": {
+        "type": "object",
+        "required": [
+          "logo_url",
+          "version",
+          "can_change",
+          "photos_total",
+          "photos_waiting",
+          "photos_failed"
+        ],
+        "properties": {
+          "can_change": {
+            "type": "boolean"
+          },
+          "logo_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lasts 10 minutes. Null without a logo."
+          },
+          "photos_failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ones that could not be made again: they stay with another logo, or none, until the next change."
+          },
+          "photos_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ready photos of properties and developments, without the ones of floor plans."
+          },
+          "photos_waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ones among them that still show another logo, or none."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PhotoLogoResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PhotoLogoDto"
           }
         }
       },

@@ -157,6 +157,7 @@ USED = {
         "> departures.sql",
         "> terms-acceptances-",
         "UPDATE auth.sessions",
+        "UPDATE properties.photos",
         "< catalogue-after-restore.sql",
         "docker stop <rustfs container>",
         "SELECT id, name, document",
@@ -696,6 +697,10 @@ class Account:
 
     def send_photo(self, album, shade):
         self.ana.upload(f"{album}?action_id={key()}&batch_id={key()}&place=1", "foto.png", picture(shade))
+        # publish_rehearsal.py calls this with only `ana`.
+        Account.wait_for_photos(self, album)
+
+    def wait_for_photos(self, album):
         for _ in range(120):
             photos = self.ana.ok("GET", album)
             if all(photo["status"] == "ready" for photo in photos):
@@ -1985,7 +1990,11 @@ def restore_the_copy(terminal, account, agency, copy, copied_at, offer):
     terminal.run(PLAIN, ONE_FILE, "-d imobflix_before -At > files-to-put-back.txt")
     expect(os.path.getsize(f"{terminal.folder}/files-to-put-back.txt"), 0, "no file left the bucket, as nobody left an agency")
     put_every_file_back(terminal)
+    made = terminal.run(PLAIN, RESTORE, "UPDATE properties.photos").strip()
+    expect_that(re.fullmatch(r"UPDATE [1-9]\d*", made), "the photos are to be made again from their originals")
     open_again(terminal, account)
+    for album in account.albums.values():
+        account.wait_for_photos(album)
 
     when = "after the plain restore"
     ana = account.ana

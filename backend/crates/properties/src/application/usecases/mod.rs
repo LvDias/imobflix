@@ -9,6 +9,7 @@ pub mod floor_plan;
 pub mod followed_deal;
 pub mod owner;
 pub mod photo;
+pub mod photo_logo;
 pub mod price_list;
 pub mod property;
 pub mod referral;

@@ -938,6 +938,8 @@ async fn packed_photo(
         sha256: stored("departure_package_files.sha256", sha256)?,
         size_bytes: stored("departure_package_files.size_bytes", original.size_bytes)?,
         versions,
+        // No version made with the logo of another account comes: `read_files`.
+        logo_version: 0,
         created_at: clock::now(),
     });
     let mut files = Vec::new();

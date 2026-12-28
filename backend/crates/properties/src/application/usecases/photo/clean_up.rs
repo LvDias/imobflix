@@ -5,9 +5,10 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::PhotoRepository;
-use crate::enterprise::entities::Photo;
+use crate::enterprise::entities::{Photo, PhotoLogo};
 
-/// Longer than an upload may take, because the file arrives before its row.
+/// Longer than an upload may take, because the file arrives before its row, and than the address of a photo lasts, because
+/// a page may still show the versions with another logo.
 const UNRECORDED_FILE_RETENTION: Duration = Duration::hours(1);
 
 pub struct CleanUpPhotosUseCase {
@@ -23,7 +24,7 @@ impl CleanUpPhotosUseCase {
         }
     }
 
-    /// Erases every file that no photo points to.
+    /// Erases every file that no photo points to, and the logos that were replaced.
     pub async fn handle(&self) -> Result<(), UseCaseError> {
         let sent_before = clock::now() - UNRECORDED_FILE_RETENTION;
         for workspace_id in self.photo_repository.workspace_ids().await? {
@@ -40,17 +41,42 @@ impl CleanUpPhotosUseCase {
         sent_before: OffsetDateTime,
     ) -> Result<(), UseCaseError> {
         let keys = self.storage.list(workspace_id, Photo::FOLDER).await?;
-        let in_use = self.photo_repository.file_ids(workspace_id).await?;
+        let in_use = self.photo_repository.logo_versions(workspace_id).await?;
         for key in keys {
-            let left_behind = Photo::file_id_of(&key)
-                .filter(|file_id| !in_use.contains(file_id))
+            let Some(file_id) = Photo::file_id_of(&key) else {
+                continue;
+            };
+            let left_behind = match in_use.get(&file_id) {
+                // With a logo after the last one that ended, it may be the one being made now.
+                Some(logo) => {
+                    Photo::logo_version_of(&key)
+                        .is_some_and(|version| version != logo.shown && version <= logo.ended)
+                        && logo.since.is_some_and(|at| at < sent_before)
+                }
+                None => sent_at(file_id).is_some_and(|at| at < sent_before),
+            };
+            if left_behind {
+                self.erase(workspace_id, &key).await;
+            }
+        }
+        // Listed before the row is read, so that the one of now is never taken for an old one.
+        let logos = self.storage.list(workspace_id, PhotoLogo::FOLDER).await?;
+        let logo = self.photo_repository.logo(workspace_id).await?.storage_key;
+        for key in logos {
+            let is_old = PhotoLogo::file_id_of(&key)
                 .and_then(sent_at)
                 .is_some_and(|at| at < sent_before);
-            if left_behind && let Err(error) = self.storage.delete(workspace_id, &key).await {
-                tracing::error!(%workspace_id, %error, "a photo file was not erased, will run again");
+            if is_old && logo.as_ref() != Some(&key) {
+                self.erase(workspace_id, &key).await;
             }
         }
         Ok(())
+    }
+
+    async fn erase(&self, workspace_id: Uuid, key: &str) {
+        if let Err(error) = self.storage.delete(workspace_id, key).await {
+            tracing::error!(%workspace_id, %error, "a photo file was not erased, will run again");
+        }
     }
 }
 

@@ -226,6 +226,8 @@ Only in the individual account of who left it. Loading or failing shows nothing.
 
 ### "Fotos" (P2a)
 
+The logo of the account drawn on them is in `../photo-logo.md`: a photo stays "ready", as it was, until it is made again with another one.
+
 The first row of "O imóvel". Not designed before the build: the choices below are of the build, for review.
 
 - For who has `property:write`: "Adicionar fotos" (several at once), "Evite fotos com pessoas, placas de carro ou documentos.", and "JPG, PNG ou WebP, até 20 MB cada. Até 40 fotos por imóvel. A primeira é a capa." More than fit: the first ones go, and the page says how many did not.

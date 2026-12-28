@@ -1431,3 +1431,14 @@ Decided by the product owner: he does not want a finished screen to arrive hidde
 - **CPF, CNPJ and RG go masked, and files and photos stay out.** One stolen file is then worth less. The cost: who leaves takes less.
 - **A customer with an open request to erase stays out,** and one who asks after the file was made ends it.
 - **CSV inside a zip, made in memory up to 32 MB.** No new dependency, and no half file on the disk. Look at it again when an account passes that.
+
+## 2026-12-28 — The logo of the account on the photos
+
+**Asked by the product owner:** the photos carry the logo of the broker or of the agency, and a new logo changes the old photos too. **Assumed while writing `docs/product/photo-logo.md`; Luan may revisit:**
+
+- **The logo is drawn into the versions, not put over them by the page.** It is then also on the site, in the catalogue and in a photo that somebody saves. The cost: every change makes all the photos again, one at a time.
+- **Nothing is marked in the photos when the logo changes.** Each photo keeps the version of the logo it shows, and one that is behind the account is due. So no change is lost, whatever happens in between, and nothing is written in thousands of rows at once.
+- **The address of a photo on the site does not change with the logo.** A visitor who already saw it may see the old logo for up to 1 hour, the same limit accepted for a photo that was removed. A new key for each photo would break the ones that the own templates keep, and a parameter in the address would change the contract of the site for one hour of difference.
+- **A photo with the logo of an agency leaves it as its original,** and is prepared in the account of the broker. Until then it shows "Preparando…" there.
+- **A photo given up stops counting as waiting, and the page says how many stayed as they were.** Otherwise one would be missing for ever. The log has the id of each.
+- **The old versions stay for 1 to 2 hours after the new ones,** for the pages that are open. The disk holds both meanwhile, so below 25% free the old photos wait: at 20% nobody could send a file.

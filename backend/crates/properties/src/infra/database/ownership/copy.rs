@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::lost::{end_every_loss, given_up};
 use crate::enterprise::entities::Photo;
-use crate::enterprise::value_objects::{HistoryKind, Section};
+use crate::enterprise::value_objects::{HistoryKind, MAX_VERSIONS_BYTES, Section};
 use crate::infra::database::departure_columns::DECIDED;
 use crate::infra::database::postgres_registry_number_repository::context;
 
@@ -182,14 +182,19 @@ pub(super) async fn read_files(
     let rental_file = picked("rental_files", "f");
     let folder = Photo::FOLDER;
     let lost = has_lost_someone();
+    // The logo of the agency stays: only the original goes, and it is prepared where it arrives.
+    let prepared_there = format!(
+        "CASE WHEN f.logo_version > 0 THEN jsonb_build_object('status', 'preparing', 'version_widths', '[]'::jsonb, \
+         'version_heights', '[]'::jsonb, 'versions_bytes', {MAX_VERSIONS_BYTES}) ELSE '{{}}'::jsonb END"
+    );
     let files = format!(
         "SELECT 'photo' AS kind, f.id AS of_id, NULL::int AS width, '{folder}/' || f.file_id || '/original' AS storage_key, \
-         f.content_type, f.size_bytes, f.sha256, ({photo} - {OF_THE_COPY})::text AS details FROM properties.photos f \
+         f.content_type, f.size_bytes, f.sha256, ({photo} - {OF_THE_COPY} || {prepared_there})::text AS details FROM properties.photos f \
          WHERE f.workspace_id = $1 AND f.property_id = $2 \
          UNION ALL SELECT 'photo_version', f.id, v.width, '{folder}/' || f.file_id || '/' || v.width || '.webp', \
          'image/webp', f.versions_bytes / cardinality(f.version_widths), NULL, jsonb_build_object('height', v.height)::text \
          FROM properties.photos f CROSS JOIN LATERAL unnest(f.version_widths, f.version_heights) AS v (width, height) \
-         WHERE f.workspace_id = $1 AND f.property_id = $2 AND f.status = 'ready' \
+         WHERE f.workspace_id = $1 AND f.property_id = $2 AND f.status = 'ready' AND f.logo_version = 0 \
          UNION ALL SELECT 'document', f.id, NULL, f.storage_key, f.content_type, f.size_bytes, NULL, \
          ({document} - {OF_THE_COPY})::text FROM properties.documents f WHERE f.workspace_id = $1 AND f.property_id = $2 \
          UNION ALL SELECT 'authorization', a.id, NULL, CASE WHEN NOT lost.is_lost THEN a.storage_key END, \

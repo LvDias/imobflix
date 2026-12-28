@@ -356,18 +356,20 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 151);
+        assert_eq!(answered, 154);
     }
 }
 
 /// What an agency reaches with the key on, of what answers without a property: the lists, and whatever asks for a
 /// body or a version before it looks for the property.
 const OPEN_IN_AN_AGENCY: &[&str] = &[
+    "delete /api/photo-logo",
     "delete /api/properties/{id}",
     "delete /api/properties/{id}/rentals/{rental_id}",
     "delete /api/properties/{id}/rentals/{rental_id}/adjustments/{adjustment_id}",
     "delete /api/properties/{id}/rentals/{rental_id}/ending",
     "get /api/followed-deals",
+    "get /api/photo-logo",
     "get /api/properties",
     "get /api/properties/authorization-notices",
     "get /api/properties/captors",
@@ -394,6 +396,7 @@ const OPEN_IN_AN_AGENCY: &[&str] = &[
     "post /api/properties/{id}/rentals/{rental_id}/penalty-previews",
     "post /api/properties/{id}/rentals/{rental_id}/renewal-dismissal",
     "post /api/properties/{id}/side-requests",
+    "put /api/photo-logo",
     "put /api/properties/{id}/authorizations/{authorization_id}",
     "put /api/properties/{id}/captor",
     "put /api/properties/{id}/owners",
@@ -459,7 +462,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 151);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 154);
     }
 }
 

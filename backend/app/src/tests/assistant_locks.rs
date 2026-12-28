@@ -79,6 +79,7 @@ pub(super) fn of_properties(path: &str) -> bool {
         "/api/developments",
         "/api/developers",
         "/api/followed-deals",
+        "/api/photo-logo",
     ]
     .iter()
     .any(|prefix| path.starts_with(prefix))
@@ -499,7 +500,8 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             false => (&with_a_session, 403),
         };
         let mut uri = with_ids(&path);
-        if route.starts_with("DELETE /api/site/")
+        if path == "/api/photo-logo"
+            || route.starts_with("DELETE /api/site/")
             || route.starts_with("DELETE /api/properties/{id}/ad-texts/")
         {
             uri += "?version=1";

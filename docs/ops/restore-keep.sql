@@ -899,6 +899,13 @@ BEGIN
                     OR EXISTS (SELECT 1 FROM properties.floor_plans f WHERE f.id = w.floor_plan_id)';
             END IF;
             CALL pg_temp.replace_rows('properties.photos', photo_owner);
+            CALL pg_temp.replace_rows('properties.photo_logos', 'EXISTS (SELECT 1 FROM auth.workspaces a WHERE a.id = w.workspace_id)');
+            -- A version from before the logos looks for the photos by other names: it makes them again from the originals.
+            IF to_regclass('properties.photo_logos') IS NULL AND to_regclass('was_properties.photo_logos') IS NOT NULL THEN
+                UPDATE properties.photos t SET status = 'preparing', version_widths = '{}', version_heights = '{}',
+                       versions_bytes = 6000000, attempts = 0, next_attempt_at = now()
+                  FROM was_properties.photos w WHERE w.id = t.id AND w.logo_version > 0 AND w.status = 'ready';
+            END IF;
             UPDATE properties.properties t SET photos_version = greatest(t.photos_version, w.photos_version) + 1
               FROM was_properties.properties w WHERE w.id = t.id;
         END IF;

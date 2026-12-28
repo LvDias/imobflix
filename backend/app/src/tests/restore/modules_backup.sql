@@ -85,3 +85,9 @@ INSERT INTO properties.photos (id, workspace_id, development_id, floor_plan_id, 
     content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
 SELECT id('if', n), id('a', 1), CASE WHEN n < 13 THEN id('dv', 1) END, CASE WHEN n > 12 THEN id('fp', n - 12) END, id('ig', n), id('ij', n), id('m', 3), id('ik', 2), n - 10, n - 10, 'preparing',
        'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(11, 14) n;
+-- The logo of account 1 is changed later. A version from before the logos also runs this file.
+DO $$ BEGIN
+    IF to_regclass('properties.photo_logos') IS NOT NULL THEN
+        INSERT INTO properties.photo_logos VALUES (id('a', 1), 1, 'photo-logos/old.png', '2026-01-01T12:00Z');
+    END IF;
+END $$;

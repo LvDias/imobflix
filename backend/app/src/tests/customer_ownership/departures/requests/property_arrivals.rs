@@ -152,6 +152,36 @@ async fn a_property_arrives_once_and_whole_after_its_people(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_photo_with_the_logo_of_the_agency_arrives_as_its_original(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    asked
+        .run("UPDATE properties.photos SET logo_version = 3, logo_started = 3, logo_ended = 3")
+        .await;
+    asked.copy().await;
+    asked.copy_properties().await;
+    // Without the two versions, which have the logo drawn.
+    assert!(asked.packaged().await.starts_with("1 4 0 "));
+    assert_eq!(asked.files().await, 4);
+    asked.open_account(&asked.people[1]).await;
+    asked.arrive().await;
+    asked.arrive_properties().await;
+    assert_eq!(asked.there().await, ALL);
+    assert_eq!((asked.stored_there().await, asked.files().await), (4, 0));
+    let account = asked.new_account().await;
+    let photo = "SELECT concat_ws(' ', status, cardinality(version_widths), logo_version, logo_started, logo_ended, \
+                 next_attempt_at <= now()) FROM properties.photos WHERE workspace_id = $1";
+    let photo: String = sqlx::query_scalar(photo)
+        .bind(account)
+        .fetch_one(&asked.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        photo, "preparing 0 0 0 0 t",
+        "prepared there, with the logo of that account"
+    );
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_property_never_arrives_when_its_only_owner_was_erased_there(pool: PgPool) {
     let asked = Asked::about_to_arrive(pool).await;
     // A rental that ended less than 5 years ago would keep the copy.
