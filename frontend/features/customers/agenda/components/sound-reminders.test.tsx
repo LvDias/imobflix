@@ -1,7 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SoundReminders, SoundRemindersButton } from "./sound-reminders";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { server } from "@/test/server";
+import { RemindersButton, SoundReminders } from "./sound-reminders";
 
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 const choice = () => localStorage.getItem("reminders-with-sound");
@@ -49,15 +52,19 @@ it("says that the browser refused the sound, with the notices on", async () => {
   expect(choice()).toBe("on");
 });
 
-it("in the agenda, is one button that says how it is and opens the rest", async () => {
+it("in the agenda, is one button that says how it is and opens both choices", async () => {
   accepts = true;
   localStorage.clear();
-  render(<SoundRemindersButton />);
+  server.use(
+    http.get("*/api/me/push-device", () => HttpResponse.json({ data: { public_key: "AAAA", is_on: false } })),
+  );
+  renderSignedIn(<RemindersButton />);
   expect(screen.queryByRole("heading")).not.toBeInTheDocument();
-  await press("Avisos com som: desligados");
-  expect(screen.getByRole("dialog", { name: "Avisos com som" })).toBeInTheDocument();
+  await press("Avisos da agenda: desligados");
+  expect(screen.getByRole("dialog", { name: "Avisos da agenda" })).toBeInTheDocument();
+  expect(await screen.findByRole("region", { name: "Com o Imobflix fechado" })).toBeInTheDocument();
   await press("Ativar avisos com som");
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Avisos com som: ligados" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Avisos da agenda: ligados" })).toHaveFocus();
 });

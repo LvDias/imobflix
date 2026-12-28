@@ -7,7 +7,7 @@ import { server } from "@/test/server";
 import { PushReminders, PushWatch } from "./push-reminders";
 
 const address = "*/api/me/push-device";
-const title = "Avisos com o Imobflix fechado";
+const title = "Com o Imobflix fechado";
 const press = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
 const says = (text: string) => waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(text));
 
@@ -122,7 +122,7 @@ it.each([
 it("offers no button where the browser cannot, as an iPhone out of the home screen", async () => {
   Reflect.deleteProperty(navigator, "serviceWorker");
   renderSignedIn(<PushReminders />);
-  expect(await screen.findByText(/este navegador não recebe avisos/)).toBeVisible();
+  expect(await screen.findByText(/este navegador não recebe esses avisos/)).toBeVisible();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
 

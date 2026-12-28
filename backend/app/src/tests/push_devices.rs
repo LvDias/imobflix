@@ -382,6 +382,18 @@ async fn what_changes_between_the_list_and_the_claim_stops_the_notice(pool: PgPo
             "UPDATE auth.members SET deleted_at = now()",
             "UPDATE auth.members SET deleted_at = NULL WHERE $1::uuid IS NOT NULL",
         ),
+        (
+            "UPDATE auth.workspaces SET suspended_at = now()",
+            "UPDATE auth.workspaces SET suspended_at = NULL WHERE id = $1",
+        ),
+        (
+            "UPDATE auth.workspaces SET deleted_at = now()",
+            "UPDATE auth.workspaces SET deleted_at = NULL WHERE id = $1",
+        ),
+        (
+            "UPDATE auth.users SET deleted_at = now()",
+            "UPDATE auth.users SET deleted_at = NULL WHERE $1::uuid IS NOT NULL",
+        ),
     ] {
         let meanwhile = Arc::new(Meanwhile {
             hours: AppointmentsOfCustomers(scene.app.clone()),

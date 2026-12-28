@@ -152,8 +152,10 @@ impl PushDeviceRepository for PostgresPushDeviceRepository {
              SET told = array_append(ARRAY(SELECT hour FROM unnest(d.told) AS hour WHERE hour > $3), $2) \
              FROM auth.sessions s JOIN auth.members m \
              ON m.user_id = s.user_id AND m.workspace_id = s.active_workspace_id \
+             JOIN auth.users u ON u.id = m.user_id JOIN auth.workspaces w ON w.id = m.workspace_id \
              WHERE d.session_id = $1 AND NOT ($2 = ANY (d.told)) AND s.id = d.session_id \
-             AND s.ended_at IS NULL AND m.id = $4 AND m.deleted_at IS NULL",
+             AND s.ended_at IS NULL AND m.id = $4 AND m.deleted_at IS NULL \
+             AND u.deleted_at IS NULL AND w.deleted_at IS NULL AND w.suspended_at IS NULL",
         )
         .bind(device.session_id)
         .bind(hour)

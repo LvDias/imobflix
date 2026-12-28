@@ -34,7 +34,7 @@ pub trait PushDeviceRepository: Send + Sync {
     async fn list_live(&self, now: OffsetDateTime) -> Result<Vec<PushDevice>, UseCaseError>;
 
     /// False when it was already told, also by another copy of the API, or when since the list the session ended, went to
-    /// another account or the person left this one.
+    /// another account, the person left this one, or the account or the login was closed or suspended.
     async fn claim(
         &self,
         device: &PushDevice,

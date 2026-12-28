@@ -758,12 +758,12 @@ for (const permission of ["granted", "denied", "unsupported"] as const) {
       return route.fulfill({ status: 204 });
     });
     await open(page, "/configuracoes/avisos", 360);
-    const card = region(page, "Avisos com o Imobflix fechado");
-    await expect(card.getByText("No iPhone e no iPad, só funciona pela tela de início")).toBeVisible();
+    const card = region(page, "Com o Imobflix fechado");
+    await expect(card.getByText("No iPhone e no iPad, só com o Imobflix aberto pela tela de início")).toBeVisible();
     const turnOn = card.getByRole("button", { name: "Ligar neste aparelho", exact: true });
     const turnOff = card.getByRole("button", { name: "Desligar neste aparelho" });
     if (permission === "unsupported") {
-      await expect(card.getByText("este navegador não recebe avisos")).toBeVisible();
+      await expect(card.getByText("este navegador não recebe esses avisos")).toBeVisible();
       await expect(card.getByRole("button")).toHaveCount(0);
     } else {
       await turnOn.click();
