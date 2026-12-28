@@ -137,7 +137,7 @@ test("a property is offered, found and asked for, and its address opens only whi
       await expectWhole(ofAna);
     });
 
-    const card = seen.getByRole("link", { name: new RegExp(`^${title}, R\\$\\s450\\.000, Setor Inventado$`) });
+    const card = seen.getByRole("link", { name: new RegExp(`^R\\$\\s450\\.000\\s+${title}\\s+Setor Inventado, Goiânia`) });
     const [offer] = await get<Card[]>(caio, cards);
     const cover = offer.cover.images.at(-1)!.url;
 
@@ -206,6 +206,9 @@ test("a property is offered, found and asked for, and its address opens only whi
         expect(closed).toEqual(await call(caio, method, `/catalogue/offers/${never}${path}`, data));
       }
       expect((await caio.request.get(cover)).status()).toBe(404);
+      for (const [by, status] of [[ana, 200], [bruno, 404], [caio, 404]] as const) {
+        expect((await call(by, "GET", `/catalogue/desk/${property.id}`)).status).toBe(status);
+      }
       expect(await get(caio, cards)).toEqual([]);
       for (const city of ["", "?state=GO&city=Goi%C3%A2nia"]) {
         expect(await get(caio, `/catalogue/places${city}`)).toEqual({ cities: [], first_city: null, categories: [], districts: [] });

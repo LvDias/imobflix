@@ -157,7 +157,7 @@ const region = (page: Page, name: string) => page.getByRole("region", { name, ex
 for (const width of [320, 1280]) {
   test(`a completed follow-up gives its text to the next one, and its notice leads to the deal, at ${width}px`, async ({ page }) => {
     await serve(page);
-    await open(page, "/agenda", width);
+    await open(page, "/agenda?ver=follow-ups", width);
     const complete = async (action: string) => {
       await page.getByRole("button", { name: `Concluir: ${action}`, exact: true }).click();
       return page.getByRole("dialog", { name: "Concluir follow-up" });
@@ -192,7 +192,7 @@ test.describe("a follow-up removed by mistake, by keyboard at 360px", () => {
   const row = (page: Page, text: string) => page.getByRole("listitem").filter({ hasText: text });
 
   async function remove(page: Page) {
-    await open(page, "/agenda?responsavel=todos", 360);
+    await open(page, "/agenda?ver=follow-ups&responsavel=todos", 360);
     await page.getByRole("button", { name: `Editar: ${action}` }).press("Enter");
     await page.getByRole("button", { name: "Remover follow-up" }).press("Enter");
     const question = page.getByRole("alertdialog", { name: "Remover este follow-up?" });
@@ -261,7 +261,7 @@ for (const [width, isLarge] of [[320, false], [320, true], [360, false], [1280, 
     await serve(page, { more: [followUp("visita", "Visita na Casa Exemplo", 0, { due_time: "10:00:00" })] });
     const check = () => (isLarge ? expectNothingLost(page) : expectAccessible(page, width));
     const visit = page.getByRole("listitem").filter({ hasText: "Visita na Casa Exemplo" });
-    await open(page, "/agenda", width);
+    await open(page, "/agenda?ver=follow-ups", width);
     const today = region(page, "Hoje (2)");
     await expect(today.getByRole("listitem").filter({ hasText: "Visita na Casa Exemplo" })).toContainText("Passou da horaHoje às 10:00");
     await expect(today.getByText("Atrasado")).toHaveCount(0);
@@ -283,7 +283,7 @@ for (const [width, isLarge] of [[320, false], [320, true], [360, false], [1280, 
   });
 }
 
-for (const [place, path] of [["Início", "/"], ["the agenda", "/agenda"]] as const) {
+for (const [place, path] of [["Início", "/"], ["the agenda", "/agenda?ver=follow-ups"]] as const) {
   for (const isLarge of [false, true]) {
     const size = isLarge ? "with the text of the browser at 200%" : "with the common text";
     test(`to write and to call in ${place} does not move Concluir, at 320px ${size}`, async ({ page }) => {
@@ -360,7 +360,7 @@ for (const width of [360, 1280]) {
 
     test(`the agenda has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);
-      await open(page, "/agenda", width, colorScheme);
+      await open(page, "/agenda?ver=follow-ups", width, colorScheme);
       await expect(region(page, "Próximos (23)")).toBeVisible();
       await expectAccessible(page, width);
 
@@ -371,7 +371,7 @@ for (const width of [360, 1280]) {
 
     test(`handing over has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);
-      await open(page, "/agenda?responsavel=sem-responsavel", width, colorScheme);
+      await open(page, "/agenda?ver=follow-ups&responsavel=sem-responsavel", width, colorScheme);
       await expect(page.getByText("Estes follow-ups eram de quem saiu da conta.")).toBeVisible();
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Passar para…: Retomar a conversa" }).click();
@@ -390,7 +390,7 @@ for (const width of [360, 1280]) {
       await expect(page.getByText("Não foi possível carregar.")).toBeVisible();
       await expect(page.getByRole("heading", { name: /^(Negócios parados|Aniversários)/ })).toHaveCount(0);
       await expectAccessible(page, width);
-      await page.goto("/agenda");
+      await page.goto("/agenda?ver=follow-ups");
       await expect(page.getByText("Não foi possível carregar sua agenda.")).toBeVisible();
       await expectAccessible(page, width);
     });
@@ -555,7 +555,7 @@ for (const isLarge of [false, true]) {
 test("today comes before the late ones, and their line takes there by keyboard at 360px", async ({ page }) => {
   // With the one that is always there, six late.
   await serve(page, { late: 5 });
-  await open(page, "/agenda", 360);
+  await open(page, "/agenda?ver=follow-ups", 360);
   const visit = page.getByRole("button", { name: "Concluir: Enviar a proposta" });
   await expect(visit).toBeInViewport({ ratio: 0.99 });
   await page.getByRole("button", { name: "6 atrasados, ir para a lista" }).press("Enter");
@@ -570,14 +570,14 @@ test("today comes before the late ones, and their line takes there by keyboard a
 test("the line of the late ones fits at 320px with the text at 200%", async ({ page }) => {
   await largeText(page);
   await serve(page, { late: 5 });
-  await open(page, "/agenda", 320);
+  await open(page, "/agenda?ver=follow-ups", 320);
   await expect(page.getByRole("button", { name: "6 atrasados, ir para a lista" })).toBeVisible();
   await expectNothingLost(page);
 });
 
 test("switching the view keeps the focus and the person, and more items take the focus", async ({ page }) => {
   await serve(page);
-  await open(page, `/agenda?responsavel=${ana.id}`, 1280);
+  await open(page, `/agenda?ver=follow-ups&responsavel=${ana.id}`, 1280);
   await expect(page.getByRole("combobox", { name: "De quem" })).toHaveValue("meus");
   await page.getByRole("combobox", { name: "De quem" }).selectOption("todos");
   await expect(page.getByText("27 follow-ups.")).toBeAttached();
@@ -587,7 +587,7 @@ test("switching the view keeps the focus and the person, and more items take the
   await expect(page.getByText("3 aniversários.")).toBeAttached();
   await expect(birthdaysLink).toBeFocused();
   await page.getByRole("link", { name: "Follow-ups" }).press("Enter");
-  await expect(page).toHaveURL("/agenda?responsavel=todos");
+  await expect(page).toHaveURL("/agenda?ver=follow-ups&responsavel=todos");
   await expect(page.getByRole("combobox", { name: "De quem" })).toHaveValue("todos");
   const next = region(page, "Próximos (23)");
   await expect(next.getByRole("listitem")).toHaveCount(5);
@@ -600,7 +600,7 @@ test("switching the view keeps the focus and the person, and more items take the
 for (const width of [360, 1280]) {
   test(`late ones come 20 at a time, with today in sight and none skipped at ${width}px`, async ({ page }) => {
     await serve(page, { late: 44 });
-    await open(page, "/agenda", width);
+    await open(page, "/agenda?ver=follow-ups", width);
     const late = region(page, "Atrasados (45)");
     await expect(late.getByRole("listitem")).toHaveCount(20);
     await expect(region(page, "Hoje (1)")).toBeVisible();
@@ -627,7 +627,7 @@ test("a failure to bring more keeps the focus of who uses the keyboard, until th
   await page.route(secondPage, (route) =>
     fails ? route.fulfill({ status: 404, json: {} }) : route.fallback(),
   );
-  await open(page, "/agenda", 360);
+  await open(page, "/agenda?ver=follow-ups", 360);
   await page.getByRole("button", { name: "Mostrar mais 15" }).press("Enter");
   const more = page.getByRole("button", { name: "Carregar mais" });
   await more.focus();
@@ -651,7 +651,7 @@ test("the agenda is closed to who cannot read customers", async ({ page }) => {
   await page.route("**/api/me", (route) =>
     route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace, permissions: [] } } } }),
   );
-  await open(page, "/agenda", 360);
+  await open(page, "/agenda?ver=follow-ups", 360);
   await expect(page.getByText("Você não tem permissão para ver esta página.")).toBeVisible();
   await page.goto("/");
   await expect(page.getByText("Disponível em breve")).toBeVisible();
@@ -660,7 +660,7 @@ test("the agenda is closed to who cannot read customers", async ({ page }) => {
 for (const width of [360, 1280]) {
   test(`leaving a half-typed time for Salvar moves nothing at ${width}px`, async ({ page }) => {
     await serve(page);
-    await open(page, "/agenda", width);
+    await open(page, "/agenda?ver=follow-ups", width);
     await page.getByRole("button", { name: "Novo follow-up" }).click();
     const save = page.getByRole("dialog").getByRole("button", { name: "Salvar" });
     await save.click();
@@ -670,3 +670,50 @@ for (const width of [360, 1280]) {
     await clickLeavingTheField(page, save);
   });
 }
+
+test("a follow-up with an hour is told with one sound on another page, leads to the agenda and does not repeat", async ({ page }) => {
+  await page.addInitScript(() => {
+    const { start } = OscillatorNode.prototype;
+    OscillatorNode.prototype.start = function (when) {
+      document.documentElement.dataset.notes = String(Number(document.documentElement.dataset.notes ?? 0) + 1);
+      start.call(this, when);
+    };
+  });
+  await page.clock.install({ time: new Date(`${day()}T15:00:00Z`) });
+  const row = followUp("proposta", "Enviar a proposta", 0, { due_time: "12:20" });
+  await page.route(/\/api\/follow-ups\?/, (route) =>
+    route.fulfill({ json: { data: [row], meta: { page: 1, per_page: 100, total: 1 } } }),
+  );
+  await page.route(/\/api\/members\?/, (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 100, total: 0 } } }),
+  );
+  await open(page, "/configuracoes/avisos", 360);
+  await page.getByRole("button", { name: "Ativar avisos com som" }).click();
+  await expect(page.getByText("O som tocou agora.")).toBeVisible();
+  await expectAccessible(page, 360);
+  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Início" }).click();
+  const title = page.getByRole("heading", { level: 1, name: "Início" });
+  await expect(title).toBeFocused();
+  const notes = page.locator("html");
+  await expect(notes).toHaveAttribute("data-notes", "2");
+
+  await page.clock.runFor("10:30");
+  const notice = page.getByText("Daqui a pouco, às 12:20");
+  await expect(notice).toBeVisible();
+  await expect(notes).toHaveAttribute("data-notes", "4");
+  await expect(title).toBeFocused();
+  const way = page.getByRole("link", { name: "Ver na agenda" });
+  expect((await way.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expectAccessible(page, 360);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
+  await page.clock.runFor(30_000);
+  await expect(notice).toHaveCount(0);
+
+  await page.clock.runFor("10:00");
+  await expect(page.getByText("Marcado para 12:20")).toBeVisible();
+  await way.click();
+  await expect(page).toHaveURL("/agenda?ver=follow-ups");
+  await expect(way).toHaveCount(0);
+});

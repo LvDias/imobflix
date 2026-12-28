@@ -8,7 +8,7 @@ Choose what other brokers see, who sees it, and know at any moment what is out a
 
 ## 1. "Meus no catálogo"
 
-- `h3` "Meus no catálogo", under the `h2` "Catálogo" of every page, "Outros corretores veem o bairro, nunca o endereço nem o proprietário." Button "Pôr um imóvel" (`Plus`).
+- `h3` "Meus no catálogo", under the `h2` "Catálogo" of every page, "Outros corretores veem só o bairro. O endereço aparece para quem você liberar. O proprietário nunca aparece." Button "Pôr um imóvel" (`Plus`).
 - **Rows,** in the catalogue first, then out, 20 at a time with "Carregar mais": cover, title, code, price, badge, who sees ("Todos os corretores" / "3 corretores"), and one button, "Mais ações": "Ver como os outros veem", "Conferir textos e fotos", "Quem vê", "Tirar do catálogo".
 
 | Badge | Icon | When | Way |
@@ -51,7 +51,7 @@ The sheet is "Conferir textos e fotos" of `my-site.md`, with the same fields, wa
 | Option | Help |
 |---|---|
 | "No meu site" (only with a site) | "Qualquer pessoa com o endereço do site." |
-| "No catálogo" (only for sale, and with the catalogue open for this account) | "Corretores que participam do Imobflix. Eles veem o bairro e pedem o endereço a você." |
+| "No catálogo" (only for sale, and with the catalogue open for this account) | "Corretores que participam do catálogo. Eles veem o bairro e pedem o endereço a você." |
 
 - Never published before: both marked. Already published: as it is.
 - None marked: "Escolha pelo menos um lugar."
@@ -83,7 +83,7 @@ The sheet is one form, sent once, at the end (`FormSteps`). A step that has noth
 | 4 | "Autorização do proprietário" | "No catálogo" marked, and this authorization, with this file, was not confirmed yet |
 | 5 | "Como os outros vão ver" | "No catálogo" marked |
 
-1. **The last step shows exactly what the others will see,** drawn by the same component as the page of the property, from what is in the form and not saved yet: title, text, chosen photos and captions, price and features. Above it: "É isto que os outros corretores vão ver. O endereço não vai: eles veem só o bairro e pedem o endereço a você. Também não vão o proprietário, as anotações e os arquivos." † Then "Quando estiver no catálogo, todos os corretores veem." † or "Quando estiver no catálogo, só 2 corretores veem." † Without a price or a chosen photo: "Ainda não há página para mostrar: falta o preço de venda ou uma foto escolhida." †
+1. **The last step shows exactly what the others will see,** drawn by the same component as the page of the property, from what is in the form and not saved yet: title, text, chosen photos and captions, price and features. Above it: "É isto que os outros corretores vão ver. O endereço não vai: eles veem só o bairro e pedem o endereço a você. Também não vão o proprietário, as anotações e os arquivos." † Then "Quando estiver no catálogo, todos os corretores que participam veem." † or "Quando estiver no catálogo, só 2 corretores veem." † Without a price or a chosen photo: "Ainda não há página para mostrar: falta o preço de venda ou uma foto escolhida." † When there is a price, and none of the chosen photos opened: "Ainda não há página para mostrar: as fotos escolhidas não abriram, e ficam de fora se você salvar assim. Para tentar de novo, feche e abra esta conferência." †
 2. Only the fields that criterion 7 lets out are given to that component. A test fills every private field with a mark and finds none of them.
 3. **Site and catalogue are two boxes,** and each one says what taking its mark off does, before saving: "Ao salvar, ele sai do seu site e continua no catálogo." † and "Ao salvar, ele sai do catálogo e continua no seu site. Pedidos sem resposta são cancelados e endereços liberados param de abrir." †
 4. **What cannot go to the catalogue now** has no box "No catálogo" but the reason: "Não pode ir ao catálogo agora: sem autorização de venda." † One that is already there keeps the box, also while it is out.

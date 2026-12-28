@@ -3,14 +3,17 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { AddressFields } from "@/components/shared/address-fields";
+import { ClosedGroup } from "@/components/shared/closed-group";
 import { FormField } from "@/components/shared/form-field";
+import { nothingYet } from "@/components/shared/record-rows";
 import { Value, Values } from "@/components/shared/values";
 import { formatZipCode } from "@/components/shared/zip-code";
-import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RecordForm } from "../../record/components/record-form";
 import { locationSchema, pointFields, toLocation, toPoints, typed, type LocationValues } from "../../record/schemas/location";
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
+import { formatPlace } from "../../shared/format";
 import { sameNameOf, useDevelopmentPlaces, useDevelopmentWrites } from "../api/use-developments";
 import { EditableSection, type DevelopmentFormProps, type SectionProps } from "./editable-section";
 import { useSameName } from "./use-same-name";
@@ -18,7 +21,7 @@ import { useSameName } from "./use-same-name";
 export function LocationSection(props: SectionProps) {
   const { city, complement, district, number, reference_points: points, state, street, zip_code } = props.development;
   return (
-    <EditableSection {...props} Form={LocationForm}>
+    <EditableSection {...props} Form={LocationForm} summary={formatPlace(props.development)}>
       <Values>
         <Value label="CEP">{zip_code && formatZipCode(zip_code)}</Value>
         <Value label="Rua">{street}</Value>
@@ -77,21 +80,26 @@ function LocationForm({ record, ...props }: DevelopmentFormProps) {
       <AddressFields fields={["zip_code", "street", "number", "complement"]} />
       <AddressFields fields={["district", "city", "state"]} suggestions={suggestions} />
       {lists}
-      <FieldSet className="gap-4">
-        <FieldLegend variant="label" className="mb-0">
-          Pontos de referência
-        </FieldLegend>
-        {pointFields.map((field, index) => (
-          <FormField
-            key={field}
-            label={`Ponto ${index + 1}`}
-            help={index === 0 ? "Exemplo: a 200 m do parque" : undefined}
-            error={form.formState.errors[field]?.message}
-          >
-            {(aria) => <Input {...aria} {...form.register(field)} autoComplete="off" />}
-          </FormField>
-        ))}
-      </FieldSet>
+      <ClosedGroup<LocationValues>
+        title="Pontos de referência"
+        optional
+        startsOpen={record.reference_points.length > 0}
+        names={pointFields}
+        summary={(values) => toPoints(values).join(" · ") || nothingYet}
+      >
+        <FieldSet aria-label="Pontos de referência" className="gap-4">
+          {pointFields.map((field, index) => (
+            <FormField
+              key={field}
+              label={`Ponto ${index + 1}`}
+              help={index === 0 ? "Exemplo: a 200 m do parque" : undefined}
+              error={form.formState.errors[field]?.message}
+            >
+              {(aria) => <Input {...aria} {...form.register(field)} autoComplete="off" />}
+            </FormField>
+          ))}
+        </FieldSet>
+      </ClosedGroup>
     </RecordForm>
   );
 }

@@ -100,7 +100,7 @@ export function ReceivedCard({ request, act, isBusy, onRelease, headingRef }: Pr
       </p>
       <p>{receivedReasons[request.reason]}</p>
       <p className="text-muted-foreground tabular-nums">Pediu em {momentOf(request.asked_at)}</p>
-      {request.is_asker_erased && <p>A conta deste corretor foi apagada.</p>}
+      {request.is_asker_erased && <p>A conta deste corretor foi apagada. O nome e o CRECI continuam neste pedido, como registro.</p>}
       {answered_by && <p className="text-muted-foreground">Respondido por {answered_by}</p>}
       <Openings days={opened_on} isReleased={stage === "released"} about={`do ${code} por ${asker_name}`} />
     </RequestCard>

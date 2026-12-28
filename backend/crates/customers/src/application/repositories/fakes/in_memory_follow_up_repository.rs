@@ -51,7 +51,12 @@ fn matches(follow_up: &FollowUp, filter: &FollowUpFilter) -> bool {
             data.assignee_id.is_none_or(|id| !ids.contains(&id))
         }
     };
-    when && assignee
+    let period = match filter.period {
+        None => follow_up.completed_at().is_none(),
+        Some((from, to)) => (from..=to).contains(&data.due_on),
+    };
+    when && period
+        && assignee
         && filter.contact_id.is_none_or(|id| data.contact_id == id)
         && filter.deal_id.is_none_or(|id| data.deal_id == Some(id))
 }
@@ -97,7 +102,7 @@ impl FollowUpRepository for InMemoryFollowUpRepository {
             .map(record))
     }
 
-    async fn list_open(
+    async fn list(
         &self,
         scope: Scope,
         filter: &FollowUpFilter,
@@ -108,9 +113,7 @@ impl FollowUpRepository for InMemoryFollowUpRepository {
             .follow_ups()
             .into_iter()
             .filter(|follow_up| {
-                follow_up.workspace_id() == workspace_id
-                    && follow_up.completed_at().is_none()
-                    && matches(follow_up, filter)
+                follow_up.workspace_id() == workspace_id && matches(follow_up, filter)
             })
             .map(record)
             .collect();

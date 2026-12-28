@@ -1083,6 +1083,11 @@ describe("the partner of a commission", () => {
     };
   };
   const row = () => screen.getByRole("link", { name: name("a") }).closest("li")!;
+  // The main button of a step waits for a moment, against a double press.
+  const pressReady = async (label: string) => {
+    await waitFor(() => expect(screen.getByRole("button", { name: label })).toBeEnabled());
+    await press(label);
+  };
 
   it("is recorded with a percentage, and says what is of each one before saving", async () => {
     show();
@@ -1093,10 +1098,13 @@ describe("the partner of a commission", () => {
     fill("Nome do parceiro", "Parceira Exemplo", dialog);
     fill("Número do CRECI", "12345", dialog);
     fill("Estado do CRECI", "GO", dialog);
+    expect(within(dialog).getByLabelText("Parte do parceiro em %")).not.toBeVisible();
+    await pressReady("Continuar");
+    await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: "A parte do parceiro" })).toHaveFocus());
     fill("Parte do parceiro em %", "33,3333", dialog);
     expect(dialog).toHaveTextContent(/Parte do parceiroR\$\s2\.666,66Sua parteR\$\s5\.333,34/);
     answerWith({ partner: partner({ percentage: "33.3333", share: 266_666, own: 533_334 }) });
-    await press("Salvar parceiro");
+    await pressReady("Salvar parceiro");
     expect(await screen.findByText("Parte do parceiro registrada.")).toBeInTheDocument();
     expect(sent).toEqual([
       {
@@ -1125,11 +1133,15 @@ describe("the partner of a commission", () => {
     const dialog = await screen.findByRole("dialog", { name: "Dividir com parceiro" });
     await within(dialog).findByLabelText("Nome do parceiro");
     fill("Nome do parceiro", "Parceira Exemplo", dialog);
-    await userEvent.click(within(dialog).getByRole("radio", { name: "Valor em reais" }));
+    await pressReady("Continuar");
+    expect(await within(dialog).findByText("Escolha o estado do CRECI.")).toBeVisible();
+    fill("Número do CRECI", "12345", dialog);
+    fill("Estado do CRECI", "GO", dialog);
+    await pressReady("Continuar");
+    await userEvent.click(await within(dialog).findByRole("radio", { name: "Valor em reais" }));
     fill("Parte do parceiro em reais", "8.000,01", dialog);
-    await press("Salvar parceiro");
-    expect(await within(dialog).findByText("A parte do parceiro não pode passar do valor da comissão.")).toBeInTheDocument();
-    expect(within(dialog).getByText("Escolha o estado do CRECI.")).toBeInTheDocument();
+    await pressReady("Salvar parceiro");
+    expect(await within(dialog).findByText("A parte do parceiro não pode passar do valor da comissão.")).toBeVisible();
     expect(sent).toEqual([]);
   });
 
@@ -1139,6 +1151,7 @@ describe("the partner of a commission", () => {
     const dialog = await screen.findByRole("dialog", { name: "Dividir com parceiro" });
     expect(await within(dialog).findByLabelText("Parte do parceiro em reais")).toHaveValue("3.200,00");
     expect(within(dialog).getByLabelText("Categoria do gasto")).toHaveValue("marketing");
+    expect(within(dialog).queryByRole("button", { name: "Continuar" })).not.toBeInTheDocument();
     answerWith({ partner: null });
     await press("Tirar parceiro");
     const question = await screen.findByRole("alertdialog", { name: "Tirar o parceiro desta comissão?" });

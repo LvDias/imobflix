@@ -81,7 +81,7 @@ it("has only what is on the list, with every field of the development and of the
       "1 suíte, 2 vagas.",
       "Área privativa: 65 m².",
       "Em obras.",
-      "Preço na tabela da construtora: R$ 596.000,00.",
+      "Preço a confirmar com a construtora: R$ 596.000,00.",
       "Registro do empreendimento: R-1 da matrícula 100.",
       "Ana Exemplo, CRECI-GO 00000.",
     ].join("\n"),

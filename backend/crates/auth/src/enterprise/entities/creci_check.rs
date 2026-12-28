@@ -10,7 +10,7 @@ use crate::enterprise::value_objects::{
 
 const CHECK_AGAIN_AFTER: Duration = Duration::days(180);
 /// Of the text of the question before asking, in `creci-check-card.tsx`. Another text is another version.
-pub const CONSENT_VERSION: i32 = 1;
+pub const CONSENT_VERSION: i32 = 2;
 const MESSAGE_CHARS: std::ops::RangeInclusive<usize> = 10..=300;
 
 /// What the others ask: whether this person takes part in what depends on the check.

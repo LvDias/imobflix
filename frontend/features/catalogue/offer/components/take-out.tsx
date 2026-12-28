@@ -26,19 +26,22 @@ export function TakeOut({
   const [isPending, setPending] = useState(false);
   const isSending = useRef(false);
   const { closed, onClosed } = useWhenClosed();
+  // The row may leave before the question does, and then the question gives the focus: to the same place as below.
+  const landingRef = useRef<HTMLElement>(null);
   const { code, is_on_site, property_id: id } = row;
 
   async function send() {
     if (isSending.current) return;
     isSending.current = true;
     const place = rowRef.current;
-    const next = place && rowAfter(place);
+    const next = (place && rowAfter(place)) ?? headingRef.current;
+    landingRef.current = next;
     setPending(true);
     try {
       await Promise.all([takeOut(row), closed()]);
       dropDoubt(id);
       toast.success("Imóvel fora do catálogo.");
-      focusNext(place, next ?? headingRef.current);
+      focusNext(place, next);
     } catch (error) {
       if (!saidDoubt(error, id, "o imóvel saiu do catálogo", "confira na lista antes de repetir") && error instanceof Error) {
         toast.error(isStale(error) ? changeNotSaved : failureText(error));
@@ -64,7 +67,10 @@ export function TakeOut({
       confirmLabel="Tirar do catálogo"
       onConfirm={() => void send()}
       onClosed={onClosed}
-      headingRef={headingRef}
+      onOpenChange={(open) => {
+        if (open) landingRef.current = headingRef.current;
+      }}
+      headingRef={landingRef}
     />
   );
 }

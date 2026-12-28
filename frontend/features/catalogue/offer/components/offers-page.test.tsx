@@ -77,7 +77,7 @@ describe("offering", () => {
     const preview = within(await sheet.findByRole("group", { name: "Como os outros vão ver" }));
     expect(preview.getByRole("heading", { name: "Perto do parque" })).toBeInTheDocument();
     expect(preview.getByText("Ana Exemplo")).toBeInTheDocument();
-    expect(sheet.getByText("Quando estiver no catálogo, todos os corretores veem.")).toBeInTheDocument();
+    expect(sheet.getByText("Quando estiver no catálogo, todos os corretores que participam veem.")).toBeInTheDocument();
     expect(sheet.getByText(/O endereço não vai: eles veem só o bairro/)).toBeInTheDocument();
     for (const secret of [flat.street, flat.condominium_name, flat.private_notes, flat.zip_code, flat.reference_points[0]]) {
       expect(preview.queryByText(new RegExp(String(secret)))).not.toBeInTheDocument();
@@ -208,6 +208,19 @@ describe("what was not seen", () => {
       photos: [{ photo_id: opened.photo_id, caption: opened.caption }],
       seen_photo_ids: [opened.photo_id],
     });
+  });
+
+  it("says in the last step that the chosen photos did not open", async () => {
+    const { sheet } = await openNew();
+    fireEvent.error(sheet.getByRole("img", { name: "Foto 1 de 2" }));
+    fireEvent.error(sheet.getByRole("img", { name: "Foto 2 de 2" }));
+    await userEvent.click(sheet.getByRole("checkbox", { name: checkLabel }));
+    await nextStep(sheet, "Onde aparece");
+    await nextStep(sheet, "Quem vê no catálogo");
+    await nextStep(sheet, "Autorização do proprietário");
+    await userEvent.click(sheet.getByRole("checkbox", { name: partnersLabel }));
+    await nextStep(sheet, "Como os outros vão ver");
+    expect(await sheet.findByText(/as fotos escolhidas não abriram, e ficam de fora se você salvar assim\./)).toBeInTheDocument();
   });
 });
 

@@ -5,6 +5,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
+import { useFormSteps } from "@/components/shared/form-steps";
 import { formatMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { Money } from "@/components/shared/money-text";
@@ -32,6 +33,11 @@ const shareOptions = [
   { value: "percentage", label: "Porcentagem" },
   { value: "amount", label: "Valor em reais" },
 ];
+
+const fieldsOfSteps = [
+  ["name", "creci", "creci_state"],
+  ["typed", "percentage", "amount", "date", "category"],
+] as const;
 
 export function PartnerForm(props: Props) {
   return (
@@ -64,22 +70,14 @@ function Fields({ commission, headingRef, onClose, categories }: Props & { categ
       date: partner?.date ?? businessDate(),
     },
   });
+  const steps = useFormSteps(form, fieldsOfSteps);
   const { control, formState, register } = form;
   const { errors } = formState;
   const [typed, percentage, amount] = useWatch({ control, name: ["typed", "percentage", "amount"] });
   const share = readShare({ typed, percentage, amount }, total);
 
-  return (
-    <RecordForm
-      form={form}
-      recordId={`${commission.id}-partner`}
-      onSave={(fields) => saveCommissionPartner(commission, fields)}
-      done="Parte do parceiro registrada."
-      saveLabel="Salvar parceiro"
-      removal={partner ? { ...removalOfPartner, run: () => removeCommissionPartner(commission) } : undefined}
-      headingRef={headingRef}
-      onClose={onClose}
-    >
+  const who = (
+    <>
       <p className="text-sm">
         Só para corretor com CRECI, e só quando você recebe a comissão inteira. Se o parceiro recebe direto do cliente, não
         registre aqui.
@@ -91,6 +89,10 @@ function Fields({ commission, headingRef, onClose, categories }: Props & { categ
           {(field) => <StateSelect {...field} {...register("creci_state")} />}
         </FormField>
       </div>
+    </>
+  );
+  const part = (
+    <>
       <Controller
         control={control}
         name="typed"
@@ -134,6 +136,37 @@ function Fields({ commission, headingRef, onClose, categories }: Props & { categ
         A parte do parceiro entra como um gasto a repassar no livro {commission.book.name}. Se você já lançou este gasto,
         cancele aquele lançamento antes, para não contar duas vezes.
       </p>
+    </>
+  );
+
+  return (
+    <RecordForm
+      form={form}
+      recordId={`${commission.id}-partner`}
+      onSave={(fields) => saveCommissionPartner(commission, fields)}
+      done="Parte do parceiro registrada."
+      saveLabel="Salvar parceiro"
+      removal={partner ? { ...removalOfPartner, run: () => removeCommissionPartner(commission) } : undefined}
+      steps={
+        partner
+          ? undefined
+          : {
+              control: steps,
+              items: [
+                { title: "Quem é o parceiro", content: who },
+                { title: "A parte do parceiro", content: part },
+              ],
+            }
+      }
+      headingRef={headingRef}
+      onClose={onClose}
+    >
+      {partner && (
+        <>
+          {who}
+          {part}
+        </>
+      )}
     </RecordForm>
   );
 }

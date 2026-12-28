@@ -56,9 +56,9 @@ beforeEach(() => {
 
 it("starts with the first city, and shows who captured each property", async () => {
   open();
-  const link = await screen.findByRole("link", { name: /^Apartamento de 3 quartos, Setor Inventado, R\$\s650\.000, Setor Inventado$/ });
+  const link = await screen.findByRole("link", { name: /R\$\s650\.000\s*Apartamento de 3 quartos, Setor Inventado\s*Setor Inventado, Goiânia/ });
   expect(link).toHaveAttribute("href", "/imoveis/catalogo/0193e0a0-0000-7000-8000-0000000000d1");
-  expect(link).toHaveAccessibleDescription(/120 m² · 3 quartos · 2 vagas\s*De Ana Exemplo · CRECI-GO\s00000/);
+  expect(link).toHaveAccessibleName(/120 m² · 3 quartos · 2 vagas\s*De Ana Exemplo · CRECI-GO\s00000/);
   expect(asked).toEqual([{ state: "GO", city: "Goiânia", page: "1" }]);
   expect(screen.getByLabelText("Cidade")).toHaveValue("Goiânia-GO");
   expect(await screen.findByText("1 imóvel encontrado.")).toBeInTheDocument();

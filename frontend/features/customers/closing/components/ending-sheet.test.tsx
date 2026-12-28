@@ -1619,8 +1619,8 @@ describe("the fee agreed in the authorization", () => {
   const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
   it.each([
-    ["percentage", {}, "Na autorização: 5%", "Usar 5%", { percentage: "5" }],
-    ["amount", { fee_percentage: null, fee_cents: 910_000 }, "Na autorização: R$ 9.100,00", "Usar R$ 9.100,00", { amount_cents: 910_000 }],
+    ["percentage", {}, "Honorários na autorização: 5%", "Usar 5%", { percentage: "5" }],
+    ["amount", { fee_percentage: null, fee_cents: 910_000 }, "Honorários na autorização: R$ 9.100,00", "Usar R$ 9.100,00", { amount_cents: 910_000 }],
   ])("fills the %s only when asked, and closes with it", async (_, agreed, line, button, fee) => {
     await show([authorization(agreed)]);
     expect(await screen.findByText(line)).toBeInTheDocument();
@@ -1640,14 +1640,14 @@ describe("the fee agreed in the authorization", () => {
 
   it("says when it is for sale and rent", async () => {
     await show([authorization({ purpose: "sale_and_rent", standing: "expiring" })]);
-    expect(await screen.findByText("Na autorização, para venda e locação: 5%")).toBeInTheDocument();
+    expect(await screen.findByText("Honorários na autorização, para venda e locação: 5%")).toBeInTheDocument();
   });
 
   it("uses the one in force, not the next one", async () => {
     const next = authorization({ id: "proxima", standing: "scheduled", starts_on: "2027-01-10", fee_percentage: "4.0000" });
     const before = authorization({ id: "anterior", standing: "replaced", starts_on: "2026-01-10", fee_percentage: "6.0000" });
     await show([next, before, authorization()]);
-    expect(await screen.findByText("Na autorização: 5%")).toBeInTheDocument();
+    expect(await screen.findByText("Honorários na autorização: 5%")).toBeInTheDocument();
   });
 
   it.each<[string, Schemas["PropertyAuthorizationDto"][] | (() => Response)]>([
@@ -1663,7 +1663,7 @@ describe("the fee agreed in the authorization", () => {
     const asked = await show(all);
     await waitFor(() => expect(asked).toHaveBeenCalled());
     await settled();
-    expect(screen.queryByText(/Na autorização/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Honorários na autorização/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fechar negócio" })).toBeEnabled();
   });
 
@@ -1679,7 +1679,7 @@ describe("the fee agreed in the authorization", () => {
     const asked = await show([authorization()], access);
     await settled();
     expect(asked).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Na autorização/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Honorários na autorização/)).not.toBeInTheDocument();
   });
 });
 

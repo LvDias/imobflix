@@ -5,7 +5,7 @@ The version on the air creates the database and people use it by the API. Then o
 and every column of before must have the same rows. The API of before, which was running all along, must read the same and
 go on writing. Then the version of before is started again over the new database, as in going back only by the Git ref:
 with a new migration it must refuse the database and not start, and without one it must work. Then the rest is published,
-with every switch off: the rows must be the same after its routines, and so must the pages that each person reads, whole.
+with nothing turned on in the panel: the rows must be the same after its routines, and so must the pages that each person reads, whole.
 At the end PROPERTIES_ENABLED is turned on as `deploy.md` says, off and on again, each time by a Deploy.
 All the data is invented.
 
@@ -54,6 +54,12 @@ SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled
             "catalogue_enabled", "ad_texts_enabled", "property_match_enabled", "contract_extra_fields_enabled",
             "proposals_on_home_enabled", "authorization_fee_hint_enabled", "transfer_shares_enabled", "morning_email_enabled",
             "property_visits_enabled", "owner_search_enabled", "undo_import_enabled", "auto_charges_enabled", "account_export_enabled")
+# These come on by themselves, and the second ones only where Imóveis is on.
+ON_ALONE = ("contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled", "contract_extra_fields_enabled",
+            "proposals_on_home_enabled", "undo_import_enabled", "auto_charges_enabled", "morning_email_enabled")
+ON_WITH_PROPERTIES = ("properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled", "rental_fees_enabled",
+                      "ad_texts_enabled", "property_match_enabled", "authorization_fee_hint_enabled", "transfer_shares_enabled",
+                      "property_visits_enabled", "owner_search_enabled")
 
 
 def use_version(folder, image):
@@ -160,8 +166,9 @@ def read(person):
         status, pages[page] = person.call("GET", page)
         if status != 200:
             sys.exit(f"GET {page}: {status} {pages[page]}")
-    # The only one that this rehearsal turns off: its value is checked apart.
-    del pages["/me"]["data"]["agency_creation_enabled"]
+    # Their values are checked apart.
+    for switch in SWITCHES:
+        pages["/me"]["data"].pop(switch, None)
     return pages
 
 
@@ -275,7 +282,7 @@ def deploy_with(people, properties_enabled):
         expect(person.call("POST", "/sessions/refresh")[0], 204, f"the session of {name} goes on after the Deploy")
         # Never in an agency, which has a switch of its own.
         has_properties = properties_enabled and name == "Ana"
-        wanted = {**dict.fromkeys(SWITCHES, False), "properties_enabled": has_properties}
+        wanted = {**dict.fromkeys(SWITCHES, False), **dict.fromkeys(ON_ALONE, True), **dict.fromkeys(ON_WITH_PROPERTIES, has_properties)}
         me = person.ok("GET", "/me")
         expect({switch: me.get(switch, False) for switch in SWITCHES}, wanted, f"for {name}, properties are {'on' if has_properties else 'off'}")
     return json.loads(shell("docker", "inspect", "-f", "{{json .Config.Env}}", container("imobflix-api")))
@@ -376,7 +383,7 @@ def main():
     before = {name: read(person) for name, person in people.items()}
     start_the_version_of_before(published, new, ana, before["Ana"])
 
-    print("\n=== The rest of the version, with every switch off", flush=True)
+    print("\n=== The rest of the version, with nothing turned on in the panel", flush=True)
     rehearsal.deploy(SITE_FOLDER)
     expect_same_rows(rows, rows_at_rest(tables), "the routines that run when the API starts changed no row of before", ROUTINES)
     # The access cookie lasts 15 minutes: who comes back later has only the other one.
@@ -384,11 +391,12 @@ def main():
         person.cookies = {cookie: value for cookie, value in person.cookies.items() if cookie.endswith("refresh")}
         expect((len(person.cookies), person.call("POST", "/sessions/refresh")[0]), (1, 204), f"the session of {name} goes on, without the password")
         me = person.ok("GET", "/me")
-        expect({switch: me.get(switch, False) for switch in SWITCHES}, dict.fromkeys(SWITCHES, False), f"every switch is off for {name}")
+        expect({switch: me.get(switch, False) for switch in SWITCHES}, {**dict.fromkeys(SWITCHES, False), **dict.fromkeys(ON_ALONE, True)},
+               f"for {name}, only what comes on by itself is on")
         expect_same_pages(name, person, before[name])
     expect(rehearsal.digest(ana.ok("POST", file)["url"]), content, "the file of the customer still opens, the same")
     for page in ("/properties", "/properties/side-requests", "/properties/rental-months", "/developments", "/finance/rental-fees",
-                 "/contract-templates", "/site/templates", "/platform/entry", "/catalogue/participation", "/catalogue/offers"):
+                 "/site/templates", "/platform/entry", "/catalogue/participation", "/catalogue/offers"):
         expect([person.call("GET", page)[0] for person in people.values()], [404] * 3, f"{page} is off for everybody")
     status, answer = caio.call("POST", "/member-departures/start", {"version": "0", "current_password": caio.password})
     expect((status, answer["error"]["code"], caio.call("GET", "/contacts")[0]), (409, "refused", 200), "nobody leaves an agency")

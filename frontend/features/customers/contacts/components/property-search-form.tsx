@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { CheckboxList } from "@/components/shared/checkbox-list";
+import { ClosedGroup } from "@/components/shared/closed-group";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure, useRereadAfterDoubt } from "@/components/shared/form-sheet";
@@ -12,6 +13,7 @@ import { MoneyField } from "@/components/shared/money-field";
 import { CityField, StateField } from "@/components/shared/place-fields";
 import { categoryGroups, categoryLabels } from "@/components/shared/property-text";
 import { RadioField } from "@/components/shared/radio-field";
+import { nothingYet } from "@/components/shared/record-rows";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TagField } from "@/components/shared/tag-field";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
@@ -121,29 +123,33 @@ export function PropertySearchForm({
             />
           )}
         />
-        <Controller
-          control={control}
-          name="categories"
-          render={({ field: { value, onChange } }) => (
-            <FieldSet className="gap-4">
-              <FieldLegend variant="label" className="mb-1">
-                Tipos de imóvel
-              </FieldLegend>
-              {groups.map(({ label, options }) => (
-                <FieldSet key={label} className="gap-1">
-                  <FieldLegend variant="label" className="mb-1 text-muted-foreground">
-                    {label}
-                  </FieldLegend>
-                  <CheckboxList
-                    options={options}
-                    value={value}
-                    onChange={(chosen) => onChange(allCategories.filter((category) => chosen.includes(category)))}
-                  />
-                </FieldSet>
-              ))}
-            </FieldSet>
-          )}
-        />
+        <ClosedGroup<SearchValues>
+          title="Tipos de imóvel"
+          startsOpen={Boolean(stored?.search.categories.length)}
+          names={["categories"]}
+          summary={({ categories }) => categories.map((category) => categoryLabels[category]).join(", ") || nothingYet}
+        >
+          <Controller
+            control={control}
+            name="categories"
+            render={({ field: { value, onChange } }) => (
+              <FieldSet aria-label="Tipos de imóvel" className="gap-4">
+                {groups.map(({ label, options }) => (
+                  <FieldSet key={label} className="gap-1">
+                    <FieldLegend variant="label" className="mb-1 text-muted-foreground">
+                      {label}
+                    </FieldLegend>
+                    <CheckboxList
+                      options={options}
+                      value={value}
+                      onChange={(chosen) => onChange(allCategories.filter((category) => chosen.includes(category)))}
+                    />
+                  </FieldSet>
+                ))}
+              </FieldSet>
+            )}
+          />
+        </ClosedGroup>
         <FormField label="Quartos" error={errors.bedrooms_from?.message}>
           {(field) => (
             <NativeSelect {...field} {...register("bedrooms_from")}>

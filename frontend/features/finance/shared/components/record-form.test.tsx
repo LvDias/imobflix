@@ -1,11 +1,12 @@
 import { onlineManager, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRef, useState } from "react";
+import { Activity, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
+import { useFormSteps } from "@/components/shared/form-steps";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/client";
@@ -344,4 +345,89 @@ it.each([
   if (recordId) await waitFor(() => expect(screen.queryByText(lost)).not.toBeInTheDocument());
   else expect(screen.getByText(lost)).toBeInTheDocument();
   expect(screen.getByText(lostRemoval)).toBeInTheDocument();
+});
+
+function Steps({ onSave }: { onSave: (values: { name: string; note: string }) => Promise<unknown> }) {
+  const form = useForm({ defaultValues: { name: "", note: "" } });
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const control = useFormSteps(form, [["name"], ["note"]]);
+  return (
+    <RecordForm
+      form={form}
+      onSave={onSave}
+      done="Salvo."
+      headingRef={headingRef}
+      onClose={() => {}}
+      steps={{
+        control,
+        items: [
+          { title: "Conta", content: <input aria-label="Nome" {...form.register("name", { required: true })} /> },
+          { title: "Texto", content: <input aria-label="Nota" {...form.register("note")} /> },
+        ],
+      }}
+    />
+  );
+}
+
+it("saves only in the last step, and goes back to the step of the field that the API refused", async () => {
+  const response = new Response(null, { status: 422 });
+  const refusal = new ApiError(response, { error: { code: "validation", message: "Já existe.", field: "name" } });
+  const onSave = vi.fn().mockRejectedValueOnce(refusal).mockResolvedValue(undefined);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <FormSheet title="Cobrança" open onOpenChange={() => {}}>
+        <Steps onSave={onSave} />
+      </FormSheet>
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  const pressReady = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole("button", { name })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name }));
+  };
+  await pressReady("Continuar");
+  await waitFor(() => expect(screen.getByLabelText("Nome")).toHaveFocus());
+  await userEvent.type(screen.getByLabelText("Nome"), "Aluguel{Enter}");
+  await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: "Texto" })).toHaveFocus());
+  await userEvent.type(screen.getByLabelText("Nota"), "Sala");
+  await pressReady("Voltar");
+  expect(screen.getByLabelText("Nome")).toHaveValue("Aluguel");
+  await pressReady("Continuar");
+  expect(onSave).not.toHaveBeenCalled();
+  await pressReady("Salvar");
+  await waitFor(() => expect(screen.getByLabelText("Nome")).toHaveFocus());
+  expect(screen.getByLabelText("Nome")).toBeVisible();
+  await pressReady("Continuar");
+  await pressReady("Salvar");
+  expect(await screen.findByText("Salvo.")).toBeInTheDocument();
+  expect(onSave.mock.calls.map(([values]) => values)).toEqual(Array(2).fill({ name: "Aluguel", note: "Sala" }));
+});
+
+it("is in the step of the field that the API refused while the person was on another page", async () => {
+  const response = new Response(null, { status: 422 });
+  const refusal = new ApiError(response, { error: { code: "validation", message: "Já existe.", field: "name" } });
+  const { promise, reject } = Promise.withResolvers<void>();
+  const client = createQueryClient();
+  const page = (mode: "visible" | "hidden") => (
+    <QueryClientProvider client={client}>
+      <Activity mode={mode}>
+        <FormSheet title="Cobrança" open onOpenChange={() => {}}>
+          <Steps onSave={() => promise} />
+        </FormSheet>
+      </Activity>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(page("visible"));
+  await userEvent.type(screen.getByLabelText("Nome"), "Aluguel{Enter}");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Salvar" })).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByRole("button", { name: "Salvando…" })).toBeInTheDocument();
+  rerender(page("hidden"));
+  await act(async () => {
+    reject(refusal);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  rerender(page("visible"));
+  await waitFor(() => expect(screen.getByLabelText("Nome")).toBeVisible());
+  expect(screen.getByLabelText("Nota")).not.toBeVisible();
 });

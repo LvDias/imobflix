@@ -47,7 +47,7 @@ A character is one code point, as in every other text of the product.
 
 16. Reading asks for `property:read` and writing for `property:write` too. In an agency, only who sees the whole record reads and writes the texts (the captor, and who manages the account); who sees the overview gets 404 to read and 403 to write. Removing asks for the same as writing. Of a property that is leaving with its broker, removed or erased, nobody writes.
 17. Off, or with `PROPERTIES_ENABLED` off, the routes answer 404 and the row does not exist. What was saved stays, and is still erased by 19 to 22. `/api/me` says `ad_texts_enabled` only when it is on.
-18. The audit says who, which channel and when, and never the text. The assistant does not reach the routes.
+18. The audit says who, which channel and when, and never the text. **The captor gets no notice when somebody else writes or removes a text:** it changes no data of the property. The assistant does not reach the routes.
 
 **The data**
 

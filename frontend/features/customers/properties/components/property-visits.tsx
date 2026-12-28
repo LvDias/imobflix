@@ -107,6 +107,7 @@ function Visits({ property, PropertySearch, ...section }: Section) {
         </RecordBlock>
         <p className="text-sm text-muted-foreground">
           Conta só as visitas dos clientes que você pode ver, marcadas em Marcar visita e concluídas com Aconteceu.
+          Visitas concluídas antes de esta lista existir podem não entrar.
         </p>
       </RecordSection>
     </FollowUpProvider>

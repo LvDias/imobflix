@@ -64,6 +64,9 @@ async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers
     return route.fulfill({ json: { data: cards.map((card) => change(numbersOf(card))) } });
   });
   await page.route("**/api/finance/books/*/cards", (route) => route.fulfill({ json: { data: creditCards } }));
+  await page.route("**/api/finance/books/*/catalog", (route) =>
+    route.fulfill({ json: { data: { accounts: [], cards: [], ids_with_entries: [], subcategories: [], categories: [{ id: "marketing", name: "Marketing e anúncios em portais de imóveis", group: "expense", version: 1 }] } } }),
+  );
   await page.route("**/api/dashboards", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { data: panels } });
     const made = panelOf(panels.length ? `painel-${panels.length + 1}` : "painel", route.request().postDataJSON());
@@ -235,6 +238,7 @@ for (const width of [360, 768, 1280]) {
     await sheet.getByRole("button", { name: "Aplicar" }).click();
     await expect(page.getByRole("button", { name: "Ajustar Resultado" })).toBeFocused();
     await page.getByRole("button", { name: "Pôr cartão" }).click();
+    await expect(page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("listitem").filter({ hasText: "Gastos por categoria" }).locator("svg")).toBeVisible();
     await expectAccessible(page, width);
     await page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("button", { name: /^Pôr ?: Receitas por categoria$/ }).click();
     const added = page.getByRole("region", { name: "Receitas por categoria" });
@@ -356,6 +360,27 @@ for (const [name, mark] of [
   });
 }
 
+for (const chart of ["line", "area"] as const) {
+  test(`the only month with a value is seen, as ${chart}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const cards: Panel["cards"] = [
+      { id: "result", kind: "numbers", title: "Resultado", width: 6, height: 8, chart, source: "finance_results", measures: ["result"], group_by: "month", period: "this_year", filter: { book_id: "empresa" } },
+    ];
+    const onlyJanuary = (numbers: Numbers): Numbers => ({ ...numbers, rows: numbers.rows && numbers.rows.map((row, index) => (index ? { ...row, values: [null] } : row)) });
+    await open(page, onlyJanuary, undefined, [panelOf("a", { name: "Janeiro", cards })]);
+    await expect(page.getByRole("img", { name: /^Resultado, 2026\./ }).locator("circle")).toHaveCount(1);
+  });
+}
+
+test("an amount of millions is in one line in a quarter of the line", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, (numbers) => (numbers.id === "income" ? { ...numbers, columns: numbers.columns.map((column) => ({ ...column, total: 12_345_678_900 })) } : numbers));
+  const amount = cardOf(page, "Receitas").locator(".text-2xl");
+  await expect(amount).toContainText("123.456.789,00");
+  expect((await boxOf(amount)).height).toBeLessThan(40);
+  await expectNumbersInside(page);
+});
+
 type Touch = (type: "start" | "move" | "end", x: number, y: number) => Promise<unknown>;
 
 // Chromium takes a real touch, and then the page only scrolls if the handle lets it. WebKit has no such thing for a test:
@@ -473,6 +498,43 @@ test("nothing of the formula is lost at 320px with large text", async ({ page })
   await page.keyboard.press("Escape");
   await page.getByText("Formato e tamanho").click();
   await expectNothingLost(page);
+});
+
+for (const width of [320, 360, 1280]) {
+  test(`a card counts one category and what is pending at ${width}px, with no axe violations`, async ({ page }) => {
+    if (width === 320) await largeText(page);
+    else await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await edit(page);
+    await page.getByRole("button", { name: "Ajustar Gastos", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Ajustar cartão" });
+    await sheet.getByLabel("Categoria").selectOption({ label: "Marketing e anúncios em portais de imóveis" });
+    await sheet.getByRole("checkbox", { name: "Contar também o que está pendente" }).click();
+    if (width === 320) await expectNothingLost(page);
+    else await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Aplicar" }).click();
+    await page.getByRole("button", { name: "Pronto" }).click();
+    await expect(cardOf(page, "Gastos")).toContainText("efetivado e pendente · Marketing e anúncios");
+    if (width === 320) await expectNothingLost(page);
+    else await expectAccessible(page, width);
+  });
+}
+
+test("a card stays in one chosen month, with no axe violations", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await edit(page);
+  await page.getByRole("button", { name: "Ajustar Receitas", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Ajustar cartão" });
+  await sheet.getByLabel("Período").selectOption({ label: "Escolher o mês" });
+  const month = await sheet.getByLabel("Qual mês").inputValue();
+  expect(month).toMatch(/^\d{4}-\d{2}$/);
+  await expectAccessible(page, 360);
+  await sheet.getByRole("button", { name: "Aplicar" }).click();
+  const reading = page.waitForRequest((request) => request.url().endsWith("/api/dashboard-numbers") && request.postData()?.includes(`"period":"${month}"`) === true);
+  await page.getByRole("button", { name: "Pronto" }).click();
+  await reading;
+  await expect(page.getByText("Painel salvo.")).toBeVisible();
 });
 
 test("a card is saved as a spreadsheet", async ({ page }) => {

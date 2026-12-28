@@ -331,11 +331,8 @@ test("the profile asks once, before switching", async ({ page, context }) => {
   await account(page, third.name).press("Enter");
   const question = page.getByRole("alertdialog", { name: "Descartar o que você digitou?" });
   await expect(question.getByRole("button", { name: "Continuar editando" })).toBeFocused();
-  // For a few milliseconds after the question opens, Radix still gives Escape to the list behind it.
-  await expect(async () => {
-    await page.keyboard.press("Escape");
-    await expect(question).toHaveCount(0, { timeout: 500 });
-  }).toPass();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
   await expect(account(page, third.name)).toBeFocused();
   expect(session.active).toBe(first.id);
   await account(page, third.name).press("Enter");

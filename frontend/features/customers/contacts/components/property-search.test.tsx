@@ -121,8 +121,14 @@ it("writes down what the customer said, and then shows what fits and why", async
   await userEvent.type(sheet.getByRole("textbox", { name: "Bairros" }), "Marista{Enter}");
   // Typed and not added: it is saved too.
   await userEvent.type(sheet.getByRole("textbox", { name: "Bairros" }), "Setor Bueno");
+  const types = sheet.getByRole("button", { name: "Tipos de imóvel" });
+  expect(types).toHaveAccessibleDescription("Nada ainda");
+  await userEvent.click(types);
   await userEvent.click(sheet.getByRole("checkbox", { name: "Sobrado" }));
   await userEvent.click(sheet.getByRole("checkbox", { name: "Casa" }));
+  await userEvent.click(types);
+  expect(types).toHaveAccessibleDescription("Casa, Sobrado");
+  expect(sheet.queryByRole("checkbox", { name: "Casa" })).not.toBeInTheDocument();
   await userEvent.selectOptions(sheet.getByLabelText("Quartos"), "3 ou mais");
   await userEvent.type(sheet.getByLabelText("Preço até"), "500000");
   found = [house];

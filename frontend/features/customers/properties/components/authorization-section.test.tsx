@@ -95,6 +95,12 @@ const press = async (name: string | RegExp) => {
 const day = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const dialog = async (name: string) => within(await screen.findByRole("dialog", { name }));
 
+// The main button of a step waits for a moment, against a double press.
+async function pressReady(sheet: Awaited<ReturnType<typeof dialog>>, name: string) {
+  await waitFor(() => expect(sheet.getByRole("button", { name })).toBeEnabled());
+  await userEvent.click(sheet.getByRole("button", { name }));
+}
+
 describe("the authorization of a property", () => {
   it("shows only the situation and the dates to who does not see documents", async () => {
     const { client } = open(["customer:read", "property:read", "property:write"]);
@@ -154,18 +160,26 @@ describe("the authorization of a property", () => {
     open();
     await press("Registrar autorização");
     const sheet = await dialog("Registrar autorização");
-    expect(sheet.getByText(/toma o lugar da atual da mesma finalidade/)).toBeInTheDocument();
-    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
-    for (const text of [
-      "Escolha quem deu a autorização.",
-      "Informe a quem a autorização foi dada.",
-      "Escolha a data do fim ou Prazo indeterminado.",
-      "Diga se a autorização é exclusiva.",
-    ]) {
+    expect(sheet.getByText("Etapa 1 de 3")).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument();
+    await pressReady(sheet, "Continuar");
+    for (const text of ["Escolha quem deu a autorização.", "Informe a quem a autorização foi dada."]) {
       expect(await sheet.findByText(text)).toBeInTheDocument();
     }
     await userEvent.click(sheet.getByRole("checkbox", { name: "Caio Exemplo" }));
     await userEvent.type(sheet.getByLabelText("A quem foi dada"), "Corretora Exemplo");
+    await pressReady(sheet, "Continuar");
+    await waitFor(() => expect(sheet.getByRole("heading", { name: "Finalidade e prazo" })).toHaveFocus());
+    expect(sheet.getByText(/toma o lugar da atual da mesma finalidade/)).toBeVisible();
+    await pressReady(sheet, "Continuar");
+    for (const text of ["Escolha a data do fim ou Prazo indeterminado.", "Diga se a autorização é exclusiva."]) {
+      expect(await sheet.findByText(text)).toBeInTheDocument();
+    }
+    await userEvent.click(sheet.getByRole("button", { name: "Voltar" }));
+    expect(sheet.getByRole("checkbox", { name: "Caio Exemplo" })).toBeChecked();
+    expect(sheet.getByRole("textbox", { name: "A quem foi dada" })).toHaveValue("Corretora Exemplo");
+    await pressReady(sheet, "Continuar");
+    expect(await sheet.findByRole("heading", { name: "Finalidade e prazo" })).toBeInTheDocument();
     day("Início", "2026-02-01");
     await userEvent.click(sheet.getByRole("radio", { name: "Tem data para acabar" }));
     day("Fim", "2026-01-01");
@@ -173,10 +187,11 @@ describe("the authorization of a property", () => {
     expect(await sheet.findByText("O fim não pode ser antes do início.")).toBeInTheDocument();
     await userEvent.click(sheet.getByRole("radio", { name: "Prazo indeterminado" }));
     await userEvent.click(sheet.getByRole("radio", { name: "Não" }));
-    await userEvent.click(sheet.getByRole("radio", { name: "Em porcentagem" }));
+    await pressReady(sheet, "Continuar");
+    await userEvent.click(await sheet.findByRole("radio", { name: "Em porcentagem" }));
     await userEvent.type(sheet.getByLabelText("Honorários em %"), "2,60");
     await userEvent.upload(sheet.getByLabelText("Arquivo", { selector: "input" }), new File(["%PDF"], "a.pdf", { type: "application/pdf" }));
-    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await pressReady(sheet, "Salvar");
     expect(await screen.findByText("Autorização registrada.")).toBeInTheDocument();
     expect(JSON.parse(/name="terms"\r\n\r\n(.*)\r\n/.exec(form)?.[1] ?? "null")).toEqual({
       signer_ids: ["caio"],
@@ -191,6 +206,23 @@ describe("the authorization of a property", () => {
       fee_percentage: "2.6",
     });
     expect(form).toMatch(/name="file"; filename="[^]*%PDF/);
+  });
+
+  it("goes back to the step of what the API refuses", async () => {
+    server.use(http.post(path, () => refuse(422, "invalid", "given_to")));
+    open();
+    await press("Registrar autorização");
+    const sheet = await dialog("Registrar autorização");
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Bia Inventada" }));
+    await userEvent.type(sheet.getByLabelText("A quem foi dada"), "Corretora Exemplo");
+    await pressReady(sheet, "Continuar");
+    day("Início", "2026-02-01");
+    await userEvent.click(await sheet.findByRole("radio", { name: "Prazo indeterminado" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Não" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await sheet.findByText("Etapa 1 de 3")).toBeInTheDocument();
+    await waitFor(() => expect(sheet.getByRole("textbox", { name: "A quem foi dada" })).toHaveFocus());
+    expect(sheet.getByText("Recusado pela API.")).toBeInTheDocument();
   });
 
   it("corrects the current one, keeping who is no longer an owner, and warns about the file of who left it", async () => {
@@ -356,8 +388,9 @@ describe("the authorization of a property", () => {
     const sheet = await dialog("Registrar autorização");
     await userEvent.click(sheet.getByRole("checkbox", { name: "Bia Inventada" }));
     await userEvent.type(sheet.getByLabelText("A quem foi dada"), "Corretora Exemplo");
+    await pressReady(sheet, "Continuar");
     day("Início", "2026-02-01");
-    await userEvent.click(sheet.getByRole("radio", { name: "Prazo indeterminado" }));
+    await userEvent.click(await sheet.findByRole("radio", { name: "Prazo indeterminado" }));
     await userEvent.click(sheet.getByRole("radio", { name: "Não" }));
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(arrived).toBe(true));

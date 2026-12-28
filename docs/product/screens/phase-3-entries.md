@@ -113,6 +113,8 @@ No steps here: a simple expense keeps its few taps. Under them, two closed group
 
 Title "Transferência entre livros". Text: "Registra a saída em um livro e a entrada no outro. O dinheiro não é movimentado."
 
+Two steps (`FormSteps`, as in `properties.md`, section 2), sent once at the end: "De onde para onde" † with the books, "Valor", "Data" and "Situação"; "Descrição e categorias" † with the rest and the summary. Changing a saved one has no steps: "Valor", "Data", "Descrição" and "Situação" are in sight, and each side is one closed row, "Em {livro}" †, that says what is in it, such as "Outras receitas · Sem conta" † ("Sem categoria" † when it was emptied). Inside: the category, the subcategory, the account and, when the sides have different ones, the description, which the row then says first. An error opens the row, with the focus on the field. An expense with its contribution is the same, with "Em {livro} (gasto)" and "Em {livro} (aporte)", and "Observação" in sight. That the sides have another date or situation, and that one was paid with a card, stay outside the rows.
+
 | Field | Behavior |
 |---|---|
 | "De" / "Para" | selects with the person's books; "De" starts on the open book. The same book twice: "Escolha dois livros diferentes." Button "Inverter" between them |
@@ -131,6 +133,7 @@ Title "Transferência entre livros". Text: "Registra a saída em um livro e a en
 
 Title "Gasto pago com dinheiro pessoal". Text: "Cria um gasto da empresa e um aporte seu, do mesmo valor. O saldo da empresa não muda."
 
+- Two steps, as in the transfer: "O gasto" † with the text above, "Valor", "Descrição", "Data", "Categoria do gasto" and its subcategory; "Livro pessoal e situação" † with the rest. "Categoria do aporte" is in the second, only when the suggested one is gone.
 - Fields: "Valor", "Descrição", "Data", "Categoria do gasto", "Subcategoria (opcional)", "Situação" (starts Efetivado), "Observação (opcional)". No account or card of the company: none was used.
 - **"Livro pessoal de onde saiu (opcional)"** (criterion 35): select with the PF books the person sees and "Não informar", the start value. Not rendered without a PF book. With one chosen: "O gasto também aparece em {livro}, na categoria Empresa."
 - With "Não informar", above the button: "O aporte aparece em Conciliação, para você parear com o livro pessoal."
@@ -148,4 +151,4 @@ Title "Gasto pago com dinheiro pessoal". Text: "Cria um gasto da empresa e um ap
 
 ## Keyboard
 
-Opening the sheet to create puts the focus on "Valor" (a sheet the person asked for, so moving there is expected); to edit, on the title. Enter in a text field saves. The type options move with the arrow keys.
+Opening the sheet to create puts the focus on "Valor" (a sheet the person asked for, so moving there is expected); to edit, on the title. Enter in a text field saves, or goes to the next step where there is one. The type options move with the arrow keys.
