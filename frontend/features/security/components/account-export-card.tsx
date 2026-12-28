@@ -168,8 +168,9 @@ function WhatIsLeftOut() {
   return (
     <div className="space-y-2 text-sm">
       <p>
-        <strong>Não inclui</strong> imóveis, finanças, arquivos, fotos, histórico e follow-ups. CPF, CNPJ e RG vão com
-        só os 2 últimos caracteres. Quem pediu para ser apagado também fica de fora.
+        <strong>Não inclui</strong> imóveis, finanças, arquivos, fotos, histórico, follow-ups, visitas e propostas. O
+        LEIA-ME.txt do arquivo tem a lista completa. CPF, CNPJ e RG vão com só os 2 últimos caracteres. Quem pediu para
+        ser apagado também fica de fora.
       </p>
       <p>
         O arquivo tem dados pessoais dos seus clientes. Guarde em um lugar seguro e apague quando não precisar mais.

@@ -125,7 +125,7 @@
             }
           },
           "422": {
-            "description": "Wrong password (field current_password) or, with two steps on, wrong password or code without saying which (field null)",
+            "description": "Wrong password (field current_password) or, with two steps on, wrong or missing code (field code)",
             "content": {
               "application/json": {
                 "schema": {
@@ -220,7 +220,7 @@
             }
           },
           "422": {
-            "description": "Wrong password (field current_password) or, with two steps on, wrong password or code without saying which (field null)",
+            "description": "Wrong password (field current_password) or, with two steps on, wrong or missing code (field code)",
             "content": {
               "application/json": {
                 "schema": {

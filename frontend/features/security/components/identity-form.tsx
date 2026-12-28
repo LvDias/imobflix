@@ -54,8 +54,8 @@ export function IdentityForm<T>({ label, submitLabel, pendingLabel, asksForCode,
       onDone(await mutateAsync(values));
     } catch (problem) {
       const refused = refusedField(problem);
-      if (refused?.field === "current_password") {
-        setError("current_password", { message: refused.message }, { shouldFocus: !isUnderDialog() });
+      if (refused?.field === "current_password" || refused?.field === "code") {
+        setError(refused.field, { message: refused.message }, { shouldFocus: !isUnderDialog() });
       }
     }
   });

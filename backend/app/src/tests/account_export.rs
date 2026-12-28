@@ -256,6 +256,50 @@ async fn a_customer_who_asks_to_be_erased_ends_the_file(pool: PgPool) {
     assert_eq!(status_of(&router, &session).await, "gone");
     scene.prepare(true, clock::now()).await;
     assert_eq!(scene.stored(ana.workspace_id).await, 0);
+
+    // Nobody comes for the one of Bia, and it goes too.
+    let bia = Person::bia(&pool, "owner").await;
+    let of_bia = bia.sign_in(&router).await;
+    let contact = register(&router, &of_bia, "Lia Reservada", None).await;
+    scene.ready(&router, &of_bia).await;
+    ask_to_erase(&pool, contact).await;
+    scene.prepare(true, clock::now()).await;
+    assert_eq!(scene.stored(bia.workspace_id).await, 0);
+    assert_eq!(status_of(&router, &of_bia).await, "gone");
+}
+
+/// The API stopped in the middle of an attempt.
+#[sqlx::test(migrations = false)]
+async fn an_attempt_left_in_the_middle_is_taken_up_and_the_last_one_ends(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let router = scene.router(true);
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    for (attempts, minutes, status, stored) in [
+        (1, 19, "preparing", 0),
+        (1, 21, "ready", 1),
+        (3, 21, "failed", 0),
+    ] {
+        sqlx::query("DELETE FROM auth.account_exports")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO auth.account_exports (id, workspace_id, user_id, status, attempts, asked_at, started_at) \
+             VALUES (gen_random_uuid(), $1, $2, 'building', $3, now(), now() - make_interval(mins => $4))",
+        )
+        .bind(ana.workspace_id)
+        .bind(ana.user_id)
+        .bind(attempts)
+        .bind(minutes)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let before = scene.stored(ana.workspace_id).await;
+        scene.prepare(true, clock::now()).await;
+        assert_eq!(status_of(&router, &session).await, status, "{attempts}");
+        assert_eq!(scene.stored(ana.workspace_id).await - before, stored);
+    }
 }
 
 #[sqlx::test(migrations = false)]
@@ -274,6 +318,8 @@ async fn a_suspended_account_loses_the_file_and_the_request(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
+    let me = call(&router, &session, "GET", "/api/me", Value::Null).await;
+    assert!(me.1["data"].get("account_export_enabled").is_none());
     // The first pass takes away the one of Ana, asked before, and claims the one of Bia, which never becomes ready.
     scene.prepare(true, clock::now()).await;
 

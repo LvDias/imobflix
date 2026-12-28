@@ -46,7 +46,15 @@ pub trait AccountExportRepository: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
 
-    async fn end(&self, id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError>;
+    /// The files that somebody may still open.
+    async fn ready(&self, now: OffsetDateTime) -> Result<Vec<AccountExport>, UseCaseError>;
+
+    async fn end(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
 
     async fn claim(&self, now: OffsetDateTime) -> Result<Option<AccountExport>, UseCaseError>;
 
@@ -60,5 +68,5 @@ pub trait AccountExportRepository: Send + Sync {
         is_enabled: bool,
     ) -> Result<Option<AccountExport>, UseCaseError>;
 
-    async fn removed(&self, id: Uuid) -> Result<(), UseCaseError>;
+    async fn removed(&self, workspace_id: Uuid, id: Uuid) -> Result<(), UseCaseError>;
 }

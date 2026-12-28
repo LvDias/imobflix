@@ -61,7 +61,10 @@ fn read_me(left_out: i64, now: OffsetDateTime) -> String {
         "negocios.csv: os negócios, com a etapa, os valores e os nomes de quem compra e de quem vende.",
         "",
         "CPF, CNPJ e RG aparecem só com os 2 últimos caracteres.",
-        "Não estão aqui: imóveis, finanças, arquivos, fotos, histórico e follow-ups.",
+        "Não estão aqui: imóveis, locações e empreendimentos, finanças, contratos, arquivos e fotos.",
+        "Também não estão, de cada cliente: histórico, follow-ups, visitas, o que procura e quem indicou.",
+        "De cada negócio: histórico, propostas, checklist, etiquetas e o link do contrato.",
+        "Nem os modelos de contrato, os formulários e o site, os painéis e as conversas com a IA.",
         &left_out,
         "Em um negócio, \"Cliente fora do arquivo\" é alguém que foi apagado ou que ficou de fora.",
         "",
@@ -146,6 +149,15 @@ mod tests {
         let read_me = read(0);
         assert!(read_me.contains("Feito em 31/12/2025 às 23:05."));
         assert!(read_me.contains("2 clientes ficaram de fora"));
+        for left_out in [
+            "finanças",
+            "visitas",
+            "o que procura",
+            "propostas",
+            "painéis",
+        ] {
+            assert!(read_me.contains(left_out), "{left_out}");
+        }
         assert_eq!(
             read(1),
             "\u{feff}\"Nome\"\r\n\"'=Pessoa 1\"\r\n\"'=Pessoa 2\"\r\n\"'=Pessoa 3\"\r\n"

@@ -61,7 +61,8 @@ impl DownloadAccountExportUseCase {
         let started_at = export.started_at.ok_or_else(gone)?;
         let account = export.workspace_id;
         if self.sheets.somebody_left_since(account, started_at).await? {
-            self.account_export_repository.end(export.id, now).await?;
+            let exports = self.account_export_repository.as_ref();
+            exports.end(account, export.id, now).await?;
             return Err(UseCaseError::Refused(
                 "Um cliente foi apagado, ou pediu para ser, depois que este arquivo foi feito. Peça outro."
                     .into(),

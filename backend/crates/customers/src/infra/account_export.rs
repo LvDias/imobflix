@@ -19,8 +19,14 @@ const ROWS: i64 = 500;
 /// Whoever was being erased when the reading started may have the hour of a little before it.
 const ERASURE_IN_PROGRESS: Duration = Duration::seconds(10);
 
-const HAS_OPEN_ERASURE: &str = "EXISTS (SELECT 1 FROM customers.erasure_requests asked \
-     WHERE asked.workspace_id = contacts.workspace_id AND asked.contact_id = contacts.id AND asked.status = 'open')";
+const HAS_OPEN_ERASURE: &str = "(EXISTS (SELECT 1 FROM customers.erasure_requests asked \
+     WHERE asked.workspace_id = contacts.workspace_id AND asked.contact_id = contacts.id AND asked.status = 'open') \
+     OR EXISTS (SELECT 1 FROM customers.arrivals came \
+     JOIN customers.contacts own ON own.workspace_id = came.workspace_id AND own.id = came.contact_id \
+     JOIN customers.departure_packages left_as ON left_as.id = came.package_id \
+     JOIN customers.departure_requests asked ON asked.departure_id = left_as.departure_id \
+     AND asked.contact_id = left_as.contact_id AND asked.kind = 'erasure' AND asked.answer IS NULL \
+     WHERE came.workspace_id = contacts.workspace_id AND contacts.id IN (own.id, own.merged_into_id)))";
 const STAYS: &str = "contacts.deleted_at IS NULL AND contacts.anonymized_at IS NULL \
      AND contacts.merged_into_id IS NULL AND contacts.transferred_at IS NULL";
 
@@ -260,7 +266,12 @@ pub async fn somebody_left_since(
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM customers.contacts WHERE workspace_id = $1 AND anonymized_at >= $2) \
          OR EXISTS (SELECT 1 FROM customers.erasure_requests \
-         WHERE workspace_id = $1 AND status = 'open' AND created_at >= $2)",
+         WHERE workspace_id = $1 AND status = 'open' AND created_at >= $2) \
+         OR EXISTS (SELECT 1 FROM customers.arrivals came \
+         JOIN customers.departure_packages left_as ON left_as.id = came.package_id \
+         JOIN customers.departure_requests asked ON asked.departure_id = left_as.departure_id \
+         AND asked.contact_id = left_as.contact_id AND asked.kind = 'erasure' AND asked.answer IS NULL \
+         WHERE came.workspace_id = $1 AND asked.created_at >= $2)",
     )
     .bind(workspace_id)
     .bind(since - ERASURE_IN_PROGRESS)

@@ -24,6 +24,9 @@ pub struct PrepareAccountExportUseCase {
 impl PrepareAccountExportUseCase {
     /// Removes one file that must go and prepares one that waits. False when there was neither.
     pub async fn handle(&self, now: OffsetDateTime) -> Result<bool, UseCaseError> {
+        if let Err(error) = self.end_with_somebody_erased(now).await {
+            tracing::error!(%error, "the ready files of the accounts were not looked at, will retry");
+        }
         // A file that does not go never keeps the others waiting.
         let removed = self.remove_next(now).await.unwrap_or_else(|error| {
             tracing::error!(%error, "a file of an account was not erased, will retry");
@@ -74,13 +77,28 @@ impl PrepareAccountExportUseCase {
         })
     }
 
+    /// Nobody may come for the file, and it would keep who was erased until its term.
+    async fn end_with_somebody_erased(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        let exports = self.account_export_repository.as_ref();
+        for export in exports.ready(now).await? {
+            let Some(started_at) = export.started_at else {
+                continue;
+            };
+            let account = export.workspace_id;
+            if self.sheets.somebody_left_since(account, started_at).await? {
+                exports.end(account, export.id, now).await?;
+            }
+        }
+        Ok(())
+    }
+
     async fn remove_next(&self, now: OffsetDateTime) -> Result<bool, UseCaseError> {
         let exports = self.account_export_repository.as_ref();
         let Some(export) = exports.next_to_remove(now, self.is_enabled).await? else {
             return Ok(false);
         };
         self.delete(&export).await?;
-        exports.removed(export.id).await?;
+        exports.removed(export.workspace_id, export.id).await?;
         Ok(true)
     }
 

@@ -162,8 +162,9 @@ impl AccountExportRepository for PostgresAccountExportRepository {
         lock_holder(&mut tx, export).await?;
         let is_there: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM auth.account_exports \
-             WHERE id = $1 AND status = 'ready' AND expires_at > $2)",
+             WHERE workspace_id = $1 AND id = $2 AND status = 'ready' AND expires_at > $3)",
         )
+        .bind(export.workspace_id)
         .bind(export.id)
         .bind(now)
         .fetch_one(&mut *tx)
@@ -177,10 +178,30 @@ impl AccountExportRepository for PostgresAccountExportRepository {
         Ok(())
     }
 
-    async fn end(&self, id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError> {
+    async fn ready(&self, now: OffsetDateTime) -> Result<Vec<AccountExport>, UseCaseError> {
+        let sql = format!(
+            "SELECT {COLUMNS} FROM auth.account_exports e WHERE e.status = 'ready' AND e.expires_at > $1"
+        );
+        sqlx::query_as::<_, ExportRow>(sqlx::AssertSqlSafe(sql))
+            .bind(now)
+            .fetch_all(&self.pool)
+            .await?
+            .into_iter()
+            .map(TryInto::try_into)
+            .collect()
+    }
+
+    async fn end(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
         sqlx::query(
-            "UPDATE auth.account_exports SET expires_at = $2 WHERE id = $1 AND status = 'ready'",
+            "UPDATE auth.account_exports SET expires_at = $3 \
+             WHERE workspace_id = $1 AND id = $2 AND status = 'ready'",
         )
+        .bind(workspace_id)
         .bind(id)
         .bind(now)
         .execute(&self.pool)
@@ -218,7 +239,7 @@ impl AccountExportRepository for PostgresAccountExportRepository {
             "UPDATE auth.account_exports AS e SET \
              status = CASE WHEN $3 = 'failed' AND e.attempts < $6 THEN 'waiting' ELSE $3 END, \
              expires_at = $4, left_out = $5 \
-             WHERE e.id = $1 AND e.status = 'building' AND e.started_at = $2 AND ($3 <> 'ready' OR {IS_HOLDER})"
+             WHERE e.workspace_id = $7 AND e.id = $1 AND e.status = 'building' AND e.started_at = $2 AND ($3 <> 'ready' OR {IS_HOLDER})"
         );
         sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(export.id)
@@ -227,6 +248,7 @@ impl AccountExportRepository for PostgresAccountExportRepository {
             .bind(expires_at)
             .bind(left_out)
             .bind(MOST_ATTEMPTS)
+            .bind(export.workspace_id)
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -253,11 +275,12 @@ impl AccountExportRepository for PostgresAccountExportRepository {
             .transpose()
     }
 
-    async fn removed(&self, id: Uuid) -> Result<(), UseCaseError> {
+    async fn removed(&self, workspace_id: Uuid, id: Uuid) -> Result<(), UseCaseError> {
         sqlx::query(
             "UPDATE auth.account_exports SET status = CASE status WHEN 'ready' THEN 'removed' ELSE 'failed' END \
-             WHERE id = $1 AND status IN ('waiting', 'building', 'ready')",
+             WHERE workspace_id = $1 AND id = $2 AND status IN ('waiting', 'building', 'ready')",
         )
+        .bind(workspace_id)
         .bind(id)
         .execute(&self.pool)
         .await?;

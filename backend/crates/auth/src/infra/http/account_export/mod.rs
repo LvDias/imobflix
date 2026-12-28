@@ -180,7 +180,7 @@ async fn get_account_export(
         (status = 403, description = "Not from the same origin, or not the owner of an individual account", body = ErrorBody),
         (status = 404, description = "The file of the account is turned off", body = ErrorBody),
         (status = 409, description = "Already preparing one for this account (refused)", body = ErrorBody),
-        (status = 422, description = "Wrong password (field current_password) or, with two steps on, wrong password or code without saying which (field null)", body = ErrorBody),
+        (status = 422, description = "Wrong password (field current_password) or, with two steps on, wrong or missing code (field code)", body = ErrorBody),
         (status = 429, description = "Still in the 24 hours of wait (data_copy_on_hold), already 2 today for this account (account_export_limit), or too many wrong attempts", body = ErrorBody),
     )
 )]
@@ -216,7 +216,7 @@ async fn request_account_export(
         (status = 403, description = "Not from the same origin, or not the owner of an individual account", body = ErrorBody),
         (status = 404, description = "The file of the account is turned off", body = ErrorBody),
         (status = 409, description = "refused, with the message to show: there is no file, it ended, or a customer was erased or asked to be since it was made", body = ErrorBody),
-        (status = 422, description = "Wrong password (field current_password) or, with two steps on, wrong password or code without saying which (field null)", body = ErrorBody),
+        (status = 422, description = "Wrong password (field current_password) or, with two steps on, wrong or missing code (field code)", body = ErrorBody),
         (status = 429, description = "Still in the 24 hours of wait (data_copy_on_hold), or too many wrong attempts", body = ErrorBody),
         (status = 502, description = "The storage did not answer", body = ErrorBody),
     )

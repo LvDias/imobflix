@@ -650,8 +650,12 @@ async fn get_current_user(
     let catalogue_enabled = is_let_in(Some(&state.catalogue_accounts));
     let pending = response.pending_terms.as_ref();
     let are_terms_outdated = pending.is_some_and(|pending| pending.terms.is_outdated);
-    let is_owner = |member: &Member| member.role() == Role::Owner;
-    let is_holder = is_individual && response.active.as_ref().is_some_and(is_owner);
+    let is_holder = is_individual
+        && response.memberships.iter().any(|membership| {
+            Some(membership.member.workspace_id()) == active_id
+                && membership.member.role() == Role::Owner
+                && !membership.is_suspended
+        });
     let data = CurrentUserDto {
         contract_templates_enabled: state.contract_templates_enabled,
         contract_extra_fields_enabled: state.contract_extra_fields_enabled,

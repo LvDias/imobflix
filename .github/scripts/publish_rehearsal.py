@@ -57,6 +57,8 @@ SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled
 # These come on by themselves, and the second ones only where Imóveis is on.
 ON_ALONE = ("contract_templates_enabled", "proposals_enabled", "visits_enabled", "account_balances_enabled", "contract_extra_fields_enabled",
             "proposals_on_home_enabled", "undo_import_enabled", "auto_charges_enabled", "morning_email_enabled")
+# Only for the owner of an individual account, who here is Ana.
+ON_FOR_HOLDER = "account_export_enabled"
 ON_WITH_PROPERTIES = ("properties_enabled", "developments_enabled", "development_units_enabled", "rental_months_enabled", "rental_fees_enabled",
                       "ad_texts_enabled", "property_match_enabled", "authorization_fee_hint_enabled", "transfer_shares_enabled",
                       "property_visits_enabled", "owner_search_enabled")
@@ -282,7 +284,8 @@ def deploy_with(people, properties_enabled):
         expect(person.call("POST", "/sessions/refresh")[0], 204, f"the session of {name} goes on after the Deploy")
         # Never in an agency, which has a switch of its own.
         has_properties = properties_enabled and name == "Ana"
-        wanted = {**dict.fromkeys(SWITCHES, False), **dict.fromkeys(ON_ALONE, True), **dict.fromkeys(ON_WITH_PROPERTIES, has_properties)}
+        wanted = {**dict.fromkeys(SWITCHES, False), **dict.fromkeys(ON_ALONE, True), **dict.fromkeys(ON_WITH_PROPERTIES, has_properties),
+                  ON_FOR_HOLDER: name == "Ana"}
         me = person.ok("GET", "/me")
         expect({switch: me.get(switch, False) for switch in SWITCHES}, wanted, f"for {name}, properties are {'on' if has_properties else 'off'}")
     return json.loads(shell("docker", "inspect", "-f", "{{json .Config.Env}}", container("imobflix-api")))
@@ -391,7 +394,7 @@ def main():
         person.cookies = {cookie: value for cookie, value in person.cookies.items() if cookie.endswith("refresh")}
         expect((len(person.cookies), person.call("POST", "/sessions/refresh")[0]), (1, 204), f"the session of {name} goes on, without the password")
         me = person.ok("GET", "/me")
-        expect({switch: me.get(switch, False) for switch in SWITCHES}, {**dict.fromkeys(SWITCHES, False), **dict.fromkeys(ON_ALONE, True)},
+        expect({switch: me.get(switch, False) for switch in SWITCHES}, {**dict.fromkeys(SWITCHES, False), **dict.fromkeys(ON_ALONE, True), ON_FOR_HOLDER: name == "Ana"},
                f"for {name}, only what comes on by itself is on")
         expect_same_pages(name, person, before[name])
     expect(rehearsal.digest(ana.ok("POST", file)["url"]), content, "the file of the customer still opens, the same")

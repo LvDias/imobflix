@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use shared_kernel::clock;
 use sqlx::PgPool;
 
@@ -143,4 +145,82 @@ async fn the_pages_follow_one_another_without_a_gap(pool: PgPool) {
         .unwrap();
     assert_eq!((second.rows.len(), second.next), (1, None));
     assert!(!names(&first).contains(&names(&second)[0]));
+}
+
+/// The request is a row of the agency, about the customer that the broker brought to this account.
+#[sqlx::test(migrations = "./migrations")]
+async fn who_asked_the_agency_they_came_from_stays_out_too(pool: PgPool) {
+    let account = Uuid::now_v7();
+    insert_contact(&pool, account, "Ana Fica").await;
+    let bia = insert_contact(&pool, account, "Bia Pediu").await;
+    let [agency, departure, package, original] = std::array::from_fn(|_| Uuid::now_v7());
+    for sql in [
+        "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at) \
+         SELECT $2, $1, $2, $2, $2, now() WHERE num_nonnulls($3, $4, $5, $6) = 4",
+        "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, checked_at, arrived_at) \
+         SELECT $3, $1, $2, $4, now(), now() WHERE num_nonnulls($5, $6) = 2",
+        "INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, changes, missing_files, \
+         files_may_name_others) \
+         SELECT $5, $6, $3, now(), '{}', '{}', false WHERE num_nonnulls($1, $2, $4) = 3",
+    ] {
+        sqlx::query(sql)
+            .bind(agency)
+            .bind(departure)
+            .bind(package)
+            .bind(original)
+            .bind(account)
+            .bind(bia.id())
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let started = clock::now();
+    let page = contact_sheet(&pool, &encryption(), account, None)
+        .await
+        .unwrap();
+    assert_eq!(page.rows.len(), 2);
+    assert!(!somebody_left_since(&pool, account, started).await.unwrap());
+
+    sqlx::query(
+        "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
+         recorded_by_member_id, recorded_by_user_id, created_at, answer_until) \
+         VALUES (gen_random_uuid(), $1, $2, $3, 'erasure', $2, $2, now(), current_date + 10)",
+    )
+    .bind(agency)
+    .bind(departure)
+    .bind(original)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let page = contact_sheet(&pool, &encryption(), account, None)
+        .await
+        .unwrap();
+    assert_eq!(names(&page), [text("Ana Fica")]);
+    assert_eq!(contacts_left_out(&pool, account).await.unwrap(), 1);
+    assert!(somebody_left_since(&pool, account, started).await.unwrap());
+}
+
+/// docs/product/account-export.md, criterion 17. What a person would miss is also named in `LEIA-ME.txt`.
+#[sqlx::test(migrations = "./migrations")]
+async fn every_table_is_in_the_file_or_was_left_out_on_purpose(pool: PgPool) {
+    const IN_THE_FILE: &str = "contact_labels contacts deal_parties deals labels stages";
+    const LEFT_OUT: &str = "activities arrivals broker_requests closing_owners confirmed_erasures contact_data_facts \
+        contact_documents contract_templates deal_assignees deal_checklist_items deal_labels departure_commissions \
+        departure_contacts departure_contests departure_deals departure_fields departure_files departure_follow_ups \
+        departure_losses departure_package_deals departure_package_fields departure_package_files departure_packages \
+        departure_referrals departure_requests departure_settlements departure_wait_emails departures erased_accounts \
+        erasure_closings erasure_request_emails erasure_requests follow_ups hold_facts lead_form_consents lead_forms \
+        lead_submissions leads owner_notice_emails owner_notices ownership_requests property_searches referrals \
+        site_lead_notices";
+    let found: Vec<String> = sqlx::query_scalar(
+        "SELECT tablename::text FROM pg_tables WHERE schemaname = 'customers' AND tablename NOT LIKE '\\_%'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let found: BTreeSet<&str> = found.iter().map(String::as_str).collect();
+    let decided = IN_THE_FILE.split_whitespace();
+    let decided: BTreeSet<&str> = decided.chain(LEFT_OUT.split_whitespace()).collect();
+    assert_eq!(found, decided);
 }

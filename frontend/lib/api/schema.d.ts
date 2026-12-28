@@ -16570,7 +16570,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Wrong password (field current_password) or, with two steps on, wrong password or code without saying which (field null) */
+            /** @description Wrong password (field current_password) or, with two steps on, wrong or missing code (field code) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -16648,7 +16648,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Wrong password (field current_password) or, with two steps on, wrong password or code without saying which (field null) */
+            /** @description Wrong password (field current_password) or, with two steps on, wrong or missing code (field code) */
             422: {
                 headers: {
                     [name: string]: unknown;

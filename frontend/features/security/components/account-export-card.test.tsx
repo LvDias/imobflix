@@ -94,6 +94,20 @@ it("with two steps on, opens the file only with the password and a code", async 
   expect(sent).toHaveBeenCalledExactlyOnceWith({ current_password: "senha", code: "123456" });
 });
 
+it("says that the code is wrong, and keeps the form", async () => {
+  state.twoFactor = { enabled: true, recovery_codes_left: 9 };
+  answers(ready);
+  const wrong = "Código incorreto. Confira e tente de novo.";
+  server.use(http.post("*/api/account-export/download", () => fail(422, "code_invalid", "code", wrong)));
+  await open();
+  await click("Baixar o arquivo");
+  await type("Senha atual", "senha");
+  await type("Código do aplicativo", "123456");
+  await click("Baixar o arquivo");
+  expect(await screen.findByText(wrong)).toBeInTheDocument();
+  expect(screen.getByLabelText("Senha atual")).toHaveValue("senha");
+});
+
 const limit = "Esta conta já pediu 2 arquivos hoje. Tente de novo amanhã.";
 const already = "Já estamos preparando um arquivo desta conta.";
 it.each([
