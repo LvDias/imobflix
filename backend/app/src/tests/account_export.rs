@@ -112,7 +112,7 @@ async fn download(router: &Router, session: &str) -> Vec<(String, String)> {
     );
     assert_eq!(
         headers[header::CONTENT_DISPOSITION],
-        "attachment; filename=\"conta-imobflix.zip\""
+        "attachment; filename=\"clientes-e-negocios-imobflix.zip\""
     );
     let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
     let files = (0..archive.len()).map(|index| {

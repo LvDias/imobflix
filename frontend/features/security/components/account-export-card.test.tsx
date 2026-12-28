@@ -90,7 +90,7 @@ it("with two steps on, opens the file only with the password and a code", async 
   await type("Código do aplicativo", "123456");
   await click("Baixar o arquivo");
 
-  await waitFor(() => expect(names).toEqual(["conta-imobflix.zip"]));
+  await waitFor(() => expect(names).toEqual(["clientes-e-negocios-imobflix.zip"]));
   expect(sent).toHaveBeenCalledExactlyOnceWith({ current_password: "senha", code: "123456" });
 });
 
@@ -109,7 +109,7 @@ it("says that the code is wrong, and keeps the form", async () => {
 });
 
 const limit = "Esta conta já pediu 2 arquivos hoje. Tente de novo amanhã.";
-const already = "Já estamos preparando um arquivo desta conta.";
+const already = "Já estamos preparando um arquivo de clientes e negócios.";
 it.each([
   ["a wrong password", wrongPassword, "Senha incorreta."],
   ["the third of the day", () => fail(429, "account_export_limit", null, limit, 3600), limit],
@@ -129,7 +129,7 @@ it.each([
 it.each([
   ["failed", "Não foi possível preparar o arquivo. Peça outro.", true],
   ["gone", "Este arquivo não existe mais. Peça outro.", true],
-  ["too_large", /^Sua conta é grande demais para um arquivo só\./, false],
+  ["too_large", /^Seus clientes e negócios não cabem em um arquivo só\./, false],
 ])("after %s says so, and offers another only when it helps", async (status, text, offers) => {
   answers({ status, expires_at: null });
   await open();

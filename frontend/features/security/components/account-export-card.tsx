@@ -111,7 +111,7 @@ function FileStatus({ file }: { file: AccountExport["file"] }) {
     case "too_large":
       return (
         <>
-          Sua conta é grande demais para um arquivo só. <SupportContact />
+          Seus clientes e negócios não cabem em um arquivo só. <SupportContact />
         </>
       );
     case "gone":
@@ -153,7 +153,7 @@ function DownloadForm({ asksForCode, onClose }: FormProps) {
       send={useDownloadAccountExport()}
       failure={downloadFailure}
       onDone={(file) => {
-        saveFile(file, "conta-imobflix.zip");
+        saveFile(file, "clientes-e-negocios-imobflix.zip");
         toast.success("Arquivo baixado.");
         onClose();
       }}

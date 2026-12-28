@@ -12,7 +12,7 @@ use crate::application::repositories::traits::AccountExportRepository;
 pub const LIFETIME: Duration = Duration::DAY;
 
 pub fn in_progress() -> UseCaseError {
-    UseCaseError::Refused("Já estamos preparando um arquivo desta conta.".into())
+    UseCaseError::Refused("Já estamos preparando um arquivo de clientes e negócios.".into())
 }
 
 pub fn gone() -> UseCaseError {

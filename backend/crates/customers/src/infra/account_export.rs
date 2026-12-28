@@ -12,7 +12,8 @@ use super::database::contacts;
 use super::http::contact::dto::ending;
 use crate::enterprise::entities::Contact;
 use crate::enterprise::value_objects::{
-    ContactProfile, ContactType, LeadSource, LegalBasis, LossReason, MaritalStatus, PropertyUse,
+    ContactProfile, ContactType, FunnelKind, LeadSource, LegalBasis, LossReason, MaritalStatus,
+    PropertyUse,
 };
 
 const ROWS: i64 = 500;
@@ -58,21 +59,22 @@ pub const CONTACT_COLUMNS: [&str; 25] = [
     "Observações",
 ];
 
-pub const DEAL_COLUMNS: [&str; 19] = [
+pub const DEAL_COLUMNS: [&str; 20] = [
+    "Funil",
     "Etapa",
     "Imóvel",
     "Empreendimento",
     "Planta",
     "Uso",
     "Tipo do imóvel",
-    "Compradores",
-    "Vendedores",
-    "Valor (R$)",
+    "Compradores ou inquilinos",
+    "Vendedores ou proprietários",
+    "Valor da venda ou do aluguel por mês (R$)",
     "Comissão (R$)",
     "Comissão (%)",
     "Criado em",
     "Prazo",
-    "Fechado em",
+    "Fechado ou alugado em",
     "Perdido em",
     "Motivo da perda",
     "Referência",
@@ -158,6 +160,7 @@ fn contact_row(contact: &Contact, labels: Option<String>) -> Vec<Cell> {
 #[derive(sqlx::FromRow)]
 struct DealRow {
     id: Uuid,
+    funnel: String,
     stage: String,
     property_title: Option<String>,
     development: Option<String>,
@@ -185,7 +188,7 @@ pub async fn deal_sheet(
     after: Option<Uuid>,
 ) -> Result<SheetPage, UseCaseError> {
     let sql = format!(
-        "SELECT d.id, s.name AS stage, d.property_title, d.development, d.floor_plan, d.property_use, \
+        "SELECT d.id, s.funnel, s.name AS stage, d.property_title, d.development, d.floor_plan, d.property_use, \
          d.property_type, people.buyers, people.sellers, d.value_cents, d.fee_cents, \
          replace(trim_scale(d.fee_percentage)::text, '.', ',') AS fee_percentage, \
          (d.created_at AT TIME ZONE 'America/Sao_Paulo')::date AS created_on, d.due_on, d.closed_on, d.lost_on, \
@@ -219,11 +222,13 @@ pub async fn deal_sheet(
 }
 
 fn deal_row(deal: DealRow) -> Vec<Cell> {
+    let its_funnel = FunnelKind::parse(&deal.funnel);
     let use_of_it = deal.property_use.as_deref().and_then(PropertyUse::parse);
     let reason = deal.loss_reason.as_deref().and_then(LossReason::parse);
     // It may say who the customer left out is.
     let is_withdrawn = deal.hides_somebody && deal.description.is_some();
     vec![
+        its_funnel.map(funnel).into(),
         deal.stage.into(),
         deal.property_title.into(),
         deal.development.into(),
@@ -239,7 +244,7 @@ fn deal_row(deal: DealRow) -> Vec<Cell> {
         deal.due_on.into(),
         deal.closed_on.into(),
         deal.lost_on.into(),
-        reason.map(loss_reason).into(),
+        reason.map(|reason| loss_reason(reason, its_funnel)).into(),
         deal.external_reference.into(),
         deal.description.filter(|_| !is_withdrawn).into(),
         is_withdrawn.then_some("Sim").into(),
@@ -360,10 +365,18 @@ fn property_use(value: PropertyUse) -> &'static str {
     }
 }
 
-fn loss_reason(value: LossReason) -> &'static str {
+fn funnel(value: FunnelKind) -> &'static str {
+    match value {
+        FunnelKind::Sale => "Venda",
+        FunnelKind::Rent => "Aluguel",
+    }
+}
+
+fn loss_reason(value: LossReason, of: Option<FunnelKind>) -> &'static str {
     match value {
         LossReason::Price => "Preço",
         LossReason::CreditDenied => "Crédito não aprovado",
+        LossReason::BoughtElsewhere if of == Some(FunnelKind::Rent) => "Alugou com outra pessoa",
         LossReason::BoughtElsewhere => "Comprou com outra pessoa",
         LossReason::GaveUp => "Desistiu",
         LossReason::NoAnswer => "Sem resposta",

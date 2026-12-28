@@ -135,9 +135,9 @@ impl SendDueNoticesUseCase {
                 change_password,
             ),
             NoticeKind::AccountExportRequested => (
-                "Alguém pediu uma cópia da sua conta no Imobflix",
+                "Alguém pediu um arquivo com os seus clientes e negócios no Imobflix",
                 format!(
-                    "Uma cópia dos clientes e negócios da sua conta no Imobflix foi pedida em {when}. \
+                    "Um arquivo com os clientes e negócios da sua conta no Imobflix foi pedido em {when}. \
                      O arquivo só abre com a sua senha."
                 ),
                 nothing_to_do,
@@ -328,10 +328,10 @@ mod tests {
         let sent = emails.sent();
         assert_eq!(
             sent[0].subject,
-            "Alguém pediu uma cópia da sua conta no Imobflix"
+            "Alguém pediu um arquivo com os seus clientes e negócios no Imobflix"
         );
         for part in [
-            "foi pedida em 31/12/2025 às 23:05",
+            "foi pedido em 31/12/2025 às 23:05",
             "O arquivo só abre com a sua senha.",
             "Se não foi você, troque a senha agora: https://imobflix.example/recuperar-senha",
         ] {

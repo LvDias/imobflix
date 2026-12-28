@@ -58,13 +58,14 @@ fn read_me(left_out: i64, now: OffsetDateTime) -> String {
         &format!("Feito em {}.", clock::written_business_time(now)),
         "",
         "clientes.csv: os clientes da conta.",
-        "negocios.csv: os negócios, com a etapa, os valores e os nomes de quem compra e de quem vende.",
+        "negocios.csv: os negócios de venda e de aluguel, com o funil, a etapa, os valores e os nomes das pessoas. No aluguel, o valor é o de um mês.",
         "",
         "CPF, CNPJ e RG aparecem só com os 2 últimos caracteres.",
         "Não estão aqui: imóveis, locações e empreendimentos, finanças, contratos, arquivos e fotos.",
         "Também não estão, de cada cliente: histórico, follow-ups, visitas, o que procura e quem indicou.",
         "De cada negócio: histórico, propostas, checklist, etiquetas e o link do contrato.",
         "Nem os modelos de contrato, os formulários e o site, os painéis e as conversas com a IA.",
+        "Os seus próprios dados, como cadastro, acessos e aparelhos com avisos, vão em \"Baixar meus dados\".",
         &left_out,
         "Em um negócio, \"Cliente fora do arquivo\" é alguém que foi apagado ou que ficou de fora.",
         "",
@@ -155,6 +156,7 @@ mod tests {
             "o que procura",
             "propostas",
             "painéis",
+            "aparelhos com avisos",
         ] {
             assert!(read_me.contains(left_out), "{left_out}");
         }

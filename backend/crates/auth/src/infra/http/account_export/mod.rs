@@ -22,7 +22,7 @@ use crate::infra::database::{PostgresAccountExportRepository, PostgresOwnDataRep
 use crate::infra::http::client_ip::ClientIp;
 use crate::infra::http::finish_even_if_disconnected;
 
-const FILE_NAME: &str = "attachment; filename=\"conta-imobflix.zip\"";
+const FILE_NAME: &str = "attachment; filename=\"clientes-e-negocios-imobflix.zip\"";
 
 #[derive(OpenApi)]
 #[openapi(paths(get_account_export, request_account_export, download_account_export))]

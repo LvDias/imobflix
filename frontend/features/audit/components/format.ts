@@ -46,7 +46,7 @@ const entityLabels: Record<string, string> = {
   "finance.assistant_personal_books": "Financeiro pessoal na Ajuda com IA",
   "finance.assistant_consultation": "Consulta ao financeiro",
   workspace: "Conta",
-  account_export: "Cópia da conta",
+  account_export: "Arquivo de clientes e negócios",
   member: "Pessoa da conta",
   invitation: "Convite",
   subscription: "Plano",

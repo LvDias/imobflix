@@ -4,6 +4,8 @@ use shared_kernel::clock;
 use sqlx::PgPool;
 
 use super::*;
+use crate::enterprise::value_objects::StageKind;
+use crate::infra::database::stages;
 use crate::test_support::{encryption, full_contact_data, insert_contact, insert_deal};
 
 async fn ask_to_erase(pool: &PgPool, contact: &Contact) {
@@ -108,7 +110,7 @@ async fn who_was_erased_or_asked_to_be_is_neither_a_row_nor_a_name(pool: PgPool)
         .iter()
         .map(|row| {
             assert_eq!(row.len(), DEAL_COLUMNS.len());
-            (row[6].clone(), row[17].clone(), row[18].clone())
+            (row[7].clone(), row[18].clone(), row[19].clone())
         })
         .collect();
     let hidden = text("Ana Fica, Cliente fora do arquivo");
@@ -117,6 +119,62 @@ async fn who_was_erased_or_asked_to_be_is_neither_a_row_nor_a_name(pool: PgPool)
         [
             (text("Ana Fica"), text("Fala de alguém"), Cell::Empty),
             (hidden, Cell::Empty, text("Sim")),
+        ]
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_rental_says_its_funnel_and_reads_in_its_own_words(pool: PgPool) {
+    let account = Uuid::now_v7();
+    let ana = insert_contact(&pool, account, "Ana Aluga").await;
+    insert_deal(&pool, &[&ana]).await;
+    let [rented, lost] = [
+        insert_deal(&pool, &[&ana]).await,
+        insert_deal(&pool, &[&ana]).await,
+    ];
+    let mut conn = pool.acquire().await.unwrap();
+    let stages = stages::list(&mut conn, account, true).await.unwrap();
+    for (deal, kind, ending) in [
+        (
+            &rented,
+            StageKind::Closed,
+            "closing_id = id, closed_on = current_date",
+        ),
+        (
+            &lost,
+            StageKind::Lost,
+            "lost_on = current_date, loss_reason = 'bought_elsewhere'",
+        ),
+    ] {
+        let stage = stages
+            .iter()
+            .find(|stage| stage.funnel() == FunnelKind::Rent && stage.kind() == kind)
+            .unwrap();
+        let sql = format!("UPDATE customers.deals SET stage_id = $2, {ending} WHERE id = $1");
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(deal.id())
+            .bind(stage.id())
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let page = deal_sheet(&pool, account, None).await.unwrap();
+    let shown: Vec<_> = page
+        .rows
+        .iter()
+        .map(|row| (row[0].clone(), row[1].clone(), row[16].clone()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (text("Venda"), text("Novo"), Cell::Empty),
+            (text("Aluguel"), text("Alugado"), Cell::Empty),
+            (
+                text("Aluguel"),
+                text("Perdido"),
+                text("Alugou com outra pessoa")
+            ),
         ]
     );
 }
