@@ -1,0 +1,13 @@
+# On top of deploy/compose.prod.yml and restore_rehearsal.compose.yml, only for site_visitors.py: the real server of the pages, with
+# the limits of production.
+services:
+  imobflix-web:
+    image: imobflix-web:e2e
+    command: !reset null
+    cap_add: !reset null
+    tmpfs: !reset null
+    healthcheck: !override
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
