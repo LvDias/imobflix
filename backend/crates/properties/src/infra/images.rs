@@ -5,13 +5,17 @@ use image::codecs::jpeg::JpegDecoder;
 use image::codecs::png::PngDecoder;
 use image::codecs::webp::WebPDecoder;
 use image::error::LimitErrorKind;
-use image::imageops::FilterType;
+use image::imageops::{self, FilterType};
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageError, ImageResult, Limits};
+use image::{
+    DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageResult, Limits, RgbImage, RgbaImage,
+};
 use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 use webp::Encoder;
 
-use crate::application::ports::{PhotoLimits, PhotoPreparer, PreparedVersion, UnreadablePhoto};
+use crate::application::ports::{
+    LogoPreparer, PhotoLimits, PhotoPreparer, PreparedVersion, UnreadablePhoto, UnusableLogo,
+};
 use crate::enterprise::value_objects::{
     MAX_VERSIONS_BYTES, PhotoFile, PhotoKind, PhotoType, PhotoVersion,
 };
@@ -35,6 +39,15 @@ const MAX_HEADER_BYTES: u64 = 32 * 1024 * 1024;
 const FIRST_LOOK_BYTES: usize = 1024 * 1024;
 /// Of the copy that the good filter makes, of 16 bytes for each pixel.
 const MAX_FILTER_BYTES: u64 = 200 * 1024 * 1024;
+/// 4096 by 4096, with transparency.
+const MAX_LOGO_BYTES: u64 = 64 * 1024 * 1024;
+/// More than any photo shows of it.
+const LOGO_SIDE: u32 = 512;
+/// Of the width and of the height of the photo, where the logo has to fit.
+const LOGO_BOX: (u32, u32) = (22, 14);
+/// Of the width, to the right and below.
+const LOGO_MARGIN: u32 = 3;
+const LOGO_OPACITY: u32 = 85;
 
 pub struct WebpPreparer;
 
@@ -73,8 +86,125 @@ impl PhotoPreparer for WebpPreparer {
         &self,
         original: Vec<u8>,
         kind: PhotoKind,
+        logo: Option<Vec<u8>>,
     ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
-        prepare_file(original, kind, PhotoVersion::of)
+        // One that does not open is a defect of ours, and never a reason to lose a photo.
+        let logo = logo.and_then(|png| {
+            image::load_from_memory_with_format(&png, ImageFormat::Png)
+                .inspect_err(|error| tracing::error!(%error, "a kept logo does not open"))
+                .ok()
+        });
+        let logo = logo.map(DynamicImage::into_rgba8);
+        prepare_file(original, kind, logo, PhotoVersion::of)
+    }
+}
+
+impl LogoPreparer for WebpPreparer {
+    fn prepare_logo(&self, sent: PhotoFile) -> Result<Vec<u8>, UnusableLogo> {
+        let photo_type = sent.photo_type();
+        let source = Cursor::new(sent.into_bytes());
+        let logo = match photo_type {
+            PhotoType::Jpg => small_logo(JpegDecoder::new(source)),
+            PhotoType::Png => small_logo(open_png(source, MAX_HEADER_BYTES)),
+            PhotoType::Webp => small_logo(WebPDecoder::new(source)),
+        }?;
+        let mut png = Cursor::new(Vec::new());
+        logo.write_to(&mut png, ImageFormat::Png)
+            .map_err(unusable)?;
+        Ok(png.into_inner())
+    }
+}
+
+fn unusable(error: ImageError) -> UnusableLogo {
+    match error {
+        ImageError::Limits(_) => UnusableLogo::TooLarge,
+        _ => UnusableLogo::Unreadable,
+    }
+}
+
+fn small_logo(decoder: ImageResult<impl ImageDecoder>) -> Result<DynamicImage, UnusableLogo> {
+    let mut decoder = decoder.map_err(unusable)?;
+    if is_too_large(&decoder) || decoder.total_bytes() > MAX_LOGO_BYTES {
+        return Err(UnusableLogo::TooLarge);
+    }
+    decoder
+        .set_limits(limits(MAX_DECODED_BYTES))
+        .map_err(unusable)?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let profile = decoder.icc_profile().ok().flatten();
+    let logo = DynamicImage::from_decoder(decoder)
+        .map_err(unusable)?
+        .into_rgba8();
+    let (width, height) = logo.dimensions();
+    if width == 0 || height == 0 {
+        return Err(UnusableLogo::Unreadable);
+    }
+    let size = match width.max(height) > LOGO_SIDE {
+        true => fitted((width, height), (LOGO_SIDE, LOGO_SIDE)),
+        false => (width, height),
+    };
+    let mut logo = DynamicImage::from(resized_logo(logo, size));
+    logo.apply_orientation(orientation);
+    Ok(in_srgb(logo, profile.as_deref()))
+}
+
+/// The largest size with the proportion of `size` that fits in `room`, and at least one pixel.
+fn fitted(size: (u32, u32), room: (u32, u32)) -> (u32, u32) {
+    let [width, height, across, down] = [size.0, size.1, room.0, room.1].map(u64::from);
+    let pixels = |side: u64| u32::try_from(side).unwrap_or(u32::MAX).max(1);
+    match width * down >= height * across {
+        true => (room.0, pixels(height * across / width.max(1))),
+        false => (pixels(width * down / height.max(1)), room.1),
+    }
+}
+
+/// `color` times `by`, over `of`.
+fn times(color: u8, by: u8, of: u8) -> u8 {
+    let [color, by, of] = [color, by, of.max(1)].map(u32::from);
+    u8::try_from((color * by + of / 2) / of).unwrap_or(u8::MAX)
+}
+
+/// What is hidden under the transparency has some color, which must not reach the edge of what is seen.
+fn resized_logo(mut logo: RgbaImage, (width, height): (u32, u32)) -> RgbaImage {
+    if logo.dimensions() == (width, height) {
+        return logo;
+    }
+    for pixel in logo.pixels_mut() {
+        let [red, green, blue, alpha] = pixel.0;
+        let [red, green, blue] = [red, green, blue].map(|color| times(color, alpha, u8::MAX));
+        pixel.0 = [red, green, blue, alpha];
+    }
+    let mut logo = imageops::resize(&logo, width, height, FilterType::Triangle);
+    for pixel in logo.pixels_mut() {
+        let [red, green, blue, alpha] = pixel.0;
+        let [red, green, blue] = [red, green, blue].map(|color| times(color, u8::MAX, alpha));
+        pixel.0 = [red, green, blue, alpha];
+    }
+    logo
+}
+
+/// In the bottom right corner. The margin gives way in a photo with no room for it.
+fn draw(photo: &mut RgbImage, logo: RgbaImage) {
+    let (width, height) = photo.dimensions();
+    let room = (
+        (width * LOGO_BOX.0 / 100).max(1),
+        (height * LOGO_BOX.1 / 100).max(1),
+    );
+    let size = fitted(logo.dimensions(), room);
+    let margin = width * LOGO_MARGIN / 100;
+    let left = width.saturating_sub(size.0 + margin);
+    let top = height.saturating_sub(size.1 + margin);
+    let full = 100 * u32::from(u8::MAX);
+    for (x, y, drawn) in resized_logo(logo, size).enumerate_pixels() {
+        let Some(shown) = photo.get_pixel_mut_checked(left + x, top + y) else {
+            continue;
+        };
+        let [red, green, blue, alpha] = drawn.0;
+        let seen = u32::from(alpha) * LOGO_OPACITY;
+        for (under, over) in shown.0.iter_mut().zip([red, green, blue]) {
+            let mixed = u32::from(over) * seen + u32::from(*under) * (full - seen);
+            *under = u8::try_from((mixed + full / 2) / full).unwrap_or(u8::MAX);
+        }
     }
 }
 
@@ -83,7 +213,7 @@ pub fn prepare_portrait(
     original: Vec<u8>,
     widths: &[u32],
 ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
-    prepare_file(original, PhotoKind::Property, |width, height| {
+    prepare_file(original, PhotoKind::Property, None, |width, height| {
         PhotoVersion::at_widths(widths, (width, height))
     })
 }
@@ -91,6 +221,7 @@ pub fn prepare_portrait(
 fn prepare_file(
     original: Vec<u8>,
     kind: PhotoKind,
+    logo: Option<RgbaImage>,
     sizes: impl Fn(u32, u32) -> Vec<PhotoVersion>,
 ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
     let qualities = qualities(kind);
@@ -98,9 +229,9 @@ fn prepare_file(
     let photo_type = file.photo_type();
     let source = Cursor::new(file.into_bytes());
     match photo_type {
-        PhotoType::Jpg => prepare(JpegDecoder::new(source), qualities, sizes),
-        PhotoType::Png => prepare(open_png(source, MAX_HEADER_BYTES), qualities, sizes),
-        PhotoType::Webp => prepare(WebPDecoder::new(source), qualities, sizes),
+        PhotoType::Jpg => prepare(JpegDecoder::new(source), qualities, logo, sizes),
+        PhotoType::Png => prepare(open_png(source, MAX_HEADER_BYTES), qualities, logo, sizes),
+        PhotoType::Webp => prepare(WebPDecoder::new(source), qualities, logo, sizes),
     }
 }
 
@@ -119,6 +250,7 @@ fn limits(max_bytes: u64) -> Limits {
 fn prepare(
     decoder: ImageResult<impl ImageDecoder>,
     qualities: &[f32],
+    logo: Option<RgbaImage>,
     sizes: impl Fn(u32, u32) -> Vec<PhotoVersion>,
 ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
     let mut decoder = decoder.map_err(unreadable)?;
@@ -152,7 +284,10 @@ fn prepare(
     };
     let mut photo = eight_bits(reduced(Cow::Owned(photo), across, down));
     photo.apply_orientation(orientation);
-    let photo = in_srgb(photo, profile.as_deref());
+    let mut photo = in_srgb(photo, profile.as_deref());
+    if let (Some(logo), DynamicImage::ImageRgb8(pixels)) = (logo, &mut photo) {
+        draw(pixels, logo);
+    }
     within(&photo, &versions, qualities, MAX_VERSIONS_BYTES)
 }
 
@@ -265,15 +400,19 @@ fn in_srgb(photo: DynamicImage, profile: Option<&[u8]>) -> DynamicImage {
     else {
         return photo;
     };
+    let layout = match &photo {
+        DynamicImage::ImageRgba8(_) => Layout::Rgba,
+        _ => Layout::Rgb,
+    };
     let srgb = ColorProfile::new_srgb();
     let options = TransformOptions::default();
-    let Ok(transform) = profile.create_transform_8bit(Layout::Rgb, &srgb, Layout::Rgb, options)
-    else {
+    let Ok(transform) = profile.create_transform_8bit(layout, &srgb, layout, options) else {
         return photo;
     };
     let mut converted = photo.clone();
     let is_converted = match &mut converted {
         DynamicImage::ImageRgb8(pixels) => transform.transform(photo.as_bytes(), pixels).is_ok(),
+        DynamicImage::ImageRgba8(pixels) => transform.transform(photo.as_bytes(), pixels).is_ok(),
         _ => false,
     };
     match is_converted {
@@ -292,10 +431,7 @@ fn encoded(photo: &DynamicImage, quality: f32) -> Result<Vec<u8>, UnreadablePhot
 pub mod tests {
     use image::codecs::jpeg::JpegEncoder;
     use image::codecs::png::PngEncoder;
-    use image::{
-        ExtendedColorType, GenericImageView, ImageEncoder, ImageFormat, Rgb, RgbImage, Rgba,
-        RgbaImage,
-    };
+    use image::{ExtendedColorType, GenericImageView, ImageEncoder, Rgb, Rgba};
 
     use super::*;
 
@@ -372,7 +508,7 @@ pub mod tests {
         photo
     }
 
-    fn png(photo: &DynamicImage) -> Vec<u8> {
+    pub fn png(photo: &DynamicImage) -> Vec<u8> {
         let mut bytes = Cursor::new(Vec::new());
         photo.write_to(&mut bytes, ImageFormat::Png).unwrap();
         bytes.into_inner()
@@ -388,13 +524,15 @@ pub mod tests {
         let sent = with_place(&jpg(400, 200), 6);
         assert!(holds(&sent, CAMERA) && holds(&sent, &LATITUDE));
 
-        let versions = WebpPreparer.prepare(sent, PhotoKind::Property).unwrap();
+        let versions = WebpPreparer
+            .prepare(sent, PhotoKind::Property, None)
+            .unwrap();
 
         assert_eq!(sizes(&versions), [(200, 400)]);
         let versions = [
             versions,
             WebpPreparer
-                .prepare(with_place(&jpg(200, 700), 6), PhotoKind::Property)
+                .prepare(with_place(&jpg(200, 700), 6), PhotoKind::Property, None)
                 .unwrap(),
         ];
         assert_eq!(sizes(&versions[1]), [(320, 91), (640, 183), (700, 200)]);
@@ -412,7 +550,7 @@ pub mod tests {
     #[test]
     fn a_large_photo_has_four_versions_and_each_one_opens_with_its_size() {
         let versions = WebpPreparer
-            .prepare(jpg(3850, 200), PhotoKind::Property)
+            .prepare(jpg(3850, 200), PhotoKind::Property, None)
             .unwrap();
         assert_eq!(
             sizes(&versions),
@@ -425,6 +563,121 @@ pub mod tests {
         }
     }
 
+    fn small(sent: Vec<u8>) -> Result<Vec<u8>, UnusableLogo> {
+        WebpPreparer.prepare_logo(PhotoFile::parse(sent, PhotoKind::Property).unwrap())
+    }
+
+    /// Green, kept as the logo of an account.
+    pub fn logo(width: u32, height: u32) -> Vec<u8> {
+        let green = RgbaImage::from_pixel(width, height, Rgba([20, 220, 20, 255]));
+        small(png(&green.into())).unwrap()
+    }
+
+    pub const DRAWN: [u8; 3] = [55, 225, 55];
+
+    /// 85% of the green over a white photo.
+    fn is_drawn(pixel: Rgba<u8>) -> bool {
+        is_close(pixel, DRAWN)
+    }
+
+    fn white(width: u32, height: u32) -> Vec<u8> {
+        let white = RgbImage::from_pixel(width, height, Rgb([255, 255, 255]));
+        jpg_of(&white, None)
+    }
+
+    #[test]
+    fn the_logo_is_in_the_corner_of_every_version_inside_its_box() {
+        for (size, left, top) in [
+            // As wide as the box: 220 by 55.
+            ((400, 100), 750, 515),
+            // As tall as the box: 84 by 84.
+            ((100, 100), 886, 486),
+        ] {
+            let logo = Some(logo(size.0, size.1));
+            let versions = WebpPreparer.prepare(white(1000, 600), PhotoKind::Property, logo);
+            let versions = versions.unwrap();
+            let whole = opened(versions.last().unwrap());
+            // The last pixel of the logo is 30 pixels from the right and from below.
+            for (x, y) in [(left + 6, top + 6), (963, 563)] {
+                assert!(is_drawn(whole.get_pixel(x, y)), "{size:?} {x} {y}");
+            }
+            for (x, y) in [
+                (left - 8, 540),
+                (900, top - 8),
+                (978, 540),
+                (900, 578),
+                (30, 30),
+            ] {
+                assert!(
+                    is_close(whole.get_pixel(x, y), [255; 3]),
+                    "{size:?} {x} {y}"
+                );
+            }
+            let small = opened(&versions[0]);
+            assert_eq!(small.width(), 320);
+            assert!(is_drawn(small.get_pixel(300, 172)));
+        }
+        let plain = WebpPreparer.prepare(white(1000, 600), PhotoKind::Property, None);
+        let broken = Some(b"not a png".to_vec());
+        let without = WebpPreparer.prepare(white(1000, 600), PhotoKind::Property, broken);
+        assert_eq!(plain, without);
+    }
+
+    #[test]
+    fn a_tiny_and_a_very_wide_photo_take_the_logo_without_falling() {
+        for (width, height) in [(1, 1), (3, 2), (3_000, 4), (4, 3_000), (320, 20)] {
+            for logo in [logo(400, 20), logo(20, 400)] {
+                let sent = white(width, height);
+                let versions = WebpPreparer.prepare(sent, PhotoKind::Property, Some(logo));
+                assert!(!versions.unwrap().is_empty(), "{width} {height}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_transparent_in_the_logo_shows_the_photo() {
+        // Black is hidden on the left half, and must not reach the edge.
+        let half = RgbaImage::from_fn(800, 800, |x, _| match x < 400 {
+            true => Rgba([0, 0, 0, 0]),
+            false => Rgba([255, 255, 255, 255]),
+        });
+        let kept = small(png(&half.into())).unwrap();
+        let shown = image::load_from_memory(&kept).unwrap().into_rgba8();
+        assert_eq!(shown.dimensions(), (512, 512));
+        assert_eq!(shown.get_pixel(100, 100)[3], 0);
+        for pixel in shown.pixels().filter(|pixel| pixel[3] > 20) {
+            assert!(pixel[0] > 230, "a dark edge: {pixel:?}");
+        }
+        let versions = WebpPreparer.prepare(white(600, 600), PhotoKind::Property, Some(kept));
+        let versions = versions.unwrap();
+        for (_, _, pixel) in opened(versions.last().unwrap()).pixels() {
+            assert!(is_close(pixel, [255; 3]), "{pixel:?}");
+        }
+    }
+
+    #[test]
+    fn a_logo_is_kept_small_turned_and_without_its_metadata() {
+        let kept = small(with_place(&jpg(900, 300), 6)).unwrap();
+        for part in [CAMERA, &LATITUDE, b"eXIf", b"Exif", b"iCCP", b"tEXt"] {
+            assert!(!holds(&kept, part), "{part:?}");
+        }
+        let shown = image::load_from_memory(&kept).unwrap();
+        assert_eq!((shown.width(), shown.height()), (170, 512));
+        assert!(is_close(shown.get_pixel(80, 40), [220, 20, 20]));
+        let small_one = image::load_from_memory(&small(jpg(30, 20)).unwrap()).unwrap();
+        assert_eq!((small_one.width(), small_one.height()), (30, 20));
+    }
+
+    #[test]
+    fn a_logo_too_large_or_broken_is_refused_before_it_is_opened() {
+        for (width, height) in [(60_000, 60_000), (16_384, 1), (5_000, 5_000)] {
+            let refused = small(png_that_says(width, height));
+            assert_eq!(refused, Err(UnusableLogo::TooLarge), "{width} {height}");
+        }
+        let broken = jpg(300, 200)[..200].to_vec();
+        assert_eq!(small(broken), Err(UnusableLogo::Unreadable));
+    }
+
     #[test]
     fn a_drawing_keeps_its_thin_lines_better_than_a_photo() {
         let drawing = RgbImage::from_fn(640, 400, |x, y| match x % 7 == 0 || y % 11 == 0 {
@@ -434,7 +687,9 @@ pub mod tests {
         let mut sent = Cursor::new(Vec::new());
         drawing.write_to(&mut sent, ImageFormat::Png).unwrap();
         let error = |kind| {
-            let versions = WebpPreparer.prepare(sent.get_ref().clone(), kind).unwrap();
+            let versions = WebpPreparer
+                .prepare(sent.get_ref().clone(), kind, None)
+                .unwrap();
             let shown = opened(versions.last().unwrap()).to_rgb8();
             let pairs = shown.as_raw().iter().zip(drawing.as_raw());
             pairs.map(|(a, b)| u64::from(a.abs_diff(*b))).sum::<u64>()
@@ -472,7 +727,9 @@ pub mod tests {
         let flat = RgbImage::from_pixel(64, 64, Rgb([200, 100, 50]));
         let p3 = ColorProfile::new_display_p3().encode().unwrap();
         let center = |bytes| {
-            let versions = WebpPreparer.prepare(bytes, PhotoKind::Property).unwrap();
+            let versions = WebpPreparer
+                .prepare(bytes, PhotoKind::Property, None)
+                .unwrap();
             opened(&versions[0]).get_pixel(32, 32)
         };
         assert!(is_close(center(jpg_of(&flat, None)), [200, 100, 50]));
@@ -489,7 +746,9 @@ pub mod tests {
             let mut sent = Cursor::new(Vec::new());
             photo.write_to(&mut sent, format).unwrap();
             let sent = sent.into_inner();
-            let versions = WebpPreparer.prepare(sent, PhotoKind::FloorPlan).unwrap();
+            let versions = WebpPreparer
+                .prepare(sent, PhotoKind::FloorPlan, None)
+                .unwrap();
             assert_eq!(sizes(&versions), [(50, 40)]);
             let photo = opened(&versions[0]);
             assert!(!photo.color().has_alpha());
@@ -521,7 +780,7 @@ pub mod tests {
         }
         let gray = DynamicImage::new_luma16(30, 20);
         let versions = WebpPreparer
-            .prepare(png(&gray), PhotoKind::Property)
+            .prepare(png(&gray), PhotoKind::Property, None)
             .unwrap();
         assert!(is_close(opened(&versions[0]).get_pixel(5, 5), [0, 0, 0]));
     }
@@ -538,7 +797,7 @@ pub mod tests {
             vec![0xFF, 0xD8, 0xFF],
         ] {
             assert_eq!(
-                WebpPreparer.prepare(bytes, PhotoKind::Property),
+                WebpPreparer.prepare(bytes, PhotoKind::Property, None),
                 Err(UnreadablePhoto)
             );
         }
@@ -552,7 +811,7 @@ pub mod tests {
             assert!(is_refused_when_sent(enormous.clone()), "{width} {height}");
             let started = std::time::Instant::now();
             assert_eq!(
-                WebpPreparer.prepare(enormous, PhotoKind::Property),
+                WebpPreparer.prepare(enormous, PhotoKind::Property, None),
                 Err(UnreadablePhoto)
             );
             assert!(started.elapsed().as_secs() < 2);
@@ -610,8 +869,12 @@ pub mod tests {
         assert!(size.unwrap() > FIRST_LOOK_BYTES);
 
         assert!(!is_refused_when_sent(sent.clone()));
-        let versions = WebpPreparer.prepare(sent, PhotoKind::Property).unwrap();
-        let expected = WebpPreparer.prepare(whole, PhotoKind::Property).unwrap();
+        let versions = WebpPreparer
+            .prepare(sent, PhotoKind::Property, None)
+            .unwrap();
+        let expected = WebpPreparer
+            .prepare(whole, PhotoKind::Property, None)
+            .unwrap();
         assert_eq!(sizes(&versions), sizes(&expected));
     }
 
@@ -629,7 +892,7 @@ pub mod tests {
         if let Ok(mut decoder) = open_png(Cursor::new(sent.clone()), MAX_HEADER_BYTES) {
             assert_eq!(decoder.icc_profile().unwrap(), None);
         }
-        if let Ok(versions) = WebpPreparer.prepare(sent, PhotoKind::Property) {
+        if let Ok(versions) = WebpPreparer.prepare(sent, PhotoKind::Property, None) {
             assert_eq!(sizes(&versions), [(1, 1)]);
         }
     }

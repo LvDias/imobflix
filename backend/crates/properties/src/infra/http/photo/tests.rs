@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -22,7 +22,8 @@ use crate::application::ports::{
     UnreadablePhoto,
 };
 use crate::application::repositories::traits::{
-    PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
+    LogoProgress, PhotoAlbum, PhotoLogoChange, PhotoLogoVersions, PhotoOrder, PhotoRepository,
+    Recorded, Registered, TakenPhoto,
 };
 use crate::application::scope::{SeenBy, Writer};
 use crate::application::usecases::photo::clean_up::CleanUpPhotosUseCase;
@@ -30,7 +31,7 @@ use crate::application::usecases::photo::prepare::PreparePhotoUseCase;
 use crate::application::usecases::photo::watch_space::WatchPhotoSpaceUseCase;
 use crate::application::usecases::property::PropertyDesk;
 use crate::application::usecases::property::{MANAGE, READ};
-use crate::enterprise::entities::Photo;
+use crate::enterprise::entities::{Photo, PhotoLogo};
 use crate::infra::database::{PostgresPhotoRepository, PostgresPropertyRepository};
 use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{
@@ -41,6 +42,7 @@ use crate::test_support::{
 };
 
 mod developments;
+mod logo;
 
 pub(crate) struct Api {
     pub pool: PgPool,
@@ -228,7 +230,12 @@ impl Api {
 struct Breaking;
 
 impl PhotoPreparer for Breaking {
-    fn prepare(&self, _: Vec<u8>, _: PhotoKind) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+    fn prepare(
+        &self,
+        _: Vec<u8>,
+        _: PhotoKind,
+        _: Option<Vec<u8>>,
+    ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
         panic!("a decoder that breaks");
     }
 }
@@ -241,12 +248,13 @@ impl PhotoPreparer for Meanwhile {
         &self,
         original: Vec<u8>,
         kind: PhotoKind,
+        logo: Option<Vec<u8>>,
     ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
         let (pool, sql) = (self.0.clone(), self.1);
         let done = tokio::runtime::Handle::current()
             .block_on(async move { sqlx::raw_sql(sql).execute(&pool).await });
         done.unwrap();
-        WebpPreparer.prepare(original, kind)
+        WebpPreparer.prepare(original, kind, logo)
     }
 }
 
@@ -933,7 +941,7 @@ impl PhotoRepository for LosesTheAnswer {
     async fn remove(&self, _: &Writer<'_>, _: &Photo, _: OutboxEvent) -> Result<(), UseCaseError> {
         unimplemented!()
     }
-    async fn take_next(&self) -> Result<Option<(Photo, i16)>, UseCaseError> {
+    async fn take_next(&self) -> Result<Option<TakenPhoto>, UseCaseError> {
         unimplemented!()
     }
     async fn record_versions(
@@ -955,7 +963,24 @@ impl PhotoRepository for LosesTheAnswer {
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
         unimplemented!()
     }
-    async fn file_ids(&self, _: Uuid) -> Result<HashSet<Uuid>, UseCaseError> {
+    async fn logo_versions(
+        &self,
+        _: Uuid,
+    ) -> Result<HashMap<Uuid, PhotoLogoVersions>, UseCaseError> {
+        unimplemented!()
+    }
+    async fn logo(&self, _: Uuid) -> Result<PhotoLogo, UseCaseError> {
+        unimplemented!()
+    }
+    async fn logo_progress(&self, _: Uuid, _: i32) -> Result<LogoProgress, UseCaseError> {
+        unimplemented!()
+    }
+    async fn change_logo(
+        &self,
+        _: &Actor,
+        _: &PhotoLogoChange,
+        _: OutboxEvent,
+    ) -> Result<Option<String>, UseCaseError> {
         unimplemented!()
     }
 }

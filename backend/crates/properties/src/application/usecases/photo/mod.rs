@@ -24,7 +24,7 @@ use crate::application::scope::Writer;
 use crate::enterprise::entities::Photo;
 use crate::enterprise::value_objects::{PhotoOwner, PhotoStatus, PhotoVersion};
 
-const ADDRESS_LASTS: Duration = Duration::from_secs(10 * 60);
+pub(super) const ADDRESS_LASTS: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, Clone)]
 pub struct PhotoView {

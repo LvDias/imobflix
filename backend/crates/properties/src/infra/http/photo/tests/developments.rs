@@ -46,7 +46,7 @@ impl Scene {
     }
 }
 
-async fn new_development(api: &Api, who: &Actor, name: &str) -> String {
+pub(super) async fn new_development(api: &Api, who: &Actor, name: &str) -> String {
     let body = json!({ "action_id": Uuid::now_v7(), "name": name,
         "developer_name": "Construtora Exemplo", "category": "apartment", "state": "GO",
         "city": "Goiânia", "district": "Setor Bueno" });
@@ -55,7 +55,7 @@ async fn new_development(api: &Api, who: &Actor, name: &str) -> String {
     format!("/developments/{}", id_of(&created["data"]))
 }
 
-async fn new_floor_plan(api: &Api, development: &str, name: &str) -> String {
+pub(super) async fn new_floor_plan(api: &Api, development: &str, name: &str) -> String {
     let plans = format!("{development}/floor-plans");
     let body = json!({ "action_id": Uuid::now_v7(), "floor_plan": { "name": name,
         "category": "apartment", "availability": "available" } });
@@ -72,9 +72,10 @@ impl PhotoPreparer for RemovesTheFloorPlan {
         &self,
         original: Vec<u8>,
         kind: PhotoKind,
+        logo: Option<Vec<u8>>,
     ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
         tokio::runtime::Handle::current().block_on(self.0.remove_floor_plan());
-        WebpPreparer.prepare(original, kind)
+        WebpPreparer.prepare(original, kind, logo)
     }
 }
 

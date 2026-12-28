@@ -22,6 +22,8 @@ pub struct PhotoRecord {
     pub sha256: [u8; 32],
     pub size_bytes: i64,
     pub versions: Vec<PhotoVersion>,
+    /// The one of the account that the versions carry, zero before there was any.
+    pub logo_version: i32,
     pub created_at: OffsetDateTime,
 }
 
@@ -60,6 +62,23 @@ impl Photo {
             .flatten()
     }
 
+    /// The version of the logo in the name of a prepared version. None for the original.
+    pub fn logo_version_of(key: &str) -> Option<i32> {
+        let name = key.rsplit('/').next()?.strip_suffix(".webp")?;
+        match name.split_once('-') {
+            Some((_, version)) => version.parse().ok(),
+            None => Some(0),
+        }
+    }
+
+    /// The same, with the names that its versions have with this logo.
+    pub fn with_logo(&self, logo_version: i32) -> Self {
+        Self(PhotoRecord {
+            logo_version,
+            ..self.0.clone()
+        })
+    }
+
     /// Every file that is recorded.
     pub fn keys(&self) -> Vec<String> {
         let versions = self.0.versions.iter();
@@ -77,8 +96,12 @@ impl Photo {
         format!("{}/original", self.folder())
     }
 
+    /// Another logo has other names, so that no address gives the old picture. `deploy/backup/cited.sql` says them too.
     pub fn version_key(&self, version: PhotoVersion) -> String {
-        format!("{}/{}.webp", self.folder(), version.width)
+        match self.0.logo_version {
+            0 => format!("{}/{}.webp", self.folder(), version.width),
+            logo => format!("{}/{}-{logo}.webp", self.folder(), version.width),
+        }
     }
 }
 
@@ -160,6 +183,19 @@ mod tests {
             ("property-photos".into(), None),
         ] {
             assert_eq!(Photo::file_id_of(&key), expected, "{key}");
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_version_says_its_logo() {
+        for (name, expected) in [
+            ("320.webp", Some(0)),
+            ("320-7.webp", Some(7)),
+            ("320-a.webp", None),
+            ("original", None),
+        ] {
+            let key = format!("property-photos/{}/{name}", Uuid::now_v7());
+            assert_eq!(Photo::logo_version_of(&key), expected, "{name}");
         }
     }
 }

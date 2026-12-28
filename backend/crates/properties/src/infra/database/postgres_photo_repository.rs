@@ -1,7 +1,9 @@
-use std::collections::HashSet;
+mod logo;
+
+use std::collections::HashMap;
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError, outbox};
+use shared_kernel::{Actor, OutboxEvent, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -12,10 +14,11 @@ use super::site_listing_copy;
 use super::write_door::{WriteDoor, lock_property};
 use crate::application::ports::{PhotoSpace, PreparedVersion};
 use crate::application::repositories::traits::{
-    PhotoAlbum, PhotoOrder, PhotoRepository, PhotosWaiting, Recorded, Registered, WaitingReason,
+    LogoProgress, PhotoAlbum, PhotoLogoChange, PhotoLogoVersions, PhotoOrder, PhotoRepository,
+    PhotosWaiting, Recorded, Registered, TakenPhoto, WaitingReason,
 };
 use crate::application::scope::{SeenBy, Writer};
-use crate::enterprise::entities::{Photo, PhotoPlace, placed};
+use crate::enterprise::entities::{Photo, PhotoLogo, PhotoPlace, placed};
 use crate::enterprise::value_objects::{MAX_VERSIONS_BYTES, PhotoKind, PhotoOwner};
 
 pub struct PostgresPhotoRepository {
@@ -633,8 +636,8 @@ impl PhotoRepository for PostgresPhotoRepository {
         Ok(())
     }
 
-    async fn take_next(&self) -> Result<Option<(Photo, i16)>, UseCaseError> {
-        let row: Option<PhotoRow> = sqlx::query_as(AssertSqlSafe(format!(
+    async fn take_next(&self) -> Result<Option<TakenPhoto>, UseCaseError> {
+        let new: Option<PhotoRow> = sqlx::query_as(AssertSqlSafe(format!(
             "UPDATE properties.photos ph SET attempts = ph.attempts + 1, \
              next_attempt_at = now() + interval '5 minutes' \
              WHERE ph.id = (SELECT due.id FROM properties.photos due \
@@ -652,11 +655,27 @@ impl PhotoRepository for PostgresPhotoRepository {
         )))
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|row| {
-            let attempts = row.attempts;
-            Ok((row.try_into()?, attempts))
-        })
-        .transpose()
+        let row = match new {
+            Some(row) => row,
+            None => match logo::take_behind(&self.pool).await? {
+                Some(row) => row,
+                None => return Ok(None),
+            },
+        };
+        let attempts = row.attempts;
+        let photo: Photo = row.try_into()?;
+        // Read after the photo is taken: a change from now on finds the photo behind it.
+        let logo = match photo.record().owner.kind() {
+            PhotoKind::Property | PhotoKind::Development => {
+                logo::find(&self.pool, photo.record().workspace_id).await?
+            }
+            PhotoKind::FloorPlan => PhotoLogo::default(),
+        };
+        Ok(Some(TakenPhoto {
+            photo,
+            attempts,
+            logo,
+        }))
     }
 
     async fn record_versions(
@@ -690,14 +709,15 @@ impl PhotoRepository for PostgresPhotoRepository {
         let bytes: usize = versions.iter().map(|version| version.webp.len()).sum();
         let written = sqlx::query(
             "UPDATE properties.photos SET status = 'ready', version_widths = $3, \
-             version_heights = $4, versions_bytes = $5, updated_at = now() \
-             WHERE workspace_id = $1 AND id = $2 AND status = 'preparing'",
+             version_heights = $4, versions_bytes = $5, logo_version = $6, logo_ended = $6, updated_at = now() \
+             WHERE workspace_id = $1 AND id = $2 AND status <> 'failed'",
         )
         .bind(record.workspace_id)
         .bind(record.id)
         .bind(sizes(|version| version.version.width))
         .bind(sizes(|version| version.version.height))
         .bind(i64::try_from(bytes).unwrap_or(i64::MAX))
+        .bind(record.logo_version)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -711,7 +731,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         sqlx::query(
             "UPDATE properties.photos SET attempts = greatest(attempts - 1, 0), \
              next_attempt_at = now() + least(greatest(now() - updated_at, interval '1 minute'), interval '1 hour') \
-             WHERE workspace_id = $1 AND id = $2 AND status = 'preparing'",
+             WHERE workspace_id = $1 AND id = $2 AND status <> 'failed'",
         )
         .bind(photo.record().workspace_id)
         .bind(photo.record().id)
@@ -722,11 +742,13 @@ impl PhotoRepository for PostgresPhotoRepository {
 
     async fn record_failure(&self, photo: &Photo) -> Result<(), UseCaseError> {
         sqlx::query(
-            "UPDATE properties.photos SET status = 'failed', updated_at = now() \
-             WHERE workspace_id = $1 AND id = $2 AND status = 'preparing'",
+            "UPDATE properties.photos SET status = CASE status WHEN 'preparing' THEN 'failed' ELSE status END, \
+             logo_ended = CASE status WHEN 'ready' THEN greatest(logo_ended, $3) ELSE logo_ended END, \
+             updated_at = now() WHERE workspace_id = $1 AND id = $2 AND status <> 'failed'",
         )
         .bind(photo.record().workspace_id)
         .bind(photo.record().id)
+        .bind(photo.record().logo_version)
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -743,17 +765,46 @@ impl PhotoRepository for PostgresPhotoRepository {
         let ids = sqlx::query_scalar(
             "SELECT workspace_id FROM properties.code_counters \
              UNION SELECT workspace_id FROM properties.properties \
-             UNION SELECT workspace_id FROM properties.developments",
+             UNION SELECT workspace_id FROM properties.developments \
+             UNION SELECT workspace_id FROM properties.photo_logos",
         );
         Ok(ids.fetch_all(&self.pool).await?)
     }
 
-    async fn file_ids(&self, workspace_id: Uuid) -> Result<HashSet<Uuid>, UseCaseError> {
-        let ids: Vec<Uuid> =
-            sqlx::query_scalar("SELECT file_id FROM properties.photos WHERE workspace_id = $1")
-                .bind(workspace_id)
-                .fetch_all(&self.pool)
-                .await?;
-        Ok(ids.into_iter().collect())
+    async fn logo_versions(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<HashMap<Uuid, PhotoLogoVersions>, UseCaseError> {
+        let rows: Vec<(Uuid, i32, i32)> = sqlx::query_as(
+            "SELECT file_id, logo_version, logo_ended FROM properties.photos WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let rows = rows.into_iter();
+        Ok(rows
+            .map(|(file_id, shown, ended)| (file_id, PhotoLogoVersions { shown, ended }))
+            .collect())
+    }
+
+    async fn logo(&self, workspace_id: Uuid) -> Result<PhotoLogo, UseCaseError> {
+        logo::find(&self.pool, workspace_id).await
+    }
+
+    async fn logo_progress(
+        &self,
+        workspace_id: Uuid,
+        logo_version: i32,
+    ) -> Result<LogoProgress, UseCaseError> {
+        logo::progress(&self.pool, workspace_id, logo_version).await
+    }
+
+    async fn change_logo(
+        &self,
+        actor: &Actor,
+        change: &PhotoLogoChange,
+        audit: OutboxEvent,
+    ) -> Result<Option<String>, UseCaseError> {
+        logo::change(&self.door, actor, change, audit).await
     }
 }

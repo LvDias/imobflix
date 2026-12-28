@@ -37,7 +37,7 @@ use crate::enterprise::value_objects::BelongsTo;
 pub const READ: &str = "property:read";
 pub const WRITE: &str = "property:write";
 pub const MANAGE: &str = "property:manage";
-/// The site of the broker, and what is on it.
+/// The site of the broker and what is on it, and the logo on the photos of the account.
 pub const MANAGE_SITE: &str = "workspace:write";
 pub const READ_DOCUMENTS: &str = "customer:document";
 const READ_ALL_CUSTOMERS: &str = "customer:read_all";

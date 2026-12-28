@@ -19,5 +19,17 @@ pub trait PhotoPreparer: Send + Sync {
         &self,
         original: Vec<u8>,
         kind: PhotoKind,
+        logo: Option<Vec<u8>>,
     ) -> Result<Vec<PreparedVersion>, UnreadablePhoto>;
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum UnusableLogo {
+    TooLarge,
+    Unreadable,
+}
+
+pub trait LogoPreparer: Send + Sync {
+    /// A small PNG, only with the pixels: what is kept, and what `PhotoPreparer` draws.
+    fn prepare_logo(&self, sent: PhotoFile) -> Result<Vec<u8>, UnusableLogo>;
 }
