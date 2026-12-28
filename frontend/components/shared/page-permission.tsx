@@ -111,6 +111,17 @@ export function ContractTemplatesOnly({ children }: { children: React.ReactNode 
   );
 }
 
+// "Logo nas fotos", in Configurações: it needs Imóveis turned on, and who sees the properties.
+export function PhotoLogoOnly({ children }: { children: React.ReactNode }) {
+  const { data: user } = useCurrentUser();
+  const canSee = user?.workspace?.permissions.includes("property:read");
+  return (
+    <Allowed page={children} alone>
+      {!user?.properties_enabled ? <TurnedOff /> : !canSee && <Forbidden title="Logo nas fotos" />}
+    </Allowed>
+  );
+}
+
 function TurnedOff() {
   useTabTitle("Página não encontrada");
   return <PageNotFound />;

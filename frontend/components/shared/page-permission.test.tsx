@@ -7,7 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
-import { ContractTemplatesOnly, PagePermission, RentalFeesOnly, RentalMonthsOnly, SiteOnly } from "./page-permission";
+import { ContractTemplatesOnly, PagePermission, PhotoLogoOnly, RentalFeesOnly, RentalMonthsOnly, SiteOnly } from "./page-permission";
 import { PageHeader } from "./page-header";
 import { createQueryClient } from "./providers";
 
@@ -125,6 +125,16 @@ it.each([
   );
   expect(await screen.findAllByText(shown)).not.toHaveLength(0);
   expect(screen.queryAllByText("Modelos")).toHaveLength(shown === "Modelos" ? 1 : 0);
+});
+
+it.each([
+  ["to who sees the properties", true, ["property:read"], "Exemplo"],
+  ["not to who does not see them", true, ["finance:access"], "Acesso não permitido"],
+  ["to nobody while they are turned off", false, ["property:read"], "Página não encontrada"],
+])("shows the logo of the photos %s", async (_who, properties_enabled, permissions, shown) => {
+  open(<PhotoLogoOnly><p>Exemplo</p></PhotoLogoOnly>, { ...as("finance:access", ...permissions), properties_enabled });
+  expect(await screen.findAllByText(shown)).not.toHaveLength(0);
+  expect(screen.queryAllByText("Exemplo")).toHaveLength(shown === "Exemplo" ? 1 : 0);
 });
 
 it("says that the text of a sheet is gone with the page, once, and takes the focus to the title", async () => {
