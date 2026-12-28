@@ -7,6 +7,10 @@ UNION ALL
 SELECT creci_card_workspace_id || '/' || creci_card_key, format('carteira do CRECI; conta %s; pessoa %s', creci_card_workspace_id, user_id)
   FROM auth.broker_profiles WHERE creci_card_key IS NOT NULL
 UNION ALL
+SELECT s.workspace_id || '/site-portraits/' || s.portrait_key || '/' || (size ->> 'width') || '.webp',
+       format('foto do corretor no site; conta %s; pessoa %s', s.workspace_id, s.user_id)
+  FROM sites.sites s, jsonb_array_elements(s.portrait_sizes) AS size WHERE s.portrait_key IS NOT NULL
+UNION ALL
 SELECT d.workspace_id || '/' || d.storage_key,
        format('documento de cliente; conta %s; %s', d.workspace_id, coalesce('cliente ' || d.contact_id, 'negócio ' || d.deal_id))
   FROM customers.contact_documents d
@@ -37,7 +41,9 @@ SELECT f.workspace_id || '/' || f.storage_key, format('%s; conta %s; %s', f.kind
         UNION ALL
         SELECT id, workspace_id, storage_key, 'autorização', 'imóvel ' || property_id FROM properties.authorizations
         UNION ALL
-        SELECT id, workspace_id, storage_key, 'arquivo de locação', 'locação ' || rental_id FROM properties.rental_files) f
+        SELECT id, workspace_id, storage_key, 'arquivo de locação', 'locação ' || rental_id FROM properties.rental_files
+        UNION ALL
+        SELECT id, workspace_id, storage_key, 'arquivo de empreendimento', 'empreendimento ' || development_id FROM properties.development_files) f
  WHERE f.storage_key IS NOT NULL AND NOT EXISTS (
        SELECT FROM properties.departure_losses x WHERE x.workspace_id = f.workspace_id AND x.file_id = f.id
           AND x.reason = 'lost' AND x.ended_at IS NULL)
