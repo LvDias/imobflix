@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
+import { useFormSteps } from "@/components/shared/form-steps";
 import { useBooks, type Book } from "../../shared/api/use-books";
 import { useCatalog } from "../../shared/api/use-catalog";
 import { RecordForm } from "../../shared/components/record-form";
@@ -30,6 +31,11 @@ import {
   type TransferFormReturn,
 } from "../../shared/components/side-fields";
 
+const fieldsOfSteps = [
+  ["amount", "description", "date", "expense_category", "expense_subcategory"],
+  ["sender_book", "sender_category", "receiver_category", "status", "note"],
+] as const;
+
 export function PersonalMoneyForm({
   book,
   headingRef,
@@ -49,6 +55,7 @@ export function PersonalMoneyForm({
       { receiver: { book: book.id }, expense: { book: book.id } },
     ),
   });
+  const steps = useFormSteps(form, fieldsOfSteps);
   const [senderId, senderCategory, date, status] = useWatch({
     control: form.control,
     name: ["sender_book", "sender_category", "date", "status"],
@@ -57,6 +64,69 @@ export function PersonalMoneyForm({
   const arriving = useCategoriesArriving({ expense: book.id, receiver: book.id, sender: sender?.id });
   const focusAmount = useEffectEvent(() => form.setFocus("amount"));
   useEffect(() => focusAmount(), []);
+
+  const expense = (
+    <>
+      <p className="text-sm">
+        Cria um gasto da empresa e um aporte seu, do mesmo valor. O saldo da empresa não muda.
+      </p>
+      <AmountField form={form} />
+      <TextField form={form} name="description" label="Descrição" />
+      <EntryDateField control={form.control} />
+      <SideFields
+        form={form}
+        part="expense"
+        bookId={book.id}
+        groups={["expense"]}
+        categoryLabel="Categoria do gasto"
+        withSubcategory
+      />
+    </>
+  );
+  const origin = (
+    <>
+      {personalBooks.length > 0 && (
+        <SelectField
+          form={form}
+          name="sender_book"
+          label="Livro pessoal de onde saiu (opcional)"
+          help={sender && <SenderHelp sender={sender} categoryId={senderCategory} />}
+          onChange={() => form.setValue("sender_category", "")}
+          options={optionsOf(personalBooks)}
+          emptyLabel="Não informar"
+        />
+      )}
+      {sender ? (
+        <SideFields
+          key={sender.id}
+          form={form}
+          part="sender"
+          bookId={sender.id}
+          groups={senderGroups}
+          categoryLabel={`Categoria em ${sender.name}`}
+          suggestion={personalExpense}
+          hideSuggested
+        />
+      ) : (
+        <p className="text-sm">O aporte aparece em Conciliação, para você parear com o livro pessoal.</p>
+      )}
+      <SideFields
+        form={form}
+        part="receiver"
+        bookId={book.id}
+        groups={["contribution"]}
+        categoryLabel="Categoria do aporte"
+        suggestion={companyContribution}
+        hideSuggested
+      />
+      <StatusField
+        value={statusFor({ status, date, source: "" })}
+        onChange={(next) => form.setValue("status", next, { shouldDirty: true })}
+        error={form.formState.errors.status?.message}
+      />
+      <NoteField form={form} />
+    </>
+  );
 
   return (
     <RecordForm
@@ -85,62 +155,14 @@ export function PersonalMoneyForm({
       arriving={arriving}
       headingRef={headingRef}
       onClose={onClose}
-    >
-      <p className="text-sm">
-        Cria um gasto da empresa e um aporte seu, do mesmo valor. O saldo da empresa não muda.
-      </p>
-      <AmountField form={form} />
-      <TextField form={form} name="description" label="Descrição" />
-      <EntryDateField control={form.control} />
-      <SideFields
-        form={form}
-        part="expense"
-        bookId={book.id}
-        groups={["expense"]}
-        categoryLabel="Categoria do gasto"
-        withSubcategory
-      />
-      <SideFields
-        form={form}
-        part="receiver"
-        bookId={book.id}
-        groups={["contribution"]}
-        categoryLabel="Categoria do aporte"
-        suggestion={companyContribution}
-        hideSuggested
-      />
-      <StatusField
-        value={statusFor({ status, date, source: "" })}
-        onChange={(next) => form.setValue("status", next, { shouldDirty: true })}
-        error={form.formState.errors.status?.message}
-      />
-      <NoteField form={form} />
-      {personalBooks.length > 0 && (
-        <SelectField
-          form={form}
-          name="sender_book"
-          label="Livro pessoal de onde saiu (opcional)"
-          help={sender && <SenderHelp sender={sender} categoryId={senderCategory} />}
-          onChange={() => form.setValue("sender_category", "")}
-          options={optionsOf(personalBooks)}
-          emptyLabel="Não informar"
-        />
-      )}
-      {sender ? (
-        <SideFields
-          key={sender.id}
-          form={form}
-          part="sender"
-          bookId={sender.id}
-          groups={senderGroups}
-          categoryLabel={`Categoria em ${sender.name}`}
-          suggestion={personalExpense}
-          hideSuggested
-        />
-      ) : (
-        <p className="text-sm">O aporte aparece em Conciliação, para você parear com o livro pessoal.</p>
-      )}
-    </RecordForm>
+      steps={{
+        control: steps,
+        items: [
+          { title: "O gasto", content: expense },
+          { title: "Livro pessoal e situação", content: origin },
+        ],
+      }}
+    />
   );
 }
 

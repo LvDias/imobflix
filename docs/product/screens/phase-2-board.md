@@ -8,7 +8,7 @@ See every deal by stage, move it, and find what is late or stopped.
 
 ## Page
 
-- Header: `h1` "Negócios", action "Novo negócio" (`Plus`), link "Agenda" (`CalendarDays`).
+- Header: `h1` "Negócios", action "Novo negócio" (`Plus`), link "Agenda" (`CalendarDays`) and, for who has `workspace:write`, link "Editar etapas" † (`Settings2`) to `/configuracoes/funil#etapas`, where each account adds, renames, moves and removes its stages.
 - Toolbar: search, filters, and the view switch, two links "Quadro" and "Lista" with `aria-current="true"` on the open one (`?ver=lista`). The filters stay when switching.
 - The page uses the full width at every size, instead of `max-w-6xl`.
 
@@ -41,9 +41,9 @@ See every deal by stage, move it, and find what is late or stopped.
 
 1. Customer name, `font-semibold`, the link to `/negocios/{id}`. The whole card is clickable by pointer, but there is one link.
 2. Property, `text-sm`, 2 lines at most. None: no line.
-3. Value, `tabular-nums`, when there is one.
-4. Labels: up to 3, then "+2" with hidden text "e mais 2 etiquetas".
-5. Next action: `CalendarClock` + action + date. When it is of today and its time has passed, "Visita / Hoje às 10:00 · Passou da hora" †, in `text-warning`: it is not late, and has no border. None: "Sem próxima ação".
+3. Value, `tabular-nums`, when there is one, in the same line as "Sem próxima ação" or as the end of the deal.
+4. Next action, in lines of its own: `CalendarClock` + action + date. When it is of today and its time has passed, "Visita / Hoje às 10:00 · Passou da hora" †, in `text-warning`: it is not late, and has no border. None: "Sem próxima ação".
+5. Labels: up to 3, then "+2" with hidden text "e mais 2 etiquetas".
 6. Footer: checklist "3/7" (`ListChecks`, read as "3 de 7 itens feitos"), people in charge as initials with full names for screen readers ("Sem responsável" in text), and the actions. When every deal on the screen has the person who reads it as the only one in charge, the people are left out, as in the table of the list.
 
 **Highlights**, at the top of the card, icon + text + a 3 px left border:
@@ -55,7 +55,7 @@ See every deal by stage, move it, and find what is late or stopped.
 | Both | both texts, border of late |
 | Possible duplicate | `Users` "Pode ser repetido", neutral, no border |
 
-**Card actions:** "Mover" (`ArrowRightLeft`, "Mover negócio de {cliente}") at every width; from `md`, also a drag handle (`GripVertical`, "Arrastar negócio de {cliente}"). 44 px targets below `md`, 36 px above.
+**Card actions:** "Mover" (`ArrowRightLeft`, "Mover negócio de {cliente}") at every width; from `md`, also a drag handle (`GripVertical`, "Arrastar negócio de {cliente}"). Neither has a border in the card, and from `md` "Mover" shows only its icon. 44 px targets below `md`, 36 px above.
 
 A card in Fechado shows the close date instead of the next action, and one in Perdido shows the reason; neither is ever late or stopped.
 

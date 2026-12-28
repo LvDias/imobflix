@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { isShown } from "./shown-element";
 
 // Nobody went somewhere else: the focus is in the place, or in what is around it. A click in Safari leaves the focus there,
-// and so does an element that is gone. After a sheet closes, or after code gave the focus, `body` alone tells that it is lost.
+// and so does an element that is gone. One in a page left behind, which Next keeps hidden, is as good as gone. After a sheet closes, or after code gave the focus, `body` alone tells that it is lost.
 export function isFocusAround(place: Element | null) {
-  return document.activeElement?.contains(place) ?? false;
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && !isShown(active)) return place !== null;
+  return active?.contains(place) ?? false;
 }
 
 // Only from where the person was: in the row, or in what is around it or the target. The row is needed

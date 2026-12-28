@@ -211,6 +211,6 @@ test("with the switch off nobody has the area of the team, not even the team, an
   await joinTeam(team);
   await expectNoArea(team.request, webUrl, id);
   expect((await get<Schemas["ProfileDto"]>(context, "/profile")).creci_check ?? null).toBeNull();
-  const body = { identification_version: 1, creci_version: 2, consent_version: 1 };
+  const body = { identification_version: 1, creci_version: 2, consent_version: 2 };
   expect((await call(context, "POST", "/profile/creci-check-requests", body)).status).toBe(404);
 });

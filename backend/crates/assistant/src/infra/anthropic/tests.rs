@@ -337,6 +337,37 @@ async fn it_sends_the_documented_request() {
     assert_eq!(again["messages"], expected);
 }
 
+#[test]
+fn improving_a_text_goes_with_its_own_instructions_and_without_tools() {
+    let turns = [Turn::Person("Texto inventado".into())];
+    let anthropic = Anthropic::for_texts(KEY).unwrap();
+    let sent = anthropic.body(&turns, false);
+    assert_eq!(sent["system"][0]["text"], TEXT_INSTRUCTIONS);
+    assert_eq!(sent["output_config"], json!({ "effort": "low" }));
+    // The API refuses a choice of tool without tools and, for this model, all the others.
+    for refused in [
+        "tools",
+        "tool_choice",
+        "thinking",
+        "temperature",
+        "top_p",
+        "top_k",
+    ] {
+        assert!(sent.get(refused).is_none(), "{refused}");
+    }
+    let bytes = sent.to_string().len() as i64;
+    let dearest = Usage {
+        cache_write: bytes,
+        ..Default::default()
+    };
+    assert!(anthropic.most(&turns, false).unwrap() > anthropic.price(dearest));
+
+    let chat = Anthropic::new(KEY, vec![json!({ "name": "read_contact" })]).unwrap();
+    let sent = chat.body(&turns, true);
+    assert_eq!(sent["system"][0]["text"], INSTRUCTIONS);
+    assert_eq!(sent["output_config"], json!({ "effort": "medium" }));
+}
+
 #[derive(Clone, Default)]
 struct Logs(Arc<Mutex<Vec<u8>>>);
 

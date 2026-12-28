@@ -2,6 +2,7 @@
 
 import { createParser, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useRef, useState } from "react";
+import { cn } from "cn";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
 import { pageForbidden } from "@/components/shared/messages";
@@ -20,6 +21,7 @@ import {
   useUnassignedCount,
 } from "../api/use-agenda";
 import { BirthdaysView } from "./birthdays-view";
+import { CalendarView } from "./calendar-view";
 import { FollowUpsView } from "./follow-ups-view";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { ViewLink } from "@/components/shared/view-link";
@@ -39,7 +41,11 @@ const personParser = createParser({
   serialize: String,
 }).withDefault(mine);
 
-const address = { ver: parseAsStringLiteral(["aniversarios"]), responsavel: personParser };
+const address = { ver: parseAsStringLiteral(["follow-ups", "aniversarios"]), responsavel: personParser };
+
+// In one line with the tabs: the calendar needs the height.
+const besideTheTabs =
+  "md:w-72 md:pb-1 md:[&_[data-slot=field-label]]:w-auto md:[&_[data-slot=field-label]]:shrink-0 md:[&_[data-slot=field]]:flex-row md:[&_[data-slot=field]]:items-center";
 
 function resultText(count: number, one: string, many: string) {
   return count === 0 ? `Nenhum ${one}.` : `${count} ${count === 1 ? one : many}.`;
@@ -92,16 +98,20 @@ function Agenda({
     inAgency || person !== mine || hasChosen || membersFailed || leftFailed || Boolean(others?.length) || left > 0;
 
   const showsBirthdays = ver === "aniversarios";
-  const late = useLateFollowUps(assignee, !showsBirthdays);
-  const today = useTodayFollowUps(assignee, !showsBirthdays);
-  const next = useNextFollowUps(assignee, !showsBirthdays);
+  const showsList = ver === "follow-ups";
+  const showsCalendar = ver === null;
+  const late = useLateFollowUps(assignee, showsList);
+  const today = useTodayFollowUps(assignee, showsList);
+  const next = useNextFollowUps(assignee, showsList);
   const birthdays = useBirthdays(showsBirthdays);
   const followUps = late.data && today.data && next.data && late.data.total + today.data.length + next.data.total;
   const result = showsBirthdays
     ? birthdays.data && resultText(birthdays.data.length, "aniversário", "aniversários")
-    : followUps === undefined
+    : followUps === undefined || showsCalendar
       ? undefined
       : resultText(followUps, "follow-up", "follow-ups");
+
+  const ofPerson: { responsavel?: string } = person === mine ? {} : { responsavel: person };
 
   const choose = (value: string) => {
     setHasChosen(true);
@@ -110,7 +120,15 @@ function Agenda({
 
   return (
     <FollowUpProvider source={source} PropertySearch={PropertySearch}>
-      <div className="max-w-3xl space-y-6">
+      <div
+        data-full-width={showsCalendar || undefined}
+        className={
+          showsCalendar
+            ? // The calendar takes what is left of the screen: all of it, less the space around `main` and the bars of the app.
+              "space-y-4 md:flex md:min-h-[calc(100dvh-11rem)] md:flex-col lg:min-h-[calc(100dvh-3rem)]"
+            : "max-w-3xl space-y-6"
+        }
+      >
         <PageHeader
           title="Agenda"
           actions={
@@ -120,66 +138,68 @@ function Agenda({
             </div>
           }
         />
-        <nav aria-label="Agenda" className="flex border-b large-text:flex-wrap">
-          <ViewLink href={{ pathname: "/agenda", query: person === mine ? {} : { responsavel: person } }} active={!showsBirthdays}>
-            Follow-ups
-          </ViewLink>
-          <ViewLink
-            href={{
-              pathname: "/agenda",
-              query: { ver: "aniversarios", ...(person !== mine && { responsavel: person }) },
-            }}
-            active={showsBirthdays}
-          >
-            Aniversários
-          </ViewLink>
-        </nav>
+        <div className={showsCalendar ? "space-y-4 md:flex md:items-end md:justify-between md:gap-4 md:space-y-0 md:border-b" : "space-y-6"}>
+          <nav aria-label="Agenda" className={cn("flex border-b large-text:flex-wrap", showsCalendar && "md:shrink-0 md:border-b-0")}>
+            <ViewLink href={{ pathname: "/agenda", query: ofPerson }} active={showsCalendar}>
+              Calendário
+            </ViewLink>
+            <ViewLink href={{ pathname: "/agenda", query: { ver: "follow-ups", ...ofPerson } }} active={showsList}>
+              Follow-ups
+            </ViewLink>
+            <ViewLink
+              href={{ pathname: "/agenda", query: { ver: "aniversarios", ...ofPerson } }}
+              active={showsBirthdays}
+            >
+              Aniversários
+            </ViewLink>
+          </nav>
+          {asksWhose && !showsBirthdays && (
+            <div className={showsCalendar ? besideTheTabs : "md:max-w-xs"}>
+              <FormField label="De quem">
+                {(control) => (
+                  <NativeSelect
+                    {...control}
+                    ref={personRef}
+                    value={person}
+                    onChange={(event) => choose(event.currentTarget.value)}
+                  >
+                    <NativeSelectOption value={mine}>Meus</NativeSelectOption>
+                    {others?.map(({ id, name }) => (
+                      <NativeSelectOption key={id} value={id}>
+                        {name}
+                      </NativeSelectOption>
+                    ))}
+                    <NativeSelectOption value={everyone}>Todos</NativeSelectOption>
+                    {managesOthers && (
+                      <NativeSelectOption value={unassigned}>
+                        {left > 0 ? `Sem responsável (${left})` : "Sem responsável"}
+                      </NativeSelectOption>
+                    )}
+                  </NativeSelect>
+                )}
+              </FormField>
+            </div>
+          )}
+        </div>
         <ResultMessage scope={`${ver} ${person}`} text={result} />
         {showsBirthdays ? (
           <BirthdaysView query={birthdays} />
+        ) : showsCalendar ? (
+          <CalendarView assignee={assignee} />
         ) : (
-          <>
-            {asksWhose && (
-              <div className="md:max-w-xs">
-                <FormField label="De quem">
-                  {(control) => (
-                    <NativeSelect
-                      {...control}
-                      ref={personRef}
-                      value={person}
-                      onChange={(event) => choose(event.currentTarget.value)}
-                    >
-                      <NativeSelectOption value={mine}>Meus</NativeSelectOption>
-                      {others?.map(({ id, name }) => (
-                        <NativeSelectOption key={id} value={id}>
-                          {name}
-                        </NativeSelectOption>
-                      ))}
-                      <NativeSelectOption value={everyone}>Todos</NativeSelectOption>
-                      {managesOthers && (
-                        <NativeSelectOption value={unassigned}>
-                          {left > 0 ? `Sem responsável (${left})` : "Sem responsável"}
-                        </NativeSelectOption>
-                      )}
-                    </NativeSelect>
-                  )}
-                </FormField>
-              </div>
-            )}
-            <FollowUpsView
-              key={person}
-              late={late}
-              today={today}
-              next={next}
-              filtered={person !== mine && person !== everyone}
-              unassigned={person === unassigned}
-              inAgency={inAgency}
-              onShowMine={() => {
-                choose(mine);
-                personRef.current?.focus();
-              }}
-            />
-          </>
+          <FollowUpsView
+            key={person}
+            late={late}
+            today={today}
+            next={next}
+            filtered={person !== mine && person !== everyone}
+            unassigned={person === unassigned}
+            inAgency={inAgency}
+            onShowMine={() => {
+              choose(mine);
+              personRef.current?.focus();
+            }}
+          />
         )}
       </div>
     </FollowUpProvider>

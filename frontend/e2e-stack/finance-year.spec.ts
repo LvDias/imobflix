@@ -100,10 +100,11 @@ test("both books are kept on the screens, and every total matches the count by h
     await button(page, "Mais ações").click();
     await button(page, "Transferência entre livros").click();
     const form = dialog(page, "Transferência entre livros");
-    await expect(form.getByLabel("Categoria em Empresa")).toHaveValue(company.category("Retiradas dos sócios"));
-    await expect(form.getByLabel("Categoria em Pessoal")).toHaveValue(personal.category("Outras receitas"));
     await form.getByLabel("Valor em reais").fill("2.000,00");
     await form.getByLabel("Data", { exact: true }).fill("2026-10-07");
+    await button(page, "Continuar").click();
+    await expect(form.getByLabel("Categoria em Empresa")).toHaveValue(company.category("Retiradas dos sócios"));
+    await expect(form.getByLabel("Categoria em Pessoal")).toHaveValue(personal.category("Outras receitas"));
     await expect(form.getByText(/^Sai R\$\s2\.000,00 de Empresa \(Retirada\) e entra em Pessoal \(Receita\)\.$/)).toBeVisible();
     await button(page, "Salvar").click();
     await expect(page.getByText("Transferência registrada.")).toBeVisible();
@@ -118,6 +119,7 @@ test("both books are kept on the screens, and every total matches the count by h
     await form.getByLabel("Valor em reais").fill("150,00");
     await form.getByLabel("Descrição").fill("Placa de venda");
     await form.getByLabel("Data", { exact: true }).fill("2026-10-10");
+    await button(page, "Continuar").click();
     await form.getByLabel("Livro pessoal de onde saiu (opcional)").selectOption("Pessoal");
     await expect(form.getByText("O gasto também aparece em Pessoal, na categoria Empresa.")).toBeVisible();
     await button(page, "Salvar").click();
@@ -161,9 +163,10 @@ test("both books are kept on the screens, and every total matches the count by h
     const form = dialog(page, "Nova cobrança");
     await form.getByLabel("Cobrança", { exact: true }).fill("Internet");
     await form.getByLabel("Valor de referência em reais").fill("120,00");
+    await form.getByLabel("Categoria", { exact: true }).selectOption("Ferramentas e infraestrutura");
+    await button(page, "Continuar").click();
     await form.getByLabel("Dia do vencimento").fill("15");
     await form.getByLabel("Dia do aviso").fill("10");
-    await form.getByLabel("Categoria", { exact: true }).selectOption("Ferramentas e infraestrutura");
     await form.getByRole("button", { name: "Já pagou este vencimento? Informe em “Pago até”." }).click();
     await form.getByLabel("Pago até (opcional)").fill("2026-09-15");
     await expect(form.getByText(/^Próximo vencimento: 15\/10\/2026\./)).toBeVisible();

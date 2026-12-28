@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowUpDown } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
+import { useFormSteps } from "@/components/shared/form-steps";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/lib/session";
@@ -42,6 +43,11 @@ import { Choices } from "../../shared/components/choices";
 export type TransferDraft = Pick<TransferInput, "amount" | "date" | "description"> & {
   direction: "contribution" | "withdrawal";
 };
+
+const fieldsOfSteps = [
+  ["sender_book", "receiver_book", "amount", "date", "status"],
+  ["description", "sender_category", "sender_account", "receiver_category", "receiver_account"],
+] as const;
 
 type Props = { book: Book; draft?: TransferDraft; headingRef: HeadingRef; onClose: () => void };
 
@@ -82,6 +88,7 @@ function TransferFields({ book, books, other, draft, headingRef, onClose }: Prop
       { sender: { book: from.id }, receiver: { book: to.id } },
     ),
   });
+  const steps = useFormSteps(form, fieldsOfSteps);
   const [senderId, receiverId, date, status] = useWatch({
     control: form.control,
     name: ["sender_book", "receiver_book", "date", "status"],
@@ -117,27 +124,8 @@ function TransferFields({ book, books, other, draft, headingRef, onClose }: Prop
   const pair = `${senderId} ${receiverId}`;
   const isProLabore = sender.kind === "business" && receiver.kind === "personal";
 
-  return (
-    <RecordForm
-      form={form}
-      onSave={(values) => {
-        const { amount, date, description, status } = values;
-        const content = {
-          amount,
-          date,
-          description,
-          status,
-          sender: { book: values.sender_book, ...sideOf(values, "sender") },
-          receiver: { book: values.receiver_book, ...sideOf(values, "receiver") },
-        };
-        return registerTransfer({ ...content, action_id: actionId(content) });
-      }}
-      done="Transferência registrada."
-      fieldNames={transferFieldNames}
-      arriving={arriving}
-      headingRef={headingRef}
-      onClose={onClose}
-    >
+  const where = (
+    <>
       <div className="space-y-3">
         <SelectField form={form} name="sender_book" label="De" onChange={(id) => changeBooks(id, receiverId)}>
           <Choices options={bookOptions} />
@@ -157,6 +145,15 @@ function TransferFields({ book, books, other, draft, headingRef, onClose }: Prop
       </div>
       <AmountField form={form} />
       <EntryDateField control={form.control} />
+      <StatusField
+        value={statusFor({ status, date, source: "" })}
+        onChange={(next) => form.setValue("status", next, { shouldDirty: true })}
+        error={form.formState.errors.status?.message}
+      />
+    </>
+  );
+  const details = (
+    <>
       <TextField form={form} name="description" label="Descrição" />
       <SideFields
         key={`sender ${pair}`}
@@ -179,13 +176,38 @@ function TransferFields({ book, books, other, draft, headingRef, onClose }: Prop
         accountLabel={`Conta bancária em ${receiver.name} (opcional)`}
         suggestion={suggested.receiver}
       />
-      <StatusField
-        value={statusFor({ status, date, source: "" })}
-        onChange={(next) => form.setValue("status", next, { shouldDirty: true })}
-        error={form.formState.errors.status?.message}
-      />
       <Summary form={form} sender={sender} receiver={receiver} />
-    </RecordForm>
+    </>
+  );
+
+  return (
+    <RecordForm
+      form={form}
+      onSave={(values) => {
+        const { amount, date, description, status } = values;
+        const content = {
+          amount,
+          date,
+          description,
+          status,
+          sender: { book: values.sender_book, ...sideOf(values, "sender") },
+          receiver: { book: values.receiver_book, ...sideOf(values, "receiver") },
+        };
+        return registerTransfer({ ...content, action_id: actionId(content) });
+      }}
+      done="Transferência registrada."
+      fieldNames={transferFieldNames}
+      arriving={arriving}
+      headingRef={headingRef}
+      onClose={onClose}
+      steps={{
+        control: steps,
+        items: [
+          { title: "De onde para onde", content: where },
+          { title: "Descrição e categorias", content: details },
+        ],
+      }}
+    />
   );
 }
 

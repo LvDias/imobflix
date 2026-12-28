@@ -44,6 +44,7 @@ Newest first; ties by `id`. The timeline of a contact has what is about it and e
 
 - `when`: `late`, `today`, `next`, and `until_today`, which is late and today together, late first (the block "Para hoje" reads it whole and shows the ones of today first). Order: date, then time, those without a time last. The number of a group is `meta.total`.
 - Late: from the next day on, with or without a time. `today` is the whole day, also what its time has passed: the client marks it with `hasPassedToday`. Same rule in the board (C2) and in `isLate` of the client, always in `America/Sao_Paulo`.
+- `from` and `to`, both or none and at most 42 days (`infra/http/period.rs`, also in `/contacts/birthdays`): the days of the calendar. Only with them do the completed ones come, with `is_completed`.
 - `assignee`: `me`, a **member** id, or `nobody`. Without it, everyone's.
 - `nobody` is what was left by who is no longer in the workspace. It needs `customer:manage` (403); hand one over with `PUT` and a new `assignee_id`. In the other lists these come with `assignee: null`.
 

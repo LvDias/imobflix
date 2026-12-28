@@ -72,6 +72,7 @@ test("a loan due on the 31st, typed when February is next, comes back to the 31s
     const form = dialog(page, "Novo empréstimo");
     await form.getByLabel("Nome", { exact: true }).fill("Carro");
     await form.getByLabel("Valor da parcela em reais").fill("500,00");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Total de parcelas").fill("16");
     await form.getByLabel("Parcelas já pagas").fill("2");
     await form.getByLabel("Vencimento da próxima parcela").fill("2027-01-31");

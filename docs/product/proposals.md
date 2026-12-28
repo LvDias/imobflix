@@ -1,6 +1,6 @@
 # Proposals
 
-**Status, 2026-12-27: written with its code, waiting for review.** Behind `PROPOSALS_ENABLED`, off. The list of Início (criteria 30 to 37) is behind `PROPOSALS_ON_HOME_ENABLED` too, also off.
+**Status, 2026-12-27: written with its code, waiting for review.** Behind `PROPOSALS_ENABLED`, on in production since PR 237. The list of Início (criteria 30 to 37) is behind `PROPOSALS_ON_HOME_ENABLED` too, also on.
 
 Marks: **[R]** our choice, the most conservative one, for Luan to confirm. **[confirmar]** waits for a lawyer.
 

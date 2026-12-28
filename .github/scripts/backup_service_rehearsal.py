@@ -1,6 +1,7 @@
 """Turns the backup service on over the Compose of production, on a machine that is thrown away:
 backup_service_rehearsal.py <folder of the version before the service> during|publish|limits|cut|away, as root. Each scene
 starts from nothing, so they run at the same time. All the data is invented and nothing leaves the machine.
+It needs the `aws` command on the machine.
 
 `during`: people send and erase files while it copies. Nobody waits, and every file that the copied database mentions is in the copy.
 `publish`: the version before, with an account and a file, becomes this one with the service off: same volumes, same rows. Then

@@ -405,6 +405,11 @@ const ERASED_READS: [(&str, usize, &str); 26] = [
     ),
     ("leads.rs", 1, "hides, and who left is hidden anyway"),
     (
+        "postgres_activity_repository.rs",
+        1,
+        "hides the proposals of a deal where nobody is left",
+    ),
+    (
         "postgres_broker_request_repository.rs",
         3,
         "the agency has no copy to erase, and hides only the name of who waits in the two lists",

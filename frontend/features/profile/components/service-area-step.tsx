@@ -5,9 +5,10 @@ import { Controller, useForm } from "react-hook-form";
 import { TagField } from "@/components/shared/tag-field";
 import { allTags, toTags } from "@/components/shared/tags";
 import { serviceAreaSchema } from "../schemas/steps";
+import { CitiesField } from "./cities-field";
 import { FieldsGroup } from "./fields-group";
+import { SpecialtiesField } from "./specialties-field";
 import { StepForm, type StepProps } from "./step-form";
-import { neededToPublish } from "./steps";
 
 export function ServiceAreaStep(props: StepProps) {
   const { cities, neighborhoods, specialties } = props.profile.public;
@@ -39,9 +40,7 @@ export function ServiceAreaStep(props: StepProps) {
         <Controller
           control={form.control}
           name="cities"
-          render={({ field, fieldState }) => (
-            <TagField {...field} label="Cidades" help={neededToPublish} error={fieldState.error?.message} />
-          )}
+          render={({ field, fieldState }) => <CitiesField {...field} error={fieldState.error?.message} />}
         />
         <Controller
           control={form.control}
@@ -53,14 +52,7 @@ export function ServiceAreaStep(props: StepProps) {
         <Controller
           control={form.control}
           name="specialties"
-          render={({ field, fieldState }) => (
-            <TagField
-              {...field}
-              label="Especialidades"
-              help="Exemplos: lançamentos, alto padrão, locação."
-              error={fieldState.error?.message}
-            />
-          )}
+          render={({ field, fieldState }) => <SpecialtiesField {...field} error={fieldState.error?.message} />}
         />
       </FieldsGroup>
     </StepForm>

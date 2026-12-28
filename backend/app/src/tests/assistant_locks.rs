@@ -85,6 +85,7 @@ pub(super) fn of_properties(path: &str) -> bool {
 pub(super) fn with_ids(path: &str) -> String {
     let id = Uuid::now_v7().to_string();
     let part = |part: &str| match part {
+        "{channel}" if path.contains("/ad-texts/") => "portal".into(),
         "{channel}" => "email".into(),
         "{year}" => "2026".into(),
         "{month}" => "2027-01".into(),
@@ -370,6 +371,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "property-search",
             json!({ "search": { "districts": [], "categories": [] } }),
         ),
+        (
+            "ad-texts",
+            json!({ "source_hash": "x", "text": "Texto", "version": 1 }),
+        ),
         ("reveals", json!({ "field": "document" })),
         ("checklist", json!({ "text": "Item", "version": 1 })),
         ("lose", json!({ "reason": "gave_up", "version": 1 })),
@@ -492,7 +497,9 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             false => (&with_a_session, 403),
         };
         let mut uri = with_ids(&path);
-        if route.starts_with("DELETE /api/site/") {
+        if route.starts_with("DELETE /api/site/")
+            || route.starts_with("DELETE /api/properties/{id}/ad-texts/")
+        {
             uri += "?version=1";
         }
         let (status, answer) = call(chat, "", &method, &uri, body).await;

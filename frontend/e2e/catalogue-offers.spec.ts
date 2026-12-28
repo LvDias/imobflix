@@ -8,7 +8,7 @@ type Schemas = components["schemas"];
 type Row = Schemas["CatalogueDeskRowDto"];
 type Draft = Schemas["CatalogueDeskDto"];
 
-const picture = "/icon.svg";
+const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#7aa"/></svg>')}`;
 const path = "/imoveis/catalogo/meus";
 const id = (index: number) => `0193e0a0-0000-7000-8000-c${String(index).padStart(11, "0")}`;
 const checked = "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel.";
@@ -235,17 +235,24 @@ for (const width of [360, 1280]) {
   }
 }
 
-test("takes one out with the keyboard, and the focus goes to the next", async ({ page }) => {
-  await serve(page, { catalogue_enabled: true });
-  await open(page, 1280);
-  await main(page).getByRole("button", { name: "Mais ações de IM-0001" }).press("Enter");
-  await main(page).getByRole("button", { name: "Tirar do catálogo IM-0001" }).press("Enter");
-  const question = page.getByRole("alertdialog");
-  await expect(question.getByText("Outros corretores deixam de ver agora.", { exact: false })).toBeVisible();
-  await question.getByRole("button", { name: "Tirar do catálogo" }).press("Enter");
-  await expect(page.getByText("Imóvel fora do catálogo.")).toBeVisible();
-  await expect(main(page).getByRole("list", { name: "Meus no catálogo" }).locator("> li").first()).toBeFocused();
-});
+for (const leaves of ["at once", "after the list is read again"]) {
+  test(`takes one out with the keyboard, and the focus goes to the next, with a question that leaves ${leaves}`, async ({ page }) => {
+    await serve(page, { catalogue_enabled: true });
+    await open(page, 1280);
+    await main(page).getByRole("button", { name: "Mais ações de IM-0001" }).press("Enter");
+    await main(page).getByRole("button", { name: "Tirar do catálogo IM-0001" }).press("Enter");
+    const question = page.getByRole("alertdialog");
+    await expect(question.getByText("Outros corretores deixam de ver agora.", { exact: false })).toBeVisible();
+    if (leaves !== "at once") {
+      await page.addStyleTag({
+        content: "@keyframes slow{to{opacity:0}} [role=alertdialog][data-state=closed]{animation:slow 1.5s !important}",
+      });
+    }
+    await question.getByRole("button", { name: "Tirar do catálogo" }).press("Enter");
+    await expect(page.getByText("Imóvel fora do catálogo.")).toBeVisible();
+    await expect(main(page).getByRole("list", { name: "Meus no catálogo" }).locator("> li").first()).toBeFocused();
+  });
+}
 
 test("after a restore, one button confirms the ones to everybody", async ({ page }) => {
   const waiting = { is_shown: false, holds: ["restored" as const], restored_from: "2027-01-09T06:00:00Z" };

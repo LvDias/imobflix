@@ -19,6 +19,7 @@ use crate::shutdown::Stopping;
 pub struct Chat {
     pub config: AssistantConfig,
     pub model: Arc<dyn Model>,
+    pub improver: Arc<dyn Model>,
     pub alert_email: Option<Email>,
     pub stopping: Stopping,
 }

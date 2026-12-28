@@ -8,9 +8,10 @@ type WhatsappLinkProps = {
   // On the screen, where the label does not fit. Part of it, so that who speaks to the phone finds the link.
   shown?: string;
   name?: string;
+  icon?: React.ReactNode;
 } & Omit<React.ComponentProps<typeof Button>, "asChild" | "children">;
 
-export function WhatsappLink({ phone = "", text, label = "Escrever no WhatsApp", shown = label, name, ...button }: WhatsappLinkProps) {
+export function WhatsappLink({ phone = "", text, label = "Escrever no WhatsApp", shown = label, name, icon, ...button }: WhatsappLinkProps) {
   return (
     <Button asChild {...button}>
       <a
@@ -19,6 +20,7 @@ export function WhatsappLink({ phone = "", text, label = "Escrever no WhatsApp",
         rel="noopener noreferrer"
         aria-label={`${label}${name ? `: ${name}` : ""} (abre em nova aba)`}
       >
+        {icon}
         {shown}
       </a>
     </Button>

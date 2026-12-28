@@ -128,7 +128,7 @@ test("a site is on the air only while our team has the CRECI checked", async ({ 
       const { steps } = await ask<Schemas["ProfileDto"]>("GET", "/profile");
       const versionOf = (key: string) => steps.find((step) => step.step === key)!.version;
       await ask("POST", "/profile/creci-check-requests", {
-        identification_version: versionOf("identification"), creci_version: versionOf("creci"), consent_version: 1,
+        identification_version: versionOf("identification"), creci_version: versionOf("creci"), consent_version: 2,
       });
     };
     const approve = async () => {

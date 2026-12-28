@@ -276,6 +276,27 @@ describe("follow-ups", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Novo follow-up" })).toHaveFocus());
   });
 
+  it("moves the focus as soon as the customer changes, and never takes it back from who moved on", async () => {
+    renderSignedIn(<Example />);
+    await press("Novo follow-up");
+    await userEvent.type(await screen.findByRole("searchbox", { name: "Buscar cliente" }), "bia");
+    const found = await screen.findByRole("button", { name: /Bia Inventada/ });
+    // A loaded machine: the frames come only after the person moved on.
+    const frames: (() => void)[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => frames.push(callback));
+    await userEvent.click(found);
+    const change = screen.getByRole("button", { name: "Trocar cliente: Bia Inventada" });
+    expect(change).toHaveFocus();
+    const save = screen.getByRole("button", { name: "Salvar" });
+    act(() => save.focus());
+    act(() => {
+      while (frames.length > 0) frames.shift()?.();
+    });
+    expect(save).toHaveFocus();
+    await userEvent.click(change);
+    expect(screen.getByRole("searchbox", { name: "Buscar cliente" })).toHaveFocus();
+  });
+
   it("repeats the code when the same content is sent again after a lost answer, and only then", async () => {
     const codes: string[] = [];
     const create = vi.fn(async (_: unknown, actionId: string) => {

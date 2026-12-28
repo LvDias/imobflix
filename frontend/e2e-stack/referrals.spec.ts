@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { BrowserContext, Page } from "@playwright/test";
+import { openAll } from "../e2e/record-rows";
 import { databaseDump, newCpf, routinesUntil } from "./stack";
 import { address, button, call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, signUpOwner, test, type Schemas } from "./test";
 
@@ -240,6 +241,7 @@ test("who referred a property is recorded on the screen, follows its status and 
     action_id: randomUUID(), purpose: "sale", category: "house", state: "GO", city: "Goiânia", district: "Centro",
   });
   await page.goto(`/imoveis/${id}`);
+  await openAll(page);
   const block = region(page, "Indicado por");
   await block.getByRole("button", { name: "Registrar quem indicou" }).click();
   const sheet = page.getByRole("dialog", { name: "Indicado por" });
@@ -250,12 +252,14 @@ test("who referred a property is recorded on the screen, follows its status and 
   await expect(block.getByText("Em andamento")).toBeVisible();
   await send(context, "PUT", `/properties/${id}/status`, { version, status: "sold" });
   await page.reload();
+  await openAll(page);
   await expect(block.getByText("Deu certo")).toBeVisible();
   await page.goto(`/clientes/${rosa.id}`);
   await expect(region(page, "Imóveis indicados").getByText("1 indicação · 1 deu certo").last()).toBeVisible();
 
   await send(context, "POST", `/contacts/${rosa.id}/anonymize`, { name });
   await page.goto(`/imoveis/${id}`);
+  await openAll(page);
   await expect(block.getByText("Pessoa removida")).toBeVisible();
   await expect.poll(() => databaseDump().includes(mark)).toBe(false);
 });

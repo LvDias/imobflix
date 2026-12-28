@@ -1,10 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { Activity } from "react";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
@@ -199,7 +199,11 @@ export const atWidth = (wide: boolean) =>
     () => Object.assign(new EventTarget(), { matches: wide }) as unknown as MediaQueryList,
   );
 
-export const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+// The main button of a step waits for a moment, against a double press.
+export const press = async (name: string | RegExp) => {
+  await waitFor(async () => expect(await screen.findByRole("button", { name })).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name }));
+};
 export const type = async (label: string | RegExp, value: string) => {
   const field = await screen.findByLabelText(label);
   await userEvent.clear(field);

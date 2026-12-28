@@ -76,10 +76,12 @@ export function serveFollowUps(rows: () => Schemas["FollowUpDto"][]) {
       const query = new URL(request.url).searchParams;
       asked.push(query);
       const [when, assignee] = [query.get("when"), query.get("assignee")];
+      const [from, to] = [query.get("from"), query.get("to")];
       return pageOf(
         request,
         rows()
           .filter((row) => isWhen(row, when))
+          .filter(({ due_on, is_completed }) => (from && to ? due_on >= from && due_on <= to : !is_completed))
           .filter((row) => {
             if (!assignee) return true;
             if (assignee === "nobody") return !row.assignee;

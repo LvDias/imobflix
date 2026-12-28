@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CalendarDays, KanbanSquare, List, Plus } from "lucide-react";
+import { CalendarDays, KanbanSquare, List, Plus, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -59,6 +59,7 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
   // Without the stage, the deal would enter the funnel of sales.
   const lacksStage = rentals && !rentStage;
   const canClose = Boolean(user?.workspace?.permissions.includes("deal:close"));
+  const canEditStages = user?.workspace?.permissions.includes("workspace:write");
 
   function judge(from: Stage, to: Stage): Passage {
     const result = passage(from, to, canClose);
@@ -130,6 +131,14 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
               <Button ref={newRef} className="h-11 md:h-9" onClick={openNew}>
                 <Plus aria-hidden />
                 Novo negócio
+              </Button>
+            )}
+            {canEditStages && (
+              <Button asChild variant="outline" className="h-11 md:h-9">
+                <Link href="/configuracoes/funil#etapas">
+                  <Settings2 aria-hidden />
+                  Editar etapas
+                </Link>
               </Button>
             )}
           </div>

@@ -111,6 +111,7 @@ test("the script to see everything works step by step, on the computer and on th
     const form = sheet("Registrar autorização");
     await expect(form.getByRole("checkbox", { name: olga })).toBeChecked();
     await form.getByLabel("A quem foi dada").fill("Corretor Exemplo");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByRole("radio", { name: "Locação", exact: true })).toBeChecked();
     await form.getByLabel("Início").fill(firstOfLastMonth);
     await form.getByRole("radio", { name: "Prazo indeterminado" }).click();

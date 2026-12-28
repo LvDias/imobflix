@@ -178,11 +178,21 @@ fn require_one(result: PgQueryResult) -> Result<(), UseCaseError> {
 
 fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &FollowUpFilter) {
     query
-        .push(
-            " FROM customers.follow_ups t WHERE t.completed_at IS NULL AND t.deleted_at IS NULL \
-             AND t.workspace_id = ",
-        )
+        .push(" FROM customers.follow_ups t WHERE t.deleted_at IS NULL AND t.workspace_id = ")
         .push_bind(scope.workspace_id());
+    match filter.period {
+        None => {
+            query.push(" AND t.completed_at IS NULL");
+        }
+        // One without words was of a customer who was erased.
+        Some((from, to)) => {
+            query
+                .push(" AND t.action <> '' AND t.due_on BETWEEN ")
+                .push_bind(from)
+                .push(" AND ")
+                .push_bind(to);
+        }
+    }
     push_sees_target(query, scope);
     if let Some(when) = filter.when {
         query
@@ -246,6 +256,7 @@ pub async fn due_today(
     let filter = FollowUpFilter {
         now,
         when: Some(FollowUpWhen::Today),
+        period: None,
         assignee: Some(FollowUpAssignee::User(actor.user_id())),
         contact_id: None,
         deal_id: None,
@@ -295,7 +306,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         find(&mut conn, scope, id).await
     }
 
-    async fn list_open(
+    async fn list(
         &self,
         scope: Scope,
         filter: &FollowUpFilter,

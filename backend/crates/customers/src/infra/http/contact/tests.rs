@@ -169,6 +169,11 @@ async fn another_workspace_never_reaches_a_contact(pool: PgPool) {
     for (method, uri, body) in [
         ("GET", "/contacts", json!({})),
         ("GET", "/contacts/birthdays", json!({})),
+        (
+            "GET",
+            "/contacts/birthdays?from=2026-03-01&to=2026-03-31",
+            json!({}),
+        ),
         ("POST", "/contacts/searches", search),
         ("POST", "/contacts/matches", person),
     ] {

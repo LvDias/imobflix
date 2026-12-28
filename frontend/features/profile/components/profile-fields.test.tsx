@@ -115,7 +115,7 @@ describe("lists", () => {
     expect(within(list).getByText("Santos")).toBeInTheDocument();
     expect(input).toHaveValue("");
     await userEvent.type(input, "santos{Enter}");
-    expect(input).toHaveAccessibleDescription(expect.stringContaining("santos já está na lista."));
+    expect(input).toHaveAccessibleDescription(expect.stringMatching(/santos já está na lista\./i));
     await userEvent.clear(input);
     await userEvent.click(screen.getByRole("button", { name: "Remover Campinas" }));
     expect(input).toHaveFocus();
@@ -127,15 +127,82 @@ describe("lists", () => {
     expect(api.bodies[0].body.cities).toEqual(["São Paulo", "Santos", "Osasco"]);
   });
 
+  it("offers the cities of the list, with the states, and accepts one that is not there", async () => {
+    const api = serve(newProfile);
+    renderPage("?etapa=atuacao");
+    const input = await screen.findByRole("combobox", { name: "Cidades" });
+    await userEvent.type(input, "goian");
+    await userEvent.click(await screen.findByRole("option", { name: "Goiânia GO" }));
+    const list = screen.getByRole("list", { name: "Cidades" });
+    expect(within(list).getByText("Goiânia")).toBeInTheDocument();
+    expect(input).toHaveValue("");
+    await userEvent.type(input, "Cidade Inventada{Enter}");
+    // Another city has the same letters without the accent.
+    await userEvent.type(input, "iporã");
+    await screen.findByRole("option", { name: "Iporã PR" });
+    await userEvent.click(screen.getByRole("button", { name: "Adicionar em Cidades" }));
+    await userEvent.type(input, "Montenegro");
+    await screen.findByRole("option", { name: "Montenegro RS" });
+    await userEvent.type(input, "{Enter}");
+    // Typed and not added: it is saved as the list writes it.
+    await userEvent.type(input, "anapolis");
+    await save();
+    await waitFor(() => expect(api.bodies).toHaveLength(1));
+    expect(api.bodies[0].body.cities).toEqual(["Goiânia", "Cidade Inventada", "Iporã", "Montenegro", "Anápolis"]);
+  });
+
+  it("chooses the common specialties by a touch and keeps the ones the person writes", async () => {
+    const api = serve(savedProfile);
+    renderPage("?etapa=atuacao");
+    const releases = await screen.findByRole("button", { name: "Lançamentos" });
+    expect(releases).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(releases);
+    expect(releases).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(screen.getByRole("button", { name: "Locação" }));
+    const other = screen.getByRole("textbox", { name: "Outra especialidade (opcional)" });
+    await userEvent.type(other, "Imóveis de praia{Enter}");
+    await userEvent.type(other, "alto padrao{Enter}");
+    expect(screen.getByRole("button", { name: "Alto padrão" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.type(other, "locacao{Enter}");
+    expect(other).toHaveAccessibleDescription("Locação já está na lista.");
+    // Typed and not added, and already chosen: it goes once.
+    await save();
+    await waitFor(() => expect(api.bodies).toHaveLength(1));
+    expect(api.bodies[0].body.specialties).toEqual(["Locação", "Imóveis de praia", "Alto padrão"]);
+  });
+
   it("focuses a new phone and goes back to the button after removing it", async () => {
     serve(newProfile);
     renderPage("?etapa=contato");
-    const add = await screen.findByRole("button", { name: "Adicionar telefone" });
+    const more = await screen.findByRole("button", { name: "Outros telefones, site e redes sociais (opcional)" });
+    expect(more).toHaveAccessibleDescription("Nada ainda");
+    await userEvent.click(more);
+    const add = screen.getByRole("button", { name: "Adicionar telefone" });
     await userEvent.click(add);
     expect(screen.getByLabelText("Telefone 1 com DDD")).toHaveFocus();
     await userEvent.click(screen.getByRole("button", { name: "Remover o telefone 1" }));
     expect(screen.queryByLabelText("Telefone 1 com DDD")).not.toBeInTheDocument();
     expect(add).toHaveFocus();
+  });
+
+  it("opens the row of the site by itself when what was typed there is wrong", async () => {
+    const api = serve(newProfile);
+    renderPage("?etapa=contato");
+    const more = await screen.findByRole("button", { name: "Outros telefones, site e redes sociais (opcional)" });
+    await userEvent.click(more);
+    await userEvent.type(screen.getByRole("textbox", { name: "Site" }), "semponto");
+    await userEvent.click(more);
+    expect(more).toHaveAccessibleDescription("semponto");
+    await userEvent.click(more);
+    await userEvent.click(screen.getByRole("button", { name: "Adicionar rede social" }));
+    await userEvent.type(screen.getByLabelText("Endereço do perfil"), "anaexemplo");
+    await userEvent.click(more);
+    expect(more).toHaveAccessibleDescription("semponto · anaexemplo");
+    await save();
+    expect(await screen.findByRole("textbox", { name: "Site" })).toBeInvalid();
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Site" })).toHaveFocus());
+    expect(api.bodies).toEqual([]);
   });
 });
 
@@ -210,7 +277,8 @@ describe("purpose and privacy", () => {
     serve(newProfile);
     renderPage(`?etapa=${slug}`);
     await screen.findByRole("button", { name: /^Salvar e/ });
-    const headings = screen.getAllByRole("heading", { level: 3 });
+    // A closed row is inside a group that is already marked.
+    const headings = screen.getAllByRole("heading", { level: 3 }).filter((heading) => !heading.querySelector("button"));
     expect(headings.map((heading) => heading.lastElementChild?.textContent)).toEqual(badges);
   });
 });

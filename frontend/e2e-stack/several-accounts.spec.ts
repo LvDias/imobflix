@@ -621,6 +621,8 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   const personal = await createBook(context, `Pessoal ${mark}`, "personal");
   expect((await sendFile(context, { contact_id: contact }, `contrato-${mark}.pdf`)).status()).toBe(201);
   const entry = await createEntry(context, book, { category: "Marketing", date: today, amount: 100, description: `Gasto ${mark}` });
+  ids.accounts = await create(`/finance/books/${book.id}/accounts`, { name: `Conta ${mark}` });
+  await send(context, "PUT", `/finance/books/${book.id}/accounts/${ids.accounts}/balances/2026-01-02`, { amount: 100, version: null });
   ids.cards = await create(`/finance/books/${book.id}/cards`, { name: `Cartão ${mark}`, limit: 500_000, closing_day: 10, due_day: 20 });
   const charge = await create(`/finance/books/${book.id}/charges`, {
     action_id: randomUUID(), name: `Cobrança ${mark}`, payment_method: "pix", amount: 100, frequency: "monthly", due_day: 10, notice_day: 5,
@@ -654,13 +656,16 @@ const ofTheSite = /^\/api\/(site|public\/(sites|site-photos|site-portraits))(\/|
 /** Of our team and of no account. It is off here: `creci-check.spec.ts` turns it on and asks for all of it from outside the team. */
 const ofOurTeam = /^\/api\/platform\//;
 
+/** Off here: `catalogue.spec.ts` turns it on, with accounts that must not see each other's. */
+const ofTheCatalogue = /^\/api\/catalogue\//;
+
 /** Every reading of an account in the contract, with the records of the given one in the address. */
 function readings({ ids, book, personal }: Account) {
   const [year, month] = today.split("-").map(Number);
   const query = `year=${year}&month=${month}&view=to_review&per_page=100&company_book=${book}&personal_book=${personal}`;
   const missing: string[] = [];
   const found = Object.entries(openapi.paths).flatMap(([template, methods]) => {
-    if (!("get" in methods) || [ofThePerson, ofTheSite, ofOurTeam].some((others) => others.test(template))) return [];
+    if (!("get" in methods) || [ofThePerson, ofTheSite, ofOurTeam, ofTheCatalogue].some((others) => others.test(template))) return [];
     // The entry of the account was not paid with a card, so it has no invoice.
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
     const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts)
@@ -674,8 +679,9 @@ function readings({ ids, book, personal }: Account) {
     }
     const kind = template.endsWith("/rental-month-notices") ? "&kind=late" : "&kind=business";
     const owner = template.endsWith("/contact-documents") ? `&contact_id=${ids.contacts}` : "";
+    const balance = template.endsWith("/balance-check") ? `&date=${today}&amount=200` : "";
     const group = template === "/api/departure-preview/customers" ? "&group=goes" : "";
-    return [{ template, path: `${path}?${query}${kind}${owner}${group}`, byAddress: template.includes("{") }];
+    return [{ template, path: `${path}?${query}${kind}${owner}${balance}${group}`, byAddress: template.includes("{") }];
   });
   return { found, missing };
 }
@@ -789,18 +795,18 @@ function writesWith(other: Account, active: Account): [string, string, object, n
   ];
 }
 
-test("the site of a broker and the area of our team are in the contract and answer as a route that does not exist", async ({ context }) => {
+test("the site of a broker, the area of our team and the catalogue are in the contract and answer as a route that does not exist", async ({ context }) => {
   await signUpOwner(context, "Ana");
   const unknown = await call(context, "GET", "/nope");
   expect(unknown.status).toBe(404);
   const { id } = await me(context);
   const readingsOf = (kind: RegExp) =>
     Object.entries(openapi.paths).flatMap(([template, methods]) => ("get" in methods && kind.test(template) ? [template] : []));
-  const [site, team] = [readingsOf(ofTheSite), readingsOf(ofOurTeam)];
-  expect([site.length, team.length]).toEqual([18, 5]);
-  for (const template of [...site, ...team]) {
+  const [site, team, catalogue] = [ofTheSite, ofOurTeam, ofTheCatalogue].map(readingsOf);
+  expect([site.length, team.length, catalogue.length]).toEqual([18, 5, 10]);
+  for (const template of [...site, ...team, ...catalogue]) {
     const path = template.replace("/api", "").replace("{user_id}", id).replace("{width}", "320").replace("{code}", "IM-0042").replace("{address}", "ana-exemplo")
-      .replace(/\{[^}]*\}/, randomUUID());
+      .replace(/\{[^}]*\}/g, randomUUID());
     expect(await call(context, "GET", path), template).toEqual(unknown);
   }
 });
@@ -933,7 +939,7 @@ test("nothing of one account shows or changes in another of the same person", as
     const pages: [string, string][] = [
       ["/clientes", `Cliente ${active.mark}`],
       ["/negocios", `Etapa ${active.mark}`],
-      ["/agenda", `Ligar ${active.mark}`],
+      ["/agenda?ver=follow-ups", `Ligar ${active.mark}`],
       [`/financeiro/lancamentos`, `Gasto ${active.mark}`],
       ["/configuracoes/formularios", `Formulário ${active.mark}`],
       ["/configuracoes/membros", active.guest],

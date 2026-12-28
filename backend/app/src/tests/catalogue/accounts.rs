@@ -2,7 +2,7 @@ use super::super::catalogue_operation::block;
 use super::super::own_data::download;
 use super::super::platform_team::{ask, enter_the_team};
 use super::super::*;
-use super::scene::{Five, LIST, Scene, creci_of, raw};
+use super::scene::{Five, LIST, Scene, creci_of, ended, raw};
 
 /// Criteria 45, 48, 49 and 50, by every route of the contract and with what is really behind it.
 #[sqlx::test(migrations = false)]
@@ -350,7 +350,8 @@ async fn who_our_team_suspended_and_approved_again_does_not_get_the_address_back
             .await;
         assert!(scene.sees(&bruno, offer_id, &cover).await, "{what}");
         assert_eq!(scene.open(&bruno, &request).await.0, 404, "{what}");
-        assert_eq!(scene.state_of(&request).await.0, "released", "{what}");
+        let state = scene.state_of(&request).await;
+        assert_eq!(state, ended("ended", "participation"), "{what}");
     }
     scene.app.close().await;
 }

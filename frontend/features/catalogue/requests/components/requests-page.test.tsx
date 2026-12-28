@@ -250,7 +250,7 @@ it("a request whose date passed has no buttons, and one of a removed property ha
   expect(expired.getByText("Venceu sem resposta em 03/01/2026")).toBeVisible();
   expect(expired.queryByRole("button")).not.toBeInTheDocument();
   const erased = within(await card(/^IM-0050$/));
-  expect(erased.getByText("A conta deste corretor foi apagada.")).toBeVisible();
+  expect(erased.getByText("A conta deste corretor foi apagada. O nome e o CRECI continuam neste pedido, como registro.")).toBeVisible();
   expect(erased.queryByRole("link")).not.toBeInTheDocument();
 });
 
@@ -287,6 +287,25 @@ it("starts with who waits, shows all of them when nobody does, and lands on the 
   await press("Ver todos");
   expect(await card(/^IM-0042/)).toBeInTheDocument();
   expect(api.lists.at(-1)).not.toContain("situation");
+});
+
+it.each([
+  ["the title, where the page puts the focus", "heading", true],
+  ["a field that the person chose", "textbox", false],
+])("the card of the address and %s", async (_, role, moves) => {
+  serveRequests({ receivedOnes: [received()] });
+  window.history.replaceState(null, "", `/#pedido-${received().id}`);
+  renderCatalogue(
+    <>
+      <h1 tabIndex={-1}>Imóveis</h1>
+      <input aria-label="Busca" />
+      <RequestsPage />
+    </>,
+  );
+  const from = screen.getByRole(role, { name: /^(Imóveis|Busca)$/ });
+  from.focus();
+  const landed = await card(/^IM-0042/);
+  await waitFor(() => expect(moves ? landed : from).toHaveFocus());
 });
 
 it("reads no request for who only looks", async () => {

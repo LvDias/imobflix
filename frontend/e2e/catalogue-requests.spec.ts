@@ -133,18 +133,23 @@ for (const width of [360, 1280]) {
       const sheet = release(page);
       await expect(sheet.getByText(`${street}, 1000`)).toBeVisible();
       await expectAccessible(page, width);
-      await sheet.getByRole("button", { name: "Continuar" }).press("Enter");
+      const pressOn = async (name: string) => {
+        // A key press does not wait for it, as a click does: it is disabled for a moment in each new step.
+        await expect(sheet.getByRole("button", { name })).toBeEnabled();
+        await sheet.getByRole("button", { name }).press("Enter");
+      };
+      await pressOn("Continuar");
       await expect(sheet.getByRole("heading", { name: "Por quanto tempo?" })).toBeFocused();
-      await sheet.getByRole("button", { name: "Continuar" }).press("Enter");
+      await pressOn("Continuar");
       await expect(sheet.getByText("Escolha por quanto tempo.")).toBeVisible();
       await expectAccessible(page, width);
       await sheet.getByRole("radio", { name: "15 dias" }).press("Space");
-      await sheet.getByRole("button", { name: "Continuar" }).press("Enter");
+      await pressOn("Continuar");
       const mark = sheet.getByRole("checkbox", { name: "O proprietário concordou em mostrar o endereço a este corretor." });
       await expect(mark).not.toBeChecked();
       await mark.press("Space");
       await expectAccessible(page, width);
-      await sheet.getByRole("button", { name: "Liberar" }).press("Enter");
+      await pressOn("Liberar");
       await expect(sheet).toBeHidden();
       await expect(main(page).getByRole("listitem", { name: /^IM-0002/ })).toBeFocused();
       await expect(page.getByText(street)).toHaveCount(0);
@@ -185,6 +190,8 @@ test("with the text at 200%, nothing is lost in the list, in the question nor in
   await next.press("Enter");
   await release(page).getByRole("radio", { name: "7 dias" }).press("Space");
   await expectNothingLost(page, next);
+  // Disabled for a moment in each new step.
+  await expect(next).toBeEnabled();
   await next.press("Enter");
   await expectNothingLost(page, release(page).getByRole("button", { name: "Liberar" }));
   await page.goto(`${path}?ver=enviados&situacao=todos`);

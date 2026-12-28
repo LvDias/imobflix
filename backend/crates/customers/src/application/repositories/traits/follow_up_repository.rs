@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::attempt::Attempt;
@@ -39,6 +39,8 @@ pub enum FollowUpAssignee {
 pub struct FollowUpFilter {
     pub now: OffsetDateTime,
     pub when: Option<FollowUpWhen>,
+    /// From one day to the other. Only with it do the completed ones come too.
+    pub period: Option<(Date, Date)>,
     pub assignee: Option<FollowUpAssignee>,
     pub contact_id: Option<Uuid>,
     pub deal_id: Option<Uuid>,
@@ -61,7 +63,7 @@ pub struct Visits {
 pub trait FollowUpRepository: Send + Sync {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<FollowUpRecord>, UseCaseError>;
 
-    async fn list_open(
+    async fn list(
         &self,
         scope: Scope,
         filter: &FollowUpFilter,

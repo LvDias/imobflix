@@ -328,6 +328,9 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
 /// landlord of a transfer, who leaves it when they are anonymized. An open request to change side is cancelled with
 /// the property, and names only members. A loss names who of the operation decided it. What the site shows, with its own
 /// texts, is erased with the property, and its offer in the catalogue is closed with it, with who could see it.
+///
+/// The text of an ad is erased with the property. Who referred a property, and what was typed about it, leaves
+/// `referrals` and `history` when that person is erased and when the property is emptied.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;
@@ -365,13 +368,14 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "developments: action_id catalog_version category city complement created_at deleted_at delivery_month description developer_id differentials district id name photos_version private_notes reference_points registered_by_member_id registration_number removed_by_member_id state street street_number updated_at version works workspace_id zip_code",
             "documents: content_type created_at file_name id kind property_id sent_by_member_id size_bytes storage_key workspace_id",
             "floor_plans: action_id added_by_member_id availability bathrooms bedrooms category checked_on created_at deleted_at development_id floors id name name_key parking_spaces photos_version private_area private_bathroom rooms suites total_area version workspace_id",
-            "history: changed_at changed_by_member_id from_status has_arrived id kind property_id sections to_status workspace_id",
+            "history: changed_at changed_by_member_id from_status has_arrived id kind property_id referral_reason referrer_ids sections to_status workspace_id",
             "owners: contact_id linked_at linked_by_member_id property_id workspace_id",
             "photos: action_id attempts batch_id batch_place caption content_type created_at development_id file_id floor_plan_id id next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights version_widths versions_bytes workspace_id",
             "price_changes: changed_at changed_by_member_id from_cents has_arrived id kind property_id to_cents workspace_id",
             "price_list_changes: changed_at changed_by_member_id development_id floor_plan_id from_down_payment_cents from_ends_on from_installment_cents from_price_cents from_starts_on id price_list_id to_down_payment_cents to_ends_on to_installment_cents to_price_cents to_starts_on workspace_id",
             "price_list_prices: development_id down_payment_cents floor_plan_id installment_cents price_cents price_list_id workspace_id",
             "price_lists: action_id created_at development_id ends_on id saved_by_member_id starts_on workspace_id",
+            "referrals: invalid_reason invalidated_at note property_id recorded_at recorded_by_member_id referrer_id version workspace_id",
             "rental_adjustments: created_at id new_rent_cents old_rent_cents percentage previous_adjustment_on rental_id starts_on undone_at workspace_id",
             "rental_controls: charged_month condominium_fee created_at first_month property_tax rental_id turned_on_by_member_id updated_at workspace_id",
             "rental_earlier_amounts: amount_cents created_at fee_base fee_percentage from_month has_arrived item member_id payer position rental_id workspace_id",

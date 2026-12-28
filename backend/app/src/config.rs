@@ -1172,152 +1172,6 @@ mod tests {
     }
 
     #[test]
-    fn the_referrals_are_off_until_somebody_turns_them_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains("REFERRALS_ENABLED: ${REFERRALS_ENABLED:-false}"));
-        }
-        assert!(include_str!("../../../.env.example").contains("\nREFERRALS_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn the_visits_are_off_until_somebody_turns_them_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains(" VISITS_ENABLED: ${VISITS_ENABLED:-false}"));
-            let of_property = "PROPERTY_VISITS_ENABLED: ${PROPERTY_VISITS_ENABLED:-false}";
-            assert!(compose.contains(of_property));
-        }
-        let example = include_str!("../../../.env.example");
-        assert!(example.contains("\nVISITS_ENABLED=false\n"));
-        assert!(example.contains("\nPROPERTY_VISITS_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn the_rental_funnel_is_off_until_somebody_turns_it_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains(" RENT_FUNNEL_ENABLED: ${RENT_FUNNEL_ENABLED:-false}"));
-        }
-        let example = include_str!("../../../.env.example");
-        assert!(example.contains("\nRENT_FUNNEL_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn the_search_by_the_owner_is_off_until_somebody_turns_it_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains("OWNER_SEARCH_ENABLED: ${OWNER_SEARCH_ENABLED:-false}"));
-        }
-        assert!(include_str!("../../../.env.example").contains("\nOWNER_SEARCH_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn the_charges_that_enter_by_themselves_are_off_until_somebody_turns_them_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains("AUTO_CHARGES_ENABLED: ${AUTO_CHARGES_ENABLED:-false}"));
-        }
-        let example = include_str!("../../../.env.example");
-        assert!(example.contains("\nAUTO_CHARGES_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn the_balances_of_the_accounts_are_off_until_somebody_turns_them_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(
-                compose.contains("ACCOUNT_BALANCES_ENABLED: ${ACCOUNT_BALANCES_ENABLED:-false}")
-            );
-        }
-        let example = include_str!("../../../.env.example");
-        assert!(example.contains("\nACCOUNT_BALANCES_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn undoing_an_import_is_off_until_somebody_turns_it_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains("UNDO_IMPORT_ENABLED: ${UNDO_IMPORT_ENABLED:-false}"));
-        }
-        assert!(include_str!("../../../.env.example").contains("\nUNDO_IMPORT_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn the_match_with_properties_is_off_until_somebody_turns_it_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains("PROPERTY_MATCH_ENABLED: ${PROPERTY_MATCH_ENABLED:-false}"));
-        }
-        let example = include_str!("../../../.env.example");
-        assert!(example.contains("\nPROPERTY_MATCH_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn the_proposals_and_the_fee_of_the_authorization_are_off_until_somebody_turns_them_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            for name in [
-                "PROPOSALS_ENABLED",
-                "RENT_FUNNEL_ENABLED",
-                "PROPOSALS_ON_HOME_ENABLED",
-                "AUTHORIZATION_FEE_HINT_ENABLED",
-            ] {
-                assert!(
-                    compose.contains(&format!("\n      {name}: ${{{name}:-false}}\n")),
-                    "{name}"
-                );
-                let example = include_str!("../../../.env.example");
-                assert!(example.contains(&format!("\n{name}=false\n")), "{name}");
-            }
-        }
-    }
-
-    #[test]
-    fn the_extra_fields_of_the_contracts_are_off_until_somebody_turns_them_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains(
-                "CONTRACT_EXTRA_FIELDS_ENABLED: ${CONTRACT_EXTRA_FIELDS_ENABLED:-false}"
-            ));
-        }
-        let example = include_str!("../../../.env.example");
-        assert!(example.contains("\nCONTRACT_EXTRA_FIELDS_ENABLED=false\n"));
-    }
-
-    #[test]
-    fn the_morning_email_is_off_until_somebody_turns_it_on() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains("MORNING_EMAIL_ENABLED: ${MORNING_EMAIL_ENABLED:-false}"));
-        }
-        let example = include_str!("../../../.env.example");
-        assert!(example.contains("\nMORNING_EMAIL_ENABLED=false\n"));
-    }
-
-    #[test]
     fn a_switch_is_off_unless_turned_on_and_a_wrong_value_names_it() {
         for off in [None, Some(""), Some("false")] {
             assert_eq!(is_on("PROPERTIES_ENABLED", off), Ok(false), "{off:?}");
@@ -1373,33 +1227,48 @@ mod tests {
     }
 
     #[test]
-    fn compose_leaves_every_key_off_in_production() {
+    fn compose_turns_on_in_production_only_what_is_finished() {
+        let finished = [
+            "DEVELOPMENTS_ENABLED",
+            "DEVELOPMENT_UNITS_ENABLED",
+            "RENTAL_MONTHS_ENABLED",
+            "RENTAL_FEES_ENABLED",
+            "CONTRACT_TEMPLATES_ENABLED",
+            "REFERRALS_ENABLED",
+            "VISITS_ENABLED",
+            "PROPOSALS_ENABLED",
+            "ACCOUNT_BALANCES_ENABLED",
+            "PROPERTY_MATCH_ENABLED",
+            "AD_TEXTS_ENABLED",
+            "CONTRACT_EXTRA_FIELDS_ENABLED",
+            "PROPOSALS_ON_HOME_ENABLED",
+            "AUTHORIZATION_FEE_HINT_ENABLED",
+            "TRANSFER_SHARES_ENABLED",
+            "PROPERTY_VISITS_ENABLED",
+            "OWNER_SEARCH_ENABLED",
+            "UNDO_IMPORT_ENABLED",
+            "AUTO_CHARGES_ENABLED",
+            "MORNING_EMAIL_ENABLED",
+            "RENT_FUNNEL_ENABLED",
+        ];
         let compose = include_str!("../../../deploy/compose.prod.yml");
         let keys: Vec<&str> = compose
             .lines()
             .filter_map(|line| line.trim().split_once(": "))
             .filter(|(name, value)| name.ends_with("_ENABLED") && value.starts_with("${"))
             .map(|(name, value)| {
-                assert_eq!(value, format!("${{{name}:-false}}"));
+                let is_on = finished.contains(&name);
+                assert_eq!(value, format!("${{{name}:-{is_on}}}"));
                 name
             })
             .collect();
-        for name in [
+        let off = [
             "AGENCY_CREATION_ENABLED",
             "DEPARTURES_ENABLED",
             "PROPERTIES_ENABLED",
-            "DEVELOPMENTS_ENABLED",
-            "DEVELOPMENT_UNITS_ENABLED",
-            "RENTAL_MONTHS_ENABLED",
-            "AD_TEXTS_ENABLED",
-            "RENTAL_FEES_ENABLED",
-            "TRANSFER_SHARES_ENABLED",
-            "PROPERTY_VISITS_ENABLED",
-            "OWNER_SEARCH_ENABLED",
-            "CONTRACT_TEMPLATES_ENABLED",
-            "CONTRACT_EXTRA_FIELDS_ENABLED",
-        ] {
-            assert!(keys.contains(&name), "{name}");
+        ];
+        for name in finished.iter().chain(&off) {
+            assert!(keys.contains(name), "{name}");
         }
     }
 

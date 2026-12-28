@@ -1,10 +1,10 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronDown } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
-import { Controller, useForm, useFormContext, useFormState, useWatch, FormProvider } from "react-hook-form";
+import { useId, useRef, useState } from "react";
+import { Controller, useForm, useFormContext, useWatch, FormProvider } from "react-hook-form";
 import { CheckboxList } from "@/components/shared/checkbox-list";
+import { ClosedGroup } from "@/components/shared/closed-group";
 import { DateField } from "@/components/shared/date-field";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
@@ -12,7 +12,6 @@ import { useFormSteps } from "@/components/shared/form-steps";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { useActionId } from "@/components/shared/use-action-id";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useCurrentUser } from "@/lib/session";
@@ -316,19 +315,19 @@ export function RentalForm({
   );
   // Closed, each with what it has: in a correction, all of them; in a registration, only what is optional.
   const chargesGroup = (
-    <Group title="Condomínio e IPTU" optional names={chargesNames} summary={summaries.charges}>
+    <ClosedGroup<RentalValues> title="Condomínio e IPTU" optional names={chargesNames} summary={summaries.charges}>
       {charges}
-    </Group>
+    </ClosedGroup>
   );
   const guaranteeGroup = (
-    <Group title="Garantia" optional names={guaranteeNames} summary={summaries.guarantee}>
+    <ClosedGroup<RentalValues> title="Garantia" optional names={guaranteeNames} summary={summaries.guarantee}>
       {guaranteeFields}
-    </Group>
+    </ClosedGroup>
   );
   const adjustmentGroup = kind !== "vacation" && (
-    <Group title="Reajuste" optional names={adjustmentNames} summary={summaries.adjustment}>
+    <ClosedGroup<RentalValues> title="Reajuste" optional names={adjustmentNames} summary={summaries.adjustment}>
       {adjustment}
-    </Group>
+    </ClosedGroup>
   );
 
   return (
@@ -393,10 +392,10 @@ export function RentalForm({
               Use para consertar um erro. Para mudar o valor combinado, use Reajustar.
             </p>
             <PeopleWhoLeave rental={rental} />
-            <Group title="Contrato" names={contractNames} summary={summaries.contract}>
+            <ClosedGroup<RentalValues> title="Contrato" names={contractNames} summary={summaries.contract}>
               {contract}
-            </Group>
-            <Group
+            </ClosedGroup>
+            <ClosedGroup<RentalValues>
               title="Pessoas"
               names={peopleNames}
               summary={({ landlord_ids, tenant_ids }) =>
@@ -407,21 +406,21 @@ export function RentalForm({
               }
             >
               {people}
-            </Group>
-            <Group
+            </ClosedGroup>
+            <ClosedGroup<RentalValues>
               title="Valores"
               names={valuesNames}
               summary={(now) => summaries.values(now, rental.last_adjustment ? rentText(rental) : undefined)}
             >
               {values}
-            </Group>
+            </ClosedGroup>
             {chargesGroup}
-            <Group title="Administração" names={managementNames} summary={summaries.management}>
+            <ClosedGroup<RentalValues> title="Administração" names={managementNames} summary={summaries.management}>
               {management}
-            </Group>
-            <Group title="Comissão" optional names={brokerageNames} summary={summaries.brokerage}>
+            </ClosedGroup>
+            <ClosedGroup<RentalValues> title="Comissão" optional names={brokerageNames} summary={summaries.brokerage}>
               {brokerage}
-            </Group>
+            </ClosedGroup>
             {guaranteeGroup}
             {adjustmentGroup}
             {months && asksMonth && (
@@ -470,7 +469,8 @@ function Shares({ landlords }: { landlords: Rental["landlords"] }) {
         >
           <legend className="text-sm font-medium">Porcentagem de cada locador (opcional)</legend>
           <p id={helpId} className="text-sm text-muted-foreground">
-            O sistema usa para sugerir o valor de cada repasse. Precisam somar 100%. Para três partes iguais, use 33,3334, 33,3333 e 33,3333.
+            Usamos estas porcentagens para sugerir o valor de cada repasse. Elas precisam somar 100%. Para três partes iguais, use
+            33,3334, 33,3333 e 33,3333.
           </p>
           {fieldState.error && <FieldProblem>{fieldState.error.message}</FieldProblem>}
           {landlords
@@ -545,77 +545,12 @@ function MonthsThatStay({ isOn, saved }: { isOn: boolean | undefined; saved: Ren
   );
 }
 
-// Starts closed, with what it has, and opens by itself, with the focus, when a field of it is refused.
-function Group({
-  title,
-  optional = false,
-  names,
-  summary,
-  children,
-}: {
-  title: string;
-  optional?: boolean;
-  names: readonly (keyof RentalValues)[];
-  summary: (values: RentalValues) => string;
-  children: React.ReactNode;
-}) {
-  const id = useId();
-  const boxRef = useRef<HTMLElement>(null);
-  const { errors } = useFormState<RentalValues>();
-  const [isOpen, setIsOpen] = useState(false);
-  const isRefused = names.some((name) => errors[name]);
-  if (isRefused && !isOpen) setIsOpen(true);
-
-  useLayoutEffect(() => {
-    if (!isRefused) return;
-    const invalid = '[aria-invalid="true"], [data-problem]';
-    // Another refused field that was already on the screen keeps the focus.
-    if (document.activeElement?.closest(invalid)) return;
-    boxRef.current?.querySelector<HTMLElement>(invalid)?.focus();
-  }, [isRefused]);
-
-  return (
-    <section ref={boxRef} className="space-y-4 border-t pt-4 first-of-type:border-t-0 first-of-type:pt-0">
-      <div>
-        <h3 className="text-base font-semibold">
-          <Button
-            variant="ghost"
-            type="button"
-            className="h-auto min-h-11 w-full justify-between px-0 text-left text-base font-semibold whitespace-normal hover:bg-transparent"
-            aria-expanded={isOpen}
-            aria-describedby={isOpen ? undefined : id}
-            onClick={() => setIsOpen(!isOpen)}
-          >
-            {title}
-            {optional && " (opcional)"}
-            <ChevronDown aria-hidden className={isOpen ? "rotate-180" : undefined} />
-          </Button>
-        </h3>
-        {!isOpen && <Summary id={id} of={summary} />}
-      </div>
-      <div data-kept-hidden hidden={!isOpen} className="space-y-4">
-        {children}
-      </div>
-    </section>
-  );
-}
-
-function Summary({ id, of }: { id: string; of: (values: RentalValues) => string }) {
-  const { control, getValues } = useFormContext<RentalValues>();
-  useWatch({ control });
-  return (
-    <p id={id} className="text-sm wrap-anywhere text-muted-foreground">
-      {of(getValues())}
-    </p>
-  );
-}
-
 function EndedOn({ saved }: { saved: string }) {
   const { clearErrors, control, formState, setValue } = useFormContext<RentalValues>();
   const { errors } = formState;
   const ended_on = useWatch({ control, name: "ended_on" });
   return (
-    <Group title="Encerramento" names={endingNames} summary={summaries.ending}>
+    <ClosedGroup<RentalValues> title="Encerramento" names={endingNames} summary={summaries.ending}>
       <Controller
         control={control}
         name="ended_on"
@@ -639,7 +574,7 @@ function EndedOn({ saved }: { saved: string }) {
         label="Confirmo a nova data"
         hint="Os 5 anos de guarda dos dados passam a contar da nova data."
       />
-    </Group>
+    </ClosedGroup>
   );
 }
 

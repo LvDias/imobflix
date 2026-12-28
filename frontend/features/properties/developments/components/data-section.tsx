@@ -5,15 +5,17 @@ import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { readSoon } from "@/components/shared/as-asked";
+import { ClosedGroup } from "@/components/shared/closed-group";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { changeNotSaved } from "@/components/shared/messages";
 import { RadioField } from "@/components/shared/radio-field";
+import { nothingYet } from "@/components/shared/record-rows";
 import { Value, Values } from "@/components/shared/values";
 import { Button } from "@/components/ui/button";
-import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
 import { RecordForm } from "../../record/components/record-form";
@@ -34,7 +36,7 @@ const works = [
 export function DataSection(props: SectionProps) {
   const { category, delivery_month, developer, differentials, name, registration_number, works } = props.development;
   return (
-    <EditableSection {...props} Form={DataForm}>
+    <EditableSection {...props} Form={DataForm} summary={categoryLabels[category]}>
       <Values>
         <Value label="Nome">{name}</Value>
         <Value label="Construtora">{developer.name}</Value>
@@ -124,21 +126,26 @@ function DataForm({ record, ...props }: DevelopmentFormProps) {
       >
         {(field) => <Input {...field} {...register("registration_number")} autoComplete="off" />}
       </FormField>
-      <FieldSet className="gap-4">
-        <FieldLegend variant="label" className="mb-0">
-          Diferenciais
-        </FieldLegend>
-        {differentialFields.map((field, index) => (
-          <FormField
-            key={field}
-            label={`Diferencial ${index + 1}`}
-            help={index === 0 ? "Exemplo: piscina aquecida" : undefined}
-            error={errors[field]?.message}
-          >
-            {(aria) => <Input {...aria} {...register(field)} autoComplete="off" />}
-          </FormField>
-        ))}
-      </FieldSet>
+      <ClosedGroup<DataValues>
+        title="Diferenciais"
+        optional
+        startsOpen={record.differentials.length > 0}
+        names={differentialFields}
+        summary={(values) => differentialFields.map((field) => values[field].trim()).filter(Boolean).join(" · ") || nothingYet}
+      >
+        <FieldSet aria-label="Diferenciais" className="gap-4">
+          {differentialFields.map((field, index) => (
+            <FormField
+              key={field}
+              label={`Diferencial ${index + 1}`}
+              help={index === 0 ? "Exemplo: piscina aquecida" : undefined}
+              error={errors[field]?.message}
+            >
+              {(aria) => <Input {...aria} {...register(field)} autoComplete="off" />}
+            </FormField>
+          ))}
+        </FieldSet>
+      </ClosedGroup>
     </RecordForm>
   );
 }

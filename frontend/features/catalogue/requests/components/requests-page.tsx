@@ -11,6 +11,7 @@ import { FormField } from "@/components/shared/form-field";
 import { Pagination } from "@/components/shared/pagination";
 import { RadioField } from "@/components/shared/radio-field";
 import { RecordBlock } from "@/components/shared/record-block";
+import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { useSheet } from "@/components/shared/use-sheet";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -265,13 +266,13 @@ function RequestList<Row>({
 }
 
 // Who comes from a line of Início, whose address names the card, which is only drawn after the reading. Once for each
-// address, and never from under somebody who is already in a field.
+// address, and never from under somebody who is already in a field: only from the title, where the page starts, or from around.
 function useLandingOnCard(data: unknown, landedRef: React.RefObject<string>) {
   useEffect(() => {
     const { hash } = window.location;
     if (!hash.startsWith(`#${cardId("")}`) || landedRef.current === hash) return;
-    const card = document.getElementById(hash.slice(1));
-    if (!card || !isFocusAround(card)) return;
+    const card = shownElement(`[id=${JSON.stringify(hash.slice(1))}]`);
+    if (!card || !(isFocusAround(card) || document.activeElement === shownTitle())) return;
     landedRef.current = hash;
     card.focus();
   }, [data, landedRef]);

@@ -13,7 +13,6 @@ test("what a customer looks for meets the property on both sides, until it is on
   const bia = await send<Schemas["ContactDto"]>(context, "POST", "/contacts", { name: "Bia Inventada", whatsapp: newPhone() });
   const house = await send<Schemas["PropertyDto"]>(context, "POST", "/properties", {
     action_id: randomUUID(),
-    belongs_to: "captor",
     title: "Casa Procurada",
     purpose: "sale",
     category: "house",
@@ -33,6 +32,7 @@ test("what a customer looks for meets the property on both sides, until it is on
     await sheet.getByRole("combobox", { name: "Cidade" }).fill("goiania");
     await sheet.getByRole("combobox", { name: "Estado" }).fill("GO");
     await sheet.getByRole("textbox", { name: "Bairros" }).fill("setor inventado");
+    await sheet.getByRole("button", { name: "Tipos de imóvel" }).click();
     await sheet.getByRole("checkbox", { name: "Casa", exact: true }).click();
     await sheet.getByLabel("Preço até").fill("500000");
     await sheet.getByRole("button", { name: "Salvar", exact: true }).click();

@@ -37,6 +37,7 @@ use crate::application::usecases::contact::update::{UpdateContactRequest, Update
 use crate::context::CustomersContext;
 use crate::enterprise::value_objects::WhatsApp;
 use crate::infra::database::PostgresContactRepository;
+use crate::infra::http::period::period;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -245,7 +246,7 @@ async fn list_contact_matches(
     operation_id = "listBirthdays",
     params(ListBirthdaysQuery),
     responses(
-        (status = 200, description = "From today to 30 days ahead, the nearest first. February 29 is on the 28th in common years", body = BirthdayListResponse),
+        (status = 200, description = "From today to 30 days ahead, or from and to, both or none and at most 42 days. The nearest first. February 29 is on the 28th in common years", body = BirthdayListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
@@ -257,11 +258,11 @@ async fn list_birthdays(
     query: Result<Query<ListBirthdaysQuery>, QueryRejection>,
 ) -> Result<Json<BirthdayListResponse>, UseCaseError> {
     let Query(query) = query?;
-    let page = PageRequest::new(query.page, query.per_page)?;
-    let response = state
-        .list_birthdays
-        .handle(&actor, ListBirthdaysRequest { page })
-        .await?;
+    let request = ListBirthdaysRequest {
+        period: period(query.from, query.to)?,
+        page: PageRequest::new(query.page, query.per_page)?,
+    };
+    let response = state.list_birthdays.handle(&actor, request).await?;
     Ok(Json(BirthdayListResponse::new(
         response.data,
         response.meta,

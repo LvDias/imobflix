@@ -9,6 +9,7 @@ use crate::application::ports::{ChatTools, Model};
 use crate::application::records::AssistantRecords;
 use crate::application::repositories::traits::{ConversationRepository, SettingsRepository};
 use crate::application::usecases::ask::AskUseCase;
+use crate::application::usecases::improve_text::ImproveTextUseCase;
 use crate::enterprise::entities::Ceilings;
 use crate::infra::database::{
     PostgresConversationRepository, PostgresSettingsRepository, PostgresSpendRepository,
@@ -42,6 +43,19 @@ impl AssistantContext {
             records: self.records.clone(),
             settings_repository: Arc::new(PostgresSettingsRepository::new(self.pool.clone())),
             conversation_repository: self.conversation_repository(),
+            spend_repository: Arc::new(PostgresSpendRepository::new(self.pool.clone())),
+            tools,
+            model,
+        }
+    }
+
+    pub(crate) fn improve_text(
+        &self,
+        tools: Arc<dyn ChatTools>,
+        model: Arc<dyn Model>,
+    ) -> ImproveTextUseCase {
+        ImproveTextUseCase {
+            config: self.config.clone(),
             spend_repository: Arc::new(PostgresSpendRepository::new(self.pool.clone())),
             tools,
             model,

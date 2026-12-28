@@ -168,6 +168,11 @@ function open(page: React.ReactNode, search = "?livro=empresa") {
 const openDebts = (search?: string) => open(<DebtsPage />, search);
 const openNetWorth = () => open(<NetWorthPage />);
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+// The main button of a step waits for a moment, against a double press.
+const pressReady = async (name: string) => {
+  await waitFor(() => expect(screen.getByRole("button", { name })).toBeEnabled());
+  await press(name);
+};
 const confirm = async (name: string) =>
   userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name }));
 const type = async (label: string | RegExp, value: string) => {
@@ -365,11 +370,16 @@ describe("loans", () => {
     openDebts();
     await press("Novo empréstimo");
     await type("Nome", "Moto");
+    await press("Continuar");
+    expect(await screen.findByText("Preencha este campo.")).toBeVisible();
+    expect(screen.getByLabelText("Total de parcelas")).not.toBeVisible();
     await type("Valor da parcela em reais", "500");
+    await press("Continuar");
+    await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: "Parcelas e vencimento" })).toHaveFocus());
     await type("Total de parcelas", "10");
     await type("Parcelas já pagas", "11");
     await userEvent.type(screen.getByLabelText("Vencimento da próxima parcela"), "2027-01-31");
-    await press("Salvar");
+    await pressReady("Salvar");
     expect(await screen.findByText("Não pode passar do total de parcelas.")).toBeInTheDocument();
     await type("Parcelas já pagas", "0");
     await press("Salvar");
@@ -394,6 +404,7 @@ describe("loans", () => {
     await press("Novo empréstimo");
     await type("Nome", "Moto");
     await type("Valor da parcela em reais", "500");
+    await press("Continuar");
     await type("Total de parcelas", "10");
     const date = screen.getByLabelText("Vencimento da próxima parcela");
     await userEvent.type(date, "2027-02-27");
@@ -405,7 +416,7 @@ describe("loans", () => {
       "Escolha", "Dia 28", "Dia 29", "Dia 30", "Dia 31",
     ]);
     expect(day).toHaveValue("");
-    await press("Salvar");
+    await pressReady("Salvar");
     await waitFor(() => expect(day).toHaveFocus());
     expect(day).toHaveAccessibleDescription("Escolha o dia do vencimento. É o dia nos outros meses. Nos mais curtos, vale o último dia.");
     expect(sent).toEqual([]);
@@ -800,6 +811,7 @@ describe("what every form keeps", () => {
       name: "Nome",
       fill: async () => {
         await type("Valor da parcela em reais", "100");
+        await press("Continuar");
         await type("Total de parcelas", "10");
         await userEvent.type(screen.getByLabelText("Vencimento da próxima parcela"), "2027-01-31");
       },
@@ -851,7 +863,7 @@ describe("what every form keeps", () => {
     await userEvent.click((await screen.findAllByRole("button", { name: form.create }))[0]);
     await type(form.name, "Novo registro");
     await form.fill();
-    await press("Salvar");
+    await pressReady("Salvar");
     expect(await screen.findByText(/^Muitas tentativas/)).toBeInTheDocument();
     await press("Salvar");
     await waitFor(() => expect(bodies).toHaveLength(2));

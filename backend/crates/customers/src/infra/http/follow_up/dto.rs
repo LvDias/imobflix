@@ -16,6 +16,7 @@ use crate::enterprise::value_objects::RecordKind;
 use crate::infra::http::activity::DealLinkDto;
 use crate::infra::http::deal::dto::PartyAccessDto;
 use crate::infra::http::options::{RecordKindDto, VisitOutcomeDto};
+use crate::infra::http::period::period;
 
 #[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -36,6 +37,10 @@ pub struct ListFollowUpsQuery {
     assignee: Option<String>,
     contact_id: Option<Uuid>,
     deal_id: Option<Uuid>,
+    #[param(format = Date)]
+    from: Option<String>,
+    #[param(format = Date)]
+    to: Option<String>,
 }
 
 impl TryFrom<ListFollowUpsQuery> for ListFollowUpsRequest {
@@ -61,6 +66,7 @@ impl TryFrom<ListFollowUpsQuery> for ListFollowUpsRequest {
                 FollowUpWhenDto::UntilToday => FollowUpWhen::UntilToday,
                 FollowUpWhenDto::Next => FollowUpWhen::Next,
             }),
+            period: period(query.from, query.to)?,
             whose,
             contact_id: query.contact_id,
             deal_id: query.deal_id,
@@ -316,6 +322,9 @@ struct FollowUpDto {
     assignee: Option<FollowUpPersonDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     visit: Option<VisitDto>,
+    /// Only when true: in the list of a period, one that was already completed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    is_completed: bool,
 }
 
 impl From<FollowUpView> for FollowUpDto {
@@ -324,6 +333,7 @@ impl From<FollowUpView> for FollowUpDto {
         let data = record.follow_up.data().clone();
         Self {
             id: record.follow_up.id(),
+            is_completed: record.follow_up.completed_at().is_some(),
             action: data.action,
             due_on: data.due_on.to_string(),
             due_time: data
