@@ -3,7 +3,9 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use rust_decimal::Decimal;
-use shared_kernel::{Actor, Channel, ClientIp, Encryption, PageRequest, UseCaseError, clock};
+use shared_kernel::{
+    Actor, Channel, ClientIp, Encryption, OpenedFile, PageRequest, UseCaseError, clock,
+};
 use time::OffsetDateTime;
 use time::macros::datetime;
 use uuid::Uuid;
@@ -344,9 +346,15 @@ impl SiteListings for World {
         Ok(found.map(|(account, _)| *account))
     }
 
-    async fn photo(&self, public_key: Uuid, width: u32) -> Result<Option<Vec<u8>>, UseCaseError> {
+    async fn photo(
+        &self,
+        public_key: Uuid,
+        width: u32,
+    ) -> Result<Option<OpenedFile>, UseCaseError> {
         let account = self.account_of_photo(public_key).await?;
-        Ok(account.filter(|_| width == 320).map(|_| b"photo".to_vec()))
+        Ok(account
+            .filter(|_| width == 320)
+            .map(|_| b"photo".to_vec().into()))
     }
 }
 

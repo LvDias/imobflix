@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use auth::{AuthContext, CreciCheckAnswer, MissingBrokerItem, PublicBroker, PublishingItem};
 use customers::CustomersContext;
 use properties::{PropertiesContext, PublishedListings, SiteListingUseCases};
-use shared_kernel::{Actor, PageRequest, UseCaseError};
+use shared_kernel::{Actor, OpenedFile, PageRequest, UseCaseError};
 use sites::{
     AreaUnit, Broker, BrokerCreci, BrokerDirectory, Category, DraftPhoto, Guarantee, Highlights,
     ImageSize, KeyedPhoto, ListingAddress, ListingCard, ListingCounts, ListingDesk, ListingDraft,
@@ -231,7 +231,11 @@ impl SiteListings for ListingsOfSites {
         self.0.account_of_photo(public_key).await
     }
 
-    async fn photo(&self, public_key: Uuid, width: u32) -> Result<Option<Vec<u8>>, UseCaseError> {
+    async fn photo(
+        &self,
+        public_key: Uuid,
+        width: u32,
+    ) -> Result<Option<OpenedFile>, UseCaseError> {
         self.0.photo(public_key, width).await
     }
 }

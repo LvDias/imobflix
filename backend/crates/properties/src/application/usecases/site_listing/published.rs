@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{PageRequest, Storage, UseCaseError};
+use shared_kernel::{OpenedFile, PageRequest, Storage, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
@@ -100,7 +100,7 @@ impl PublishedListings {
         &self,
         public_key: Uuid,
         width: u32,
-    ) -> Result<Option<Vec<u8>>, UseCaseError> {
+    ) -> Result<Option<OpenedFile>, UseCaseError> {
         let found = self.site_listing_repository.shown_photo(public_key).await?;
         let Some(photo) = found else { return Ok(None) };
         let mut versions = photo.record().versions.iter();
@@ -108,6 +108,6 @@ impl PublishedListings {
             return Ok(None);
         };
         let key = photo.version_key(*version);
-        self.storage.read(photo.record().workspace_id, &key).await
+        self.storage.open(photo.record().workspace_id, &key).await
     }
 }

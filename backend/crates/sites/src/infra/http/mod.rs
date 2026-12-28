@@ -12,14 +12,14 @@ use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{Path, Request, State};
-use axum::http::header;
+use axum::http::{HeaderValue, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use shared_kernel::{Actor, UseCaseError};
+use shared_kernel::{Actor, OpenedFile, UseCaseError};
 use sqlx::PgPool;
 use utoipa::OpenApi;
 
@@ -104,8 +104,12 @@ fn panel_door(context: &SitesContext, sites: Arc<dyn SiteRepository>) -> PanelDo
 }
 
 /// The answer of an image. How long it may be kept is of `app`, which says it for every route.
-fn webp(bytes: Vec<u8>) -> Response {
-    ([(header::CONTENT_TYPE, "image/webp")], bytes).into_response()
+fn webp(file: OpenedFile) -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, HeaderValue::from_static("image/webp")),
+        (header::CONTENT_LENGTH, file.size.into()),
+    ];
+    (headers, file.body).into_response()
 }
 
 /// Any field that is not known is refused, also inside a block or a picture without fields of its own, where

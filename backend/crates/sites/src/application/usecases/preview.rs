@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, UseCaseError};
+use shared_kernel::{Actor, OpenedFile, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::audit::{ReadPart, site_read};
@@ -92,7 +92,7 @@ impl PreviewUseCase {
         actor: &Actor,
         public_key: Uuid,
         width: u32,
-    ) -> Result<Vec<u8>, UseCaseError> {
+    ) -> Result<OpenedFile, UseCaseError> {
         self.door.open(actor).await?;
         let account = self.listings.account_of_photo(public_key).await?;
         if account != Some(actor.workspace_id()) {
@@ -103,9 +103,9 @@ impl PreviewUseCase {
         photo.ok_or_else(no_site)
     }
 
-    pub async fn portrait(&self, actor: &Actor, width: u32) -> Result<Vec<u8>, UseCaseError> {
+    pub async fn portrait(&self, actor: &Actor, width: u32) -> Result<OpenedFile, UseCaseError> {
         let own = self.door.open(actor).await?;
-        self.portraits.read(&own.site, width).await
+        self.portraits.open(&own.site, width).await
     }
 
     /// The images are not recorded: they come with a page that was.
