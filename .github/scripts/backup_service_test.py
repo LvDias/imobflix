@@ -404,7 +404,9 @@ finally:
     sys.stdout, said = screen, sys.stdout.getvalue()
 (backup.restic, backup.email, backup.time), backup.WAIT = real, kept_wait
 assert f"ERRO: cópia incompleta, faltam 3 de {len(FILES)} arquivos" in said, said
-assert sent == ["Cópia incompleta: faltam arquivos"] and "backup finished" not in said, (sent, said)
+# On a Monday the summary of the week goes too.
+assert [subject for subject in sent if subject != "Resumo semanal do backup"] == ["Cópia incompleta: faltam arquivos"], sent
+assert "backup finished" not in said, said
 assert all(f"falta: {who(name)}" in said for name in ("a/ação + 100%.pdf", "many/0003", "many/0024")), said
 assert not [name for name in FILES if name in said], said
 assert checked == ["a/ação + 100%.pdf\nmany/0003\nmany/0024\n"], checked
