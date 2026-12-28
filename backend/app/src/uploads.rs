@@ -20,7 +20,7 @@ pub const PHOTOS: [&str; 3] = [
 const STATEMENTS: &str = "/api/finance/books/{book_id}/statement-imports";
 pub const STATEMENT_CONFIRMATION: &str =
     "/api/finance/books/{book_id}/statement-imports/{id}/confirmation";
-pub const FILE_ROUTES: [(&str, &str, Option<&str>); 15] = [
+pub const FILE_ROUTES: [(&str, &str, Option<&str>); 16] = [
     ("POST", "/api/contact-documents", Some("customer:document")),
     (
         "POST",
@@ -32,6 +32,7 @@ pub const FILE_ROUTES: [(&str, &str, Option<&str>); 15] = [
         "/api/erasure-requests/{id}/attachment",
         Some("customer:manage"),
     ),
+    ("PUT", "/api/photo-logo", Some("workspace:write")),
     (
         "POST",
         "/api/properties/{id}/documents",

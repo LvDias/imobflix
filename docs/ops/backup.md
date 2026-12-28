@@ -292,7 +292,13 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    **Decide now, before the Deploy, whether the restored database stays.** Less than an hour after it, the API erases for good the photos, files, signed authorizations and files of rentals of properties, the images of developments and floor plans, and the files of developments, sent after the copy, because nothing in the restored database points to them. Going back to `imobflix_before` later would show them without their content.
 
-   **Only if it stays, erase what nothing cleans.** An account that has neither a property nor a development in the restored database is not cleaned: if this step did not replace the files, delete its folders `property-photos`, `property-documents`, `property-authorizations`, `property-rentals` and `development-files` by hand. With a development and no property, **leave them alone:** they have the images and the files of the development, and the API cleans the five. A version from before the files of a development does not: then delete `property-documents`, `property-authorizations`, `property-rentals` and `development-files` there too. In an account without any customer there, not even a removed one, delete `contact-documents` and `erasure-requests` by hand, which has the written requests to erase.
+   **Whenever it stays, also when the files were replaced, make the photos again from their originals.** An account that changed its logo after the copy already erased the versions that the restored rows look for, and a copy made during a change of logo may lack some of them too. The photos say "Preparando…" meanwhile, one at a time, and an account whose logo of that day is missing has to send it again. In a copy from before the photos, it answers that `properties.photos` does not exist, and there is nothing to do:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -d imobflix -c "UPDATE properties.photos SET status = 'preparing', version_widths = '{}', version_heights = '{}', versions_bytes = 6000000, attempts = 0, next_attempt_at = now() WHERE status = 'ready'"
+   ```
+
+   **Only if it stays, erase what nothing cleans.** An account that has neither a property nor a development in the restored database is not cleaned: if this step did not replace the files, delete its folders `photo-logos`, `property-photos`, `property-documents`, `property-authorizations`, `property-rentals` and `development-files` by hand. With a development and no property, **leave them alone:** they have the images and the files of the development, and the API cleans the six. A version from before the files of a development does not: then delete `property-documents`, `property-authorizations`, `property-rentals` and `development-files` there too. In an account without any customer there, not even a removed one, delete `contact-documents` and `erasure-requests` by hand, which has the written requests to erase.
 
 7. **Going back because of an update? Before pressing Deploy, choose as the Git ref the commit that was on the air when the copy was made.** With the new one still chosen, the Deploy works, but the new version comes back with the old data and updates the database again: the previous version then refuses it, and this restore has to be done again. It is the commit that `next-deploy.md` has you write down before the update. **Never choose one from before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7).
 
@@ -516,7 +522,8 @@ A customer who leaves an agency with a broker has their files copied. When they 
      JOIN properties.departure_packages k ON k.id = f.package_id WHERE f.id IN (SELECT id FROM listed)
    UNION ALL
    SELECT p.workspace_id || '/property-photos/' || p.file_id || '/' || name FROM properties.photos p,
-          unnest(ARRAY['original'] || ARRAY(SELECT width || '.webp' FROM unnest(p.version_widths) AS width)) AS name
+          unnest(ARRAY['original'] || ARRAY(SELECT width || CASE WHEN p.logo_version > 0 THEN '-' || p.logo_version ELSE '' END || '.webp'
+                                               FROM unnest(p.version_widths) AS width)) AS name
     WHERE p.id IN (SELECT id FROM listed)
    UNION ALL
    SELECT workspace_id || '/' || storage_key FROM (

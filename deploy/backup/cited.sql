@@ -31,10 +31,14 @@ UNION ALL
 SELECT p.workspace_id || '/property-photos/' || p.file_id || '/' || name, format('foto; conta %s; %s', p.workspace_id,
        coalesce('imóvel ' || p.property_id, 'empreendimento ' || p.development_id, 'planta ' || p.floor_plan_id))
   FROM properties.photos p,
-       unnest(ARRAY['original'] || ARRAY(SELECT width || '.webp' FROM unnest(p.version_widths) AS width)) AS name
+       unnest(ARRAY['original'] || ARRAY(SELECT width || CASE WHEN p.logo_version > 0 THEN '-' || p.logo_version ELSE '' END || '.webp'
+                                            FROM unnest(p.version_widths) AS width)) AS name
  WHERE NOT EXISTS (
        SELECT FROM properties.departure_losses x WHERE x.workspace_id = p.workspace_id AND x.file_id = p.id
           AND x.reason = 'lost' AND x.ended_at IS NULL)
+UNION ALL
+SELECT workspace_id || '/' || storage_key, format('logo das fotos; conta %s', workspace_id)
+  FROM properties.photo_logos WHERE storage_key IS NOT NULL
 UNION ALL
 SELECT f.workspace_id || '/' || f.storage_key, format('%s; conta %s; %s', f.kind, f.workspace_id, f.owner)
   FROM (SELECT id, workspace_id, storage_key, 'documento de imóvel' AS kind, 'imóvel ' || property_id AS owner FROM properties.documents

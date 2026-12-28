@@ -5,6 +5,7 @@ mod document;
 mod floor_plan;
 mod owners;
 mod photo;
+mod photo_logo;
 mod price_list;
 mod property;
 mod referral;
@@ -28,6 +29,7 @@ pub use floor_plan::{
 };
 pub use owners::OwnersChange;
 pub use photo::{Photo, PhotoPlace, PhotoRecord, placed};
+pub use photo_logo::PhotoLogo;
 pub use price_list::{
     Corrections, PlanPrice, PriceList, PriceListContent, PriceListDays, PriceListState, TypedPrice,
     current_and_next, first_day_taken, without_price,

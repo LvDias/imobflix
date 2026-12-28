@@ -31,7 +31,8 @@ pub use development_repository::{
 pub use document_repository::{DocumentRepository, MAX_DOCUMENTS};
 pub use owner_repository::{OwnerRepository, OwnersUpdate};
 pub use photo_repository::{
-    PhotoAlbum, PhotoOrder, PhotoRepository, PhotosWaiting, Recorded, Registered, WaitingReason,
+    LogoProgress, PhotoAlbum, PhotoLogoChange, PhotoLogoVersions, PhotoOrder, PhotoRepository,
+    PhotosWaiting, Recorded, Registered, TakenPhoto, WaitingReason,
 };
 pub use price_list_repository::{
     ListedPrice, PriceListChange, PriceListNotice, PriceListRepository, PriceListWrite,

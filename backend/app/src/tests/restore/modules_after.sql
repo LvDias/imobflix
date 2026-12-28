@@ -125,3 +125,7 @@ SELECT id('if', n), id('a', CASE n WHEN 15 THEN 1 ELSE 99 END), id('dv', n - 13)
 -- The second is about a property registered after the backup, which is lost.
 INSERT INTO customers.owner_notices (id, workspace_id, member_id, property_id, kind, actor_member_id, fields, occurred_at)
 SELECT id('n', n), id('a', 1), id('m', 3), id('i', n), 'property_edited', id('m', 1), '{photos}', '2026-01-02T12:00Z' FROM unnest(ARRAY[3, 99]) n;
+-- Its file from before was erased, and photo 2 already shows the new one.
+UPDATE properties.photo_logos SET version = 2, storage_key = 'photo-logos/new.png';
+UPDATE properties.photos SET status = 'ready', version_widths = '{320}', version_heights = '{200}', versions_bytes = 5,
+    logo_version = 2, logo_started = 2, logo_ended = 2 WHERE id = id('if', 2);

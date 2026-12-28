@@ -1053,7 +1053,10 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
         OPEN_TO_AGENCIES.contains(&route)
     };
     let opened = routes.iter().filter(|route| is_open(route)).count();
-    assert_eq!(opened, OPEN_TO_AGENCIES.len(), "a written route is gone");
+    // The logo of the account is of no property, and has its own tests.
+    let of_logo = |(_, path): &&(&str, &str)| *path == "/photo-logo";
+    let written = OPEN_TO_AGENCIES.iter().filter(|route| !of_logo(route));
+    assert_eq!(opened, written.count(), "a written route is gone");
     for agency_properties_enabled in [false, true] {
         let context = PropertiesContext {
             agency_properties_enabled,

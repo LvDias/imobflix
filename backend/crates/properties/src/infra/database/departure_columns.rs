@@ -132,11 +132,13 @@ pub(super) const DECIDED: &[Decided] = &[
         goes_on_a_condition: "contact_id",
         stays: "linked_at linked_by_member_id property_id workspace_id",
     },
+    // Of the agency: `read_files` says what goes of a photo that carries it.
+    stays("photo_logos", "storage_key updated_at version workspace_id"),
     Decided {
         table: "photos",
         goes: "caption content_type file_id position sha256 size_bytes status version_heights version_widths versions_bytes",
         goes_on_a_condition: "",
-        stays: "action_id attempts batch_id batch_place created_at development_id floor_plan_id id next_attempt_at property_id sent_by_member_id updated_at workspace_id",
+        stays: "action_id attempts batch_id batch_place created_at development_id floor_plan_id id logo_ended logo_started logo_version next_attempt_at property_id sent_by_member_id updated_at workspace_id",
     },
     Decided {
         table: "price_changes",

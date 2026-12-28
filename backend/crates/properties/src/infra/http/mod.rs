@@ -12,6 +12,7 @@ mod followed_deal;
 mod options;
 mod owner;
 pub(crate) mod photo;
+mod photo_logo;
 mod price_list;
 mod property;
 mod referral;
@@ -33,6 +34,7 @@ use utoipa::OpenApi;
 
 use crate::application::usecases::photo::PhotoDesk;
 use crate::application::usecases::photo::list_covers::ListCoversUseCase;
+use crate::application::usecases::photo_logo::PhotoLogoDesk;
 use crate::application::usecases::site_listing::SiteListingDesk;
 use crate::context::PropertiesContext;
 use crate::infra::database::PostgresPhotoRepository;
@@ -43,6 +45,7 @@ use crate::infra::images::WebpPreparer;
 /// here, and one that writes only after it goes through `WriteDoor`.
 const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/followed-deals"),
+    ("GET", "/photo-logo"),
     ("GET", "/properties"),
     ("GET", "/properties/authorization-notices"),
     ("GET", "/properties/captors"),
@@ -97,6 +100,8 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
         "/properties/{id}/rentals/{rental_id}/files/{file_id}/previews",
     ),
     // These write, each one by `WriteDoor`.
+    ("PUT", "/photo-logo"),
+    ("DELETE", "/photo-logo"),
     ("POST", "/properties"),
     ("PUT", "/properties/{id}/captor"),
     ("POST", "/properties/{id}/side-requests"),
@@ -161,6 +166,7 @@ impl OpenApi for ApiDoc {
         doc.merge(side_request::ApiDoc::openapi());
         doc.merge(followed_deal::ApiDoc::openapi());
         doc.merge(photo::ApiDoc::openapi());
+        doc.merge(photo_logo::ApiDoc::openapi());
         doc.merge(document::ApiDoc::openapi());
         doc.merge(authorization::ApiDoc::openapi());
         doc.merge(owner::ApiDoc::openapi());
@@ -209,10 +215,16 @@ pub fn router(context: &PropertiesContext) -> Router {
 fn routes(context: &PropertiesContext) -> Router {
     let photos = photo_desk(context);
     let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
+    let logo = PhotoLogoDesk {
+        photo_repository: photos.photo_repository.clone(),
+        storage: context.storage.clone(),
+        logo_preparer: Arc::new(WebpPreparer),
+    };
     property::router(context, covers.clone())
         .merge(side_request::router(context))
         .merge(followed_deal::router(context))
         .merge(photo::router(photos))
+        .merge(photo_logo::router(logo))
         .merge(document::router(context))
         .merge(authorization::router(context))
         .merge(owner::router(context, covers))

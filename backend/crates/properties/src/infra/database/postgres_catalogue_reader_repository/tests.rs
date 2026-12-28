@@ -599,10 +599,12 @@ async fn every_column_was_decided_for_another_account(pool: PgPool) {
 
     // `stored_photo` reads more, for the place of the file: what leaves the server is only its bytes.
     let of_server = "id workspace_id property_id development_id floor_plan_id file_id action_id sent_by_member_id \
-         batch_id batch_place status caption content_type sha256 size_bytes attempts created_at";
+         batch_id batch_place status caption content_type sha256 size_bytes logo_version attempts created_at";
     let stored = set(&format!("{of_server} version_widths version_heights"));
     assert_eq!(named(photo_row::COLUMNS, "ph"), stored);
-    let never_of_photo = format!("{of_server} position versions_bytes next_attempt_at updated_at");
+    let never_of_photo = format!(
+        "{of_server} position versions_bytes logo_started logo_ended next_attempt_at updated_at"
+    );
 
     for (alias, table, answered, never) in [
         (

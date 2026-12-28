@@ -11,7 +11,8 @@ pub const COLUMNS: &str = "ph.id, ph.workspace_id, ph.property_id, ph.developmen
       WHERE f.workspace_id = ph.workspace_id AND f.id = ph.floor_plan_id) AS floor_plan_of, \
      ph.file_id, ph.action_id, \
      ph.sent_by_member_id, ph.batch_id, ph.batch_place, ph.status, ph.caption, ph.content_type, \
-     ph.sha256, ph.size_bytes, ph.version_widths, ph.version_heights, ph.attempts, ph.created_at";
+     ph.sha256, ph.size_bytes, ph.version_widths, ph.version_heights, ph.logo_version, \
+     ph.attempts, ph.created_at";
 
 #[derive(sqlx::FromRow)]
 pub struct PhotoRow {
@@ -34,6 +35,7 @@ pub struct PhotoRow {
     size_bytes: i64,
     version_widths: Vec<i32>,
     version_heights: Vec<i32>,
+    logo_version: i32,
     pub attempts: i16,
     created_at: OffsetDateTime,
 }
@@ -68,6 +70,7 @@ impl TryFrom<PhotoRow> for Photo {
             sha256: stored("photos.sha256", row.sha256.try_into().ok())?,
             size_bytes: row.size_bytes,
             versions: versions.collect(),
+            logo_version: row.logo_version,
             created_at: row.created_at,
         }))
     }

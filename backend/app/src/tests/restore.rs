@@ -341,6 +341,15 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(photos, [(true, 1, Some("new".into())), (true, 2, None)]);
+    // The logo of now, whose file is the one that exists, and the photo that already shows it.
+    let logo: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', l.version, l.storage_key, p.status, p.logo_version) FROM properties.photo_logos l \
+         JOIN properties.photos p ON p.workspace_id = l.workspace_id AND p.id = id('if', 2)",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(logo, ["2 photo-logos/new.png ready 2"]);
     // The developments are as they are now: no old price in force, nothing removed and no erased image is back.
     let developments: Vec<String> = sqlx::query_scalar(
         "SELECT concat_ws(' ', v.name, d.name, d.photos_version, \
@@ -683,6 +692,49 @@ async fn a_version_without_developments_or_sides_goes_on_only_without_agencies(p
         refused.to_string().contains("an agency has properties"),
         "{refused}"
     );
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_logos_makes_again_only_the_photos_that_had_one(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+        run(
+            database,
+            "UPDATE properties.photos SET status = 'ready', version_widths = '{320}', version_heights = '{200}' \
+             WHERE property_id IS NOT NULL",
+        )
+        .await;
+    }
+    run(
+        &pool,
+        "UPDATE properties.photos SET logo_version = 1 WHERE id = id('if', 2)",
+    )
+    .await;
+    run(
+        &restored,
+        "DROP TABLE properties.photo_logos; ALTER TABLE properties.photos DROP COLUMN logo_version CASCADE, \
+         DROP COLUMN logo_started CASCADE, DROP COLUMN logo_ended CASCADE",
+    )
+    .await;
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let photos: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', status, cardinality(version_widths)) FROM properties.photos \
+         WHERE property_id IS NOT NULL ORDER BY position",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(photos, ["ready 1", "preparing 0"]);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

@@ -360,3 +360,10 @@ pub fn ad_text_event(
 ) -> Result<OutboxEvent, UseCaseError> {
     AuditEntry::new(actor, action, "property_ad_text", id, changes).into_event(actor.workspace_id())
 }
+
+/// Never with the picture. The id is of the account.
+pub fn photo_logo_event(actor: &Actor, action: AuditAction) -> Result<OutboxEvent, UseCaseError> {
+    let workspace_id = actor.workspace_id();
+    let changes = AuditChanges::new().changed("logo");
+    AuditEntry::new(actor, action, "photo_logo", workspace_id, changes).into_event(workspace_id)
+}

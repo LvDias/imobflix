@@ -24,7 +24,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 36] = [
+const DECIDED: [(&str, &[Decision]); 37] = [
     (
         "matches.rs",
         &[("property_offer", 1, HIDES), ("found", 1, HIDES)],
@@ -316,8 +316,12 @@ const DECIDED: [(&str, &[Decision]); 36] = [
             ("record_failure", 1, PREPARES),
             ("used_bytes", 1, "still counts the space that it takes"),
             ("workspace_ids", 1, FILES),
-            ("file_ids", 1, FILES),
+            ("logo_versions", 1, FILES),
         ],
+    ),
+    (
+        "postgres_photo_repository/logo.rs",
+        &[("CARRY_THE_LOGO", 2, HIDES), ("take_behind", 1, HIDES)],
     ),
     (
         "postgres_property_repository.rs",
