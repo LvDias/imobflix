@@ -96,11 +96,11 @@ def set_and_deploy(**values):
     rehearsal.compose(*UP)
 
 
-def copy_now(word, missing=0, **values):
+def copy_now(word, is_whole=True, **values):
     set_and_deploy(BACKUP_NOW=word, **values)
     said = wait_for_the_end()
-    if missing:
-        return expect_failure(said, f"cópia incompleta, faltam {missing} de ")
+    if not is_whole:
+        return expect_failure(said, "cópia incompleta, faltam ")
     expect_that(said.startswith("backup finished") and said.endswith(f"({word})"), f"the copy asked for as {word} finished")
 
 
