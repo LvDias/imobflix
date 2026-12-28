@@ -19334,7 +19334,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved. paid_until does not go behind a recorded payment",
+            "description": "Saved. paid_until does not go behind a recorded payment. What entered by itself for a month no longer owed leaves the book",
             "content": {
               "application/json": {
                 "schema": {
@@ -19534,7 +19534,7 @@
         },
         "responses": {
           "200": {
-            "description": "Ended today, for good",
+            "description": "Ended today, for good. What entered by itself and nobody paid leaves the book",
             "content": {
               "application/json": {
                 "schema": {
@@ -19634,7 +19634,7 @@
         },
         "responses": {
           "201": {
-            "description": "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The same action_id again creates nothing and answers with the charge of now",
+            "description": "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The one that entered by itself for this due date is settled, and no other is created. The same action_id again creates nothing and answers with the charge of now",
             "content": {
               "application/json": {
                 "schema": {
@@ -19774,6 +19774,247 @@
           },
           "409": {
             "description": "refused: not the last payment, the expense is in a paid invoice or paired with another book, or the due day or paid_until changed after it. conflict: reload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/confirmed-imports": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "listConfirmedImports",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The statement imports that were confirmed, newest first. The ones from before they were kept are not here, and cannot be undone. The routes of confirmed-imports exist only with undo_import_enabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmedImportListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/confirmed-imports/{id}": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "getConfirmedImport",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What undoing it would do now to each of its entries, at most 5.000, not paginated. items is empty once it was undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmedImportDetailsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an import that was kept, or in a book this person cannot open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/books/{book_id}/confirmed-imports/{id}/undoing": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "undoStatementImport",
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What it created is cancelled, what it only settled waits again as it was, and the same file can be imported again. Repeating it changes nothing and gives the same answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmedImportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an import that was kept, or in a book this person cannot open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was undone. refused: an entry changed since the import; read it again, and blocked_by says which ones and why. conflict: an entry changed at this moment",
             "content": {
               "application/json": {
                 "schema": {
@@ -26042,7 +26283,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_visits_enabled comes only when true: the page of a property has its visits; owner_search_enabled comes only when true: searchProperties exists, and also finds a property by the name of its owner; account_balances_enabled comes only when true: the finance has the balance of each account; undo_import_enabled comes only when true: the import of a bank statement can be undone; auto_charges_enabled comes only when true: a charge can enter the book by itself on its due day; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; proposals_on_home_enabled comes only when true: the open ones are listed too; authorization_fee_hint_enabled comes only when true: the active account has properties, and the closing of a deal shows the agreed fee of the authorization of its property; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; morning_email_enabled comes only when true: the person may turn on the e-mail of the morning; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -26166,6 +26407,94 @@
           },
           "502": {
             "description": "The photo or the card could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/morning-email": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "getMorningEmail",
+        "responses": {
+          "200": {
+            "description": "Whether the caller turned on the e-mail of the morning, off until then. Of the person, whatever the active account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MorningEmailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "updateMorningEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MorningEmailBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Turned on, with the first e-mail on the next day, or off. Repeating it changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MorningEmailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, or turning it on while the e-mail of the morning is off for everybody (field enabled); turning it off always works",
             "content": {
               "application/json": {
                 "schema": {
@@ -31238,6 +31567,77 @@
         }
       }
     },
+    "/api/properties/searches": {
+      "post": {
+        "tags": [
+          "property"
+        ],
+        "description": "listProperties, whose text is also compared with the name of the owners, as in the list of contacts. Only of the owners that the person sees as contacts, in the properties that they see whole: nothing says whether there are others. The text is in the body because it may be a name",
+        "operationId": "searchProperties",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchPropertiesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "As in listProperties",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This search or the properties are turned off, or the account is an agency and they are turned off for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/side-requests": {
       "get": {
         "tags": [
@@ -35095,7 +35495,7 @@
             }
           },
           "422": {
-            "description": "The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show",
+            "description": "The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_shares also when they are turned off, or in an agency. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show",
             "content": {
               "application/json": {
                 "schema": {
@@ -38456,6 +38856,192 @@
           },
           "422": {
             "description": "The status does not fit the purpose",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/visits": {
+      "get": {
+        "tags": [
+          "follow_up"
+        ],
+        "description": "The visits to this property that the person sees, by the rule of the follow-ups. state=scheduled, or without it, is the open ones, late too, the earliest first; state=happened is the ones completed as happened since the visits record it, the last first. meta.total and customers count only what the person sees, and nothing says whether there are others",
+        "operationId": "listPropertyVisits",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "scheduled",
+                "happened"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyVisitListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The person does not see this property, it was removed, or the visits of a property are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proposals/open": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "operationId": "listOpenProposals",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Open proposals of the deals in progress that the person sees: the ones still in time, the nearest deadline first, then the expired, the last to expire first, then the ones without a deadline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenProposalListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The list of open proposals is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
             "content": {
               "application/json": {
                 "schema": {
@@ -46868,7 +47454,7 @@
       },
       "ChargeDto": {
         "type": "object",
-        "description": "Amounts in cents. status is about the dates: a deactivated charge (is_active false) keeps its own, and is shown apart. next_due_date is the cycle a payment names; it and next_notice_date are null once ended. late_total is late_count times amount, and stops on ended_on. responsible is null when that person no longer opens the book: the notices go to the owner",
+        "description": "Amounts in cents. status is about the dates: a deactivated charge (is_active false) keeps its own, and is shown apart. next_due_date is the cycle a payment names; it and next_notice_date are null once ended. late_total is late_count times amount, and stops on ended_on. responsible is null when that person no longer opens the book: the notices go to the owner. enters_on_due: on the due day its expense enters the book by itself, pending. waiting has the dates of the ones that entered and nobody paid: paying that due date settles the same expense",
         "required": [
           "id",
           "book_id",
@@ -46919,6 +47505,9 @@
               "null"
             ],
             "format": "date"
+          },
+          "enters_on_due": {
+            "type": "boolean"
           },
           "external_reference": {
             "type": [
@@ -47014,6 +47603,12 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -48225,6 +48820,106 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ConfirmedImportDetailsDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ConfirmedImportDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ImportedEntryDto"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ConfirmedImportDetailsResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConfirmedImportDetailsDto"
+          }
+        }
+      },
+      "ConfirmedImportDto": {
+        "type": "object",
+        "description": "entries is how many the import created, and settled_entries how many it only settled. undone_at is null while it was not undone",
+        "required": [
+          "id",
+          "account",
+          "confirmed_at",
+          "entries",
+          "settled_entries"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/EntryReferenceDto"
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "settled_entries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "undone_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ConfirmedImportListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfirmedImportDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "ConfirmedImportResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConfirmedImportDto"
           }
         }
       },
@@ -50710,10 +51405,19 @@
           "agency_creation_enabled": {
             "type": "boolean"
           },
+          "authorization_fee_hint_enabled": {
+            "type": "boolean"
+          },
+          "auto_charges_enabled": {
+            "type": "boolean"
+          },
           "can_register_properties": {
             "type": "boolean"
           },
           "catalogue_enabled": {
+            "type": "boolean"
+          },
+          "contract_extra_fields_enabled": {
             "type": "boolean"
           },
           "contract_templates_enabled": {
@@ -50735,10 +51439,16 @@
             "type": "string",
             "format": "uuid"
           },
+          "morning_email_enabled": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
           "own_account_invitations_closed": {
+            "type": "boolean"
+          },
+          "owner_search_enabled": {
             "type": "boolean"
           },
           "pending_terms": {
@@ -50760,7 +51470,13 @@
           "property_match_enabled": {
             "type": "boolean"
           },
+          "property_visits_enabled": {
+            "type": "boolean"
+          },
           "proposals_enabled": {
+            "type": "boolean"
+          },
+          "proposals_on_home_enabled": {
             "type": "boolean"
           },
           "rental_fees_enabled": {
@@ -50781,6 +51497,12 @@
                 "type": "null"
               }
             ]
+          },
+          "transfer_shares_enabled": {
+            "type": "boolean"
+          },
+          "undo_import_enabled": {
+            "type": "boolean"
           },
           "visits_enabled": {
             "type": "boolean"
@@ -55835,7 +56557,7 @@
       },
       "ExportedLandlordTermsDto": {
         "type": "object",
-        "description": "rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges",
+        "description": "rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges. transfer_percentage is the part of this landlord in the transfers, and never the one of another; left out without one",
         "properties": {
           "brokerage_cents": {
             "type": [
@@ -55875,6 +56597,13 @@
               "null"
             ],
             "format": "int32"
+          },
+          "transfer_percentage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "60"
           }
         }
       },
@@ -56698,6 +57427,13 @@
             "type": "string",
             "format": "uuid"
           },
+          "is_removed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only when true, and for who had the record of this customer: it does not open any more."
+          },
           "name": {
             "type": "string"
           },
@@ -57194,6 +57930,57 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ImportedEntryDto": {
+        "type": "object",
+        "description": "The entry as it is now. amount is in cents, always positive: brings_money_in says if the money came in. goes_back_to is null for an entry that the import created, which is cancelled. blocked_by says why the import cannot be undone, and is null when this entry does not stop it",
+        "required": [
+          "id",
+          "date",
+          "description",
+          "amount",
+          "brings_money_in"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "blocked_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UndoObstacleDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "brings_money_in": {
+            "type": "boolean"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "goes_back_to": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PreviousEntryDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -59211,6 +59998,39 @@
           }
         }
       },
+      "MorningEmailBody": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MorningEmailDto": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MorningEmailResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MorningEmailDto"
+          }
+        }
+      },
       "MoveEntryBody": {
         "type": "object",
         "required": [
@@ -60222,6 +61042,58 @@
           }
         },
         "additionalProperties": false
+      },
+      "OpenProposalDto": {
+        "type": "object",
+        "description": "customer_name is the one on the card of the deal",
+        "required": [
+          "id",
+          "deal",
+          "proposal"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deal": {
+            "$ref": "#/components/schemas/DealLinkDto"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/ProposalDto"
+          }
+        }
+      },
+      "OpenProposalListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenProposalDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
       },
       "OpenedInvitationDto": {
         "type": "object",
@@ -61390,6 +62262,30 @@
           }
         }
       },
+      "PreviousEntryDto": {
+        "type": "object",
+        "description": "What the entry goes back to, with Aguardando. account is the name, null when it had none",
+        "required": [
+          "date",
+          "amount"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "PriceListChangeDto": {
         "type": "object",
         "description": "What a correction changed: the price of a floor plan, or the days of the list. With floor_plan_name, from is null when the price was informed and to when it was taken out. With from_days and to_days, the other three are null. changed_by is null when the person left the account",
@@ -62104,6 +63000,12 @@
           }
         }
       },
+      "PropertyArrivalFilterDto": {
+        "type": "string",
+        "enum": [
+          "pending"
+        ]
+      },
       "PropertyArrivalResponse": {
         "type": "object",
         "description": "data is null when the property did not arrive from an agency.",
@@ -62373,6 +63275,14 @@
             "format": "int64"
           }
         }
+      },
+      "PropertyAuthorizationFilterDto": {
+        "type": "string",
+        "enum": [
+          "in_force",
+          "expiring",
+          "missing"
+        ]
       },
       "PropertyAuthorizationListResponse": {
         "type": "object",
@@ -64515,6 +65425,7 @@
         "enum": [
           "kind",
           "landlords",
+          "landlord_shares",
           "tenants",
           "guarantors",
           "start",
@@ -65199,6 +66110,9 @@
                 "type": "integer",
                 "format": "int64"
               },
+              "have_shares_changed": {
+                "type": "boolean"
+              },
               "landlords": {
                 "type": "array",
                 "items": {
@@ -65247,7 +66161,7 @@
             }
           }
         ],
-        "description": "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
+        "description": "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. have_shares_changed, left out when false: the percentages of the landlords changed after a transfer of this month, so nothing is proposed for each one. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
       },
       "PropertyRentalMonthDto": {
         "type": "object",
@@ -65377,7 +66291,7 @@
       },
       "PropertyRentalMonthLandlordDto": {
         "type": "object",
-        "description": "Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them",
+        "description": "Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them. proposed_cents only for a landlord of today of a rental with the percentages, while they are turned on: what to transfer now, and all of them add up to to_transfer_cents. It is only to propose, and any other amount is taken",
         "required": [
           "contact_id",
           "name",
@@ -65394,6 +66308,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "proposed_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "transferred_cents": {
             "type": "integer",
@@ -65783,7 +66704,7 @@
       },
       "PropertyRentalPartyDto": {
         "type": "object",
-        "description": "is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too",
+        "description": "is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too. share, in percentage, only of a landlord of a rental that has them, while they are turned on",
         "required": [
           "name",
           "is_removed"
@@ -65808,6 +66729,13 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "share": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "60"
           },
           "whatsapp": {
             "type": [
@@ -65929,7 +66857,7 @@
       },
       "PropertyRentalTerms": {
         "type": "object",
-        "description": "landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord",
+        "description": "landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. landlord_shares is the percentage of each one of landlord_ids in the transfers, in the same order, with up to 4 decimal places and together exactly 100, only with the receiver broker; empty takes them out, and without it the saved ones stay while the landlords are the same and the receiver is the broker, and otherwise they leave. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord",
         "required": [
           "kind",
           "landlord_ids",
@@ -66007,6 +66935,19 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "landlord_shares": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "60",
+              "40"
+            ]
           },
           "management": {
             "oneOf": [
@@ -66165,6 +67106,14 @@
           "referral"
         ]
       },
+      "PropertySideFilterDto": {
+        "type": "string",
+        "enum": [
+          "agency",
+          "captors",
+          "mine"
+        ]
+      },
       "PropertySideRequestDto": {
         "type": "object",
         "description": "belongs_to is the side asked. captor is who captured the property when it was asked. A name is null when the person left the account. answered_by is null too while it is open, and when it was cancelled because the data of the owner was erased",
@@ -66301,6 +67250,16 @@
           }
         }
       },
+      "PropertySortDto": {
+        "type": "string",
+        "enum": [
+          "updated",
+          "price_asc",
+          "price_desc",
+          "area_asc",
+          "area_desc"
+        ]
+      },
       "PropertyStatusDto": {
         "type": "string",
         "enum": [
@@ -66309,6 +67268,17 @@
           "sold",
           "rented",
           "off_market"
+        ]
+      },
+      "PropertyStatusFilterDto": {
+        "type": "string",
+        "enum": [
+          "available",
+          "reserved",
+          "sold",
+          "rented",
+          "off_market",
+          "all"
         ]
       },
       "PropertySummaryDto": {
@@ -66466,6 +67436,30 @@
           "residential",
           "commercial"
         ]
+      },
+      "PropertyVisitListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta",
+          "customers"
+        ],
+        "properties": {
+          "customers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FollowUpDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
       },
       "ProposalAnswerDto": {
         "type": "string",
@@ -67626,7 +68620,7 @@
       },
       "RegisterChargeBody": {
         "type": "object",
-        "description": "amount is in cents. month only for a yearly charge. Without paid_until the first cycle is the next due date from today on",
+        "description": "amount is in cents. month only for a yearly charge. Without paid_until the first cycle is the next due date from today on. enters_on_due only with auto_charges_enabled: true is 422 without it",
         "required": [
           "action_id",
           "name",
@@ -67666,6 +68660,12 @@
             "format": "int64",
             "maximum": 31,
             "minimum": 1
+          },
+          "enters_on_due": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "external_reference": {
             "type": [
@@ -70691,6 +71691,175 @@
           }
         }
       },
+      "SearchPropertiesBody": {
+        "type": "object",
+        "description": "What the list takes in the address and the search in the body.",
+        "properties": {
+          "arrival": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyArrivalFilterDto",
+                "description": "The ones that arrived from an agency and nobody marked as seen, for the total of the block and of the filter. Then, without status, of any status."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "authorization": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyAuthorizationFilterDto",
+                "description": "expiring: from 30 days before the end, and after it. missing: also when it was ended by hand.\nWith purpose, only what counts for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bedrooms_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "belongs_to": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertySideFilterDto",
+                "description": "Only in an agency. agency and captors: whose it is. mine: the ones the person is the captor of, of either."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "captor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Only in an agency: a member_id of /properties/captors. Another one finds nothing."
+          },
+          "category": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyCategoryDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "may_be_repeated": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only for the owner and the admins of an agency. Another person finds nothing with true."
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "price_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "price_to": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "purpose": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyPriceKindDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sort": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertySortDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyStatusFilterDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "without_anonymized": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Leaves out, also from the total, the ones emptied with an anonymized owner, which no deal can take."
+          },
+          "without_captor": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only for the owner and the admins of an agency: the ones whose captor left. Another person finds nothing with true."
+          }
+        }
+      },
       "SearchPurposeDto": {
         "type": "string",
         "enum": [
@@ -70792,7 +71961,9 @@
           "profile_revealed",
           "marketing_consent_granted",
           "marketing_consent_withdrawn",
-          "data_downloaded"
+          "data_downloaded",
+          "morning_email_turned_on",
+          "morning_email_turned_off"
         ]
       },
       "SecurityEventListResponseBody": {
@@ -75153,6 +76324,15 @@
           }
         }
       },
+      "UndoObstacleDto": {
+        "type": "string",
+        "enum": [
+          "removed",
+          "in_transfer",
+          "changed",
+          "commission_changed"
+        ]
+      },
       "UndoSiteLookBody": {
         "type": "object",
         "required": [
@@ -75690,7 +76870,7 @@
       },
       "UpdateChargeBody": {
         "type": "object",
-        "description": "The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at",
+        "description": "The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at. enters_on_due left out keeps what is saved, and true is 422 without auto_charges_enabled",
         "required": [
           "version",
           "name",
@@ -75730,6 +76910,12 @@
             "format": "int64",
             "maximum": 31,
             "minimum": 1
+          },
+          "enters_on_due": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "frequency": {
             "$ref": "#/components/schemas/ChargeFrequencyDto"

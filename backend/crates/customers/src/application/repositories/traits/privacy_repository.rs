@@ -378,6 +378,8 @@ pub struct ExportedLandlordTerms {
     pub fee_base: Option<String>,
     pub transfer_day: Option<i16>,
     pub brokerage_cents: Option<i64>,
+    /// Only theirs.
+    pub transfer_percentage: Option<String>,
 }
 
 /// Without the content and the name, which may be of another party.

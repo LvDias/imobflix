@@ -87,7 +87,7 @@ option_dtos! {
     impl both PropertyRentalFeeBaseDto = RentalFeeBase { Rent, RentAndCharges }
     impl shown PropertyRentalNoticeKindDto = RentalNoticeKind { Adjustment, GuaranteeEnd, End, Renewal }
     impl shown PropertyRentalEventKindDto = RentalEventKind { Registered, Corrected, Adjusted, AdjustmentUndone, Renewed, WentOnWithoutEnd, Ended, EndingUndone }
-    impl shown PropertyRentalFieldDto = RentalField { Kind, Landlords, Tenants, Guarantors, Start, End, Rent, CondominiumFee, PropertyTax, DueDay, Guarantee, GuaranteeEnd, AdjustmentIndex, NextAdjustment, Management, Brokerage, EndedOn }
+    impl shown PropertyRentalFieldDto = RentalField { Kind, Landlords, LandlordShares, Tenants, Guarantors, Start, End, Rent, CondominiumFee, PropertyTax, DueDay, Guarantee, GuaranteeEnd, AdjustmentIndex, NextAdjustment, Management, Brokerage, EndedOn }
     /// Which month each due date charges: the one that ended, due in the next one, or the one that is running.
     impl both PropertyRentalChargedMonthDto = ChargedMonth { Previous, Current }
     /// `tenant`: paid directly, and out of the month. `with_rent`: part of what the tenant owes for the month.

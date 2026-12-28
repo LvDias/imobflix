@@ -14,6 +14,7 @@ pub mod numbers;
 pub mod register;
 pub mod remove;
 pub mod restore;
+pub mod search;
 pub mod set_status;
 pub mod update;
 

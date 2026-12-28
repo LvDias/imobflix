@@ -1,5 +1,6 @@
 pub mod complete;
 pub mod list;
+pub mod list_of_property;
 pub mod register;
 pub mod remove;
 pub mod update;

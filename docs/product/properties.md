@@ -119,7 +119,20 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 ### The owner of the property (LGPD)
 
 15. The owner is an existing or new **customer record**, not a second registry: one person, one record [B]. A property has 0 to 10 owners. The form asks only for name and WhatsApp to create one, with the possible matches of today. Purpose and legal basis are chosen as for any customer; the origin gains the option "Captação".
-16. Being an owner does not create a lead or a deal. The record shows "Imóveis" with the ones the person owns. A search of properties by the owner's name is left out of P1.
+16. Being an owner does not create a lead or a deal. The record shows "Imóveis" with the ones the person owns. A search of properties by the owner's name was left out of P1, and is criteria 16.1 to 16.8.
+
+    **Search by the name of the owner**, approved by the owner of the product on 2026-12-27, behind `OWNER_SEARCH_ENABLED`, off:
+
+    16.1. The search box of Imóveis also finds the properties with an owner whose name has the typed text, besides title, district, city, condominium and code. The other filters, the order, the pages and the total are the ones of the list, over the two together.
+    16.2. The name is compared as the search of Clientes does: any part of it, without difference of accents, case or repeated spaces. Not by phone or e-mail.
+    16.3. **Only an owner that the person sees in Clientes, of a property that they see whole.** So a property is never found by an owner when the person reads only its overview, which does not say the owner, not even when that owner is a customer of theirs. An owner brought by another broker finds nothing, not even in a property that names them to its captor [R]. One in Clientes removidos finds nothing. Without access to customers, the search is the one of before.
+    16.4. **Nothing tells that there is a hidden one:** the answer, the total and the texts are the same for a name that nobody has and for one that the person does not see.
+    16.5. No name goes to `properties` (criterion 17): the names are compared in the module of customers, which answers only ids, and nothing is stored.
+    16.6. **The typed text is in no address:** it goes in the body of the request, and not in the address of the API nor of the page, because any text may be a name. So, with the switch on, a search does not come back with the page, in a link, in a reload or on returning from a property [R]; the other filters do. An address from before, with the text in it, still searches.
+    16.7. The other places that list properties (the choice of a property in a deal, a visit or a message, the dashboards, the exports) go on as they are, and do not search by the owner.
+    **Known limit, to be measured before the switch is turned on:** the search first reads the id of every customer the person sees with that name, without a maximum, because a cut would give a wrong total. A short text in a large account finds thousands. `DATABASE_URL=... cargo test -p app --release measure_the_search_by_owner -- --ignored --nocapture`, from `backend/`, prints the time of a page with 20,000 customers and as many properties, for a text that all of them have, one that a few have and one that nobody has.
+
+    16.8. With the switch off, the search is the one of before, `/api/me` has no `owner_search_enabled`, and the route does not exist (404).
 17. The data of the owner follow the rules of the customer record that exist today: CPF and RG masked, revealing audited, origin and legal basis recorded, export and anonymization. No copy of these data is stored in `properties`; a test looks for them in the schema and in the audit. The only exception is criterion 59, with an end date.
 18. **The registry number is treated like a CPF:** with it anyone can ask the registry office for the certificate and read the owner's CPF and marital status. Only with `customer:document`, stored encrypted with a keyed search hash (HMAC), whose key is not in the database, masked, revealed with audit; the assistant never sees it. The history keeps price and status with their values; a change of address, registry number, notes or owner keeps only the name of the field and the ids. None of these values goes to the audit, the outbox, a log, a database error or a URL.
 19. **Exporting** a customer includes the properties they own, removed ones too: address, registry number, prices, description, private notes and authorization data. Never the name, contact or data of another owner.
@@ -217,6 +230,19 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
 43. Later, publishing is blocked without a written authorization in force [B]. P2 only records and shows it.
 
     Tests: an authorization without an end, which never gives a notice and is in force until it is ended by hand; one whose exclusivity ended and which goes on; an authorization that ends today, ended yesterday, in 30, 31, 7 and 8 days, and across the turn of the year; two in force, one per purpose; a new one that starts before the end of the current one; an assistant reading the API answer field by field; the owner anonymized while a photo is being sent and while one is being prepared, with nothing left in the storage; a former owner anonymized, with an authorization given alone and one given with somebody else; simultaneous uploads at the limit of the account and of the server.
+
+### The agreed fee at the closing
+
+Written on 2026-12-27 with its code, waiting for review. Behind `AUTHORIZATION_FEE_HINT_ENABLED`, off.
+
+- **F1.** In "Fechar negócio", when the property linked to the deal has an agreed fee in its authorization, and the deal has no fee saved, a line under the fee says "Honorários na autorização: 5%" † or "Honorários na autorização: R$ 9.100,00" †, with a button, "Usar 5%" † or "Usar R$ 9.100,00" †.
+- **F2.** **Nothing is filled by itself.** The button fills the field of what was agreed, percentage or amount, and the other one is calculated from the sale value, as when somebody types. It takes the place of a fee that was typed, because the person asked for it. Nothing is saved before "Fechar negócio", and the checks of the closing are the same.
+- **F3.** **Which authorization** [R]: the closing is a sale, so only one for sale, or for sale and rent, counts. For sale and rent, the line says so: "Honorários na autorização, para venda e locação: 5%" †. Among them, only the one in force today, also in its last days.
+- **F4.** **Expired, ended, replaced or not started yet: no line** [R]. What it says may not be what is in force now, and the fee of an earlier one is never used in its place. The person still sees it in the page of the property, and types it if it is the agreement.
+- **F5.** **A deal that already has a fee, also zero, has no line,** and neither has one without a property, with a removed one, or whose authorization has no fee.
+- **F6.** **Who sees:** who already reads the authorization, with `property:read` and `customer:document`, and in an agency only in the properties whose documents they may see. For anybody else nothing shows. The reading is the one of criterion 40: no new route, and the switch gives nobody anything new to read.
+- **F7.** When it cannot be read, no line shows, and the closing goes on.
+- **F8.** **Switch.** With `AUTHORIZATION_FEE_HINT_ENABLED` or `PROPERTIES_ENABLED` off, the line is not there, the closing asks for no authorization, and `/api/me` has no `authorization_fee_hint_enabled`. There is no route for the API to refuse.
 
 ## P3. In an agency
 

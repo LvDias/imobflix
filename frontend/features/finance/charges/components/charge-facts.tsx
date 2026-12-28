@@ -20,6 +20,10 @@ export function dueText({ next_due_date }: Charge) {
   return `${next_due_date < today ? "Venceu" : "Vence"} em ${shownDate(next_due_date)}`;
 }
 
+// The expense of the due date that a payment names entered by itself and still waits.
+export const isWaiting = ({ waiting, next_due_date }: Charge) =>
+  Boolean(next_due_date && waiting?.some((date) => date.slice(0, 7) === next_due_date.slice(0, 7)));
+
 export const paidUntilText = ({ paid_until }: Charge) =>
   paid_until ? `Pago até ${shownDate(paid_until)}` : "Pago até: não informado";
 

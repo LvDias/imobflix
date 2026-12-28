@@ -17,6 +17,7 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { payCharge, type Charge } from "../api/charges";
 import { shownDate } from "../../shared/periods";
 import { paymentSchema } from "../schemas/charge";
+import { isWaiting } from "./charge-facts";
 import { LastPayments } from "./last-payments";
 
 const paid = ({ late_count, next_due_date }: Charge) => {
@@ -54,6 +55,7 @@ export function PaymentForm({
 
   const amount = cents ? ` de R$ ${formatMoney(cents)}` : "";
   const expense = charge.card ? `aguardando no ${charge.card.name}` : `${amount} em ${charge.category.name}`.trim();
+  const waits = isWaiting(charge);
   return (
     <RecordForm
       form={form}
@@ -93,12 +95,16 @@ export function PaymentForm({
         )}
       />
       <div className="space-y-2 text-sm wrap-anywhere text-muted-foreground">
-        <p>Cria um gasto {expense} e passa ao próximo vencimento.</p>
+        <p>
+          {waits
+            ? `O gasto que já está em Aguardando passa ${charge.card ? `para o ${charge.card.name}` : "a Efetivado"}, com este valor e esta data, e a cobrança passa ao próximo vencimento.`
+            : `Cria um gasto ${expense} e passa ao próximo vencimento.`}
+        </p>
         {!charge.card && (
           <>
             <p>
               Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago
-              até” para {shownDate(dueDate)}.
+              até” para {shownDate(dueDate)}.{waits && " O gasto em Aguardando sai do livro."}
             </p>
             <Button
               type="button"

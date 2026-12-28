@@ -162,7 +162,7 @@ describe("AccountBalancesSection", () => {
     open();
     expect(
       await screen.findByText(
-        "2 lançamentos, faturas ou movimentações até 10/01/2026 foram feitos ou mudados depois que você informou o saldo. Eles não entram na conta. Se algum aconteceu depois de você olhar o banco, informe o saldo de novo.",
+        "Depois que você informou o saldo, 2 registros até 10/01/2026 foram feitos ou mudados. Eles não alteram o saldo acima. Se algum aconteceu depois de você olhar o banco, informe o saldo de novo.",
       ),
     ).toBeInTheDocument();
   });

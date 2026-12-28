@@ -399,6 +399,27 @@ for (const width of [360, 1280]) {
 
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
+    test(`the open proposals say which one expired, at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      const user: Schemas["CurrentUserDto"] = { ...owner, proposals_enabled: true, proposals_on_home_enabled: true };
+      await page.route("**/api/me", (route) => route.fulfill({ json: { data: user } }));
+      const proposals: Schemas["OpenProposalDto"][] = (["open", "expired"] as const).map((status) => ({
+        id: status,
+        customer_name: "Visitante Inventado de Nome Bastante Comprido",
+        amount_cents: 40_000_000,
+        deal: { id: status, property_title: null },
+        proposal: { made_by: "buyer", valid_until: status === "open" ? "2026-12-23" : "2026-12-20", status },
+      }));
+      await page.route("**/api/proposals/open?*", (route) =>
+        route.fulfill({ json: { data: proposals, meta: { page: 1, per_page: 5, total: proposals.length } } }),
+      );
+      await open(page, "/", width, colorScheme);
+      const block = region(page, "Propostas abertas (2)");
+      await expect(block.getByRole("listitem").first()).toContainText("Aberta. Prazo: até 23/12/2026");
+      await expect(block.getByRole("listitem").nth(1)).toContainText("Prazo vencido em 20/12/2026");
+      await expectAccessible(page, width);
+    });
+
     test(`who wrote through the site is above the day, at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page, { leads: newLeads });
       await open(page, "/", width, colorScheme);

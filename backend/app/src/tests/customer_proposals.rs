@@ -234,3 +234,159 @@ async fn a_proposal_already_saved_is_a_plain_line_while_they_are_off(pool: PgPoo
     assert_eq!(states, [(Some("accepted"), &day), (Some("open"), &day)]);
     app.close().await;
 }
+
+const OPEN: &str = "/api/proposals/open";
+
+fn with_the_home(app: &PgPool, proposals_enabled: bool, proposals_on_home_enabled: bool) -> Router {
+    let config = AuthConfig {
+        proposals_enabled,
+        proposals_on_home_enabled,
+        ..auth_config()
+    };
+    configured(app, config)
+}
+
+async fn offered(router: &Router, session: &str, deal: &str) -> String {
+    let (status, made) = call(router, session, "POST", "/api/activities", offer(deal)).await;
+    assert_eq!(status, 201, "{made}");
+    made["data"]["id"].as_str().unwrap().to_string()
+}
+
+async fn open_ids(router: &Router, session: &str) -> Vec<String> {
+    let (status, listed) = get_as(router, session, OPEN).await;
+    assert_eq!(status, 200, "{listed}");
+    let rows = listed["data"].as_array().unwrap();
+    assert_eq!(listed["meta"]["total"], rows.len(), "{listed}");
+    rows.iter()
+        .map(|row| row["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_open_proposals_come_by_deadline_and_only_of_deals_in_progress(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = with_the_home(&app, true, true);
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let api =
+        async |method: &str, uri: &str, body| call(&router, &session, method, uri, body).await;
+    let (_, me) = get_as(&router, &session, "/api/me").await;
+    assert_eq!(me["data"]["proposals_on_home_enabled"], true);
+    let eva = register(&router, &session, "Eva Inventada", None).await;
+    let deal = deal_of(&router, &session, eva).await;
+
+    let today = clock::business_date(clock::now());
+    let days = [
+        Some(today + time::Duration::days(5)),
+        None,
+        Some(today - time::Duration::days(9)),
+        Some(today),
+        Some(today - time::Duration::days(1)),
+        None,
+    ];
+    let mut made = Vec::new();
+    for day in days {
+        let id = offered(&router, &session, &deal).await;
+        sqlx::query(
+            "UPDATE customers.activities SET details = jsonb_set(details, '{proposal,valid_until}', \
+             coalesce(to_jsonb($2::text), 'null')) WHERE id = $1::uuid",
+        )
+        .bind(&id)
+        .bind(day.map(|day| day.to_string()))
+        .execute(&pool)
+        .await
+        .unwrap();
+        made.push(id);
+    }
+    let by_deadline = [3, 0, 4, 2, 5, 1].map(|index: usize| made[index].clone());
+    assert_eq!(open_ids(&router, &session).await, by_deadline);
+
+    let (_, listed) = get_as(&router, &session, OPEN).await;
+    let rows = listed["data"].as_array().unwrap().iter();
+    let states: Vec<_> = rows.map(|row| &row["proposal"]["status"]).collect();
+    assert_eq!(
+        states,
+        ["open", "open", "expired", "expired", "open", "open"]
+    );
+    let first = json!({
+        "id": made[3], "customer_name": "Eva Inventada", "amount_cents": 40_000_000,
+        "deal": { "id": deal, "property_title": null },
+        "proposal": {
+            "made_by": "buyer", "valid_until": today.to_string(), "status": "open", "answers_id": null,
+        },
+    });
+    assert_eq!(listed["data"][0], first);
+    let (_, second) = get_as(&router, &session, &format!("{OPEN}?page=2&per_page=4")).await;
+    assert_eq!(second["data"][0]["id"], json!(made[5]));
+    assert_eq!(second["meta"]["total"], 6);
+
+    let refuse = format!("/api/activities/{}/answer", made[3]);
+    let (status, refused) = api("POST", &refuse, answer(1, "refused")).await;
+    assert_eq!(status, 200, "{refused}");
+    let removed = format!("/api/activities/{}", made[0]);
+    assert_eq!(api("DELETE", &removed, json!({})).await.0, 200);
+    assert_eq!(open_ids(&router, &session).await, by_deadline[2..]);
+
+    let lost = deal_of(&router, &session, eva).await;
+    let gone = deal_of(&router, &session, eva).await;
+    for other in [&lost, &gone] {
+        offered(&router, &session, other).await;
+    }
+    assert_eq!(open_ids(&router, &session).await.len(), 6);
+    let (_, shown) = get_as(&router, &session, &format!("/api/deals/{lost}")).await;
+    let lose = json!({ "version": shown["data"]["version"], "reason": "price" });
+    let (status, answered) = api("POST", &format!("/api/deals/{lost}/lose"), lose).await;
+    assert_eq!(status, 200, "{answered}");
+    let (status, answered) = api("DELETE", &format!("/api/deals/{gone}"), json!({})).await;
+    assert_eq!(status, 200, "{answered}");
+    assert_eq!(open_ids(&router, &session).await, by_deadline[2..]);
+
+    let anonymize = format!("/api/contacts/{eva}/anonymize");
+    let name = json!({ "name": "Eva Inventada" });
+    assert_eq!(api("POST", &anonymize, name).await.0, 204);
+    assert_eq!(open_ids(&router, &session).await, [""; 0]);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_broker_lists_only_the_open_proposals_of_the_deals_they_attend(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = with_the_home(&app, true, true);
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let eva = register(&router, &of_bia, "Eva Inventada", Some("me")).await;
+    let deal = deal_of(&router, &of_bia, eva).await;
+    let id = offered(&router, &of_bia, &deal).await;
+
+    for session in [&of_ana, &of_bia] {
+        assert_eq!(open_ids(&router, session).await, [id.as_str()]);
+    }
+    assert_eq!(open_ids(&router, &of_caio).await, [""; 0]);
+    let (status, _) = call(&router, "", "GET", OPEN, json!({})).await;
+    assert_eq!(status, 401);
+
+    for (proposals, on_home) in [(false, true), (true, false), (false, false)] {
+        let off = with_the_home(&app, proposals, on_home);
+        let (status, refused) = get_as(&off, &of_bia, OPEN).await;
+        assert_eq!(status, 404, "{refused}");
+        let (_, me) = get_as(&off, &of_bia, "/api/me").await;
+        assert_eq!(me["data"].get("proposals_on_home_enabled"), None);
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn another_account_lists_none_of_the_open_proposals(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = with_the_home(&app, true, true);
+    let of_ana = Person::ana(&pool).await.sign_in(&router).await;
+    let of_bia = Person::bia(&pool, "owner").await.sign_in(&router).await;
+    let eva = register(&router, &of_ana, "Eva Inventada", None).await;
+    let deal = deal_of(&router, &of_ana, eva).await;
+    let id = offered(&router, &of_ana, &deal).await;
+
+    assert_eq!(open_ids(&router, &of_ana).await, [id]);
+    assert_eq!(open_ids(&router, &of_bia).await, [""; 0]);
+    app.close().await;
+}

@@ -52,6 +52,7 @@ pub struct ApiDoc;
 
 #[derive(Clone)]
 struct ChargeState {
+    auto_charges_enabled: bool,
     end: Arc<EndChargeUseCase>,
     get: Arc<GetChargeUseCase>,
     list: Arc<ListChargesUseCase>,
@@ -66,6 +67,7 @@ struct ChargeState {
 pub fn router(context: &FinanceContext) -> Router {
     let desk = context.charge_desk();
     let state = ChargeState {
+        auto_charges_enabled: context.auto_charges_enabled,
         end: Arc::new(EndChargeUseCase::new(desk.clone())),
         get: Arc::new(GetChargeUseCase::new(desk.clone())),
         list: Arc::new(ListChargesUseCase::new(desk.clone())),
@@ -92,6 +94,18 @@ pub fn router(context: &FinanceContext) -> Router {
             delete(undo_charge_payment),
         )
         .with_state(state)
+}
+
+impl ChargeState {
+    fn ensure_may_mark(&self, enters_on_due: Option<bool>) -> Result<(), UseCaseError> {
+        if enters_on_due == Some(true) && !self.auto_charges_enabled {
+            return Err(UseCaseError::validation(
+                "enters_on_due",
+                "Lançar sozinha não está disponível.",
+            ));
+        }
+        Ok(())
+    }
 }
 
 fn today() -> Date {
@@ -153,6 +167,7 @@ async fn register_charge(
 ) -> Result<(StatusCode, Json<ChargeResponse>), UseCaseError> {
     let book_id = ids(path)?;
     let Json(body) = body?;
+    state.ensure_may_mark(body.enters_on_due)?;
     let request = body.request(book_id, today())?;
     let response = state.register.handle(&actor, request).await?;
     Ok((StatusCode::CREATED, Json(response.data.into())))
@@ -193,7 +208,7 @@ async fn get_charge(
     params(("book_id" = Uuid, Path), ("id" = Uuid, Path)),
     request_body = UpdateChargeBody,
     responses(
-        (status = 200, description = "Saved. paid_until does not go behind a recorded payment", body = ChargeResponse),
+        (status = 200, description = "Saved. paid_until does not go behind a recorded payment. What entered by itself for a month no longer owed leaves the book", body = ChargeResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not a charge of a book this person can open", body = ErrorBody),
@@ -209,6 +224,7 @@ async fn update_charge(
 ) -> Result<Json<ChargeResponse>, UseCaseError> {
     let (book_id, id) = ids(path)?;
     let Json(body) = body?;
+    state.ensure_may_mark(body.enters_on_due)?;
     let request = body.request(book_id, id, today())?;
     let response = state.update.handle(&actor, request).await?;
     Ok(Json(response.data.into()))
@@ -257,7 +273,7 @@ async fn set_charge_active(
     params(("book_id" = Uuid, Path), ("id" = Uuid, Path)),
     request_body = EndChargeBody,
     responses(
-        (status = 200, description = "Ended today, for good", body = ChargeResponse),
+        (status = 200, description = "Ended today, for good. What entered by itself and nobody paid leaves the book", body = ChargeResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not a charge of a book this person can open", body = ErrorBody),
@@ -291,7 +307,7 @@ async fn end_charge(
     params(("book_id" = Uuid, Path), ("id" = Uuid, Path)),
     request_body = PayChargeBody,
     responses(
-        (status = 201, description = "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The same action_id again creates nothing and answers with the charge of now", body = ChargeResponse),
+        (status = 201, description = "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The one that entered by itself for this due date is settled, and no other is created. The same action_id again creates nothing and answers with the charge of now", body = ChargeResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not a charge of a book this person can open", body = ErrorBody),

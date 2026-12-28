@@ -68,7 +68,7 @@ mod targets;
 
 pub use contact_names::{
     HeldContact, NamedContact, NamedInRecord, contact_names, contact_names_in_record,
-    hold_contacts, hold_for_rental, read_named_in_record,
+    contacts_named, hold_contacts, hold_for_rental, read_named_in_record,
 };
 pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
@@ -96,7 +96,7 @@ pub use postgres_departure_record_repository::PostgresDepartureRecordRepository;
 pub use postgres_departure_repository::PostgresDepartureRepository;
 pub use postgres_departure_request_repository::PostgresDepartureRequestRepository;
 pub use postgres_erasure_request_repository::PostgresErasureRequestRepository;
-pub use postgres_follow_up_repository::PostgresFollowUpRepository;
+pub use postgres_follow_up_repository::{DueToday, PostgresFollowUpRepository, due_today};
 pub use postgres_hold_repository::PostgresHoldRepository;
 pub use postgres_label_repository::PostgresLabelRepository;
 pub use postgres_lead_form_repository::PostgresLeadFormRepository;

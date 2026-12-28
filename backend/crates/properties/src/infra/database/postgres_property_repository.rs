@@ -329,6 +329,7 @@ fn all_repeated(first: usize) -> String {
     )
 }
 
+/// The owners are found only where `Access::Everything` is: of the reaches, `team` alone has less.
 fn filtered() -> String {
     format!(
         "FROM properties.properties p WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
@@ -337,7 +338,10 @@ fn filtered() -> String {
               OR strpos(properties.search_key(p.district || ' ' || p.city), \
                         (SELECT properties.search_key($2))) > 0 \
               OR $2 ~ '[0-9]' AND strpos('im-' || lpad(p.code_number::text, \
-                        greatest(4, length(p.code_number::text)), '0'), lower($2)) > 0) \
+                        greatest(4, length(p.code_number::text)), '0'), lower($2)) > 0 \
+              OR p.id IN (SELECT w.property_id FROM properties.owners w \
+                          WHERE w.workspace_id = $1 AND w.contact_id = ANY ($24::uuid[])) \
+                 AND ($17 <> 'team' OR p.captor_member_id = $18::uuid AND p.leaving_since IS NULL)) \
          AND ($3::text IS NULL OR p.purpose IN ($3, 'sale_and_rent')) \
          AND p.status = ANY ($5::text[]) \
          AND ($6::text IS NULL OR p.category = $6) \
@@ -407,6 +411,7 @@ macro_rules! bind_filter {
             .bind($filter.may_be_repeated)
             .bind($filter.without_captor)
             .bind($filter.new_arrivals)
+            .bind(&$filter.owner_ids)
     }};
 }
 
@@ -641,7 +646,7 @@ impl PropertyRepository for PostgresPropertyRepository {
             .fetch_one(&self.pool)
             .await?;
         let sql = format!(
-            "SELECT {} {filtered} {} LIMIT $24 OFFSET $25",
+            "SELECT {} {filtered} {} LIMIT $25 OFFSET $26",
             columns(),
             order(filter.sort)
         );

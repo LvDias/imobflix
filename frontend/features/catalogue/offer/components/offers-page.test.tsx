@@ -77,7 +77,7 @@ describe("offering", () => {
     const preview = within(await sheet.findByRole("group", { name: "Como os outros vão ver" }));
     expect(preview.getByRole("heading", { name: "Perto do parque" })).toBeInTheDocument();
     expect(preview.getByText("Ana Exemplo")).toBeInTheDocument();
-    expect(sheet.getByText("Quando estiver no catálogo, todos os corretores veem.")).toBeInTheDocument();
+    expect(sheet.getByText("Quando estiver no catálogo, todos os corretores que participam veem.")).toBeInTheDocument();
     expect(sheet.getByText(/O endereço não vai: eles veem só o bairro/)).toBeInTheDocument();
     for (const secret of [flat.street, flat.condominium_name, flat.private_notes, flat.zip_code, flat.reference_points[0]]) {
       expect(preview.queryByText(new RegExp(String(secret)))).not.toBeInTheDocument();

@@ -116,6 +116,7 @@ impl Scene {
 fn everything() -> PropertyFilter {
     PropertyFilter {
         text: None,
+        owner_ids: vec![],
         code_number: None,
         purpose: None,
         statuses: Status::ALL.to_vec(),

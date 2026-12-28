@@ -5,7 +5,7 @@ use shared_kernel::{UseCaseError, clock};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{ChargeDesk, responsible};
+use super::{ChargeDesk, owner_of, responsible};
 use crate::application::ports::{ChargeMailer, ChargeNoticeEmail, ChargeNoticeLine};
 use crate::enterprise::entities::{ChargeStatus, RecurringCharge};
 
@@ -88,10 +88,7 @@ impl SendChargeNoticesUseCase {
     ) -> Result<BTreeMap<Uuid, Vec<RecurringCharge>>, UseCaseError> {
         let today = clock::business_date(now);
         let people = self.desk.people(workspace_id).await?;
-        let Some(owner) = people
-            .iter()
-            .find(|person| person.member.is_owner && !person.member.is_person_removed)
-        else {
+        let Some(owner) = owner_of(&people) else {
             return Ok(BTreeMap::new());
         };
         let book_ids: Vec<Uuid> = owner.book_ids.iter().copied().collect();

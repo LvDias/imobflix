@@ -55,10 +55,11 @@ export function useAuthorizationSituation({ id, version }: { id: string; version
   });
 }
 
-export function useAuthorizations(id: string) {
+export function useAuthorizations(id: string, enabled = true) {
   return useQuery({
     queryKey: [...authorizationsKey, id, "list"],
     queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}/authorizations", { params: { path: { id } }, signal })),
+    enabled,
   });
 }
 

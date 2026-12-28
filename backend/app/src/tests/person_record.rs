@@ -171,6 +171,11 @@ impl Stack {
             let body = json!({ "granted": granted, "version": "0.1" });
             api("PUT", "/api/marketing-consent", body).await;
         }
+        for enabled in [true, true, false, false] {
+            let body = json!({ "enabled": enabled });
+            let answer = api("PUT", "/api/me/morning-email", body).await;
+            assert_eq!(answer["enabled"], enabled);
+        }
         let events = vec![
             "session_started",
             "session_ended",
@@ -191,6 +196,8 @@ impl Stack {
             "data_downloaded",
             "marketing_consent_granted",
             "marketing_consent_withdrawn",
+            "morning_email_turned_on",
+            "morning_email_turned_off",
         ];
         (session, events)
     }

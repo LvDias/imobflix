@@ -2807,6 +2807,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/books/{book_id}/confirmed-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConfirmedImports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/confirmed-imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getConfirmedImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/books/{book_id}/confirmed-imports/{id}/undoing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undoStatementImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/books/{book_id}/entries": {
         parameters: {
             query?: never;
@@ -3698,6 +3746,22 @@ export interface paths {
         get: operations["getDataCopy"];
         put?: never;
         post: operations["downloadOwnData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/morning-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMorningEmail"];
+        put: operations["updateMorningEmail"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4674,6 +4738,23 @@ export interface paths {
         get: operations["listRentalsOfContact"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description listProperties, whose text is also compared with the name of the owners, as in the list of contacts. Only of the owners that the person sees as contacts, in the properties that they see whole: nothing says whether there are others. The text is in the body because it may be a name */
+        post: operations["searchProperties"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5697,6 +5778,39 @@ export interface paths {
         };
         get?: never;
         put: operations["setPropertyStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The visits to this property that the person sees, by the rule of the follow-ups. state=scheduled, or without it, is the open ones, late too, the earliest first; state=happened is the ones completed as happened since the visits record it, the last first. meta.total and customers count only what the person sees, and nothing says whether there are others */
+        get: operations["listPropertyVisits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOpenProposals"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -7729,7 +7843,7 @@ export interface components {
             resend_block?: components["schemas"]["ResendBlockDto"] | null;
             state: components["schemas"]["ChannelStateDto"];
         };
-        /** @description Amounts in cents. status is about the dates: a deactivated charge (is_active false) keeps its own, and is shown apart. next_due_date is the cycle a payment names; it and next_notice_date are null once ended. late_total is late_count times amount, and stops on ended_on. responsible is null when that person no longer opens the book: the notices go to the owner */
+        /** @description Amounts in cents. status is about the dates: a deactivated charge (is_active false) keeps its own, and is shown apart. next_due_date is the cycle a payment names; it and next_notice_date are null once ended. late_total is late_count times amount, and stops on ended_on. responsible is null when that person no longer opens the book: the notices go to the owner. enters_on_due: on the due day its expense enters the book by itself, pending. waiting has the dates of the ones that entered and nobody paid: paying that due date settles the same expense */
         ChargeDto: {
             /** Format: int64 */
             amount: number;
@@ -7741,6 +7855,7 @@ export interface components {
             due_day: number;
             /** Format: date */
             ended_on?: string | null;
+            enters_on_due?: boolean;
             external_reference?: string | null;
             frequency: components["schemas"]["ChargeFrequencyDto"];
             /** Format: uuid */
@@ -7768,6 +7883,7 @@ export interface components {
             subcategory?: components["schemas"]["ChargeReferenceDto"] | null;
             /** Format: int32 */
             version: number;
+            waiting?: string[];
         };
         /** @enum {string} */
         ChargeFrequencyDto: "monthly" | "yearly";
@@ -8116,6 +8232,31 @@ export interface components {
             property_id: string;
             /** Format: int64 */
             version: number;
+        };
+        ConfirmedImportDetailsDto: components["schemas"]["ConfirmedImportDto"] & {
+            items: components["schemas"]["ImportedEntryDto"][];
+        };
+        ConfirmedImportDetailsResponse: {
+            data: components["schemas"]["ConfirmedImportDetailsDto"];
+        };
+        /** @description entries is how many the import created, and settled_entries how many it only settled. undone_at is null while it was not undone */
+        ConfirmedImportDto: {
+            account: components["schemas"]["EntryReferenceDto"];
+            /** Format: date-time */
+            confirmed_at: string;
+            entries: number;
+            /** Format: uuid */
+            id: string;
+            settled_entries: number;
+            /** Format: date-time */
+            undone_at?: string | null;
+        };
+        ConfirmedImportListResponse: {
+            data: components["schemas"]["ConfirmedImportDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        ConfirmedImportResponse: {
+            data: components["schemas"]["ConfirmedImportDto"];
         };
         /** @description entries is how many were created, settled_entries how many that were Aguardando were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed */
         ConfirmedStatementDto: {
@@ -8798,8 +8939,11 @@ export interface components {
             account_balances_enabled?: boolean;
             ad_texts_enabled?: boolean;
             agency_creation_enabled: boolean;
+            authorization_fee_hint_enabled?: boolean;
+            auto_charges_enabled?: boolean;
             can_register_properties: boolean;
             catalogue_enabled?: boolean;
+            contract_extra_fields_enabled?: boolean;
             contract_templates_enabled: boolean;
             departures_enabled: boolean;
             development_units_enabled: boolean;
@@ -8807,17 +8951,23 @@ export interface components {
             email: string;
             /** Format: uuid */
             id: string;
+            morning_email_enabled?: boolean;
             name: string;
             own_account_invitations_closed?: boolean;
+            owner_search_enabled?: boolean;
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             properties_enabled: boolean;
             property_match_enabled?: boolean;
+            property_visits_enabled?: boolean;
             proposals_enabled?: boolean;
+            proposals_on_home_enabled?: boolean;
             rental_fees_enabled: boolean;
             rental_months_enabled: boolean;
             site_enabled?: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
+            transfer_shares_enabled?: boolean;
+            undo_import_enabled?: boolean;
             visits_enabled?: boolean;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
             workspaces?: components["schemas"]["OwnWorkspaceDto"][];
@@ -10186,7 +10336,7 @@ export interface components {
             /** Format: int64 */
             received_cents: number;
         };
-        /** @description rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges */
+        /** @description rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges. transfer_percentage is the part of this landlord in the transfers, and never the one of another; left out without one */
         ExportedLandlordTermsDto: {
             /** Format: int64 */
             brokerage_cents?: number | null;
@@ -10197,6 +10347,8 @@ export interface components {
             rent_receiver?: string | null;
             /** Format: int32 */
             transfer_day?: number | null;
+            /** @example 60 */
+            transfer_percentage?: string | null;
         };
         ExportedMadeReferralDto: {
             /** Format: date-time */
@@ -10437,6 +10589,8 @@ export interface components {
             access?: components["schemas"]["PartyAccessDto"] | null;
             /** Format: uuid */
             id: string;
+            /** @description Only when true, and for who had the record of this customer: it does not open any more. */
+            is_removed?: boolean | null;
             name: string;
             whatsapp?: string | null;
         };
@@ -10566,6 +10720,19 @@ export interface components {
             professional_name?: string | null;
             /** Format: int32 */
             version: number;
+        };
+        /** @description The entry as it is now. amount is in cents, always positive: brings_money_in says if the money came in. goes_back_to is null for an entry that the import created, which is cancelled. blocked_by says why the import cannot be undone, and is null when this entry does not stop it */
+        ImportedEntryDto: {
+            /** Format: int64 */
+            amount: number;
+            blocked_by?: components["schemas"]["UndoObstacleDto"] | null;
+            brings_money_in: boolean;
+            /** Format: date */
+            date: string;
+            description: string;
+            goes_back_to?: components["schemas"]["PreviousEntryDto"] | null;
+            /** Format: uuid */
+            id: string;
         };
         ImproveTextBody: {
             field: components["schemas"]["ImprovedFieldDto"];
@@ -11164,6 +11331,15 @@ export interface components {
             contacts: components["schemas"]["MissingPartyDto"][];
             deal: components["schemas"]["MissingDealFieldDto"][];
         };
+        MorningEmailBody: {
+            enabled: boolean;
+        };
+        MorningEmailDto: {
+            enabled: boolean;
+        };
+        MorningEmailResponse: {
+            data: components["schemas"]["MorningEmailDto"];
+        };
         MoveEntryBody: {
             /** Format: date */
             closing_on: string;
@@ -11495,6 +11671,20 @@ export interface components {
         OpenPropertySideRequestBody: {
             /** @description The side it would go to. */
             belongs_to: components["schemas"]["PropertyBelongsToDto"];
+        };
+        /** @description customer_name is the one on the card of the deal */
+        OpenProposalDto: {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            customer_name?: string | null;
+            deal: components["schemas"]["DealLinkDto"];
+            /** Format: uuid */
+            id: string;
+            proposal: components["schemas"]["ProposalDto"];
+        };
+        OpenProposalListResponse: {
+            data: components["schemas"]["OpenProposalDto"][];
+            meta: components["schemas"]["PageMeta"];
         };
         /** @description With the kind own_account there is nothing to accept, and workspace_name, workspace_kind, role and rule do not come. rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         OpenedInvitationDto: {
@@ -11838,6 +12028,14 @@ export interface components {
             name?: string | null;
             whatsapp?: string | null;
         };
+        /** @description What the entry goes back to, with Aguardando. account is the name, null when it had none */
+        PreviousEntryDto: {
+            account?: string | null;
+            /** Format: int64 */
+            amount: number;
+            /** Format: date */
+            date: string;
+        };
         /** @description What a correction changed: the price of a floor plan, or the days of the list. With floor_plan_name, from is null when the price was informed and to when it was taken out. With from_days and to_days, the other three are null. changed_by is null when the person left the account */
         PriceListChangeDto: {
             /** Format: date-time */
@@ -12021,6 +12219,8 @@ export interface components {
             /** Format: date-time */
             reviewed_at: string | null;
         };
+        /** @enum {string} */
+        PropertyArrivalFilterDto: "pending";
         /** @description data is null when the property did not arrive from an agency. */
         PropertyArrivalResponse: {
             data: components["schemas"]["PropertyArrivalDto"] | null;
@@ -12094,6 +12294,8 @@ export interface components {
             /** Format: int64 */
             size_bytes: number;
         };
+        /** @enum {string} */
+        PropertyAuthorizationFilterDto: "in_force" | "expiring" | "missing";
         PropertyAuthorizationListResponse: {
             data: components["schemas"]["PropertyAuthorizationDto"][];
         };
@@ -12652,7 +12854,7 @@ export interface components {
         /** @enum {string} */
         PropertyRentalFeeBaseDto: "rent" | "rent_and_charges";
         /** @enum {string} */
-        PropertyRentalFieldDto: "kind" | "landlords" | "tenants" | "guarantors" | "start" | "end" | "rent" | "condominium_fee" | "property_tax" | "due_day" | "guarantee" | "guarantee_end" | "adjustment_index" | "next_adjustment" | "management" | "brokerage" | "ended_on";
+        PropertyRentalFieldDto: "kind" | "landlords" | "landlord_shares" | "tenants" | "guarantors" | "start" | "end" | "rent" | "condominium_fee" | "property_tax" | "due_day" | "guarantee" | "guarantee_end" | "adjustment_index" | "next_adjustment" | "management" | "brokerage" | "ended_on";
         /** @description sent_by is null when the person left the account */
         PropertyRentalFileDto: {
             content_type: string;
@@ -12816,7 +13018,7 @@ export interface components {
         PropertyRentalMonthControlResponse: {
             data: components["schemas"]["PropertyRentalMonthControlDto"];
         };
-        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized */
+        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. have_shares_changed, left out when false: the percentages of the landlords changed after a transfer of this month, so nothing is proposed for each one. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized */
         PropertyRentalMonthDetailDto: components["schemas"]["PropertyRentalMonthDto"] & {
             actions: components["schemas"]["PropertyRentalMonthActionDto"][];
             amounts: components["schemas"]["PropertyRentalMonthAmountsDto"];
@@ -12828,6 +13030,7 @@ export interface components {
             deducted_cents: number;
             /** Format: int64 */
             earned_fee_cents: number;
+            have_shares_changed?: boolean;
             landlords: components["schemas"]["PropertyRentalMonthLandlordDto"][];
             /** Format: int64 */
             late_charges_cents: number;
@@ -12887,12 +13090,14 @@ export interface components {
         };
         /** @enum {string} */
         PropertyRentalMonthFeeKindDto: "administration" | "brokerage";
-        /** @description Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them */
+        /** @description Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them. proposed_cents only for a landlord of today of a rental with the percentages, while they are turned on: what to transfer now, and all of them add up to to_transfer_cents. It is only to propose, and any other amount is taken */
         PropertyRentalMonthLandlordDto: {
             /** Format: uuid */
             contact_id: string;
             is_landlord: boolean;
             name: string;
+            /** Format: int64 */
+            proposed_cents?: number | null;
             /** Format: int64 */
             transferred_cents: number;
         };
@@ -13014,7 +13219,7 @@ export interface components {
             data: components["schemas"]["PropertyRentalNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too */
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too. share, in percentage, only of a landlord of a rental that has them, while they are turned on */
         PropertyRentalPartyDto: {
             /** Format: uuid */
             contact_id?: string | null;
@@ -13022,6 +13227,8 @@ export interface components {
             name: string;
             /** Format: uuid */
             reference?: string | null;
+            /** @example 60 */
+            share?: string | null;
             whatsapp?: string | null;
         };
         /** @description has_penalty: false without an end, or from the end on, and then the rest is null. The months are decimal text with a dot, of the current term, with a part of a month counted in days over 30 */
@@ -13058,7 +13265,7 @@ export interface components {
          * @enum {string}
          */
         PropertyRentalStateDto: "starts_later" | "in_force" | "end_passed" | "ended";
-        /** @description landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord */
+        /** @description landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. landlord_shares is the percentage of each one of landlord_ids in the transfers, in the same order, with up to 4 decimal places and together exactly 100, only with the receiver broker; empty takes them out, and without it the saved ones stay while the landlords are the same and the receiver is the broker, and otherwise they leave. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord */
         PropertyRentalTerms: {
             adjustment_index?: string | null;
             /** Format: int64 */
@@ -13076,6 +13283,13 @@ export interface components {
             has_no_end?: boolean;
             kind: components["schemas"]["PropertyRentalKindDto"];
             landlord_ids: string[];
+            /**
+             * @example [
+             *       "60",
+             *       "40"
+             *     ]
+             */
+            landlord_shares?: string[] | null;
             management?: components["schemas"]["PropertyRentalManagementTerms"] | null;
             /** Format: date */
             next_adjustment_on?: string | null;
@@ -13118,6 +13332,8 @@ export interface components {
         };
         /** @enum {string} */
         PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners" | "registry_number" | "captor" | "side" | "referral";
+        /** @enum {string} */
+        PropertySideFilterDto: "agency" | "captors" | "mine";
         /** @description belongs_to is the side asked. captor is who captured the property when it was asked. A name is null when the person left the account. answered_by is null too while it is open, and when it was cancelled because the data of the owner was erased */
         PropertySideRequestDto: {
             /** Format: date-time */
@@ -13151,7 +13367,11 @@ export interface components {
             is_checked: boolean;
         };
         /** @enum {string} */
+        PropertySortDto: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
+        /** @enum {string} */
         PropertyStatusDto: "available" | "reserved" | "sold" | "rented" | "off_market";
+        /** @enum {string} */
+        PropertyStatusFilterDto: "available" | "reserved" | "sold" | "rented" | "off_market" | "all";
         PropertySummaryDto: {
             /** Format: int32 */
             bedrooms?: number | null;
@@ -13192,6 +13412,12 @@ export interface components {
         PropertyTaxPeriodDto: "monthly" | "yearly";
         /** @enum {string} */
         PropertyUseDto: "residential" | "commercial";
+        PropertyVisitListResponse: {
+            /** Format: int64 */
+            customers: number;
+            data: components["schemas"]["FollowUpDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         /** @enum {string} */
         ProposalAnswerDto: "accepted" | "refused" | "withdrawn" | "open";
         /** @description Only of a proposal with a state. A null or omitted valid_until takes the deadline away */
@@ -13523,7 +13749,7 @@ export interface components {
             name: string;
             risk?: components["schemas"]["RiskDto"] | null;
         };
-        /** @description amount is in cents. month only for a yearly charge. Without paid_until the first cycle is the next due date from today on */
+        /** @description amount is in cents. month only for a yearly charge. Without paid_until the first cycle is the next due date from today on. enters_on_due only with auto_charges_enabled: true is 422 without it */
         RegisterChargeBody: {
             /** Format: uuid */
             action_id: string;
@@ -13535,6 +13761,7 @@ export interface components {
             category: string;
             /** Format: int64 */
             due_day: number;
+            enters_on_due?: boolean | null;
             external_reference?: string | null;
             frequency: components["schemas"]["ChargeFrequencyDto"];
             /** Format: int32 */
@@ -14392,6 +14619,41 @@ export interface components {
             /** @description A whole CPF, CNPJ or WhatsApp. */
             number: string;
         };
+        /** @description What the list takes in the address and the search in the body. */
+        SearchPropertiesBody: {
+            arrival?: components["schemas"]["PropertyArrivalFilterDto"] | null;
+            authorization?: components["schemas"]["PropertyAuthorizationFilterDto"] | null;
+            /** Format: int32 */
+            bedrooms_from?: number | null;
+            belongs_to?: components["schemas"]["PropertySideFilterDto"] | null;
+            /**
+             * Format: uuid
+             * @description Only in an agency: a member_id of /properties/captors. Another one finds nothing.
+             */
+            captor?: string | null;
+            category?: components["schemas"]["PropertyCategoryDto"] | null;
+            city?: string | null;
+            district?: string | null;
+            /** @description Only for the owner and the admins of an agency. Another person finds nothing with true. */
+            may_be_repeated?: boolean | null;
+            /** Format: int32 */
+            page?: number | null;
+            /** Format: int32 */
+            per_page?: number | null;
+            /** Format: int64 */
+            price_from?: number | null;
+            /** Format: int64 */
+            price_to?: number | null;
+            purpose?: components["schemas"]["PropertyPriceKindDto"] | null;
+            sort?: components["schemas"]["PropertySortDto"] | null;
+            state?: string | null;
+            status?: components["schemas"]["PropertyStatusFilterDto"] | null;
+            text?: string | null;
+            /** @description Leaves out, also from the total, the ones emptied with an anonymized owner, which no deal can take. */
+            without_anonymized?: boolean | null;
+            /** @description Only for the owner and the admins of an agency: the ones whose captor left. Another person finds nothing with true. */
+            without_captor?: boolean | null;
+        };
         /** @enum {string} */
         SearchPurposeDto: "sale" | "rent";
         /** @enum {string} */
@@ -14413,7 +14675,7 @@ export interface components {
             occurred_at: string;
         };
         /** @enum {string} */
-        SecurityEventKindDto: "session_started" | "session_ended" | "all_sessions_ended" | "session_ended_token_reused" | "password_changed" | "password_recovered" | "two_factor_enabled" | "two_factor_disabled" | "recovery_code_used" | "email_changed" | "phone_changed" | "profile_changed" | "bank_details_changed" | "profile_revealed" | "marketing_consent_granted" | "marketing_consent_withdrawn" | "data_downloaded";
+        SecurityEventKindDto: "session_started" | "session_ended" | "all_sessions_ended" | "session_ended_token_reused" | "password_changed" | "password_recovered" | "two_factor_enabled" | "two_factor_disabled" | "recovery_code_used" | "email_changed" | "phone_changed" | "profile_changed" | "bank_details_changed" | "profile_revealed" | "marketing_consent_granted" | "marketing_consent_withdrawn" | "data_downloaded" | "morning_email_turned_on" | "morning_email_turned_off";
         SecurityEventListResponseBody: {
             data: components["schemas"]["SecurityEventDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -15589,6 +15851,8 @@ export interface components {
             type?: string;
             value?: string;
         };
+        /** @enum {string} */
+        UndoObstacleDto: "removed" | "in_transfer" | "changed" | "commission_changed";
         UndoSiteLookBody: {
             /** Format: int64 */
             version: number;
@@ -15738,7 +16002,7 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
-        /** @description The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at */
+        /** @description The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at. enters_on_due left out keeps what is saved, and true is 422 without auto_charges_enabled */
         UpdateChargeBody: {
             /** Format: int64 */
             amount: number;
@@ -15748,6 +16012,7 @@ export interface components {
             category: string;
             /** Format: int64 */
             due_day: number;
+            enters_on_due?: boolean | null;
             frequency: components["schemas"]["ChargeFrequencyDto"];
             /** Format: int32 */
             month: number | null;
@@ -30628,7 +30893,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved. paid_until does not go behind a recorded payment */
+            /** @description Saved. paid_until does not go behind a recorded payment. What entered by itself for a month no longer owed leaves the book */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30772,7 +31037,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Ended today, for good */
+            /** @description Ended today, for good. What entered by itself and nobody paid leaves the book */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30844,7 +31109,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The same action_id again creates nothing and answers with the charge of now */
+            /** @description The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The one that entered by itself for this due date is settled, and no other is created. The same action_id again creates nothing and answers with the charge of now */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -30950,6 +31215,176 @@ export interface operations {
                 };
             };
             /** @description refused: not the last payment, the expense is in a paid invoice or paired with another book, or the due day or paid_until changed after it. conflict: reload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listConfirmedImports: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statement imports that were confirmed, newest first. The ones from before they were kept are not here, and cannot be undone. The routes of confirmed-imports exist only with undo_import_enabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedImportListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a book this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getConfirmedImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What undoing it would do now to each of its entries, at most 5.000, not paginated. items is empty once it was undone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedImportDetailsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an import that was kept, or in a book this person cannot open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoStatementImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                book_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What it created is cancelled, what it only settled waits again as it was, and the same file can be imported again. Repeating it changes nothing and gives the same answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedImportResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an import that was kept, or in a book this person cannot open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was undone. refused: an entry changed since the import; read it again, and blocked_by says which ones and why. conflict: an entry changed at this moment */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35609,7 +36044,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_visits_enabled comes only when true: the page of a property has its visits; owner_search_enabled comes only when true: searchProperties exists, and also finds a property by the name of its owner; account_balances_enabled comes only when true: the finance has the balance of each account; undo_import_enabled comes only when true: the import of a bank statement can be undone; auto_charges_enabled comes only when true: a charge can enter the book by itself on its due day; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; proposals_on_home_enabled comes only when true: the open ones are listed too; authorization_fee_hint_enabled comes only when true: the active account has properties, and the closing of a deal shows the agreed fee of the authorization of its property; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; morning_email_enabled comes only when true: the person may turn on the e-mail of the morning; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -35718,6 +36153,86 @@ export interface operations {
             };
             /** @description The photo or the card could not be read */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getMorningEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the caller turned on the e-mail of the morning, off until then. Of the person, whatever the active account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MorningEmailResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateMorningEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MorningEmailBody"];
+            };
+        };
+        responses: {
+            /** @description Turned on, with the first e-mail on the next day, or off. Repeating it changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MorningEmailResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or turning it on while the e-mail of the morning is off for everybody (field enabled); turning it off always works */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39650,6 +40165,66 @@ export interface operations {
             };
         };
     };
+    searchProperties: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchPropertiesBody"];
+            };
+        };
+        responses: {
+            /** @description As in listProperties */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description This search or the properties are turned off, or the account is an agency and they are turned off for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listPropertySideRequests: {
         parameters: {
             query?: {
@@ -42533,7 +43108,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show */
+            /** @description The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_shares also when they are turned off, or in an agency. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44888,6 +45463,127 @@ export interface operations {
                 };
             };
             /** @description The status does not fit the purpose */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyVisits: {
+        parameters: {
+            query?: {
+                state?: "scheduled" | "happened";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyVisitListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person does not see this property, it was removed, or the visits of a property are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listOpenProposals: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open proposals of the deals in progress that the person sees: the ones still in time, the nearest deadline first, then the expired, the last to expire first, then the ones without a deadline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenProposalListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The list of open proposals is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
             422: {
                 headers: {
                     [name: string]: unknown;

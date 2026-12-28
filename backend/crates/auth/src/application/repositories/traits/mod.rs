@@ -5,6 +5,7 @@ pub mod creci_check_repository;
 mod invitation_repository;
 mod member_repository;
 mod membership_repository;
+mod morning_email_repository;
 mod notice_repository;
 mod own_data_repository;
 mod password_repository;
@@ -27,6 +28,7 @@ pub use contact_change_repository::{ContactChangeOutcome, ContactChangeRepositor
 pub use invitation_repository::{Acceptance, InvitationRepository};
 pub use member_repository::{MemberProfile, MemberRepository};
 pub use membership_repository::{Membership, MembershipRepository};
+pub use morning_email_repository::{ClaimedMorningEmail, MorningEmailRepository};
 pub use notice_repository::{ClaimedNotice, DepartureNames, NoticeRepository};
 pub use own_data_repository::{DataCopy, OwnDataRepository};
 pub use password_repository::{NewPassword, PasswordRepository};

@@ -2,8 +2,11 @@ use shared_kernel::{Actor, UseCaseError};
 use time::Date;
 use uuid::Uuid;
 
-use super::{ChargeDesk, ChargeDetails, ChargeFields};
+use super::{ChargeDesk, ChargeDetails, ChargeFields, leaving};
+use crate::application::entry_batch::EntryBatch;
+use crate::application::repositories::traits::PaymentChange;
 use crate::enterprise::entities::ChargeData;
+use crate::enterprise::value_objects::Month;
 
 pub struct UpdateChargeRequest {
     pub book_id: Uuid,
@@ -66,14 +69,50 @@ impl UpdateChargeUseCase {
             } else {
                 before.data().starts_on
             },
+            enters_on_due: fields.enters_on_due.unwrap_or(before.data().enters_on_due),
             ..before.data().clone()
+        };
+        let data = if before.data().enters_on_due {
+            data
+        } else {
+            data.entering_from(request.today)
         };
         let data = self.desk.checked(actor, before.book_id(), data).await?;
         let charge = if data == *before.data() {
             before
         } else {
+            let mut waiting = self.desk.waiting(&before).await?;
+            let was_paid_until = before.data().paid_until;
+            let mut data = data;
+            if let Some(oldest) = waiting.first()
+                && was_paid_until.is_none()
+                && data.paid_until.is_none()
+                && data.is_past(oldest)
+            {
+                data.starts_on = Month::of(oldest.data().date).first_day();
+            }
+            waiting.retain(|entry| data.is_past(entry));
+            // Only "Pago até" says that a month is not owed: new dates alone do not.
+            let is_told = |date| {
+                data.paid_until != was_paid_until
+                    && data
+                        .paid_until
+                        .is_none_or(|paid| Month::of(paid) >= Month::of(date))
+            };
+            if !waiting.iter().all(|entry| is_told(entry.data().date)) {
+                return Err(UseCaseError::Refused(
+                    "Há um gasto desta cobrança em Aguardando que as novas datas deixariam de fora. \
+                     Registre o pagamento dele, ou mude “Pago até” se ele não vai ser pago, \
+                     e depois mude as datas."
+                        .into(),
+                ));
+            }
             let after = before.changed(data)?;
-            self.desk.save(actor, before, after.clone(), None).await?;
+            let batch = leaving(EntryBatch::new(actor), waiting)?;
+            let payment = Some((PaymentChange::Waiting, batch));
+            self.desk
+                .save(actor, before, after.clone(), payment)
+                .await?;
             after
         };
         Ok(UpdateChargeResponse {

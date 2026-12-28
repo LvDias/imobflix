@@ -84,7 +84,8 @@ export function PriceListSummary({
       )}
       {(list || next || count > 0) && (
         <p className="text-muted-foreground">
-          São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega.
+          Valores cadastrados nesta conta. Confirme com a construtora antes de oferecer. O saldo pode ser corrigido até a
+          entrega.
         </p>
       )}
       {/* Outside of the conditions: a list or a floor plan that leaves must not take the open sheet away. */}

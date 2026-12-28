@@ -6,7 +6,8 @@ use uuid::Uuid;
 
 use crate::application::attempt::Attempt;
 use crate::application::repositories::traits::{
-    FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
+    FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen, VisitState,
+    Visits,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, FollowUp};
@@ -27,6 +28,7 @@ fn record(follow_up: FollowUp) -> FollowUpRecord {
         property_title: None,
         contact_members: Vec::new(),
         contact_has_left: false,
+        contact_is_removed: false,
         assignee_is_in_deal: false,
     }
 }
@@ -117,6 +119,27 @@ impl FollowUpRepository for InMemoryFollowUpRepository {
             .collect();
         let total = found.len() as u64;
         Ok((found, total))
+    }
+
+    /// The state is of the database, whose tests have it.
+    async fn list_visits(
+        &self,
+        scope: Scope,
+        property_id: Uuid,
+        _state: VisitState,
+        _page: PageRequest,
+    ) -> Result<Visits, UseCaseError> {
+        let mut found = self.follow_ups();
+        found.retain(|follow_up| {
+            follow_up.workspace_id() == scope.workspace_id()
+                && follow_up.data().property_id() == Some(property_id)
+        });
+        let count = found.len() as u64;
+        Ok(Visits {
+            records: found.into_iter().map(record).collect(),
+            total: count,
+            customers: count,
+        })
     }
 
     async fn registered_by(

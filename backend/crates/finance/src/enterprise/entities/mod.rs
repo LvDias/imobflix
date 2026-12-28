@@ -10,6 +10,7 @@ mod card;
 mod card_debt;
 mod category;
 mod commission;
+mod confirmed_import;
 mod entry;
 mod invoice;
 mod loan;
@@ -38,6 +39,7 @@ pub use card::{Card, CardData};
 pub use card_debt::{CardDebt, CardDebtData};
 pub use category::{Category, CategoryData};
 pub use commission::{ClosedDeal, Commission, CommissionRecord, CommissionTotals, SimilarIncome};
+pub use confirmed_import::{ConfirmedImport, ImportedEntry, PreviousEntry, UndoObstacle};
 pub use entry::{Entry, EntryData, EntryRecord, Installment, InstallmentPart};
 pub use invoice::{
     BillingCalendar, BillingDays, InvoicePayment, InvoicePeriod, InvoiceStatus, InvoiceTotals,

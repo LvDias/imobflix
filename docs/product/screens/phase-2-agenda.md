@@ -103,7 +103,7 @@ Every text here is new and waits for Luan †. It only reads what the lists alre
 
 Replaces the placeholder. `h1` "Início", with today's date as the description ("terça-feira, 22 de dezembro").
 
-**Blocks.** Each is a `Card` with `h2`, up to 5 items, and its own request, loading, empty and error. They share only the frame, `HomeBlock` (title, number, content, link), and a list with order and permission; a new module adds one entry. **The order is by what cannot wait:** "Para hoje", "Aluguéis em atraso", "Repasses para fazer", "Cobranças a vencer", "Aniversários de hoje", "Negócios parados", and then what is of the next weeks: authorizations, rentals, price lists, and the deals of others in the properties of the reader. The same on the phone, on the computer and for who hears the page. One block failing never affects another.
+**Blocks.** Each is a `Card` with `h2`, up to 5 items, and its own request, loading, empty and error. They share only the frame, `HomeBlock` (title, number, content, link), and a list with order and permission; a new module adds one entry. **The order is by what cannot wait:** "Para hoje", "Aluguéis em atraso", "Repasses para fazer", "Cobranças a vencer", "Propostas abertas" † (only with `PROPOSALS_ON_HOME_ENABLED`), "Aniversários de hoje", "Negócios parados", and then what is of the next weeks: authorizations, rentals, price lists, and the deals of others in the properties of the reader. The same on the phone, on the computer and for who hears the page. One block failing never affects another.
 
 | Order | Block | Items | Link | Empty |
 |---|---|---|---|---|
@@ -111,6 +111,7 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 | 2 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | not there |
 | 3 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | not there |
 
+- **"Propostas abertas"** † (`../proposals.md`, 30 to 37): customer, link to the deal, "Proposta do comprador: R$ 400.000,00" † and "Aberta. Prazo: até 10/01/2027" †. An expired one has the badge "Prazo vencido em 10/01/2027" †, with the icon and the colour of a warning. "Mostrar mais" (5 at a time). Not there when empty.
 - Follow-ups can be completed right here.
 - **Today before late.** With `VISITS_ENABLED`, the visits of today come first and all of them show, also past the 5. A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Passou da hora" †. The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
 - **"Clientes que chegaram ({N})"**, above the blocks, only in an individual account and only while there is one (`arrival=pending`): "Avise cada um e confira o cadastro." and "Ver clientes" → `/clientes?chegada=pendentes`.

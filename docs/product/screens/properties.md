@@ -65,6 +65,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 | "Quartos" | `quartos` | "Qualquer", "1 ou mais" … "5 ou mais" |
 
 - **The search never puts a CPF or CNPJ, whole or in part, in the address:** the rule of the customers' list, also in `PropertySearch`. Refused: "Aqui não dá para buscar por CPF ou CNPJ. Pelo código, digite IM-0042. Por preço, use os Filtros." In `PropertySearch`, which has no filters: "Aqui não dá para buscar por CPF ou CNPJ. Busque por título, bairro ou código, como IM-0042." † A search with only digits, as "0042", is refused too: it may be a part of a CPF.
+- **With `owner_search_enabled` in `/api/me` and `customer:read`** (`../properties.md`, 16.1 to 16.8), the label is "Buscar por título, bairro, código ou proprietário" †, and what is typed never goes to `busca`: it stays only on the screen, with the page of its list, until the person leaves it. So the button of the browser to go back does not turn those pages. Nothing on the row says that it was found by its owner. The empty list keeps its text.
 - "Ordenar" (`ordem`): "Alterados por último" (default), "Menor preço", "Maior preço", "Maior área", "Menor área". The two of price only with a purpose chosen, for the same reason.
 - "Filtros (3)" opens the `Sheet` of the board, "Ver resultados" / "Limpar filtros". "Até" below "De": "O valor final não pode ser menor que o inicial."
 - Changing the purpose clears the price range: a sale price makes no sense as a rent.
@@ -368,6 +369,16 @@ Rows: main customer (link to the deal), stage, people in charge, value. Open one
 - None: "Nenhum cliente seu procura um imóvel como este." The same for everybody, and it never says that there are others.
 - Not available: "Este imóvel não está disponível. Quando estiver, aqui aparece quem procura um como ele."
 - "Preencha O que procura no cadastro do cliente para ele aparecer aqui. O Imobflix não avisa o cliente."
+
+### "Visitas" †
+
+`../visits.md`, criteria 23 to 32. After "Negócios", also for who reads only the overview; only with `property_visits_enabled` in `/api/me` and `customer:read`. Every text here is new and waits for Luan.
+
+- Beside the title of the section: "3 aconteceram, 1 marcada" †, "1 marcada", "3 aconteceram" ("1 aconteceu"), or what the others say with nothing in them.
+- "Marcar visita", with the property already chosen (`phase-2-agenda.md`).
+- **"Marcadas":** the item of the Agenda, with "Editar" and "Concluir". 20 at a time, "Carregar mais". None: "Nenhuma visita marcada." †
+- **"Que aconteceram":** "3 visitas, de 2 clientes." † ("1 visita, de 1 cliente."), and each line: the customer (link, when the reader may open the record), "26/12/2026 às 10:00", and the deal. The last first, "Carregar mais". None: "Nenhuma visita aconteceu ainda." †
+- Always, at the end: "Conta só as visitas dos clientes que você pode ver, marcadas em Marcar visita e concluídas com Aconteceu. Visitas concluídas antes de esta lista existir podem não entrar." †
 
 ### In an agency (P3, reading)
 

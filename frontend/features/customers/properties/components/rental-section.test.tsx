@@ -1141,6 +1141,79 @@ describe("the correction of a rental", () => {
     ]);
   });
 
+  describe("with the percentage of each landlord", () => {
+    const group = "Porcentagem de cada locador (opcional)";
+    const shareOf = (sheet: Sheet, name: string) => sheet.getByLabelText(`Porcentagem de ${name}`);
+    async function openShares(isOn = true) {
+      rentals = [
+        {
+          ...rental,
+          landlords: [
+            { contact_id: "caio", name: "Caio Exemplo", is_removed: false, share: "60" },
+            { contact_id: "davi", name: "Davi Modelo", is_removed: false, share: "40" },
+          ],
+        },
+      ];
+      const { client } = open();
+      if (isOn) {
+        act(() => void client.setQueryData<object>(currentUserKey, (user) => user && { ...user, transfer_shares_enabled: true }));
+      }
+      expect(await screen.findByText(/· 60%$/)).toBeInTheDocument();
+      await pressMore(/^Corrigir/);
+      const sheet = within(await screen.findByRole("dialog", { name: "Corrigir locação" }));
+      await openGroup(sheet, /^Administração/);
+      return sheet;
+    }
+
+    it("sends all of them in the order of the landlords, and none when all are blank", async () => {
+      const sheet = await openShares();
+      expect(shareOf(sheet, "Caio Exemplo")).toHaveValue("60");
+      await userEvent.clear(shareOf(sheet, "Caio Exemplo"));
+      await saveIt(sheet);
+      expect(await sheet.findByText("Informe a porcentagem de todos, ou deixe todas em branco.")).toBeInTheDocument();
+      expect(written).toEqual([]);
+      await userEvent.type(shareOf(sheet, "Caio Exemplo"), "60,5");
+      await saveIt(sheet);
+      await waitFor(() => expect(written).toHaveLength(1));
+      expect(written[0]?.body).toMatchObject({ terms: { landlord_ids: ["caio", "davi"], landlord_shares: ["60.5", "40"] } });
+    });
+
+    it("sends an empty list when all are blank", async () => {
+      const sheet = await openShares();
+      await userEvent.clear(shareOf(sheet, "Caio Exemplo"));
+      await userEvent.clear(shareOf(sheet, "Davi Modelo"));
+      await saveIt(sheet);
+      await waitFor(() => expect(written).toHaveLength(1));
+      expect(written[0]?.body).toMatchObject({ terms: { landlord_shares: [] } });
+    });
+
+    it("shows in the group what the API says of the sum", async () => {
+      const message = "As porcentagens precisam somar 100%. Agora somam 90%.";
+      answerToWrite = () =>
+        HttpResponse.json({ error: { code: "validation_error", field: "landlord_shares", message } }, { status: 422 });
+      const sheet = await openShares();
+      await userEvent.clear(shareOf(sheet, "Caio Exemplo"));
+      await userEvent.type(shareOf(sheet, "Caio Exemplo"), "50");
+      await saveIt(sheet);
+      expect(await sheet.findByText(message)).toBeVisible();
+      expect(sheet.getByRole("group", { name: group })).toHaveFocus();
+    });
+
+    it("asks for none, and sends none, when the tenant pays the landlord", async () => {
+      const sheet = await openShares();
+      await choose(sheet, "O inquilino paga direto ao proprietário");
+      expect(sheet.queryByRole("group", { name: group })).not.toBeInTheDocument();
+      await saveIt(sheet);
+      await waitFor(() => expect(written).toHaveLength(1));
+      expect(written[0]?.body).not.toHaveProperty("terms.landlord_shares");
+    });
+
+    it("has no field for them while they are turned off", async () => {
+      const sheet = await openShares(false);
+      expect(sheet.queryByRole("group", { name: group })).not.toBeInTheDocument();
+    });
+  });
+
   it("reminds of the files when a person leaves", async () => {
     rentals = [rental];
     const sheet = await openCorrection();

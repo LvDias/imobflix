@@ -250,7 +250,7 @@ it("a request whose date passed has no buttons, and one of a removed property ha
   expect(expired.getByText("Venceu sem resposta em 03/01/2026")).toBeVisible();
   expect(expired.queryByRole("button")).not.toBeInTheDocument();
   const erased = within(await card(/^IM-0050$/));
-  expect(erased.getByText("A conta deste corretor foi apagada.")).toBeVisible();
+  expect(erased.getByText("A conta deste corretor foi apagada. O nome e o CRECI continuam neste pedido, como registro.")).toBeVisible();
   expect(erased.queryByRole("link")).not.toBeInTheDocument();
 });
 

@@ -3,14 +3,16 @@ mod context;
 mod enterprise;
 mod infra;
 
-pub use application::gateways::{EmailGateway, EmailMessage, SmsGateway, WhatsAppGateway};
+pub use application::gateways::{
+    EMAIL_QUOTA_OVER, EmailGateway, EmailMessage, SmsGateway, WhatsAppGateway,
+};
 pub use application::gateways::{
     InMemoryEmailGateway, InMemorySmsGateway, InMemoryWhatsAppGateway,
 };
 pub use application::identity::ConfirmedIdentity;
 pub use application::limits::AuthLimits;
 pub use application::phone_code_budget::PhoneCodeBudget;
-pub use application::ports::{OwnDashboards, OwnRecords, PhotoCleaner};
+pub use application::ports::{AccountDay, DayAgenda, OwnDashboards, OwnRecords, PhotoCleaner};
 pub use application::rate_limiter::{RateLimiter, Reservation};
 pub use application::usecases::catalogue_broker::{
     CatalogueBroker, ListedBroker, MissingCatalogueItem,
@@ -36,7 +38,9 @@ pub use infra::http::client_ip::resolve_client_ip;
 pub use infra::http::{
     ApiDoc, TeamApiDoc, TermsOutdated, for_the_team, platform_router, protect, router,
 };
-pub use infra::jobs::{announce_terms, clean_up, send_notices};
+pub use infra::jobs::{
+    announce_terms, clean_up, send_morning_emails, send_next_morning_email, send_notices,
+};
 pub use ipnet::IpNet;
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

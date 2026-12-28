@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use time::Date;
 use uuid::Uuid;
 
 use crate::application::attempt::Attempt;
@@ -38,6 +39,15 @@ pub trait ActivityRepository: Send + Sync {
         target: ActivityTarget,
         filter: Option<TimelineFilter>,
         with_referrals: bool,
+        page: PageRequest,
+    ) -> Result<(Vec<TimelineItem>, u64), UseCaseError>;
+
+    /// Of the deals in progress. The ones still in time on `today` come first, and `contact_name` is the customer on the
+    /// card of the deal.
+    async fn open_proposals(
+        &self,
+        scope: Scope,
+        today: Date,
         page: PageRequest,
     ) -> Result<(Vec<TimelineItem>, u64), UseCaseError>;
 

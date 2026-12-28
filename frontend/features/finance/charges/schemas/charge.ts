@@ -33,6 +33,7 @@ export const chargeSchema = z
     responsible: choiceSchema<string>(),
     paid_until: z.string().refine((date) => !date || isValidDate(date), invalidDate),
     notify: z.boolean(),
+    enters_on_due: z.boolean(),
   })
   .refine(({ frequency, month }) => frequency === "monthly" || month, {
     path: ["month"],

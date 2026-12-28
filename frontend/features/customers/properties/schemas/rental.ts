@@ -49,6 +49,8 @@ export type RentalValues = {
   fee: string;
   fee_base: NonNullable<Management["fee_base"]> | "";
   transfer_day: string;
+  // What was typed for each landlord, by id. Undefined while the percentages are turned off.
+  landlord_shares: Record<string, string | undefined> | undefined;
   brokerage_cents: string;
   // Only of one that ended.
   ended_on: string;
@@ -68,6 +70,18 @@ export const isNewCharge = (saved: Rental | undefined, name: "condominium_fee_ce
 
 // Who pays a charge matters only where there are new months.
 export const hasNewMonths = ({ kind, manages }: Pick<RentalValues, "kind" | "manages">) => manages === "yes" && kind !== "vacation";
+
+// With one landlord the whole transfer is theirs, and in the other way of the rent there is none.
+export const dividesTransfers = (values: Pick<RentalValues, "kind" | "landlord_ids" | "manages" | "rent_receiver">) =>
+  hasNewMonths(values) && values.rent_receiver === "broker" && values.landlord_ids.length > 1;
+
+// In the order of the landlords, undefined where there is nothing to say of them. All blank is none.
+function typedShares(values: RentalValues) {
+  const { landlord_ids, landlord_shares } = values;
+  if (!landlord_shares || !dividesTransfers(values)) return undefined;
+  const typed = landlord_ids.map((id) => landlord_shares[id]?.trim() ?? "");
+  return typed.every((share) => !share) ? [] : typed;
+}
 
 const chargeNames = ["condominium_fee_cents", "property_tax_cents"] as const;
 
@@ -167,6 +181,11 @@ export const rentalSchema = (saved?: Rental, hasMonths = false) =>
       if (values.rent_receiver === "broker" && values.transfer_day.trim() && !isDay(values.transfer_day))
         refuse("transfer_day", invalidDay);
     }
+    // The API adds them up.
+    const shares = typedShares(values) ?? [];
+    if (shares.some((share) => !share)) refuse("landlord_shares", "Informe a porcentagem de todos, ou deixe todas em branco.");
+    else if (shares.some((share) => (parsePercentage(share) ?? Infinity) > wholeFee))
+      refuse("landlord_shares", "Use números de 0 a 100, com até 4 casas decimais, como 33,3334.");
     checkMoney("brokerage_cents");
 
     if (saved?.ending) {
@@ -182,7 +201,7 @@ export const rentalSchema = (saved?: Rental, hasMonths = false) =>
 const money = (cents: number | null | undefined) => (typeof cents === "number" ? formatMoney(cents) : "");
 
 // The charges of a rental are monthly, and the property may have a yearly tax.
-export function newRental(property: RentalProperty, owners: string[]): RentalValues {
+export function newRental(property: RentalProperty, owners: string[], hasShares = false): RentalValues {
   const { condominium_fee_cents, property_tax_cents: tax, property_tax_period, rent_cents } = property;
   const isYearly = property_tax_period === "yearly";
   return {
@@ -212,6 +231,7 @@ export function newRental(property: RentalProperty, owners: string[]): RentalVal
     fee: "",
     fee_base: "",
     transfer_day: "",
+    landlord_shares: hasShares ? {} : undefined,
     brokerage_cents: "",
     ended_on: "",
     confirms_new_ended_on: false,
@@ -225,7 +245,7 @@ const customers = (people: Rental["tenants"]): Customer[] =>
     isUnseen: !person.contact_id,
   }));
 
-export function savedRental(rental: Rental): RentalValues {
+export function savedRental(rental: Rental, hasShares = false): RentalValues {
   const { fee_base, fee_cents, fee_percentage, rent_receiver, transfer_day } = rental.management?.terms ?? {};
   const hasAmount = typeof fee_cents === "number";
   return {
@@ -255,6 +275,9 @@ export function savedRental(rental: Rental): RentalValues {
     fee: hasAmount ? formatMoney(fee_cents) : savedPercentage(fee_percentage),
     fee_base: fee_base ?? "",
     transfer_day: transfer_day ? String(transfer_day) : "",
+    landlord_shares: hasShares
+      ? Object.fromEntries(rental.landlords.map((landlord) => [personId(landlord), savedPercentage(landlord.share)]))
+      : undefined,
     brokerage_cents: money(rental.brokerage_cents),
     ended_on: rental.ending?.ended_on ?? "",
     confirms_new_ended_on: false,
@@ -280,6 +303,7 @@ function toManagement(values: RentalValues): Management | null {
 export function toRentalTerms(values: RentalValues): RentalTerms {
   const { guarantee, kind } = values;
   const isVacation = kind === "vacation";
+  const shares = typedShares(values);
   return {
     kind: kind as RentalTerms["kind"],
     landlord_ids: values.landlord_ids,
@@ -298,5 +322,6 @@ export function toRentalTerms(values: RentalValues): RentalTerms {
     next_adjustment_on: (!isVacation && values.next_adjustment_on) || null,
     management: toManagement(values),
     brokerage_cents: parseMoney(values.brokerage_cents) ?? null,
+    ...(shares && { landlord_shares: shares.map((share) => formatPercentage(parsePercentage(share) ?? 0).replace(",", ".")) }),
   };
 }

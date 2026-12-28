@@ -157,6 +157,23 @@ function useDealsForHome(name: string, query: DealQuery, enabled = true) {
   });
 }
 
+export function useOpenProposals(enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: ["customers", "open-proposals"],
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/proposals/open", {
+        params: { query: { page: pageParam, per_page: homeItems } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    ...pages,
+    select: joinPages,
+    enabled,
+  });
+}
+
 export const useStoppedDeals = () => useDealsForHome("stopped-deals", { stopped: true, sort: "longest_stopped" });
 
 export const useNewLeads = (enabled: boolean) =>

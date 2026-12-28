@@ -14,6 +14,7 @@ GRANT SELECT, INSERT, UPDATE (hold_days, access_epoch) ON auth.workspaces TO imo
 GRANT SELECT, INSERT ON auth.rule_acceptances TO imobflix_app;
 GRANT SELECT, INSERT ON auth.terms_acceptances, auth.terms_notices TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (next_attempt_at, sent_at) ON auth.terms_emails TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (is_on, day, email_id, attempts, next_attempt_at, done_at) ON auth.morning_emails TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON
     auth.users,
     auth.members,
@@ -144,9 +145,11 @@ GRANT SELECT, INSERT, DELETE ON
     finance.statement_imports,
     finance.imported_lines
     TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (undone_at) ON finance.confirmed_imports TO imobflix_app;
 GRANT DELETE ON finance.charge_emails TO imobflix_app;
 GRANT SELECT, INSERT ON
     finance.card_previous_days,
+    finance.confirmed_import_entries,
     finance.actions
     TO imobflix_app;
 
@@ -178,6 +181,8 @@ GRANT SELECT, INSERT, DELETE ON
     TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON properties.rentals TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON properties.rental_parties, properties.rental_files TO imobflix_app;
+-- Two records of one landlord that become one add their percentages.
+GRANT UPDATE (share) ON properties.rental_parties TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (undone_at) ON properties.rental_adjustments TO imobflix_app;
 GRANT SELECT, INSERT ON properties.rental_events TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON

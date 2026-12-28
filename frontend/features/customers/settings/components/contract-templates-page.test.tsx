@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import { ContractTemplatesPage } from "./contract-templates-page";
 
@@ -101,6 +102,24 @@ it("warns about a field that does not exist, and saves anyway", async () => {
   await waitFor(() => expect(sent).toEqual([
     { method: "PUT", body: { version: 3, name: sale.name, kind: "contract", text: "Comprador: {comprador} {xpto}" } },
   ]));
+});
+
+it("offers the address of the property and the amounts in words only while they are turned on", async () => {
+  templates = [{ ...sale, text: "{valor_extenso}" }];
+  const { client } = open();
+  await press("Editar Compra e venda");
+  const form = await sheet("Editar modelo");
+  const text = await form.findByLabelText<HTMLTextAreaElement>("Texto");
+  const group = within(form.getByRole("group", { name: "Do negócio" }));
+  expect(group.getAllByRole("button")).toHaveLength(4);
+  const warning = "Este campo não existe e fica no texto como você escreveu: {valor_extenso}";
+  expect(form.getByText(warning)).toBeInTheDocument();
+  act(() => void client.setQueryData<object>(currentUserKey, (user) => user && { ...user, contract_extra_fields_enabled: true }));
+  await waitFor(() => expect(form.queryByText(warning)).not.toBeInTheDocument());
+  await userEvent.click(group.getByRole("button", { name: "Endereço do imóvel" }));
+  expect(text.value).toContain("{endereco_imovel}");
+  expect(group.getByRole("button", { name: "Valor por extenso" })).toBeInTheDocument();
+  expect(group.getByRole("button", { name: "Comissão por extenso" })).toBeInTheDocument();
 });
 
 it("duplicates only when it is saved", async () => {

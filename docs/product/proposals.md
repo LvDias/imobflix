@@ -1,6 +1,6 @@
 # Proposals
 
-**Status, 2026-12-27: written with its code, waiting for review.** Behind `PROPOSALS_ENABLED`, on in production since PR 237.
+**Status, 2026-12-27: written with its code, waiting for review.** Behind `PROPOSALS_ENABLED`, on in production since PR 237. The list of Início (criteria 30 to 37) is behind `PROPOSALS_ON_HOME_ENABLED` too, also on.
 
 Marks: **[R]** our choice, the most conservative one, for Luan to confirm. **[confirmar]** waits for a lawyer.
 
@@ -16,7 +16,7 @@ In a deal, the broker knows which offer is open, for how much, on what condition
 
 ## Out of scope
 
-Sending, signing or a document of the proposal; reminder of the deadline; proposals of a customer without a deal; payment plan in fields; typing the day of the proposal; choosing which buyer or owner made it, when there are several; a list of the open proposals of every deal; the state in the chat.
+Sending, signing or a document of the proposal; a message that reminds of the deadline (Início only shows it, criteria 30 to 37); proposals of a customer without a deal; payment plan in fields; typing the day of the proposal; choosing which buyer or owner made it, when there are several; a page with the open proposals of every deal, apart from the block of Início; the state in the chat.
 
 ## Criteria
 
@@ -70,8 +70,22 @@ Sending, signing or a document of the proposal; reminder of the deadline; propos
 
 29. With `PROPOSALS_ENABLED` off, the block is not there, `/api/me` has no `proposals_enabled`, the API refuses to register, answer or list proposals with a state, and the ones saved show in the timeline as plain lines, without a state. The answers already given stay in the history. The locks of criterion 14 still hold. Turning it off erases nothing, and turning it on again brings the states back.
 
+### On Início
+
+30. **"Propostas abertas"** †, a block of Início, lists the open proposals of the deals that the person sees, each with the customer, who made it, the amount, the deadline and a link to its deal. The person answers it in the deal: the block has no button for that.
+31. **Which ones:** the proposals with a state, still open, of a deal in progress. A closed, lost or removed deal is out, and so is a proposal answered or removed. Reopening the deal brings its proposals back.
+32. **Who sees:** the rule of the deals. In an agency, a broker sees the ones of the deals they attend, and owner and admin see all. Another account never sees any. It needs `customer:read`. The customer shown is the one on the card of the deal.
+33. **Order** [R]: first the ones still in time, the nearest deadline on top; then the expired, the last to expire on top; then the ones without a deadline, the newest first. Why: an expired proposal that nobody answered never leaves alone, and old ones on top would hide the one that ends today.
+34. An expired one says so with words and an icon, never only with a colour. Expired is as in criterion 5: the last day still counts.
+35. Five at a time, with "Mostrar mais". The number of the block is of all of them.
+36. With nothing to show there is no block. When the reading fails, the block says so and offers to try again.
+37. **Switch.** The block needs `PROPOSALS_ENABLED` and `PROPOSALS_ON_HOME_ENABLED`. With either off, it is not there, nothing is asked for, `/api/me` has no `proposals_on_home_enabled`, and the API answers 404.
+
+A deal whose people were all erased is out [R]: nobody can answer a proposal there (criterion 26). The chat does not read this list, as it does not read the state (criterion 28).
+
 ## To confirm with Luan [R]
 
+- On Início, the expired proposals come after the ones still in time, and not on top.
 - The deadline is optional, and an expired proposal can still be accepted.
 - A refused proposal still holds the deal when the broker leaves the agency, as every proposal does today.
 - A colleague who attends the deal may answer the proposal that another one registered.

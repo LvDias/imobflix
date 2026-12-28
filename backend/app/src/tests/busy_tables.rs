@@ -103,12 +103,31 @@ async fn the_partner_of_a_commission_gives_up_on_a_busy_table(pool: PgPool) {
     .await;
 }
 
+#[sqlx::test(migrations = false)]
+async fn the_charges_that_enter_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = finance_migrator();
+    let version = 20270101100000;
+    let tables = "finance.recurring_charges";
+    let created = "recurring_charges.enters_on_due";
+    gives_up_on(&pool, "finance", migrator, version, tables, created).await;
+}
+
 /// The entries come after the two tables, which were already created when it stops.
 #[sqlx::test(migrations = false)]
 async fn the_balances_of_the_accounts_give_up_on_a_busy_table(pool: PgPool) {
     let migrator = finance_migrator();
     let version = 20261231210000;
     let created = "account_balances";
+    let tables = "finance.entries";
+    gives_up_on(&pool, "finance", migrator, version, tables, created).await;
+}
+
+/// The table of its entries needs them, and the one of the imports was already created when it stops.
+#[sqlx::test(migrations = false)]
+async fn the_imports_kept_to_undo_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = finance_migrator();
+    let version = 20270101110000;
+    let created = "confirmed_imports";
     let tables = "finance.entries";
     gives_up_on(&pool, "finance", migrator, version, tables, created).await;
 }
@@ -163,6 +182,14 @@ async fn the_copy_of_the_own_data_gives_up_on_a_busy_table(pool: PgPool) {
     let version = 20261225130000;
     let tables = "auth.person_events, auth.notices, auth.users";
     let created = "previous_emails";
+    gives_up_on(&pool, "auth", auth_migrator(), version, tables, created).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_morning_emails_give_up_on_a_busy_table(pool: PgPool) {
+    let version = 20270101140000;
+    let tables = "auth.person_events, auth.users";
+    let created = "morning_emails";
     gives_up_on(&pool, "auth", auth_migrator(), version, tables, created).await;
 }
 

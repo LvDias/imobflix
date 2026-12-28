@@ -34,7 +34,7 @@ import { usePropertyAddress } from "./use-property-address";
 export function PropertiesPage({ lateRents }: { lateRents?: React.ReactNode }) {
   const router = useRouter();
   const address = usePropertyAddress();
-  const { chosen, filters, page, refused, search } = address;
+  const { chosen, filters, page, refused, search, searchesOwners } = address;
   const { canManage, canWrite } = usePropertyPermissions();
   const inAgency = useInAgency();
   // Who cannot manage every property may still restore the ones they registered.
@@ -85,7 +85,7 @@ export function PropertiesPage({ lateRents }: { lateRents?: React.ReactNode }) {
         <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr]">
           <SearchField
             ref={searchRef}
-            label="Buscar por título, bairro ou código"
+            label={searchesOwners ? "Buscar por título, bairro, código ou proprietário" : "Buscar por título, bairro ou código"}
             search={search}
             onSearch={address.applySearch}
           >
@@ -210,7 +210,7 @@ export function PropertiesPage({ lateRents }: { lateRents?: React.ReactNode }) {
                   variant="outline"
                   className="h-11 md:h-9"
                   onClick={() => {
-                    void address.goTo(1);
+                    address.goTo(1);
                     headingRef.current?.focus();
                   }}
                 >
@@ -231,7 +231,7 @@ export function PropertiesPage({ lateRents }: { lateRents?: React.ReactNode }) {
                   totalPages={totalPages}
                   total={total}
                   onPageChange={(next) => {
-                    void address.goTo(next);
+                    address.goTo(next);
                     headingRef.current?.focus();
                   }}
                 />

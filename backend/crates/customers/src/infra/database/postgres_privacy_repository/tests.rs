@@ -175,7 +175,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "follow_ups",
-        "action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id is_visit note property_id updated_at workspace_id",
+        "action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id is_visit note property_id result_id updated_at workspace_id",
     ),
     (
         "hold_facts",

@@ -16,8 +16,10 @@ pub mod remove;
 pub mod undo_adjustment;
 pub mod undo_ending;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use rust_decimal::Decimal;
 use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError, clock};
 use time::Date;
 use uuid::Uuid;
@@ -35,6 +37,8 @@ pub struct RentalView {
     pub rental: Rental,
     /// Without the ones who were anonymized.
     pub contacts: Vec<OwnerContact>,
+    /// The percentage of each landlord. Nobody when there is none to show.
+    pub shares: BTreeMap<Uuid, Decimal>,
     pub today: Date,
     pub steps: RentalSteps,
     pub can_remove: bool,
@@ -46,9 +50,40 @@ pub struct RentalDesk {
     pub rental_repository: Arc<dyn RentalRepository>,
     pub owner_repository: Arc<dyn OwnerRepository>,
     pub owner_directory: Arc<dyn OwnerDirectory>,
+    pub transfer_shares_enabled: bool,
 }
 
 impl RentalDesk {
+    /// Nobody while they are turned off, and after an erasure, when nothing more is transferred.
+    pub(super) fn shares(&self, rental: &Rental) -> BTreeMap<Uuid, Decimal> {
+        let record = rental.record();
+        match self.transfer_shares_enabled && record.anonymized_parties == 0 {
+            true => record.terms.shares(),
+            false => BTreeMap::new(),
+        }
+    }
+
+    /// The percentages sent are of the landlords sent. Without them, the saved ones stay while they still fit.
+    fn with_shares(
+        &self,
+        actor: &Actor,
+        mut terms: RentalTerms,
+        there: Option<&RentalTerms>,
+    ) -> Result<RentalTerms, UseCaseError> {
+        let is_on = self.transfer_shares_enabled && actor.agency_member_id().is_none();
+        terms.landlord_shares = match terms.landlord_shares.take() {
+            None => there.and_then(|there| there.shares_for(&terms)),
+            Some(_) if !is_on => {
+                return Err(UseCaseError::validation(
+                    "landlord_shares",
+                    "A porcentagem de cada locador não está disponível nesta conta.",
+                ));
+            }
+            Some(sent) => (!sent.is_empty()).then_some(sent),
+        };
+        Ok(terms)
+    }
+
     async fn views(
         &self,
         actor: &Actor,
@@ -85,6 +120,7 @@ impl RentalDesk {
                 })
                 .cloned()
                 .collect(),
+            shares: self.shares(&rental),
             rental,
             today,
             can_remove: actor.require(MANAGE).is_ok() && !property.record().is_leaving,

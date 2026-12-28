@@ -2,12 +2,12 @@ use shared_kernel::{Actor, UseCaseError};
 use time::Date;
 use uuid::Uuid;
 
-use super::{ChargeDesk, ChargeDetails, ensure_not_ended};
+use super::{ChargeDesk, ChargeDetails, ensure_not_ended, ensure_unpaired, leaving};
 use crate::application::action::Action;
 use crate::application::entry_batch::EntryBatch;
 use crate::application::repositories::traits::PaymentChange;
 use crate::enterprise::entities::RecurringCharge;
-use crate::enterprise::value_objects::{Amount, EntryOrigin};
+use crate::enterprise::value_objects::{Amount, EntryOrigin, Month};
 
 pub struct PayChargeRequest {
     pub book_id: Uuid,
@@ -64,8 +64,28 @@ impl PayChargeUseCase {
                     .into(),
             )
         })?;
-        let (after, payment, entry) = before.paid(&catalog, request.date, request.amount)?;
-        let batch = EntryBatch::new(actor).create([entry]);
+        let mut waiting = self.desk.waiting(&before).await?;
+        let month = Month::of(request.due_date);
+        let of_this_due_date = waiting
+            .iter()
+            .position(|entry| Month::of(entry.data().date) == month)
+            .map(|index| waiting.remove(index));
+        let batch = EntryBatch::new(actor);
+        let (after, payment, batch) = match of_this_due_date {
+            Some(entry) => {
+                ensure_unpaired(&entry)?;
+                let (after, payment, settled) =
+                    before.paid_with(&catalog, &entry, request.date, request.amount)?;
+                (after, payment, batch.update(entry, settled))
+            }
+            None => {
+                let (after, payment, entry) =
+                    before.paid(&catalog, request.date, request.amount)?;
+                (after, payment, batch.create([entry]))
+            }
+        };
+        waiting.retain(|entry| after.data().is_past(entry));
+        let batch = leaving(batch, waiting)?;
         let payment = Some((PaymentChange::Recorded(payment, action.clone()), batch));
         let saved = self.desk.save(actor, before, after.clone(), payment).await;
         if matches!(saved, Err(UseCaseError::Conflict(_))) {

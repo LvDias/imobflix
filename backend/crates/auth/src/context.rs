@@ -63,12 +63,21 @@ pub struct AuthConfig {
     pub rental_months_enabled: bool,
     pub ad_texts_enabled: bool,
     pub rental_fees_enabled: bool,
+    pub transfer_shares_enabled: bool,
     pub agency_properties_enabled: bool,
     pub contract_templates_enabled: bool,
+    pub contract_extra_fields_enabled: bool,
     pub visits_enabled: bool,
+    pub property_visits_enabled: bool,
+    pub owner_search_enabled: bool,
     pub account_balances_enabled: bool,
+    pub undo_import_enabled: bool,
+    pub auto_charges_enabled: bool,
     pub property_match_enabled: bool,
     pub proposals_enabled: bool,
+    pub proposals_on_home_enabled: bool,
+    pub authorization_fee_hint_enabled: bool,
+    pub morning_email_enabled: bool,
     pub person_event_retention: Option<Duration>,
     /// None: turned off, without the block of the profile nor the area of the team.
     pub creci_review: Option<CreciReviewAccounts>,
@@ -206,8 +215,28 @@ impl AuthContext {
         self.config.visits_enabled
     }
 
+    /// They are part of the visits and of the properties, and do not exist without both.
+    pub fn property_visits_enabled(&self) -> bool {
+        self.config.properties_enabled
+            && self.config.visits_enabled
+            && self.config.property_visits_enabled
+    }
+
+    /// It is part of the search of the properties, and does not exist without them.
+    pub fn owner_search_enabled(&self) -> bool {
+        self.config.properties_enabled && self.config.owner_search_enabled
+    }
+
     pub fn account_balances_enabled(&self) -> bool {
         self.config.account_balances_enabled
+    }
+
+    pub fn undo_import_enabled(&self) -> bool {
+        self.config.undo_import_enabled
+    }
+
+    pub fn auto_charges_enabled(&self) -> bool {
+        self.config.auto_charges_enabled
     }
 
     pub fn property_match_enabled(&self) -> bool {
@@ -216,6 +245,14 @@ impl AuthContext {
 
     pub fn proposals_enabled(&self) -> bool {
         self.config.proposals_enabled
+    }
+
+    pub fn proposals_on_home_enabled(&self) -> bool {
+        self.config.proposals_enabled && self.config.proposals_on_home_enabled
+    }
+
+    pub fn morning_email_enabled(&self) -> bool {
+        self.config.morning_email_enabled
     }
 
     pub fn departures_enabled(&self) -> bool {
@@ -247,8 +284,18 @@ impl AuthContext {
         self.rental_months_enabled() && self.config.rental_fees_enabled
     }
 
+    /// The percentages divide the transfers of the months, and do not exist without them.
+    pub fn transfer_shares_enabled(&self) -> bool {
+        self.rental_months_enabled() && self.config.transfer_shares_enabled
+    }
+
     pub fn contract_templates_enabled(&self) -> bool {
         self.config.contract_templates_enabled
+    }
+
+    /// They are fields of the templates, and do not exist without them.
+    pub fn contract_extra_fields_enabled(&self) -> bool {
+        self.contract_templates_enabled() && self.config.contract_extra_fields_enabled
     }
 
     pub fn creci_review_enabled(&self) -> bool {

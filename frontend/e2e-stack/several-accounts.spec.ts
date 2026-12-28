@@ -822,6 +822,7 @@ test("nothing of one account shows or changes in another of the same person", as
     "/api/assistant/conversations/{id}",
     "/api/departure-preview/customers/{id}",
     "/api/finance/books/{book_id}/cards/{id}/invoices/{closing_on}",
+    "/api/finance/books/{book_id}/confirmed-imports/{id}",
     "/api/finance/books/{book_id}/entries/{id}/invoice",
     "/api/finance/books/{book_id}/loans/{id}/payments",
     "/api/finance/books/{book_id}/statement-imports/{id}",

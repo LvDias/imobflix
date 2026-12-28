@@ -106,11 +106,19 @@ async fn going_back_loses_no_acceptance_of_the_terms_and_tells_nobody_twice(pool
         run(
             database,
             "INSERT INTO auth.terms_acceptances VALUES (id('u', 1), '0.1', '2026-01-01T12:00Z'); \
-             INSERT INTO auth.terms_emails VALUES (id('e', 2), id('u', 2), '1.0', '2026-01-02T12:00Z', NULL)",
+             INSERT INTO auth.terms_emails VALUES (id('e', 2), id('u', 2), '1.0', '2026-01-02T12:00Z', NULL); \
+             INSERT INTO auth.morning_emails VALUES (id('u', 1), true, '2026-01-01', id('e', 4), 1, '2026-01-01T12:00Z', '2026-01-01T12:00Z')",
         )
         .await;
     }
-    // Since then 1 accepted the new one, 2 and 3 were told, and 3 saw a notice. Nobody told 4 yet, and 5 is new.
+    // Since then 1 turned the morning e-mail off, and 2 turned it on and received one.
+    run(
+        &pool,
+        "UPDATE auth.morning_emails SET is_on = false; \
+         INSERT INTO auth.morning_emails VALUES (id('u', 2), true, '2026-01-05', id('e', 5), 1, '2026-01-05T12:00Z', '2026-01-05T12:00Z')",
+    )
+    .await;
+    // And 1 accepted the new one, 2 and 3 were told, and 3 saw a notice. Nobody told 4 yet, and 5 is new.
     run(
         &pool,
         "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at) \
@@ -141,6 +149,7 @@ async fn going_back_loses_no_acceptance_of_the_terms_and_tells_nobody_twice(pool
         sqlx::query_scalar(
             "SELECT line FROM (SELECT user_id, 'accepted ' || t::text AS line FROM auth.terms_acceptances t \
              UNION ALL SELECT user_id, 'seen ' || t::text FROM auth.terms_notices t \
+             UNION ALL SELECT user_id, 'morning ' || t::text FROM auth.morning_emails t \
              UNION ALL SELECT user_id, 'told ' || t::text FROM auth.terms_emails t) kept \
              WHERE user_id <> id('u', 5) ORDER BY line",
         )
@@ -149,7 +158,7 @@ async fn going_back_loses_no_acceptance_of_the_terms_and_tells_nobody_twice(pool
         .unwrap()
     };
     let kept = rows(&restored).await;
-    assert_eq!(kept.len(), 5);
+    assert_eq!(kept.len(), 7);
     assert_eq!(kept, rows(&pool).await);
 
     let emails = Arc::new(InMemoryEmailGateway::default());

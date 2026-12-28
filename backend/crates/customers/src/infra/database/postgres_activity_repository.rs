@@ -1,11 +1,13 @@
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
 use sqlx::{PgConnection, PgPool};
+use time::Date;
 use uuid::Uuid;
 
 use super::activities::{self, ActivityRow, COLUMNS};
 use super::hold_facts;
 use super::membership;
+use super::postgres_deal_query::IS_OPEN;
 use super::referrals::HISTORY_KINDS;
 use super::scope::{names_who_left, sees_contact, sees_deal, shown_name};
 use super::targets::{self, visible};
@@ -48,6 +50,18 @@ async fn has_counter_offer(
     .bind(proposal.id())
     .fetch_one(conn)
     .await?)
+}
+
+impl TryFrom<TimelineRow> for TimelineItem {
+    type Error = UseCaseError;
+
+    fn try_from(row: TimelineRow) -> Result<Self, UseCaseError> {
+        Ok(Self {
+            activity: row.activity.try_into()?,
+            contact_name: row.contact_name,
+            property_title: row.property_title,
+        })
+    }
 }
 
 fn record_kinds() -> Vec<&'static str> {
@@ -176,13 +190,62 @@ impl ActivityRepository for PostgresActivityRepository {
         .await?;
         let items = rows
             .into_iter()
-            .map(|row| {
-                Ok(TimelineItem {
-                    activity: row.activity.try_into()?,
-                    contact_name: row.contact_name,
-                    property_title: row.property_title,
-                })
-            })
+            .map(TimelineItem::try_from)
+            .collect::<Result<_, UseCaseError>>()?;
+        Ok((items, total.unsigned_abs()))
+    }
+
+    async fn open_proposals(
+        &self,
+        scope: Scope,
+        today: Date,
+        page: PageRequest,
+    ) -> Result<(Vec<TimelineItem>, u64), UseCaseError> {
+        let sees = sees_deal("d", 2);
+        let name = shown_name("c", "false", scope);
+        // Nobody answers a proposal of a deal whose people were all erased.
+        let matching = format!(
+            "FROM customers.activities t WHERE t.workspace_id = $1 AND t.kind = 'proposal' AND t.deleted_at IS NULL \
+             AND t.details -> 'proposal' ->> 'status' = 'open' \
+             AND EXISTS (SELECT 1 FROM customers.deals d WHERE d.workspace_id = t.workspace_id \
+             AND d.id = t.deal_id AND d.deleted_at IS NULL AND {IS_OPEN} AND {sees}) \
+             AND EXISTS (SELECT 1 FROM customers.deal_parties p \
+             JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
+             WHERE p.workspace_id = t.workspace_id AND p.deal_id = t.deal_id AND c.anonymized_at IS NULL)"
+        );
+        let mut conn = self.pool.acquire().await?;
+        let total: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {matching}")))
+                .bind(scope.workspace_id())
+                .bind(scope.only_user())
+                .fetch_one(&mut *conn)
+                .await?;
+        // Compared as the text of the JSON: YYYY-MM-DD.
+        let valid_until = "(t.details -> 'proposal' ->> 'valid_until')";
+        let rows: Vec<TimelineRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLUMNS}, \
+             (SELECT {name} FROM customers.deal_parties p \
+              JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
+              WHERE p.workspace_id = t.workspace_id AND p.deal_id = t.deal_id \
+              ORDER BY CASE p.role WHEN 'buyer' THEN 0 WHEN 'seller' THEN 1 ELSE 2 END, p.position LIMIT 1) \
+              AS contact_name, \
+             (SELECT d.property_title FROM customers.deals d \
+              WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title \
+             {matching} \
+             ORDER BY {valid_until} IS NULL, {valid_until} < $3, \
+             CASE WHEN {valid_until} >= $3 THEN {valid_until} END, \
+             {valid_until} DESC, t.occurred_at DESC, t.id DESC LIMIT $4 OFFSET $5"
+        )))
+        .bind(scope.workspace_id())
+        .bind(scope.only_user())
+        .bind(today.to_string())
+        .bind(page.limit())
+        .bind(page.offset())
+        .fetch_all(&mut *conn)
+        .await?;
+        let items = rows
+            .into_iter()
+            .map(TimelineItem::try_from)
             .collect::<Result<_, UseCaseError>>()?;
         Ok((items, total.unsigned_abs()))
     }

@@ -21,10 +21,12 @@ pub enum PersonEventKind {
     MarketingConsentGranted,
     MarketingConsentWithdrawn,
     DataDownloaded,
+    MorningEmailTurnedOn,
+    MorningEmailTurnedOff,
 }
 
 impl PersonEventKind {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::SessionStarted,
         Self::SessionEnded,
         Self::AllSessionsEnded,
@@ -42,6 +44,8 @@ impl PersonEventKind {
         Self::MarketingConsentGranted,
         Self::MarketingConsentWithdrawn,
         Self::DataDownloaded,
+        Self::MorningEmailTurnedOn,
+        Self::MorningEmailTurnedOff,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -63,6 +67,8 @@ impl PersonEventKind {
             Self::MarketingConsentGranted => "marketing_consent_granted",
             Self::MarketingConsentWithdrawn => "marketing_consent_withdrawn",
             Self::DataDownloaded => "data_downloaded",
+            Self::MorningEmailTurnedOn => "morning_email_turned_on",
+            Self::MorningEmailTurnedOff => "morning_email_turned_off",
         }
     }
 

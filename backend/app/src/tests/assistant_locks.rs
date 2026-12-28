@@ -8,9 +8,12 @@ use super::rental_fees::{rental_with_months, through_the_broker};
 use super::*;
 use crate::channel_routes;
 
-const READS_SENT_AS_WRITES: [&str; 2] =
-    ["POST /api/contacts/matches", "POST /api/contacts/searches"];
-pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 22] = [
+const READS_SENT_AS_WRITES: [&str; 3] = [
+    "POST /api/contacts/matches",
+    "POST /api/contacts/searches",
+    "POST /api/properties/searches",
+];
+pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 23] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",
     "PUT /api/contact-changes/phone",
@@ -23,6 +26,7 @@ pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 22] = [
     "POST /api/departures/{id}/requests/{request_id}/answer",
     "PUT /api/marketing-consent",
     "POST /api/me/data-copy",
+    "PUT /api/me/morning-email",
     "POST /api/me/terms-acceptances",
     "POST /api/me/terms-notices",
     "POST /api/opened-invitation/accept",
@@ -1036,6 +1040,12 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
     scene
         .only_the_owner(route, &uri, json!({ "lines": [line] }))
         .await;
+    let uri = format!(
+        "{of_company}/confirmed-imports/{}/undoing",
+        id(&sent["data"]["import"])
+    );
+    let route = "POST /books/{book_id}/confirmed-imports/{id}/undoing";
+    scene.only_the_owner(route, &uri, json!({})).await;
 
     let deals = [(); 2].map(|()| (new_id(), new_id()));
     let deliver = async |event_type: &str, (deal_id, closing_id): (Uuid, Uuid)| {

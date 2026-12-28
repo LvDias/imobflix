@@ -72,6 +72,21 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
 
 Known limit: confirming a statement of 5,000 lines holds its book for about 0.3 s, measured in the cloud with 20,000 entries in the book. Whoever saves in that book waits for it, and with many saving at once other accounts may wait as long. There is no time limit on that wait. Measure again before raising the 5,000 lines.
 
+## Undoing a whole import
+
+Behind `UNDO_IMPORT_ENABLED`; the rules are in `../product/undo-import.md`. Under `/finance/books/{book_id}/confirmed-imports`, 404 while it is off:
+
+| Route | What |
+|---|---|
+| `GET ?page=&per_page=` | the imports confirmed, newest first, the undone ones too |
+| `GET /{id}` | `items`, never paginated: `goes_back_to` is null for what is cancelled, and `blocked_by` says why it cannot be undone. Empty once undone |
+| `POST /{id}/undoing` | all or none. Repeating gives the same 200. 409 `refused` when something blocks it, `conflict` when it changed at that moment |
+
+- `confirm` records the group with the switch on or off (`postgres_confirmed_import_repository::record`), after the entries are written and before `insert_imported` replaces the line of an entry imported before. `finance.confirmed_imports` has the id of the preview; `finance.confirmed_import_entries` has the version in which each entry was left, the one of its commission, and what is needed to go back.
+- `ImportedEntry::obstacle` is the only place that decides what blocks. A new way of changing an entry has to raise its version, as `write_entries` does, or it is not seen. A closing of a period, if there is ever one, is one more reason there.
+- `undo` holds the book as the confirmation does, reads the group again and compares it whole, then writes with `write_entries`, which leaves the audit and `account_changed_at`. It takes the lines of the group out of `finance.imported_lines`, so they are `new` again, and puts back the earlier ones.
+- `write_entries` updates every entry of a batch in one statement. The time of undoing 5,000 is not measured yet: `cargo test -p finance --release measure_the_undoing -- --ignored --nocapture`.
+
 ## Files and data
 
 - The readers are in `enterprise/entities/statement/`: `file.rs` (size, encoding, format), `ofx.rs`, `csv.rs`, `reading.rs` (dates and amounts). No file is opened and no address is read. Every `<!` in an OFX file is refused, and so is a CSV cell or an OFX value over 2 KB (`VALUE_MAX`). A file is read in `calculation::away_from_requests`, so a hostile one does not hold the other requests.

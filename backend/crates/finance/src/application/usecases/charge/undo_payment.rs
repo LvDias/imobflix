@@ -64,7 +64,7 @@ impl UndoChargePaymentUseCase {
                     .into(),
             ));
         }
-        let after = before.payment_undone(&last)?;
+        let after = before.payment_undone(&last, request.today)?;
         let batch = EntryBatch::new(actor).remove(entry);
         let payment = Some((PaymentChange::Undone(last), batch));
         self.desk

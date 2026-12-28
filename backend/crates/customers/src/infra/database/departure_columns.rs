@@ -243,7 +243,7 @@ const DECIDED: &[Decided] = &[
         table: "follow_ups",
         goes: "action completed_at due_on due_time is_visit note",
         goes_on_a_condition: "",
-        stays: "action_id action_user_id assignee_id contact_id created_at deal_id deleted_at id property_id updated_at workspace_id",
+        stays: "action_id action_user_id assignee_id contact_id created_at deal_id deleted_at id property_id result_id updated_at workspace_id",
     },
     Decided {
         table: "hold_facts",
@@ -360,7 +360,7 @@ async fn every_column_was_decided_for_the_departure_of_a_broker(pool: PgPool) {
 /// What each reading of `contacts.anonymized_at` makes of a customer who left and was erased only by
 /// the term of the original. How many lines name it in each file, and why they need not tell the two
 /// apart: what does is `erased_on_request`.
-const ERASED_READS: [(&str, usize, &str); 26] = [
+const ERASED_READS: [(&str, usize, &str); 27] = [
     ("contacts.rs", 7, "hides, and who left is hidden anyway"),
     ("deals.rs", 1, "refuses a deal where everyone was erased"),
     (
@@ -404,6 +404,11 @@ const ERASED_READS: [(&str, usize, &str); 26] = [
         "the captor is not told the name of the buyer",
     ),
     ("leads.rs", 1, "hides, and who left is hidden anyway"),
+    (
+        "postgres_activity_repository.rs",
+        1,
+        "hides the proposals of a deal where nobody is left",
+    ),
     (
         "postgres_broker_request_repository.rs",
         3,

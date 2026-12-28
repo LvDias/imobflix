@@ -50,8 +50,9 @@ impl EntryBatch {
     }
 
     pub fn update(mut self, before: Entry, after: Entry) -> Self {
-        self.updated.push((before, after));
-        self.updated.sort_by_key(|(before, _)| before.id());
+        let after_it = |(other, _): &(Entry, Entry)| other.id() <= before.id();
+        let place = self.updated.partition_point(after_it);
+        self.updated.insert(place, (before, after));
         self
     }
 

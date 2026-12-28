@@ -7,6 +7,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::entry_store::{EntryRow, claim_action, entry_columns, write_entries};
+use super::postgres_confirmed_import_repository::record;
 use crate::application::repositories::traits::{
     OPEN_PREVIEWS_MAX, StatementConfirmation, StatementImportRepository,
 };
@@ -284,19 +285,28 @@ async fn read_full_until(
 }
 
 /// Who creates or edits an entry shares its book first, so none is saved until the import ends.
-async fn hold_book_and_account(
+pub(super) async fn hold_book(
     conn: &mut PgConnection,
-    statement: &StatementImport,
+    workspace_id: Uuid,
+    book_id: Uuid,
 ) -> Result<(), UseCaseError> {
     sqlx::query(
         "SELECT 1 FROM finance.books WHERE workspace_id = $1 AND id = $2 \
          AND deleted_at IS NULL FOR NO KEY UPDATE",
     )
-    .bind(statement.workspace_id)
-    .bind(statement.book_id)
-    .fetch_optional(&mut *conn)
+    .bind(workspace_id)
+    .bind(book_id)
+    .fetch_optional(conn)
     .await?
-    .ok_or_else(|| UseCaseError::Conflict("statement book".into()))?;
+    .map(|_| ())
+    .ok_or_else(|| UseCaseError::Conflict("statement book".into()))
+}
+
+async fn hold_book_and_account(
+    conn: &mut PgConnection,
+    statement: &StatementImport,
+) -> Result<(), UseCaseError> {
+    hold_book(conn, statement.workspace_id, statement.book_id).await?;
     sqlx::query(
         "SELECT 1 FROM finance.accounts WHERE workspace_id = $1 AND book_id = $2 AND id = $3 \
          AND deleted_at IS NULL FOR UPDATE",
@@ -453,6 +463,7 @@ impl StatementImportRepository for PostgresStatementImportRepository {
             return Err(UseCaseError::Conflict("statement import".into()));
         }
         write_entries(&mut tx, batch).await?;
+        record(&mut tx, statement, batch).await?;
         insert_imported(&mut tx, statement, confirmation.imported).await?;
         outbox::publish(&mut tx, confirmation.event).await?;
         tx.commit().await?;

@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use time::Date;
 use uuid::Uuid;
 
 use crate::application::attempt::Attempt;
@@ -10,6 +11,7 @@ use crate::application::repositories::traits::{
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget, HistoryChange};
+use crate::enterprise::value_objects::ProposalStatus;
 
 #[derive(Default)]
 pub struct InMemoryActivityRepository {
@@ -98,6 +100,28 @@ impl ActivityRepository for InMemoryActivityRepository {
             .collect();
         let total = items.len() as u64;
         Ok((items, total))
+    }
+
+    async fn open_proposals(
+        &self,
+        scope: Scope,
+        _today: Date,
+        _page: PageRequest,
+    ) -> Result<(Vec<TimelineItem>, u64), UseCaseError> {
+        let items = self.items.lock().unwrap();
+        let open: Vec<TimelineItem> = items
+            .iter()
+            .filter(|item| {
+                item.activity.workspace_id() == scope.workspace_id()
+                    && item
+                        .activity
+                        .proposal()
+                        .is_some_and(|proposal| proposal.status == ProposalStatus::Open)
+            })
+            .cloned()
+            .collect();
+        let total = open.len() as u64;
+        Ok((open, total))
     }
 
     async fn registered_by(

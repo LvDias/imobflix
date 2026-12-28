@@ -79,7 +79,8 @@ pub use erasure_request_repository::{
     OpenErasure, SettledAudit, SettledErasure,
 };
 pub use follow_up_repository::{
-    FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
+    FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen, VisitState,
+    Visits,
 };
 pub use hold_repository::{HeldDeal, HoldRelease, HoldRepository, HoldTakes};
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};

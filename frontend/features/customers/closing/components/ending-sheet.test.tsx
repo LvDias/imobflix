@@ -11,6 +11,7 @@ import type { Ending } from "@/features/customers/shared/components/stage-rules"
 import { useRequestedSheet } from "@/features/customers/shared/components/use-requested-sheet";
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
 import { heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
@@ -1571,6 +1572,114 @@ describe("the unit of the deal", () => {
     expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
     if (!isTold) expect(screen.queryByText(warning)).not.toBeInTheDocument();
     expect(asked.length > 0).toBe(units);
+  });
+});
+
+describe("the fee agreed in the authorization", () => {
+  const linked = { id: "imovel", code: "IM-0042", is_removed: false, lacks_owner_in_deal: false };
+  const authorization = (more: Partial<Schemas["PropertyAuthorizationDto"]> = {}): Schemas["PropertyAuthorizationDto"] => ({
+    id: "autorizacao",
+    version: 1,
+    created_at: "2026-12-01T15:00:00Z",
+    given_to: "Ana Exemplo",
+    is_changeable: true,
+    is_exclusive: false,
+    purpose: "sale",
+    removed_signers: 0,
+    signers: [],
+    standing: "in_force",
+    starts_on: "2026-12-01",
+    fee_percentage: "5.0000",
+    ...more,
+  });
+  const show = async (
+    all: Schemas["PropertyAuthorizationDto"][] | (() => Response),
+    { isOn = true, permissions = [...everything, "property:read"] } = {},
+  ) => {
+    const asked = vi.fn();
+    if (deal === ready) deal = { ...ready, linked_property: linked };
+    server.use(
+      http.get("*/api/properties/imovel/owners", () => HttpResponse.json({ data: { property_version: 1, owners: [] } })),
+      http.get("*/api/properties/imovel/authorizations", () => {
+        asked();
+        return typeof all === "function" ? all() : HttpResponse.json({ data: all });
+      }),
+    );
+    const { client } = open("close", "fechado", permissions, { properties: true });
+    act(
+      () =>
+        void client.setQueryData<object>(
+          currentUserKey,
+          (user) => user && { ...user, authorization_fee_hint_enabled: isOn || undefined },
+        ),
+    );
+    await screen.findByLabelText("Honorários em %");
+    return asked;
+  };
+  const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  it.each([
+    ["percentage", {}, "Honorários na autorização: 5%", "Usar 5%", { percentage: "5" }],
+    ["amount", { fee_percentage: null, fee_cents: 910_000 }, "Honorários na autorização: R$ 9.100,00", "Usar R$ 9.100,00", { amount_cents: 910_000 }],
+  ])("fills the %s only when asked, and closes with it", async (_, agreed, line, button, fee) => {
+    await show([authorization(agreed)]);
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    expect(screen.getByLabelText("Honorários em %")).toHaveValue("");
+    expect(screen.getByLabelText("Honorários em reais")).toHaveValue("");
+    await fill("Honorários em reais", "1.000,00");
+    await press(button);
+    const [percentage, amount] = "percentage" in fee ? ["5", "17.500,00"] : ["2,6", "9.100,00"];
+    expect(screen.getByLabelText("Honorários em %")).toHaveValue(percentage);
+    expect(screen.getByLabelText("Honorários em reais")).toHaveValue(amount);
+    expect(screen.getByText("Honorários da autorização preenchidos.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: button })).toHaveFocus();
+    expect(sent).toEqual([]);
+    await confirm();
+    await waitFor(() => expect(sent).toEqual([{ path: "close", body: expect.objectContaining({ fee }) }]));
+  });
+
+  it("says when it is for sale and rent", async () => {
+    await show([authorization({ purpose: "sale_and_rent", standing: "expiring" })]);
+    expect(await screen.findByText("Honorários na autorização, para venda e locação: 5%")).toBeInTheDocument();
+  });
+
+  it("uses the one in force, not the next one", async () => {
+    const next = authorization({ id: "proxima", standing: "scheduled", starts_on: "2027-01-10", fee_percentage: "4.0000" });
+    const before = authorization({ id: "anterior", standing: "replaced", starts_on: "2026-01-10", fee_percentage: "6.0000" });
+    await show([next, before, authorization()]);
+    expect(await screen.findByText("Honorários na autorização: 5%")).toBeInTheDocument();
+  });
+
+  it.each<[string, Schemas["PropertyAuthorizationDto"][] | (() => Response)]>([
+    ["expired", [authorization({ standing: "expired" })]],
+    ["ended", [authorization({ standing: "ended" })]],
+    ["replaced", [authorization({ standing: "replaced" })]],
+    ["not started", [authorization({ standing: "scheduled", starts_on: "2027-01-10" })]],
+    ["only for rent", [authorization({ purpose: "rent" })]],
+    ["without a fee", [authorization({ fee_percentage: null })]],
+    ["of before an expired one", [authorization({ purpose: "sale_and_rent", starts_on: "2026-01-10" }), authorization({ id: "vencida", standing: "expired" })]],
+    ["not read", () => refuse(403)],
+  ])("says nothing of an authorization %s", async (_, all) => {
+    const asked = await show(all);
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    await settled();
+    expect(screen.queryByText(/Honorários na autorização/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fechar negócio" })).toBeEnabled();
+  });
+
+  it.each<[string, Partial<Schemas["DealDto"]>, Parameters<typeof show>[1]]>([
+    ["it is off", {}, { isOn: false }],
+    ["the person cannot read documents", {}, { permissions: ["customer:read", "customer:write", "deal:close", "property:read"] }],
+    ["the person cannot read properties", {}, { permissions: everything }],
+    ["the deal has a fee of zero", { fee: { typed: "amount_cents", amount_cents: 0, percentage: "0.0000" } }, {}],
+    ["the property was removed", { linked_property: { ...linked, is_removed: true } }, {}],
+    ["there is no property", { linked_property: null }, {}],
+  ])("asks for nothing when %s", async (_, more, access) => {
+    deal = { ...ready, linked_property: linked, ...more };
+    const asked = await show([authorization()], access);
+    await settled();
+    expect(asked).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Honorários na autorização/)).not.toBeInTheDocument();
   });
 });
 

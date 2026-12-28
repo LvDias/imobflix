@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use shared_kernel::UseCaseError;
 
 use super::{http_client, secret_header};
-use crate::application::gateways::{EmailGateway, EmailMessage};
+use crate::application::gateways::{EMAIL_QUOTA_OVER, EmailGateway, EmailMessage};
 
 const ENDPOINT: &str = "https://api.resend.com/emails";
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -27,6 +27,7 @@ pub struct ResendEmailGateway {
 enum Outcome {
     Sent,
     Retry(Duration),
+    QuotaOver,
     Refused,
 }
 
@@ -106,7 +107,10 @@ impl ResendEmailGateway {
             }
             None => {
                 tracing::error!(status, ?name, "Resend refused the e-mail");
-                Outcome::Refused
+                match name {
+                    "daily_quota_exceeded" | "monthly_quota_exceeded" => Outcome::QuotaOver,
+                    _ => Outcome::Refused,
+                }
             }
         }
     }
@@ -119,6 +123,9 @@ impl EmailGateway for ResendEmailGateway {
             match self.attempt(message).await {
                 Outcome::Sent => return Ok(()),
                 Outcome::Retry(wait) if attempt < ATTEMPTS => tokio::time::sleep(wait).await,
+                Outcome::QuotaOver => {
+                    return Err(UseCaseError::ExternalService(EMAIL_QUOTA_OVER.into()));
+                }
                 Outcome::Retry(_) | Outcome::Refused => break,
             }
         }
@@ -321,6 +328,24 @@ mod tests {
 
             assert!(gateway(&stub).send(&message()).await.is_err());
             assert_eq!(stub.requests().len(), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_quota_that_is_over_is_told_apart_from_a_refusal() {
+        for (name, told) in [
+            ("daily_quota_exceeded", EMAIL_QUOTA_OVER),
+            ("monthly_quota_exceeded", EMAIL_QUOTA_OVER),
+            ("rate_limit_exceeded", "email_refused"),
+        ] {
+            let stub = Stub::start((0..3).map(|_| failure(429, name))).await;
+
+            let error = gateway(&stub).send(&message()).await.unwrap_err();
+
+            assert!(
+                matches!(&error, UseCaseError::ExternalService(code) if code == told),
+                "{name}: {error}"
+            );
         }
     }
 

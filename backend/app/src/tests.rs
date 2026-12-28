@@ -51,6 +51,7 @@ mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
 mod audit_words;
+mod auto_charges;
 mod bodies;
 mod busy_tables;
 mod captor_notices;
@@ -74,6 +75,7 @@ mod deal_properties;
 mod deal_units;
 mod followed_deals;
 mod grants;
+mod morning_email;
 mod old_data;
 mod own_data;
 mod person_dashboards;
@@ -101,6 +103,8 @@ mod sites;
 mod stuck_queue;
 mod suspended_accounts;
 mod terms;
+mod transfer_shares;
+mod undo_import;
 mod uploads;
 
 const PASSWORD: &str = "senhalonga1!";
@@ -331,6 +335,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         departures: DepartureSwitches::default(),
         referrals_enabled: true,
         visits_enabled: auth.visits_enabled(),
+        property_visits_enabled: auth.property_visits_enabled(),
         property_match_enabled: auth.property_match_enabled(),
         proposals_enabled: auth.proposals_enabled(),
         owner_notice_retention: None,
@@ -375,12 +380,21 @@ fn auth_config() -> AuthConfig {
         rental_months_enabled: true,
         ad_texts_enabled: true,
         rental_fees_enabled: true,
+        transfer_shares_enabled: true,
         agency_properties_enabled: false,
         contract_templates_enabled: true,
-        visits_enabled: false,
+        contract_extra_fields_enabled: false,
+        visits_enabled: true,
+        property_visits_enabled: true,
+        owner_search_enabled: true,
         account_balances_enabled: true,
+        undo_import_enabled: true,
+        auto_charges_enabled: true,
         property_match_enabled: true,
         proposals_enabled: false,
+        proposals_on_home_enabled: false,
+        authorization_fee_hint_enabled: false,
+        morning_email_enabled: true,
         person_event_retention: None,
         creci_review: Some(auth::CreciReviewAccounts::All),
     }
@@ -539,12 +553,13 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 21] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 22] = [
     // With a gate of its own. Its test is in `platform_team`.
     "/api/platform",
     "/api/me/requests-to-answer",
     "/api/departures",
     "/api/me/data-copy",
+    "/api/me/morning-email",
     "/api/terms",
     "/api/me/terms-acceptances",
     "/api/me/terms-notices",
@@ -758,6 +773,7 @@ fn openapi_documents_every_route() {
         "/api/sign-in",
         "/api/sign-out",
         "/api/me",
+        "/api/me/morning-email",
         "/api/active-workspace",
         "/api/sessions",
         "/api/sessions/refresh",
@@ -816,6 +832,7 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/timeline",
         "/api/activities",
         "/api/activities/{id}",
+        "/api/proposals/open",
         "/api/follow-ups",
         "/api/follow-ups/{id}",
         "/api/follow-ups/{id}/complete",
@@ -849,9 +866,11 @@ fn openapi_documents_every_route() {
         "/api/properties/{id}/referral/remove",
         "/api/properties/{id}/referral/validity",
         "/api/properties/referred-by/{contact_id}",
+        "/api/properties/searches",
         "/api/contacts/{id}/property-search",
         "/api/contacts/{id}/matching-properties",
         "/api/properties/{id}/matching-contacts",
+        "/api/properties/{id}/visits",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }

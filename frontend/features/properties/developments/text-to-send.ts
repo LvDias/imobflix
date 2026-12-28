@@ -42,7 +42,7 @@ export function textToSend(development: SentDevelopment, plan: SentPlan, signatu
     area,
     works && worksLabels[works],
     // The prices of an expired list are still in the answer of the API.
-    price && hasPricesInForce(development, day) && `Preço na tabela da construtora: R$ ${formatMoney(price.price_cents)}`,
+    price && hasPricesInForce(development, day) && `Preço a confirmar com a construtora: R$ ${formatMoney(price.price_cents)}`,
     registration_number && `Registro do empreendimento: ${registration_number}`,
     signature,
   ]

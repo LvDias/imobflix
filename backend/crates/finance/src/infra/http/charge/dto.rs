@@ -60,7 +60,7 @@ pub struct ChargeReferenceDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Amounts in cents. status is about the dates: a deactivated charge (is_active false) keeps its own, and is shown apart. next_due_date is the cycle a payment names; it and next_notice_date are null once ended. late_total is late_count times amount, and stops on ended_on. responsible is null when that person no longer opens the book: the notices go to the owner"
+    description = "Amounts in cents. status is about the dates: a deactivated charge (is_active false) keeps its own, and is shown apart. next_due_date is the cycle a payment names; it and next_notice_date are null once ended. late_total is late_count times amount, and stops on ended_on. responsible is null when that person no longer opens the book: the notices go to the owner. enters_on_due: on the due day its expense enters the book by itself, pending. waiting has the dates of the ones that entered and nobody paid: paying that due date settles the same expense"
 )]
 pub struct ChargeDto {
     id: Uuid,
@@ -95,6 +95,10 @@ pub struct ChargeDto {
     next_notice_date: Option<Date>,
     late_count: u32,
     late_total: i64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    enters_on_due: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    waiting: Vec<String>,
 }
 
 impl From<ChargeDetails> for ChargeDto {
@@ -138,6 +142,8 @@ impl From<ChargeDetails> for ChargeDto {
             next_notice_date: details.next_notice_date,
             late_count: details.late_count,
             late_total: details.late_total,
+            enters_on_due: data.enters_on_due,
+            waiting: details.waiting.iter().map(Date::to_string).collect(),
         }
     }
 }
@@ -318,6 +324,7 @@ struct Fields {
     responsible: Uuid,
     notify: bool,
     paid_until: Option<Date>,
+    enters_on_due: Option<bool>,
 }
 
 impl TryFrom<Fields> for ChargeFields {
@@ -340,6 +347,7 @@ impl TryFrom<Fields> for ChargeFields {
             responsible_id: fields.responsible,
             notify: fields.notify,
             paid_until: fields.paid_until,
+            enters_on_due: fields.enters_on_due,
         })
     }
 }
@@ -360,13 +368,14 @@ macro_rules! fields {
             responsible: $body.responsible,
             notify: $body.notify,
             paid_until: $body.paid_until,
+            enters_on_due: $body.enters_on_due,
         }
     };
 }
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "amount is in cents. month only for a yearly charge. Without paid_until the first cycle is the next due date from today on"
+    description = "amount is in cents. month only for a yearly charge. Without paid_until the first cycle is the next due date from today on. enters_on_due only with auto_charges_enabled: true is 422 without it"
 )]
 pub struct RegisterChargeBody {
     action_id: Uuid,
@@ -392,6 +401,7 @@ pub struct RegisterChargeBody {
     paid_until: Option<Date>,
     #[schema(max_length = 100)]
     external_reference: Option<String>,
+    pub enters_on_due: Option<bool>,
 }
 
 impl RegisterChargeBody {
@@ -412,7 +422,7 @@ impl RegisterChargeBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at"
+    description = "The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at. enters_on_due left out keeps what is saved, and true is 422 without auto_charges_enabled"
 )]
 pub struct UpdateChargeBody {
     version: i32,
@@ -441,6 +451,7 @@ pub struct UpdateChargeBody {
     #[serde(with = "business_date::option")]
     #[schema(value_type = Option<String>, format = Date, required = true)]
     paid_until: Option<Date>,
+    pub enters_on_due: Option<bool>,
 }
 
 impl UpdateChargeBody {

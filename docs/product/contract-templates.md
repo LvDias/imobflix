@@ -50,6 +50,23 @@ First slice. Screen texts marked † were not read by the owner yet; legal doubt
 21. **Printing.** Only the filled text goes to paper, black on white, over as many pages as it needs, on a phone and on a computer, also with the sheet open and in the dark theme. Where a browser does not print, copying works.
 22. If the data of a customer cannot be read, the sheet says so with "Tentar novamente", and copying and printing wait: what failed is not shown as missing. If the chosen template was removed meanwhile, the list is read again without it.
 
+### Address of the property and amounts in words, with `CONTRACT_EXTRA_FIELDS_ENABLED`
+
+Approved by the owner on 2026-12-27, off until his GO. It is all in the browser: no new route, table or migration.
+
+23. **Fields.** "Do negócio" gains `{endereco_imovel}` ("Endereço do imóvel" †), `{valor_extenso}` ("Valor por extenso" †) and `{comissao_extenso}` ("Comissão por extenso" †). They follow criteria 16, 17 and 20. `{valor}` and `{comissao}` go on in figures only: who wants both writes `{valor} ({valor_extenso})`.
+24. **Switch.** Off by default, and it only counts with `CONTRACT_TEMPLATES_ENABLED` on. On, `/api/me` says `contract_extra_fields_enabled: true`; off, it leaves it out. While it is off the three fields are not offered, and a template that has them works as one with a name that is not a field: it opens, is saved, filled, copied and printed, the name stays in the text as it was typed, and the form and the sheet name it (criteria 12 and 20). Nothing is asked of the property. On again, the same template is filled, with nothing to change in it.
+25. **Address.** Street, number, complement, "Bloco …", "Unidade …", neighborhood, city/state and postal code of the registered property that the deal is linked to, as they are today. "Bloco" and "Unidade" are not repeated when the person already typed them. The name of the condominium and the reference points stay out, and so does the registry number ("matrícula"), which this screen neither asks for nor receives.
+26. **Who sees the address.** Who already reads it in the page of the property: the API decides, by `GET /api/properties/{id}`, and the sheet asks it only when the template has the field. It keeps only the parts of the address, and only while it is open.
+27. **Missing address.** The field shows `________ [falta: Endereço do imóvel]` †, always the same, without saying why, when: the deal has no registered property, also when it has a development; the property was removed; this person does not see it, or sees only what the team of an agency sees; or one of the six parts of criterion 17 is empty. No part of the address is shown by itself.
+28. If the reading of the address fails, criterion 22 holds, with "Não foi possível carregar o endereço do imóvel." †
+29. **In words.** Brazilian Portuguese, small letters, from the whole cents that the API gives, from zero to R$ 999.999.999,99, the most that a deal takes. An amount outside that is missing, never written wrong.
+    - Zero is "zero real". One is "um real" and "um centavo". Without reais, only the cents.
+    - 1.000 is "mil", never "um mil". 100 is "cem", and from 101 to 199 "cento e …".
+    - "e" joins hundreds, tens and units, and the reais to the cents. Between groups of three digits it comes only before the last one, when that one is below 100 or a whole hundred: "mil e duzentos", "mil duzentos e trinta e quatro". No commas.
+    - Whole millions take "de": "um milhão de reais", "dois milhões de reais", but "um milhão e quinhentos mil reais".
+30. Without the amount, or for who does not see the fee, the words are missing as the figures are.
+
 ### Life of the data
 
 | Event | What happens |
@@ -70,6 +87,8 @@ First slice. Screen texts marked † were not read by the owner yet; legal doubt
 | 10 to 14 | `contract-templates-page.test.tsx` |
 | 15 to 20, 22 | `fill-template.test.ts`, `template-sheet.test.tsx`; the row and the switch in `deal-page.test.tsx`, `settings.test.tsx` and `page-permission.test.tsx` |
 | 21 | `e2e/contract-templates.spec.ts`, at the width of a phone and of a computer |
+| 23 to 28, 30 | `fill-template.test.ts`, `template-sheet.test.tsx`, `contract-templates-page.test.tsx`; the switch in `app/src/tests/contract_templates.rs` and `config.rs` |
+| 29 | `amount-in-words.test.ts` |
 | Life of the data | `account_closure.rs`, `restore.rs`, `departure_columns.rs`, `postgres_privacy_repository/tests.rs` |
 
 ## Open
@@ -77,4 +96,5 @@ First slice. Screen texts marked † were not read by the owner yet; legal doubt
 - [confirmar] Whether filling a contract for the customer asks anything of a broker who is not a lawyer, and whether the notice of criterion 11 is enough.
 - [confirmar] What the privacy policy says about the paper and the copy: after them, the data is out of Imobflix.
 - Known limit: a field without its opening brace, `comprador}`, stays as it was typed and is not named.
-- Not in this slice: the address of the property, amounts in words, editing the filled text, a file (PDF or Word), sending and signing.
+- Known limit: an apartment registered without its unit has the six parts, and its address comes out without the unit. The text asks to read everything before using it.
+- Not in this slice: the registry number of the property, the address of a unit of a development, editing the filled text, a file (PDF or Word), sending and signing.

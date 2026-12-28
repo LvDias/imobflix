@@ -11,6 +11,7 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use crate::application::ports::{FinanceMember, InMemoryChargeMailer, InMemoryFinanceMembers};
+use crate::application::usecases::charge::enter::EnterChargesRequest;
 use crate::application::usecases::charge::send_notices::SendChargeNoticesRequest;
 use crate::context::FinanceContext;
 use crate::enterprise::value_objects::EntryGroup;
@@ -596,4 +597,81 @@ async fn two_payments_of_the_same_due_date_at_once_say_that_it_was_paid(pool: Pg
         (refused.0, &refused.1["error"]["code"]),
         (409, &json!("refused"))
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_marked_charge_enters_once_and_the_payment_settles_the_same_expense(pool: PgPool) {
+    let mut scene = Scene::new(&pool).await;
+    let marked = json!({
+        "enters_on_due": true, "due_day": today().day(), "notice_day": today().day(), "paid_until": null,
+    });
+    let marked = with(scene.body(), marked);
+    let (status, refused) = scene
+        .send(&scene.bia, "POST", &scene.charges, marked.clone())
+        .await;
+    assert_eq!(
+        (status, &refused["error"]["field"]),
+        (422, &json!("enters_on_due"))
+    );
+    assert_eq!(charges(&pool).await, 0);
+    let unmarked = scene.register().await;
+    assert_eq!(unmarked["enters_on_due"], Value::Null);
+    assert_eq!(unmarked["waiting"], Value::Null);
+
+    let titular = FinanceMember {
+        is_owner: true,
+        ..member(scene.ana.user_id())
+    };
+    let members = Arc::new(InMemoryFinanceMembers::default());
+    let workspace_id = scene.ana.workspace_id();
+    members.set(workspace_id, vec![titular, scene.person.clone()]);
+    let context = FinanceContext::new(pool.clone(), members).with_auto_charges(true);
+    scene.app = crate::router(context.clone());
+    let (status, charge) = scene.send(&scene.bia, "POST", &scene.charges, marked).await;
+    assert_eq!(status, 201, "{charge}");
+    assert_eq!(charge["data"]["enters_on_due"], true);
+
+    let run = async || {
+        let entering = crate::infra::jobs::charge_entering(&context);
+        let request = EnterChargesRequest {
+            workspace_id,
+            today: today(),
+        };
+        entering.handle(request).await.unwrap();
+    };
+    tokio::join!(run(), run());
+    let uri = format!(
+        "{}/{}",
+        scene.charges,
+        charge["data"]["id"].as_str().unwrap()
+    );
+    let (_, found) = scene.send(&scene.bia, "GET", &uri, json!({})).await;
+    let due_date = &found["data"]["next_due_date"];
+    assert_eq!(*due_date, today().to_string());
+    assert_eq!(found["data"]["waiting"], json!([due_date]));
+    let recorded = async || -> Vec<(Uuid, String)> {
+        sqlx::query_as("SELECT id, status FROM finance.entries WHERE deleted_at IS NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    let waiting = recorded().await;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].1, "pending");
+
+    let entry = format!(
+        "{}/{}",
+        scene.charges.replace("charges", "entries"),
+        waiting[0].0
+    );
+    let removal = format!("{entry}?version=1&scope=one");
+    let (status, _) = scene.send(&scene.bia, "DELETE", &removal, json!({})).await;
+    assert_eq!(status, 409);
+
+    let payment = json!({ "due_date": due_date, "date": due_date, "amount": 14_000 });
+    let pay = format!("{uri}/payments");
+    let (status, paid) = scene.send(&scene.bia, "POST", &pay, payment).await;
+    assert_eq!(status, 201, "{paid}");
+    assert_eq!(paid["data"]["waiting"], Value::Null);
+    assert_eq!(recorded().await, [(waiting[0].0, "settled".to_string())]);
 }

@@ -2,6 +2,27 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-27 — The transfer of each landlord is proposed by percentage
+
+**Decided by the product owner:** the percentage of each landlord and the proposed amount of each transfer may be built, switched off (`TRANSFER_SHARES_ENABLED`). The person still confirms each transfer. Rules 20.1 to 20.13 of `rentals-monthly.md`.
+
+**Decided while building; reversible:**
+
+- **A month with a transfer from before the last change of the percentages gets no proposal.** Why: the new ones over an amount divided by the old ones would propose a correction that nobody agreed on. The cost: the person works out the rest of that month.
+- **Other landlords without new percentages drop the old ones.** Why: guessing who takes the part of who left would pay the wrong person.
+
+## 2026-12-27 — Charges that enter the book by themselves
+
+**Decided by the product owner:** a recurring charge that the broker marks may create its expense on the due day, as Aguardando and never as paid. It comes switched off (`AUTO_CHARGES_ENABLED`). Rules: `../product/auto-charges.md`.
+
+**Decided while building; reversible:**
+
+- **The charge stays unpaid until somebody records the payment, which settles the same expense.** Why: an expense in Aguardando is not a payment, and a charge taken as paid would leave the notices while the bill is still owed. On a credit card it moves on, as its payment already does.
+- **The line of the statement does not settle it; it leads to "Registrar pagamento".** Why: settling it by the line has to move the charge too, and move it back when the import is undone. The cost: one more step for each bill.
+- **Moving "Pago até" past a month, or ending the charge, takes the expense in Aguardando out of the book.** Why: nobody could pay it any more, and it would count for ever.
+- **An equal expense already in the book keeps the month from entering.** Why: an expense too many is worse than one to record by hand.
+- **The routine makes up for at most 7 days.** Why: turned on again after months, it would fill the book with old bills.
+
 ## 2026-12-27 — Reminders of the agenda
 
 **Asked by Luan:** the agenda sends notifications with sound. **Assumed while writing `docs/product/reminders.md`; Luan may revisit:**
@@ -1358,6 +1379,15 @@ Decided by the Maestro, over `creci-review.md`; the product owner may review it.
 - **The area is a router apart, and answers 404 to everybody else,** also to a write from another site and with the database down.
 - **The team receives both photos as bytes and without their metadata,** never by a link.
 - **The catalogue between brokers is out of this build.**
+
+## 2026-12-27 — The morning e-mail starts off for each person
+
+**Assumed while writing `docs/product/morning-email.md`; Luan may revisit:**
+
+- **Two switches: `MORNING_EMAIL_ENABLED` for everybody, and the choice of each person, which starts off.** Why: nobody is surprised by an e-mail about their day. The cost: fewer people find it.
+- **Once a day is worth more than always.** The day is claimed before it is read, and looked at once. An e-mail lost in between is tried again with the same id until noon, and then given up.
+- **The port that brings the day carries only hours,** so no name can reach the text, the subject or the log.
+- **Turning it off asks to sign in.** A link that does it alone would work for whoever got the e-mail forwarded.
 
 ## 2026-12-27 — The calendar of the Agenda
 
