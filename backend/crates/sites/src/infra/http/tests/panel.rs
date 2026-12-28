@@ -197,7 +197,7 @@ async fn an_address_that_is_taken_reserved_or_out_of_the_rule_is_not_given() {
     let scene = Scene::new();
     let body = |address: &str| json!({ "version": 1, "address": address });
     let mut answers = Vec::new();
-    for taken in ["bia-exemplo", "imobflix"] {
+    for taken in ["bia-exemplo", "blog", "imobflix", "suporte-imobflix"] {
         let refused = scene.as_ana("PUT", "/site/address", body(taken)).await;
         assert_eq!(refused.error().1, "refused");
         answers.push(refused.bytes);
@@ -205,7 +205,7 @@ async fn an_address_that_is_taken_reserved_or_out_of_the_rule_is_not_given() {
         let free = scene.as_ana("GET", &path, json!({})).await.data();
         assert_eq!(free, json!({ "is_available": false }));
     }
-    assert_eq!(answers[0], answers[1]);
+    assert!(answers.iter().all(|answer| *answer == answers[0]));
     let wrong = scene.as_ana("PUT", "/site/address", body("ana--x")).await;
     assert_eq!(wrong.error().2.as_deref(), Some("address"));
     let wrong = "/site/address-availability?address=a";
