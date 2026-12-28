@@ -325,11 +325,11 @@ def turn_properties_on_and_off(ana, people, tables):
     expect(opens, [True], "Ana registers a property of Rui, and every version of its photo opens")
     agency = [people[name].call("GET", "/properties")[0] for name in ("Dora", "Caio")]
     expect(agency, [404, 404], "an agency still has no properties")
-    expect(ana.call("GET", f"{house}/referral")[0], 404, "nobody says who referred a property")
-    # Each one answers with its own switch on: it is off, and not missing.
-    off = (f"{house}/ad-texts", f"{house}/matching-contacts", f"/contacts/{rui}/property-search", f"/contacts/{rui}/matching-properties",
+    # What comes on by itself opens together with the properties.
+    on = (f"{house}/referral", f"{house}/ad-texts", f"{house}/matching-contacts", f"/contacts/{rui}/property-search", f"/contacts/{rui}/matching-properties",
            f"{house}/visits")
-    expect([ana.call("GET", page)[0] for page in off], [404] * 5, "the texts of the ad, what a customer looks for and the visits of a property are off")
+    expect([ana.call("GET", page)[0] for page in on], [200] * 6,
+           "who referred a property, the texts of the ad, what a customer looks for and the visits of a property open")
 
     print("\n=== Properties off again", flush=True)
     turn_everything_off()
