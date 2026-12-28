@@ -64,6 +64,7 @@ const entityLabels: Record<string, string> = {
   contract_template: "Modelo de contrato",
   property: "Imóvel",
   property_photo: "Foto de imóvel",
+  photo_logo: "Logo das fotos",
   property_document: "Arquivo de imóvel",
   property_authorization: "Autorização para anunciar",
   site: "Meu site",
