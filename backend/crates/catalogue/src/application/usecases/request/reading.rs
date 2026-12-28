@@ -118,10 +118,16 @@ impl AddressRequests {
     async fn received(
         &self,
         actor: &Actor,
-        requests: Vec<AddressRequest>,
+        mut requests: Vec<AddressRequest>,
     ) -> Result<Vec<ReceivedRequest>, UseCaseError> {
         if requests.is_empty() {
             return Ok(Vec::new());
+        }
+        let same = self.with_numbers_of_now(&requests).await?;
+        for request in &mut requests {
+            if !same.contains(&request.id) {
+                request.asker_whatsapp = None;
+            }
         }
         let codes: Vec<i32> = requests
             .iter()

@@ -203,7 +203,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 | Kept | Captor reads | Asker reads |
 |---|---|---|
 | Who asked: professional name and CRECI of that day | yes | its own |
-| WhatsApp for partners of the asker | yes, until the request ends, and never after `expires_at` or `released_until`, also before the routine of criterion 29 writes the end | its own |
+| WhatsApp for partners of the asker | yes, until the request ends, and never after `expires_at` or `released_until`, also before the routine of criterion 29 writes the end. It asks for the numbers of the two accounts to be the ones of when it was asked (29), and so does the number of the captor that the asker reads (9) | its own |
 | Reason, day and time | yes | yes |
 | Code of the property | yes, with the link | yes |
 | Answer, day, until when | yes | yes |

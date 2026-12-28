@@ -867,6 +867,45 @@ async fn a_page_reads_its_captors_once_and_each_row_has_its_own(pool: PgPool) {
     assert_eq!(rows, expected);
 }
 
+/// Criteria 9, 28 and 29: before the routine too, each side reads the number of the other one only while the numbers of
+/// the two accounts are the ones of when it was asked.
+#[sqlx::test(migrations = false)]
+async fn each_side_reads_the_whatsapp_only_with_the_numbers_of_when_it_was_asked(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let Scene { a, b, e, .. } = scene;
+    let numbers = async |id: &str| {
+        let read = async |who, side: &str, field: &str| {
+            let page = scene.get(who, side).await;
+            let mut rows = page["data"].as_array().unwrap().iter();
+            rows.find(|row| row["id"] == id).unwrap()[field].clone()
+        };
+        let captor = read(b, "requests/sent", "captor_whatsapp").await;
+        (captor, read(a, "requests/received", "asker_whatsapp").await)
+    };
+    for changed in [a, b] {
+        let released = scene.released(b).await;
+        let both = (json!(a.whatsapp), json!(b.whatsapp));
+        assert_eq!(numbers(&released).await, both, "{}", changed.name);
+        scene.raise_account(changed);
+        let neither = (Value::Null, Value::Null);
+        assert_eq!(numbers(&released).await, neither, "{}", changed.name);
+        assert_eq!(scene.status(&released).await, live("released"));
+
+        let waiting = scene.ask(b, scene.offer).await;
+        let only_the_asker = (Value::Null, json!(b.whatsapp));
+        assert_eq!(numbers(&waiting).await, only_the_asker, "{}", changed.name);
+        scene.raise_account(changed);
+        assert_eq!(numbers(&waiting).await, neither, "{}", changed.name);
+        scene.round().await;
+    }
+
+    let of_e = scene.released(e).await;
+    scene.raise_account(b);
+    let page = scene.get(e, "requests/sent").await;
+    assert_eq!(page["data"][0]["id"], json!(of_e));
+    assert_eq!(page["data"][0]["captor_whatsapp"], a.whatsapp);
+}
+
 /// The pool is of the whole API: whoever waits for a lock of the requests leaves a connection for the others.
 #[sqlx::test(migrations = false)]
 async fn who_waits_for_a_lock_never_takes_the_whole_pool(pool: PgPool) {
