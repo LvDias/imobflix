@@ -169,6 +169,7 @@ mod tests {
     use std::convert::Infallible;
 
     use axum::body::{Body, Bytes};
+    use axum::extract::ConnectInfo;
     use axum::http::{Request, StatusCode};
     use axum::routing::{get, post};
     use futures_util::stream;
@@ -183,6 +184,8 @@ mod tests {
     const PAGE: &str = "/api/public/sites/ana-exemplo";
     const ENDLESS: &str = "/api/public/site-photos/a/320";
     const SHORT: &str = "/api/public/site-portraits/a/320";
+    const LONG: &str = "/api/site";
+    const LONG_BYTES: usize = 32 * 1024 * 1024;
     const SECOND: std::time::Duration = std::time::Duration::from_secs(1);
 
     #[test]
@@ -244,7 +247,11 @@ mod tests {
             let piece = || Ok::<_, Infallible>(Bytes::from_static(&[7; 64 * 1024]));
             Body::from_stream(stream::repeat_with(piece))
         };
+        let long = async |ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>| {
+            ([("x-peer", peer.to_string())], vec![7u8; LONG_BYTES])
+        };
         let sites = Router::new()
+            .route(LONG, get(long))
             .route("/api/public/sites/{address}", get(async || "page"))
             .route(PHOTOS[0], get(endless))
             .route(PHOTOS[1], get(async || "photo"));
@@ -336,5 +343,32 @@ mod tests {
         assert_eq!(ask(to, 1, SHORT).await.0, "429");
         drop(client);
         once_there_is_a_place(to, 1, SHORT).await;
+    }
+
+    #[tokio::test]
+    async fn the_limit_of_a_photo_is_not_of_the_next_answer_of_the_same_connection() {
+        let limits = SiteLimits {
+            sending_time: SECOND,
+            ..SiteLimits::default()
+        };
+        let mut client = TcpStream::connect(served(limits).await).await.unwrap();
+        let request = |path: &str| format!("GET {path} HTTP/1.1\r\nHost: x\r\nx-from: 1\r\n");
+        let photo = request(SHORT) + "\r\n";
+        client.write_all(photo.as_bytes()).await.unwrap();
+        let mut answer = Vec::new();
+        while !answer.ends_with(b"photo") {
+            answer.push(client.read_u8().await.unwrap());
+        }
+
+        let long = request(LONG) + "Connection: close\r\n\r\n";
+        client.write_all(long.as_bytes()).await.unwrap();
+        sleep(limits.sending_time * 2).await;
+
+        let mut answer = Vec::new();
+        client.read_to_end(&mut answer).await.unwrap();
+        assert!(answer.len() > LONG_BYTES, "cut at {}", answer.len());
+        let head = String::from_utf8_lossy(&answer[..answer.len() - LONG_BYTES]);
+        let peer = format!("x-peer: {}\r\n", client.local_addr().unwrap());
+        assert!(head.contains(&peer), "{head}");
     }
 }

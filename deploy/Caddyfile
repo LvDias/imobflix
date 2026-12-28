@@ -53,7 +53,8 @@
 			header_up X-Forwarded-For {client_ip}
 			transport http {
 				# The API closes the connection when it answers before it reads the whole body. A POST sent on it
-				# at that moment would be a 502, because only a GET may be sent again.
+				# at that moment would be a 502, because only a GET may be sent again. The places of the photos of the
+				# sites depend on it too: each one is free again when its connection ends.
 				keepalive off
 				response_header_timeout 60s
 			}

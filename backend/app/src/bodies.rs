@@ -117,7 +117,9 @@ impl Slot {
         let of_the_address = arriving.per_address.get(&address).copied().unwrap_or(0);
         if of_the_address >= places.limits.per_address {
             if client.is_some_and(is_private) {
-                tracing::warn!("a private address reached the limit of bodies per address");
+                tracing::warn!(
+                    "a private address reached the limit per address of bodies or of photos"
+                );
             }
             return Err(UseCaseError::RateLimited {
                 retry_after: RETRY_WHEN_BUSY,
