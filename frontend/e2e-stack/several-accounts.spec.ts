@@ -810,7 +810,9 @@ test("the site of a broker, the area of our team and the catalogue are in the co
   for (const template of [...site, ...team, ...catalogue]) {
     const path = template.replace("/api", "").replace("{user_id}", id).replace("{width}", "320").replace("{code}", "IM-0042").replace("{address}", "ana-exemplo")
       .replace(/\{[^}]*\}/g, randomUUID());
-    expect(await call(context, "GET", path), template).toEqual(unknown);
+    // The server of the pages asks this one, and it says so of any address without a site.
+    const nowhere = { status: 200, body: { data: { outcome: "not_found", path: null, is_indexed: false } } };
+    expect(await call(context, "GET", path), template).toEqual(template.endsWith("/resolution") ? nowhere : unknown);
   }
 });
 
