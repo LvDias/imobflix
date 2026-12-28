@@ -18,7 +18,6 @@ fn password() -> Value {
 }
 
 struct Scene {
-    pool: PgPool,
     app: PgPool,
     storage: Arc<InMemoryStorage>,
 }
@@ -26,7 +25,6 @@ struct Scene {
 impl Scene {
     async fn new(pool: &PgPool) -> Self {
         Self {
-            pool: pool.clone(),
             app: app_role_pool(pool).await,
             storage: Arc::new(InMemoryStorage::default()),
         }
