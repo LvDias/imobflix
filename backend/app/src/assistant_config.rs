@@ -127,6 +127,34 @@ mod tests {
     }
 
     #[test]
+    fn production_asks_only_for_the_key_and_the_accounts() {
+        let compose = include_str!("../../../deploy/compose.prod.yml");
+        let default = |name: &str| {
+            let (_, rest) = compose.split_once(&format!("{name}: ${{{name}:-")).unwrap();
+            rest.split_once('}').unwrap().0.to_string()
+        };
+        let typed = |values: &[(&str, &str)]| {
+            assistant_config(|asked| {
+                let found = values.iter().find(|(name, _)| *name == asked);
+                Some(found.map_or_else(|| default(asked), |(_, value)| value.to_string()))
+            })
+        };
+        assert_eq!(typed(&[]), Ok(None));
+        let key = ("ANTHROPIC_API_KEY", "invented");
+        let wrong = typed(&[key]).unwrap_err();
+        assert!(wrong.starts_with("ASSISTANT_WORKSPACES"), "{wrong}");
+        let expected = AssistantConfig {
+            workspaces: Workspaces::Only(vec![Uuid::parse_str(ID).unwrap()]),
+            ceilings: Ceilings {
+                everyone: 10_000_000,
+                account: 5_000_000,
+            },
+        };
+        let config = typed(&[key, ("ASSISTANT_WORKSPACES", ID)]);
+        assert_eq!(config, Ok(Some(expected)));
+    }
+
+    #[test]
     fn a_key_that_does_not_fit_a_header_is_refused_without_showing_it() {
         let with_key = |key: &str| {
             chat(
