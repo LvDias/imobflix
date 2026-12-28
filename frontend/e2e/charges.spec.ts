@@ -140,7 +140,7 @@ for (const width of [360, 1280]) {
       await sheet.getByRole("radio", { name: "Anual" }).check();
       await sheet.getByRole("button", { name: /^Mais detalhes/ }).click();
       await sheet.getByLabel("Forma").selectOption({ label: "Cartão de crédito" });
-      await sheet.getByLabel("Dia do vencimento").fill("30");
+      await sheet.getByLabel("Dia do vencimento", { exact: true }).fill("30");
       await sheet.getByLabel("Dia do aviso").fill("31");
       await sheet.getByLabel("Dia do aviso").press("Enter");
       await expect(sheet.getByText("Preencha este campo.").filter({ visible: true }).first()).toBeVisible();
@@ -299,7 +299,7 @@ for (const { width, height } of [
     await sheet.getByLabel("Valor de referência em reais").fill("100,00");
     await sheet.getByLabel("Categoria").selectOption("Escritório");
     await sheet.getByRole("button", { name: "Continuar" }).click();
-    await sheet.getByLabel("Dia do vencimento").fill("10");
+    await sheet.getByLabel("Dia do vencimento", { exact: true }).fill("10");
     await sheet.getByLabel("Dia do aviso").fill("5");
     await expect(sheet.getByText(/^Próximo vencimento/)).toBeVisible();
     await sheet.getByRole("button", { name: /^Já pagou este vencimento/ }).click();

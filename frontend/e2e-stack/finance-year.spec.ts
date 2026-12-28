@@ -165,7 +165,7 @@ test("both books are kept on the screens, and every total matches the count by h
     await form.getByLabel("Valor de referência em reais").fill("120,00");
     await form.getByLabel("Categoria", { exact: true }).selectOption("Ferramentas e infraestrutura");
     await button(page, "Continuar").click();
-    await form.getByLabel("Dia do vencimento").fill("15");
+    await form.getByLabel("Dia do vencimento", { exact: true }).fill("15");
     await form.getByLabel("Dia do aviso").fill("10");
     await form.getByRole("button", { name: "Já pagou este vencimento? Informe em “Pago até”." }).click();
     await form.getByLabel("Pago até (opcional)").fill("2026-09-15");
