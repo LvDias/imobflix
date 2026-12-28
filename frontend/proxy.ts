@@ -19,6 +19,8 @@ export async function proxy(request: NextRequest) {
     "form-action 'self'",
     "frame-ancestors 'none'",
     "manifest-src 'self'",
+    // The service worker, and the ones that read a PDF, which the bundler may start from a blob.
+    "worker-src 'self' blob:",
     ...(process.env.WEB_URL?.startsWith("https://") ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
   const headers = new Headers(request.headers);

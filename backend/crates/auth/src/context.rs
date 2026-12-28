@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::application::copy_slots::CopySlots;
 use crate::application::current_password::CurrentPasswordCheck;
-use crate::application::gateways::{EmailGateway, WhatsAppGateway};
+use crate::application::gateways::{EmailGateway, PushGateway, WhatsAppGateway};
 use crate::application::identity::{ConfirmedIdentity, IdentityCheck};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
@@ -25,6 +25,7 @@ use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::catalogue_broker::{
     self, CRECI_SEARCHED, CRECI_SEARCHES, CatalogueBroker, ListedBroker, MissingCatalogueItem,
 };
+use crate::application::usecases::push_device::choose::ChoosePushDeviceUseCase;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
 use crate::application::usecases::terms::TermsCheck;
 use crate::enterprise::entities::creci_check::{CreciCheckAnswer, comparable_number};
@@ -37,9 +38,9 @@ use crate::infra::database::postgres_creci_check_repository;
 use crate::infra::database::postgres_platform_access::PostgresPlatformAccess;
 use crate::infra::database::{
     ManagerGuard, PostgresCatalogueBrokerRepository, PostgresMemberRepository,
-    PostgresNoticeRepository, PostgresPublicBrokerRepository, PostgresRateLimitRepository,
-    PostgresSessionRepository, PostgresSignUpRepository, PostgresTermsRepository,
-    PostgresTwoFactorRepository, PostgresUserRepository,
+    PostgresNoticeRepository, PostgresPublicBrokerRepository, PostgresPushDeviceRepository,
+    PostgresRateLimitRepository, PostgresSessionRepository, PostgresSignUpRepository,
+    PostgresTermsRepository, PostgresTwoFactorRepository, PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -126,6 +127,8 @@ pub struct AuthContext {
     pub(crate) catalogue_accounts: Arc<[Uuid]>,
     pub(crate) platform_access: Arc<dyn PlatformAccess>,
     pub(crate) photo_cleaner: Option<Arc<dyn PhotoCleaner>>,
+    /// None: the reminders with the site closed are off.
+    pub(crate) push_gateway: Option<Arc<dyn PushGateway>>,
 }
 
 impl AuthContext {
@@ -145,6 +148,7 @@ impl AuthContext {
             copy_slots: Arc::default(),
             platform_access: Arc::new(PostgresPlatformAccess::new(pool.clone())),
             photo_cleaner: None,
+            push_gateway: None,
             pool,
             config,
             secrets,
@@ -184,6 +188,11 @@ impl AuthContext {
     /// Without one, no photo of the area of the team is answered.
     pub fn with_photo_cleaner(mut self, cleaner: Arc<dyn PhotoCleaner>) -> Self {
         self.photo_cleaner = Some(cleaner);
+        self
+    }
+
+    pub fn with_push_gateway(mut self, gateway: Option<Arc<dyn PushGateway>>) -> Self {
+        self.push_gateway = gateway;
         self
     }
 
@@ -546,6 +555,14 @@ impl AuthContext {
         self.rate_limiter
             .reserve(&[(limit, &admin_member_id.to_string())], now)
             .await
+    }
+
+    pub(crate) fn choose_push_device(&self) -> Option<ChoosePushDeviceUseCase> {
+        Some(ChoosePushDeviceUseCase {
+            devices: Arc::new(PostgresPushDeviceRepository::new(self.pool.clone())),
+            gateway: self.push_gateway.clone()?,
+            secrets: self.secrets.clone(),
+        })
     }
 
     fn identity_check(&self) -> IdentityCheck {

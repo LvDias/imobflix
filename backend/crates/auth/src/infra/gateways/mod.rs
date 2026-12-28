@@ -3,6 +3,7 @@ mod mailpit;
 mod resend;
 #[cfg(test)]
 pub mod stub;
+mod web_push;
 
 use std::time::Duration;
 
@@ -13,6 +14,7 @@ use reqwest::redirect::Policy;
 pub use evolution::{EvolutionWhatsAppGateway, WhatsAppMode, message_reference};
 pub use mailpit::MailpitGateway;
 pub use resend::ResendEmailGateway;
+pub use web_push::WebPushGateway;
 
 const USER_AGENT: &str = "backend/1.0";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);

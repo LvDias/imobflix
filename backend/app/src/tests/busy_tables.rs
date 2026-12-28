@@ -382,3 +382,18 @@ async fn the_command_stops_at_once_on_any_other_error(pool: PgPool) {
 
     assert!(stopped.to_string().contains("already exists"), "{stopped}");
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_devices_with_reminders_give_up_on_a_busy_table(pool: PgPool) {
+    let version = 20270105100000;
+    let tables = "auth.sessions";
+    gives_up_on(
+        &pool,
+        "auth",
+        auth_migrator(),
+        version,
+        tables,
+        "push_devices",
+    )
+    .await;
+}

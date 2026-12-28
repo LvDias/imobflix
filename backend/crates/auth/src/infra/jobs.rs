@@ -5,18 +5,20 @@ use shared_kernel::{UseCaseError, clock};
 use time::OffsetDateTime;
 use tokio::time::sleep;
 
-use crate::application::ports::DayAgenda;
+use crate::application::ports::{AppointmentHours, DayAgenda};
 use crate::application::usecases::cleanup::run::RunCleanupUseCase;
 use crate::application::usecases::morning_email::send::SendMorningEmailUseCase;
 use crate::application::usecases::notice::send_due::SendDueNoticesUseCase;
+use crate::application::usecases::push_device::send_due::SendDuePushNoticesUseCase;
 use crate::application::usecases::terms::announce::AnnounceTermsUseCase;
 use crate::context::AuthContext;
 use crate::infra::database::{
     PostgresCleanupRepository, PostgresMorningEmailRepository, PostgresNoticeRepository,
-    PostgresTermsEmailRepository,
+    PostgresPushDeviceRepository, PostgresTermsEmailRepository,
 };
 
 const NOTICE_INTERVAL: Duration = Duration::from_secs(1);
+const PUSH_INTERVAL: Duration = Duration::from_secs(60);
 const TERMS_EMAIL_INTERVAL: Duration = Duration::from_secs(1);
 const TERMS_EMAIL_PAUSE: Duration = Duration::from_secs(60);
 const MORNING_EMAIL_INTERVAL: Duration = Duration::from_secs(1);
@@ -39,6 +41,31 @@ pub async fn send_notices(context: AuthContext) {
             tracing::error!(%error, "notices were not read, will retry");
         }
         sleep(NOTICE_INTERVAL).await;
+    }
+}
+
+/// None: off, and nothing is ever sent.
+pub fn push_notices(
+    context: &AuthContext,
+    appointments: Arc<dyn AppointmentHours>,
+) -> Option<SendDuePushNoticesUseCase> {
+    Some(SendDuePushNoticesUseCase {
+        devices: Arc::new(PostgresPushDeviceRepository::new(context.pool.clone())),
+        appointments,
+        gateway: context.push_gateway.clone()?,
+        secrets: context.secrets.clone(),
+    })
+}
+
+pub async fn send_push_notices(context: AuthContext, appointments: Arc<dyn AppointmentHours>) {
+    let Some(notices) = push_notices(&context, appointments) else {
+        return;
+    };
+    loop {
+        if let Err(error) = notices.handle().await {
+            tracing::error!(%error, "the notices to the devices were not read, will retry");
+        }
+        sleep(PUSH_INTERVAL).await;
     }
 }
 

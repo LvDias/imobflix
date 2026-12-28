@@ -259,6 +259,7 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
         ["nova.ana@example.com"]
     );
     assert_eq!(listed("sessions", "current"), [true]);
+    assert_eq!(listed("sessions", "gets_reminders"), [false]);
     assert_eq!(json["creci_check"]["full_name"], "CRECI de ana");
     assert_eq!(json["creci_check"]["message"], "Motivo para ana");
     assert_eq!(listed("creci_check_events", "event"), ["card_opened"]);

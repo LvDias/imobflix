@@ -94,6 +94,7 @@ mod property_referrals;
 mod property_rental_months;
 mod property_rentals;
 mod property_side_requests;
+mod push_devices;
 mod rental_fees;
 mod rental_money;
 mod restore;
@@ -556,12 +557,13 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 22] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 23] = [
     // With a gate of its own. Its test is in `platform_team`.
     "/api/platform",
     "/api/me/requests-to-answer",
     "/api/departures",
     "/api/me/data-copy",
+    "/api/me/push-device",
     "/api/me/morning-email",
     "/api/terms",
     "/api/me/terms-acceptances",

@@ -8,6 +8,7 @@ import { SettingsBackLink } from "@/components/shared/settings-back-link";
 import { SettingsRow } from "@/components/shared/settings-list";
 import { Card } from "@/components/ui/card";
 import { useCurrentUser } from "@/lib/session";
+import { PushReminders } from "./push-reminders";
 import { SoundReminders } from "./sound-reminders";
 
 const title = "Avisos da agenda";
@@ -20,8 +21,9 @@ export function RemindersPage() {
     <div className="max-w-2xl space-y-6">
       <PageHeader title={title} before={<SettingsBackLink />} />
       {canBeReminded ? (
-        <Card className="p-4">
+        <Card className="gap-0 p-4">
           <SoundReminders />
+          <PushReminders />
         </Card>
       ) : (
         <ErrorState {...pageForbidden} />

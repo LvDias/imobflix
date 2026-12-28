@@ -13,7 +13,7 @@ import { useBirthdays, useFollowUpsOfPeriod } from "../api/use-agenda";
 import { daysOf, eventsByDay, moveBy, titleOf, type CalendarView as View } from "./calendar-days";
 import { CalendarHours } from "./calendar-hours";
 import { CalendarMonth, countText, PhoneMonth } from "./calendar-month";
-import { SoundRemindersButton } from "./sound-reminders";
+import { RemindersButton } from "./sound-reminders";
 
 const views: [View, string, string, string][] = [
   ["mes", "Mês", "Mês anterior", "Próximo mês"],
@@ -120,7 +120,7 @@ export function CalendarView({ assignee }: { assignee: string | undefined }) {
             </Button>
           ))}
         </div>
-        <SoundRemindersButton className="md:order-last" />
+        <RemindersButton className="md:order-last" />
         <h2 ref={titleRef} tabIndex={-1} className="text-base font-semibold max-md:w-full">
           {title}
         </h2>
