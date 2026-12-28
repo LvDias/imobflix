@@ -374,7 +374,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | Who referred a property | `20261231230000` | `properties/migrations/20261231230000_properties_referrals.sql` |
 | The catalogue between brokers | `20261231170000` | `catalogue/migrations/20261231170000_catalogue.sql` |
 | What ends the addresses released to an account | `20261231170100` | `auth/migrations/20261231170100_access_epoch.sql` |
-| The file with the customers and deals of an account | `20270102110000`, `20270102110100` | `auth/migrations/20270102110000_account_exports.sql`, `auth/migrations/20270102110100_account_export_notice_kind.sql` |
+| The file with the customers and deals of an account | `20270107100000`, `20270107100100` | `auth/migrations/20270107100000_account_exports.sql`, `auth/migrations/20270107100100_account_export_notice_kind.sql` |
 | The morning e-mail | `20270101140000`, `20270101140100` | `auth/migrations/20270101140000_morning_emails.sql`, `auth/migrations/20270101140100_morning_email_event_kinds.sql` |
 | The properties offered in the catalogue | `20261231170200` | `properties/migrations/20261231170200_properties_catalogue_offers.sql` |
 | The percentage of each landlord in the transfers | `20270101120000` | `properties/migrations/20270101120000_properties_transfer_shares.sql` |
