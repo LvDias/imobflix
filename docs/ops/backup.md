@@ -292,7 +292,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    **Decide now, before the Deploy, whether the restored database stays.** Less than an hour after it, the API erases for good the photos, files, signed authorizations and files of rentals of properties, the images of developments and floor plans, and the files of developments, sent after the copy, because nothing in the restored database points to them. Going back to `imobflix_before` later would show them without their content.
 
-   **Only if it stays and the files were not replaced, make the photos again from their originals.** An account that changed its logo after the copy already erased the versions that the restored rows look for. The photos say "Preparando…" meanwhile, one at a time, and an account whose logo of that day was erased has to send it again:
+   **Whenever it stays, also when the files were replaced, make the photos again from their originals.** An account that changed its logo after the copy already erased the versions that the restored rows look for, and a copy made during a change of logo may lack some of them too. The photos say "Preparando…" meanwhile, one at a time, and an account whose logo of that day is missing has to send it again. In a copy from before the photos, it answers that `properties.photos` does not exist, and there is nothing to do:
 
    ```
    docker exec <postgres container> psql -U imobflix -d imobflix -c "UPDATE properties.photos SET status = 'preparing', version_widths = '{}', version_heights = '{}', versions_bytes = 6000000, attempts = 0, next_attempt_at = now() WHERE status = 'ready'"
