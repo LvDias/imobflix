@@ -45,6 +45,7 @@
 	}
 
 	handle /api/* {
+		header X-Robots-Tag noindex
 		request_body {
 			max_size 21MB
 		}
