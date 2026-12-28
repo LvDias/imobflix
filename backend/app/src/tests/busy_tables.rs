@@ -245,7 +245,7 @@ async fn the_simple_stages_give_up_on_a_busy_table(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn the_rental_funnel_gives_up_on_a_busy_table(pool: PgPool) {
     let migrator = customers_migrator();
-    let version = 20270102100000;
+    let version = 20270106100000;
     let tables = "customers.stages";
     let created = "stages.funnel";
     gives_up_on(&pool, "customers", migrator, version, tables, created).await;
