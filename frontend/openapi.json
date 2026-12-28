@@ -56307,6 +56307,17 @@
                   "null"
                 ]
               },
+              "funnel": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FunnelKindDto",
+                    "description": "Only when it is of the rental funnel, and then value_cents is the rent of a month."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "has_other_people": {
                 "type": "boolean"
               },

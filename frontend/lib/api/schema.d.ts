@@ -10227,6 +10227,7 @@ export interface components {
             due_on?: string | null;
             external_reference?: string | null;
             floor_plan?: string | null;
+            funnel?: components["schemas"]["FunnelKindDto"] | null;
             has_other_people: boolean;
             /** Format: uuid */
             id: string;
