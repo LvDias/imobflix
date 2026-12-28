@@ -84,7 +84,8 @@ async fn the_backup_knows_every_column_that_holds_a_file(pool: PgPool) {
         "SELECT workspace_id || '/property-photos/' || file_id FROM properties.photos",
     )
     .await;
-    for name in ["original", "320.webp", "1280.webp"] {
+    // The filler wrote the first version of the logo.
+    for name in ["original", "320-1.webp", "1280-1.webp"] {
         assert!(files.contains_key(&format!("{photo}/{name}")), "{name}");
     }
     let portrait = one(
@@ -98,10 +99,21 @@ async fn the_backup_knows_every_column_that_holds_a_file(pool: PgPool) {
     let package = "SELECT k.departure_id || '/' || f.storage_key FROM customers.departure_package_files f \
                    JOIN customers.departure_packages k ON k.id = f.package_id";
     assert!(files.contains_key(&one(&pool, package).await));
-    // Three of the photo, two of the one of the site, and one of each of the other ten.
-    assert_eq!(files.len(), 15, "{files:?}");
+    // Three of the photo, two of the one of the site, and one of each of the other eleven.
+    assert_eq!(files.len(), 16, "{files:?}");
     for who in files.values() {
         assert!(who.contains("; "), "the kind, and then the ids: {who}");
+    }
+
+    change(
+        &pool,
+        "UPDATE properties.photos SET logo_version = 0; UPDATE properties.photo_logos SET storage_key = NULL",
+    )
+    .await;
+    let files = cited(&pool).await;
+    assert_eq!(files.len(), 15, "{files:?}");
+    for name in ["original", "320.webp", "1280.webp"] {
+        assert!(files.contains_key(&format!("{photo}/{name}")), "{name}");
     }
 }
 

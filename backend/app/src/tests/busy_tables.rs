@@ -405,3 +405,12 @@ async fn the_devices_with_reminders_give_up_on_a_busy_table(pool: PgPool) {
     )
     .await;
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_logo_on_the_photos_gives_up_on_a_busy_table(pool: PgPool) {
+    let migrator = properties_migrator();
+    let version = 20270108100000;
+    let tables = "properties.photos";
+    let created = "photo_logos";
+    gives_up_on(&pool, "properties", migrator, version, tables, created).await;
+}

@@ -29,7 +29,7 @@ const WITHOUT_A_MARK: [(&str, &str); 5] = [
     (
         "properties.photos",
         "action_id attempts batch_id batch_place content_type created_at development_id file_id floor_plan_id id \
-         next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights \
+         logo_ended logo_started logo_version next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights \
          version_widths versions_bytes workspace_id",
     ),
     (
