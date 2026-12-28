@@ -71,7 +71,7 @@ Each has its own review. W2 and W3 go on the air together: a site without a way 
 
 2. **The property is found by the code at the end.** The words before it are only for reading: when they are not the current ones, 301 to the current address.
 3. **Address rule:** 3 to 40 characters, `a-z`, `0-9` and hyphen; starts and ends with a letter or a number; no two hyphens in a row; not only numbers. It is also valid as a label of a domain. The screen suggests the professional name.
-4. **Reserved words** are refused: `www`, `api`, `app`, `admin`, `imobflix`, `suporte`, `ajuda`, `conta`, `entrar`, `imoveis`, `corretor`, `imobiliaria`, `construtora`, `lancamentos`, `servicos`, `anunciar`, `blog`, `mail`. The list is in one constant.
+4. **Reserved words** are refused: `www`, `api`, `app`, `admin`, `imobflix`, `suporte`, `ajuda`, `conta`, `entrar`, `imoveis`, `corretor`, `imobiliaria`, `construtora`, `lancamentos`, `servicos`, `anunciar`, `blog`, `mail`. The list is in one constant. Anything with `imobflix` in it is refused too, as `suporte-imobflix`.
 5. **An address is never given to somebody else.** After a change, the old one answers 301 to the new one while the site is on. Up to 5 changes in 365 days. When the account is erased, only a keyed hash of each address stays, so that an old link never opens the site of another person. **[confirmar]** that the hash may stay.
 
 ### Pages
@@ -341,12 +341,14 @@ Panel, with `Actor` and `workspace:write`:
 38. The photo route receives only `public_key`. It finds the row, **passes the gate of the site and of the listing**, and streams the prepared version from the private storage. No path of the storage is accepted or shown, the original is never read, and the bucket stays private. Widths: the ones that the photo has; another is 404.
     - So there is **no second copy to erase**: a property that leaves takes its photos with it, and P 80 stays for the portals, which need files that last. [R, to be read by `security-qa`]
     - `public_key` is random, says nothing of the property, and is new when the photo is chosen again.
-    - Memory: `Storage::read` brings the whole file. The photos share the 40 places of criterion 39. **Measure with 40 visitors before turning on.**
+    - Memory: a photo or a portrait goes from the storage to the visitor in pieces, by `Storage::open`. **Measure with 40 visitors before turning on.**
+    - Sending one takes up to 60 seconds. Then the connection is closed, also when the visitor stopped reading, and the photo arrives cut.
+    - Up to 60 photos on their way for each IP, and 400 in all. Beyond: 429 for the IP and 503 for all, with `Retry-After`. Each one counts until its connection ends, and not only until the API finished writing. **These places are of the photos only:** full, the pages of every site still open.
     - Cards ask for 320 or 640; the page, up to 1920. `srcset`, `sizes`, width and height always; `loading="lazy"` but in the first one, which has `fetchpriority="high"`.
 
 ### Limits of reading
 
-39. In memory of the API, not in `auth.rate_limits`, which writes a row for each hit: **240 readings, 600 photos and 120 requests for contact a minute for each IP**, and 40 public requests at a time in all, but for the ones for contact, which may take long to arrive. A page reads at least twice, so 240 are fewer than 120 pages. Beyond: 429 with `Retry-After`. Limit: with two APIs, each counts its own.
+39. In memory of the API, not in `auth.rate_limits`, which writes a row for each hit: **240 readings, 600 photos and 120 requests for contact a minute for each IP**, and 40 public requests at a time in all, but for the ones for contact, which may take long to arrive. A place is given back when the answer starts, so a photo on its way never holds one: criterion 38 has its own limit. A page reads at least twice, so 240 are fewer than 120 pages. Beyond: 429 with `Retry-After`. Limit: with two APIs, each counts its own.
 40. **The address of the visitor in the pages** arrives through `imobflix-web`. `imobflix-web` has a fixed address in the network, `10.231.77.12`, which is in `TRUSTED_PROXIES`, and it only repeats the `X-Forwarded-For` that Caddy wrote. **Test:** a visitor who sends the header by hand is still counted by their own IP, and the limits of the sign-in did not change.
 
 ### Contact
@@ -378,7 +380,7 @@ Panel, with `Actor` and `workspace:write`:
 |---|---|
 | `BROKER_SITES_ENABLED` | `true` or `false`. In this version `true` stops the API outside development. Off: no menu, routes of the panel and public ones answer 404. What was stored is still refreshed, erased and restored |
 | `BROKER_SITES_WORKSPACES` | the accounts that may have a site, separated by commas, by id. `*` only with the review of the CRECI on, and it is not everybody: `creci-review.md`, criterion 33. Empty: none. **An account only enters after our team looked at the CRECI card and at the page of the council** **[Q2]**. The steps go to `docs/ops/` |
-| `BROKER_SITES_INDEXED` | search engines (W4). Off: `noindex` in every page of every site. It stays off until the legal reading and the final Terms **[Q9]** |
+| `BROKER_SITES_INDEXED` | search engines (W4). In this version `true` stops the API outside development. Off: `noindex` in every page of every site. It stays off until the legal reading and the final Terms **[Q9]** |
 
 `GET /api/me` gains `site_enabled`, true only when that account may use it.
 
@@ -393,7 +395,7 @@ Panel, with `Actor` and `workspace:write`:
 
 ## 5. Search engines (W4)
 
-**Built: 53, 54 and 58. Not built: 56. Only the API is built of 52 and 55:** with `BROKER_SITES_INDEXED` on, `resolution` says `is_indexed`, and `GET /api/public/sites/{address}/sitemap` gives the addresses; off, that route answers 404. The web reads neither: `proxy.ts` puts `noindex` in every page of the product, these ones too, whatever the variable says, and there is no `sitemap.xml` nor `robots.txt`. Of 57, the 404 and its page are built, and what the panel and `docs/ops/` say of a removal is not.
+**Built: 53, 54 and 58. Not built: 56. Only the API is built of 52 and 55:** with `BROKER_SITES_INDEXED` on, `resolution` says `is_indexed`, and `GET /api/public/sites/{address}/sitemap` gives the addresses; off, that route answers 404. The web reads neither: `proxy.ts` puts `noindex` in every page of the product, these ones too, whatever the variable says, Caddy does the same in every answer of `/api`, the photos included, and there is no `sitemap.xml` nor `robots.txt`. Of 57, the 404 and its page are built, and what the panel and `docs/ops/` say of a removal is not.
 
 52. **`X-Robots-Tag`:** `proxy.ts` leaves out `noindex` only when `resolution` said `is_indexed`: switch on, site on, page found and not a filtered one. Every other page of the product goes on as today. There is no `Disallow` in `robots.txt`: a page that they cannot read keeps an old result.
 53. **Titles** (up to about 60 characters before the name) and descriptions, always from public fields:
@@ -496,7 +498,7 @@ Each one is already in the text above or in the screens. Reversible, and waiting
 | Neighbourhood or city changed | not said | the property leaves until it is checked: the texts may speak of the other place |
 | Lead of a property that left | "(fora do site)" | "(o anúncio já tinha mudado)": it may be there, with another purpose |
 | Limit of readings | 120 a minute | 240: each page reads twice or more |
-| Places for photos | 20 of their own | the same 40 of every reading |
+| Places for photos | 20 of their own | the same 40 of every reading, until the answer starts, and then the ones of criterion 38 |
 | "Desfazer" | always | only with the texts that were checked, and unchanged. It gives the highlight back and keeps the notice of new photos |
 | Site off after a return | not said | `off_reason`, told in the panel |
 | Photo already seen | accepted in silence | said in each place where a photo leaves |
