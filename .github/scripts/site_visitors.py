@@ -204,7 +204,7 @@ def open_the_site(account):
         listing = f"/site/listings/{house.split('/')[-1]}"
         draft = ana.ok("GET", listing)
         ana.ok("PUT", listing, {
-            "source_hash": draft["source_hash"], "version": draft["version"], "title": "Casa inventada", "description": "Uma casa inventada.",
+            "source_hash": draft["source_hash"], "version": draft["version"], "title": "Casa ampla", "description": "Uma casa ampla e clara.",
             "photos": [{"photo_id": one["photo_id"]} for one in draft["photos"]], "is_checked": True})
     ana.ok("PUT", "/site/state", {"is_on": True, "version": ana.ok("GET", "/site")["version"]})
 
