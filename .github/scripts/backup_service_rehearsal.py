@@ -96,9 +96,11 @@ def set_and_deploy(**values):
     rehearsal.compose(*UP)
 
 
-def copy_now(word, **values):
+def copy_now(word, missing=0, **values):
     set_and_deploy(BACKUP_NOW=word, **values)
     said = wait_for_the_end()
+    if missing:
+        return expect_failure(said, f"cópia incompleta, faltam {missing} de ")
     expect_that(said.startswith("backup finished") and said.endswith(f"({word})"), f"the copy asked for as {word} finished")
 
 
@@ -737,7 +739,8 @@ def lost():
 
 def expect_one_email(subject="O backup falhou"):
     time.sleep(2)
-    [message, *more] = zero.MESSAGES or [None]
+    # On Mondays the summary of the week goes out too, a moment after the copy ends.
+    [message, *more] = [one for one in zero.MESSAGES if one["subject"] != "Resumo semanal do backup"] or [None]
     expect(more, [], "one e-mail goes out")
     expect((message["subject"], message["key"]), (subject, VALUES["BACKUP_RESEND_KEY"]), f"it says `{subject}`")
     expect([name for name, value in VALUES.items() if value in message["text"]], [], "with no secret in it")

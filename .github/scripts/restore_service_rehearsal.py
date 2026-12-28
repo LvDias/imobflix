@@ -59,12 +59,12 @@ def stop_the_service(terminal):
     expect(os.stat("/opt/imobflix-backup/service.env").st_mode & 0o777, 0o600, "only root reads what opens the copies")
 
 
-def make_a_copy():
+def make_a_copy(missing=0):
     """After a restore, the guide first lets the service in the database again."""
     if state() != "running":
         Terminal().run(PLAIN, WITH_SERVICE, "roles.sh")
         expect(os.path.exists("/opt/imobflix-backup/service.env"), False, "what opens the copies left the disk")
-    service.copy_now(next(WORDS), COMPOSE_PROFILES="backup")
+    service.copy_now(next(WORDS), missing, COMPOSE_PROFILES="backup")
 
 
 def get_the_copy(terminal, copy):
@@ -228,7 +228,8 @@ def main():
         {"machine": machine, "script": script}[scene](Terminal(), commit)
     else:
         rehearsal.main()
-        make_a_copy()
+        # In `packages` a file is lost for good, and the copy has to say so.
+        make_a_copy(missing=1 if scene == "packages" else 0)
     service.expect_no_secret()
     print(f"\nThe scene {scene} is over: all of it as expected.")
 
