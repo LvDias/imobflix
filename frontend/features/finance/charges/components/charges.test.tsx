@@ -850,6 +850,7 @@ describe("a charge that enters by itself", () => {
     openPage();
     await screen.findByText("Aluguel");
     await press("Nova cobrança");
+    await fillBill();
     await openDetails();
     const box = screen.getByRole("checkbox", { name: choice });
     expect(box).not.toBeChecked();

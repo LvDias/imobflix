@@ -2,6 +2,7 @@
 
 use std::io::{Cursor, Read};
 
+use shared_kernel::Storage;
 use time::{Duration as Span, OffsetDateTime};
 use zip::ZipArchive;
 

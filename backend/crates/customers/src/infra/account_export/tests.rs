@@ -98,7 +98,8 @@ async fn who_was_erased_or_asked_to_be_is_neither_a_row_nor_a_name(pool: PgPool)
         .await
         .unwrap();
 
-    let contacts = contact_sheet(&pool, &encryption(), account, None);
+    let encryption = encryption();
+    let contacts = contact_sheet(&pool, &encryption, account, None);
     let contacts = contacts.await.unwrap();
     assert_eq!(names(&contacts), [text("Ana Fica")]);
     assert_eq!(contacts.next, None);
