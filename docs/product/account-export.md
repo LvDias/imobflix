@@ -64,21 +64,21 @@ One file has everything, so each line below is a criterion or a limit that is wr
 
 13. Only who asked, signed in, with the account open, and with the password and the second step **again** [B]. The code that asked does not serve to open: each one serves once.
 14. It comes in the answer of a POST, piece by piece, with `no-store`. There is never an address that opens it, nor its name, size or content in the log.
-15. The name of the file is always `conta-imobflix.zip`, without the person or the account.
+15. The name of the file is always `clientes-e-negocios-imobflix.zip`, without the person or the account.
 16. It may be opened again while it lives, each time with the password. After that, "Este arquivo não existe mais." †
 
 ### What is in the file
 
-17. One `.zip` with `clientes.csv`, `negocios.csv` and `LEIA-ME.txt`, which says when it was made, what is in it, what is masked and what is left out. **Files and photos stay out** [B], and the screen says so before the password. Out too, each one named in `LEIA-ME.txt`: properties, rentals and developments, finance, contracts, history, follow-ups, visits, proposals, checklists, the labels and the link of the contract of a deal, what each customer looks for, who referred them, templates of contracts, forms and site, dashboards and the conversations with the AI. A test of the module of customers has every table of it as in the file or left out, and a new one fails until somebody decides.
+17. One `.zip` with `clientes.csv`, `negocios.csv` and `LEIA-ME.txt`, which says when it was made, what is in it, what is masked and what is left out. **Files and photos stay out** [B], and the screen says so before the password. Out too, each one named in `LEIA-ME.txt`: properties, rentals and developments, finance, contracts, history, follow-ups, visits, proposals, checklists, the labels and the link of the contract of a deal, what each customer looks for, who referred them, templates of contracts, forms and site, dashboards and the conversations with the AI. What is of the person and not of the account, such as the profile, the sessions and the devices that get the reminders, is in "Baixar meus dados", and `LEIA-ME.txt` says so. A test of the module of customers has every table of it as in the file or left out, and a new one fails until somebody decides.
 18. **Customers:** name, kind, WhatsApp, e-mail, CPF or CNPJ and RG **masked as in the screens**, with only the 2 last characters [B], issuer of the RG, birth date, marital status, profession, address, profiles, labels, first contact, source, legal basis, reference and notes. Out: removed, erased, merged into another, passed on to somebody, and **any with an open request to erase**, whatever it asks to erase [R], also one recorded in the agency from which the customer came with the broker.
-19. **Deals:** stage, property, development, floor plan, use, type, value, commission, dates, reason of a loss, reference, description, and the names of buyers and sellers. In place of a customer who is out by criterion 18, "Cliente fora do arquivo" †, and the description of that deal goes empty, because it may say who they are.
+19. **Deals:** of both funnels, "Venda" or "Aluguel" †, each with its own stage, so a rental that ended well reads "Alugado"; property, development, floor plan, use, type, value, commission, dates, reason of a loss, reference, description, and the names of buyers and sellers, or of tenants and landlords: the headings name both †. In a rental the value is the rent of a month, as the heading says, and "Comprou com outra pessoa" reads "Alugou com outra pessoa". The rental deals go also with `RENT_FUNNEL_ENABLED` off. In place of a customer who is out by criterion 18, "Cliente fora do arquivo" †, and the description of that deal goes empty, because it may say who they are.
 20. `LEIA-ME.txt` says **how many** customers were left out by a request to erase, never who. If somebody was erased, or asked to be, after the file started to be read, the download is refused, the file ends at once and the person asks for another. The routine looks for it too, so that such a file does not wait for the 24 hours in the storage. What the holder already downloaded is theirs to handle, and the screen says so.
 21. Every reading has the account in its condition.
 22. As the spreadsheets of the panels (`frontend/lib/formula/csv.ts`): `;` between cells, comma in the decimals, every text between quotes, and an apostrophe before a text that a spreadsheet would run (`=`, `+`, `-`, `@`, also the wide ones and after spaces, tab and line break). A Brazilian phone goes as (62) 98765-0001, which is not a formula.
 
 ### Record, copy, erasure and restoring
 
-23. In the audit of the account: "Criou" when it was asked and "Consultou" at each download, of "Cópia da conta" †, with nothing about customers.
+23. In the audit of the account: "Criou" when it was asked and "Consultou" at each download, of "Arquivo de clientes e negócios" †, with nothing about customers.
 24. The table keeps who asked, the account, the state, the hours and the number of customers left out. Nothing of the content. It is not in "Baixar meus dados": it is of the account, and the audit has it.
 25. Erasing an account erases its rows, and its file is gone since the closing. Restoring with `restore-after-changes.md` keeps the rows as they are now, with the file that is in the storage. Merging customers changes nothing. The holder never leaves the account, so there is no departure.
 
@@ -99,8 +99,8 @@ Before the password: "**Não inclui** imóveis, finanças, arquivos, fotos, hist
 | Being prepared | Estamos preparando o arquivo. Você pode sair desta página e voltar depois. |
 | Ready | Pronto. Disponível até 25/12/2026 14:05. |
 | Failed | Não foi possível preparar o arquivo. Peça outro. |
-| Too large | Sua conta é grande demais para um arquivo só. Fale com o suporte. |
-| Already one | Já estamos preparando um arquivo desta conta. |
+| Too large | Seus clientes e negócios não cabem em um arquivo só. Fale com o suporte. |
+| Already one | Já estamos preparando um arquivo de clientes e negócios. |
 | Third of the day | Esta conta já pediu 2 arquivos hoje. Tente de novo amanhã. |
 | Gone | Este arquivo não existe mais. Peça outro. |
 | Opened | Arquivo baixado. |
@@ -109,7 +109,7 @@ Before the password: "**Não inclui** imóveis, finanças, arquivos, fotos, hist
 | The hours of wait | Disponível a partir de 25/12/2026 14:05. Sua senha, e-mail ou celular mudou há pouco, e esperamos um dia para proteger os seus dados. |
 | Somebody erased since | Um cliente foi apagado, ou pediu para ser, depois que este arquivo foi feito. Peça outro. |
 
-The e-mail: subject "Alguém pediu uma cópia da sua conta no Imobflix"; "Uma cópia dos clientes e negócios da sua conta no Imobflix foi pedida em {when}. O arquivo só abre com a sua senha."; the same advice as in "Uma cópia dos seus dados foi baixada".
+The e-mail: subject "Alguém pediu um arquivo com os seus clientes e negócios no Imobflix"; "Um arquivo com os clientes e negócios da sua conta no Imobflix foi pedido em {when}. O arquivo só abre com a sua senha."; the same advice as in "Uma cópia dos seus dados foi baixada".
 
 ## To confirm with Luan
 

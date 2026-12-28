@@ -115,6 +115,7 @@ Not built. They wait for the approval of the first.
 | Departure: what holds, package and arrival | 26 and 27 |
 | Dashboards | only Vendas (28) |
 | Export of a customer, audit, chat | say the funnel of Aluguel (25, 30, 31) |
+| File with the customers and deals of the account | says the funnel of each deal, in the words of a rental (`account-export.md`, 19) |
 | Restore scripts and `columns.txt` | the new column; an old backup is Vendas (38) |
 | Captor who follows a deal, reservation of a unit | need a link, which a rental does not have (17) |
 
