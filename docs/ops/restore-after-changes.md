@@ -285,7 +285,7 @@ When step 6 ends with `a CRECI is barred`, the restored database has no place fo
    docker exec <postgres> psql -U imobflix -d imobflix_before -c "SELECT c.user_id, c.barred_at FROM auth.creci_checks c LEFT JOIN auth.broker_profiles p ON p.user_id = c.user_id WHERE c.barred_at IS NOT NULL OR (c.decision = 'approved' AND (c.full_name, c.professional_name, c.document_type, c.document, c.creci_number, c.creci_state, c.creci_type) IS DISTINCT FROM (p.full_name, p.professional_name, p.document_type, p.document, p.creci_number, p.creci_state, p.creci_type))"
    ```
 
-2. Take the accounts of these people out of `BROKER_SITES_WORKSPACES`, in the panel. That version knows nothing else about them.
+2. Take the accounts of these people out of the list of the sites: in the panel, write in `BROKER_SITES_WORKSPACES` every account that stays, starting from the value that is there or, without one, from the one in `deploy/compose.prod.yml` of that version. **If nobody stays, set `BROKER_SITES_ENABLED` to `false`:** an empty list brings the one of the version back. That version knows nothing else about them.
 3. Erase the checks **only in `imobflix_before`**, and run step 6 again. They stay in the copy of step 4:
 
    ```
@@ -294,7 +294,7 @@ When step 6 ends with `a CRECI is barred`, the restored database has no place fo
 
 If you give up and put `imobflix_before` back as the current database, ask for help first: its checks come back from that copy.
 
-**When it ends with `the backup has CRECI checks`,** it is the other way around: the site was on a version without `auth.creci_checks`, and the backup is from one that has it. Keeping the current data would erase the checks of the backup, and who was barred with them. Nothing was applied. **Only Luan decides to go on.** Do the same three steps with the database just restored, `-d imobflix`, in the place of `imobflix_before`: write down who is barred, take their accounts out of `BROKER_SITES_WORKSPACES`, erase the checks and run step 6 again. The checks stay in the backup file, and who was checked asks again. **The team is empty after it,** because the version that was on the air had none: add each person again, as in "After a restore" of `platform-team.md`.
+**When it ends with `the backup has CRECI checks`,** it is the other way around: the site was on a version without `auth.creci_checks`, and the backup is from one that has it. Keeping the current data would erase the checks of the backup, and who was barred with them. Nothing was applied. **Only Luan decides to go on.** Do the same three steps with the database just restored, `-d imobflix`, in the place of `imobflix_before`: write down who is barred, take their accounts out of `BROKER_SITES_WORKSPACES` as step 2 says, erase the checks and run step 6 again. The checks stay in the backup file, and who was checked asks again. **The team is empty after it,** because the version that was on the air had none: add each person again, as in "After a restore" of `platform-team.md`.
 
 ### An account is suspended
 
@@ -404,7 +404,7 @@ Then follow from step 6. What happened after the newest backup is lost.
 
 **Before step 7 too, take everybody out of our team, and off the air again who our team refused or suspended:** "After a restore", in `platform-team.md`, and then "After a restore", in `creci-check.md`. The newest backup does not know what was decided after it.
 
-**The addresses of sites chosen after the newest backup are lost, and somebody else could choose one.** Before step 7, set `BROKER_SITES_ENABLED` to `false` in EasyPanel, without only taking it out, and follow the last part of "The addresses of the sites", in `backup.md`: no site opens again before somebody checked them.
+**The addresses of sites chosen after the newest backup are lost, and somebody else could choose one.** Before step 7, set `BROKER_SITES_ENABLED` to `false` in EasyPanel, without only taking it out, which turns the sites on, and follow the last part of "The addresses of the sites", in `backup.md`: no site opens again before somebody checked them.
 
 **After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. On the page of a broker who left, the ones that were open there end too, and the ones the agency recorded after the departure have 10 new days: a contest made after the backup is lost. The routine of these requests starts only after this. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command ends the decisions to go on without a file, because one undone since would come back: decide them again. It turns the site of every broker off, because one turned off since would come back: each one turns it on again, after seeing which properties are on it. It also empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
 

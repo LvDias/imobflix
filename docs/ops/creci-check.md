@@ -88,7 +88,7 @@ Write the day and put the whole answer in the place of the one before: it is alw
 
 1. The review is on, and `CRECI_REVIEW_WORKSPACES` has every account of the list. **Before `BROKER_SITES_WORKSPACES` becomes `*`, `CRECI_REVIEW_WORKSPACES` has to be `*` too:** with `*`, every individual account gets "Meu site", and one out of the review would be told that the check is missing with nowhere to ask for it. **Listing an agency opens the block to every broker in it, also to whoever enters later:** list individual accounts, unless the whole agency is wanted.
 2. Ask each broker of the list to ask for the check, in the profile, and check each one.
-3. Copy the value of the variable from the panel to the first line, and run everything:
+3. Copy the value of the variable to the first line, from the panel or, if it is not there, from `deploy/compose.prod.yml` of the version on the air, and run everything:
 
    ```
    ACCOUNTS='<id>,<id>'
@@ -199,7 +199,7 @@ After the **plain** restore (`backup.md`), and after a complete one when the cur
 | `nobody decides on their own CRECI` | put in `TEAM` the `id` of another person of the team |
 | any other `ERROR`, or no `APPLIED` | nothing changed. Run it again once; if it repeats, keep the site closed and ask for help |
 
-4. Only for the ids that the table sends here. Take the account of each one out of `BROKER_SITES_WORKSPACES`, in the panel, before the Deploy that opens the site. **If that variable is `*`, there is nothing to take out:** it only lets in who has an approved check, and these have none. Otherwise, this finds them:
+4. Only for the ids that the table sends here. Take the account of each one out of `BROKER_SITES_WORKSPACES`, before the Deploy that opens the site: write in the panel every account that stays, because that value takes the place of the list of the version. **If nobody stays, set `BROKER_SITES_ENABLED` to `false`:** an empty list brings the one of the version back. **If that variable is `*`, there is nothing to take out:** it only lets in who has an approved check, and these have none. Otherwise, this finds them:
 
    ```
    PEOPLE='<id>,<id>'
