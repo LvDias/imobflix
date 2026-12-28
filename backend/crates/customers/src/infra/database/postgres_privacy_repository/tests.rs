@@ -227,7 +227,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "stages",
-        "created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id",
+        "created_at deleted_at funnel id kind name name_key position simple_stage updated_at workspace_id",
     ),
 ];
 
