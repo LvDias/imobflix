@@ -1,5 +1,5 @@
 import { File as NodeFile } from "node:buffer";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
@@ -25,7 +25,7 @@ const press = (name: string) => userEvent.click(button(name));
 const example = (which: string) => screen.queryByRole("img", { name: `Foto de exemplo com a logo ${which} no canto de baixo, à direita` });
 
 beforeEach(() => {
-  logo = { logo_url: saved(3), version: 3, can_change: true, photos_total: 80, photos_waiting: 0 };
+  logo = { logo_url: saved(3), version: 3, can_change: true, photos_total: 80, photos_waiting: 0, photos_failed: 0 };
   reads = 0;
   sent = [];
   vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:chosen"), revokeObjectURL: vi.fn() }));
@@ -51,7 +51,7 @@ it("shows the chosen logo on the example first, and only sends it with Salvar", 
   logo = { ...logo, logo_url: null };
   renderSignedIn(<PhotoLogoPage />);
   expect(await screen.findByText("Nenhuma logo ainda.")).toBeInTheDocument();
-  expect(button("Escolher logo")).toHaveAccessibleDescription(/até 5 MB\. Prefira um PNG com fundo transparente\./);
+  expect(button("Escolher logo")).toHaveAccessibleDescription(/até 5 MB\. Prefira um PNG com fundo transparente e pelo menos 500 pixels de largura\./);
   expect(screen.queryByRole("button", { name: "Remover logo" })).not.toBeInTheDocument();
   await choose(file());
   expect(example("escolhida")?.querySelector("img")).toHaveAttribute("src", "blob:chosen");
@@ -65,6 +65,25 @@ it("shows the chosen logo on the example first, and only sends it with Salvar", 
   expect(screen.getByText("Atualizando as fotos: faltam 80 de 80.")).toBeInTheDocument();
   expect(button("Trocar logo")).toHaveFocus();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:chosen");
+});
+
+it("shows a small logo as small as it is in the photos", async () => {
+  renderSignedIn(<PhotoLogoPage />);
+  await screen.findByRole("button", { name: "Trocar logo" });
+  const image = example("atual")!.querySelector("img")!;
+  Object.defineProperties(image, { naturalWidth: { value: 192 }, naturalHeight: { value: 144 } });
+  fireEvent.load(image);
+  expect(image).toHaveStyle({ maxWidth: "10%", maxHeight: "10%" });
+});
+
+it.each([
+  [1, "1 foto não pôde ser atualizada e continua como estava."],
+  [3, "3 fotos não puderam ser atualizadas e continuam como estavam."],
+])("says that %i of the photos stayed as they were", async (photos_failed, text) => {
+  logo = { ...logo, photos_failed };
+  renderSignedIn(<PhotoLogoPage />);
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  expect(screen.queryByText(/^Atualizando as fotos/)).not.toBeInTheDocument();
 });
 
 it("gives up the chosen logo with Cancelar", async () => {

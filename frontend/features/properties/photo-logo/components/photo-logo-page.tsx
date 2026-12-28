@@ -42,7 +42,7 @@ export function PhotoLogoSettingsRow() {
       label={title}
       href="/configuracoes/logo-nas-fotos"
       icon={Images}
-      description="A logo da conta em todas as fotos dos imóveis."
+      description="A logo da conta nas fotos dos imóveis."
     />
   );
 }
@@ -77,7 +77,7 @@ export function PhotoLogoPage() {
 type Picked = { file: File; url: string; version: number };
 
 function LogoCard({ logo }: { logo: PhotoLogo }) {
-  const { can_change, logo_url, photos_total, photos_waiting, version } = logo;
+  const { can_change, logo_url, photos_failed, photos_total, photos_waiting, version } = logo;
   const id = useId();
   const actionsRef = useRef<HTMLDivElement>(null);
   const chooseRef = useRef<HTMLButtonElement>(null);
@@ -146,7 +146,7 @@ function LogoCard({ logo }: { logo: PhotoLogo }) {
     <Card className="gap-4 p-4">
       <div className="space-y-1 text-sm text-muted-foreground">
         <p>
-          A logo aparece em todas as fotos dos imóveis e empreendimentos, novas e antigas. Se ela mudar, as fotos antigas mudam
+          A logo aparece nas fotos dos imóveis e empreendimentos, novas e antigas. Se ela mudar, as fotos antigas mudam
           sozinhas. As fotos originais ficam guardadas.
         </p>
         <p>As plantas não recebem a logo.</p>
@@ -170,6 +170,13 @@ function LogoCard({ logo }: { logo: PhotoLogo }) {
       {photos_waiting > 0 && (
         <p className="text-sm text-muted-foreground">
           {`Atualizando as fotos: ${photos_waiting === 1 ? "falta" : "faltam"} ${photos_waiting} de ${photos_total}.`}
+        </p>
+      )}
+      {photos_failed > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {photos_failed === 1
+            ? "1 foto não pôde ser atualizada e continua como estava."
+            : `${photos_failed} fotos não puderam ser atualizadas e continuam como estavam.`}
         </p>
       )}
       {can_change ? (
@@ -239,7 +246,7 @@ function LogoCard({ logo }: { logo: PhotoLogo }) {
                   </Button>
                 }
                 title="Remover a logo?"
-                description="Ela sai de todas as fotos, novas e antigas. As fotos originais continuam guardadas."
+                description="Ela sai das fotos, novas e antigas. As fotos originais continuam guardadas."
                 confirmLabel="Remover logo"
                 onConfirm={() => {
                   startOver();
@@ -250,7 +257,7 @@ function LogoCard({ logo }: { logo: PhotoLogo }) {
             )}
           </div>
           <p id={`${id}-help`} className="text-sm text-muted-foreground">
-            JPG, PNG ou WebP, até 5 MB. Prefira um PNG com fundo transparente.
+            JPG, PNG ou WebP, até 5 MB. Prefira um PNG com fundo transparente e pelo menos 500 pixels de largura.
           </p>
           {save.isPending && <progress aria-label="Envio da logo" value={progress} className="block h-2 w-full accent-primary" />}
         </div>
@@ -285,8 +292,11 @@ function LogoCard({ logo }: { logo: PhotoLogo }) {
 
 // The place and the size are the ones that the API uses in the photos. The margin is of the width on both sides, as a margin in % is in CSS.
 const mark = "absolute right-0 bottom-0 m-[3%] h-[14%] w-[22%]";
+// The API never enlarges a small logo. The example stands for the largest photo that it makes.
+const largest = { width: 1920, height: 1440 };
 
 function Example({ url, isPicked }: { url?: string | null; isPicked: boolean }) {
+  const [size, setSize] = useState<{ url: string; maxWidth: string; maxHeight: string }>();
   const label = url
     ? `Foto de exemplo com a logo ${isPicked ? "escolhida" : "atual"} no canto de baixo, à direita`
     : "Foto de exemplo com o lugar da logo marcado no canto de baixo, à direita";
@@ -297,7 +307,20 @@ function Example({ url, isPicked }: { url?: string | null; isPicked: boolean }) 
         <House aria-hidden strokeWidth={1} className="absolute inset-0 m-auto size-1/2 text-background/60" />
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt="" referrerPolicy="no-referrer" className={`${mark} object-contain object-[right_bottom] opacity-85`} />
+          <img
+            src={url}
+            alt=""
+            referrerPolicy="no-referrer"
+            className={`${mark} object-contain object-[right_bottom] opacity-85`}
+            style={size?.url === url ? { maxWidth: size.maxWidth, maxHeight: size.maxHeight } : undefined}
+            onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) =>
+              setSize({
+                url,
+                maxWidth: `${(100 * naturalWidth) / largest.width}%`,
+                maxHeight: `${(100 * naturalHeight) / largest.height}%`,
+              })
+            }
+          />
         ) : (
           <div className={`${mark} border border-dashed border-background`} />
         )}

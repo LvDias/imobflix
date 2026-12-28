@@ -9,7 +9,7 @@ export type WithAddresses<Data> = Data & { addresses: Addresses };
 export const addressLasts = 8 * 60_000;
 export const shortestWait = 30_000;
 
-// A photo made again, as with another logo of the account, has other files under the same id, and the old ones are erased.
+// A photo made again, as with another logo of the account, has other files under the same id, and the old ones are erased some time after.
 const filesOf = (versions: Photo["versions"]) => versions.map(({ url }) => url.split("?")[0]).join();
 
 // A new signature would download again a photo that is already on the screen.
