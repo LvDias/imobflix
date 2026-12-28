@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import Link from "next/link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { HomePage } from "@/features/home/components/home-page";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
-import { ArrivalsBlock, BirthdaysBlock, DeparturesBlock, ErasuresBlock, FirstCustomer, NewLeadsBlock, NextSteps, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
+import { ArrivalsBlock, BirthdaysBlock, DeparturesBlock, ErasuresBlock, FirstCustomer, NewLeadsBlock, NextSteps, NoticesBlock, OpenProposalsBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
 import { ana, birthday, followUp, newLead, pageOf, serveFollowUps, stoppedDeal } from "./test-support";
 
 const permission = "customer:read";
@@ -46,7 +48,7 @@ describe("Início", () => {
     const today = await screen.findByRole("region", { name: "Para hoje (2)" });
     expect(within(today).getAllByRole("listitem")).toHaveLength(2);
     expect(within(today).getByText("Atrasado")).toBeInTheDocument();
-    expect(within(today).getByRole("link", { name: "Ver agenda" })).toHaveAttribute("href", "/agenda");
+    expect(within(today).getByRole("link", { name: "Ver agenda" })).toHaveAttribute("href", "/agenda?ver=follow-ups");
     const stopped = await screen.findByRole("region", { name: "Negócios parados (7)" });
     expect(within(stopped).getAllByRole("listitem")[0]).toHaveTextContent("Cliente 0Casa 0VisitaParado há 20 dias");
     expect(within(stopped).getByRole("link", { name: "Casa 0" })).toHaveAttribute("href", "/negocios/0");
@@ -98,7 +100,7 @@ describe("Início", () => {
     const today = await screen.findByRole("region", { name: "Para hoje (106)" });
     const shown = () => within(today).getAllByRole("listitem").map((row) => row.textContent?.match(/^Ação (hoje|velho-\d+)/)?.[1]);
     expect(shown()).toEqual(["hoje", "velho-0", "velho-1", "velho-2"]);
-    expect(within(today).getByRole("link", { name: "Ver agenda (mais 102)" })).toHaveAttribute("href", "/agenda");
+    expect(within(today).getByRole("link", { name: "Ver agenda (mais 102)" })).toHaveAttribute("href", "/agenda?ver=follow-ups");
     await userEvent.click(within(today).getByRole("button", { name: "Concluir: Ação velho-0" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Concluir" }));
     expect(await screen.findByRole("region", { name: "Para hoje (105)" })).toBe(today);
@@ -697,5 +699,61 @@ describe("Início", () => {
     expect(screen.getByText("Disponível em breve")).toBeInTheDocument();
     expect(asked).not.toHaveBeenCalled();
     server.events.removeAllListeners();
+  });
+
+  describe("Propostas abertas", () => {
+    const today = "2026-12-22";
+    const proposal = (id: string, valid_until: string | null): components["schemas"]["OpenProposalDto"] => ({
+      id,
+      customer_name: `Cliente ${id}`,
+      amount_cents: 40_000_000,
+      deal: { id: `negocio-${id}`, property_title: id === "0" ? null : `Casa ${id}` },
+      proposal: { made_by: "buyer", valid_until, status: valid_until && valid_until < today ? "expired" : "open" },
+    });
+    const openWith = (proposals_on_home_enabled?: boolean) => {
+      const block = [{ id: "open-proposals", permission, block: <OpenProposalsBlock /> }];
+      const { client } = renderSignedIn(<HomePage entries={block} start={null} />, [permission]);
+      act(() => void client.setQueryData<object>(currentUserKey, (user) => user && { ...user, proposals_on_home_enabled }));
+    };
+
+    it("lists each one with its deal, says which expired, and brings the rest on request", async () => {
+      const rows = [today, "2026-12-30", "2026-12-20", null, null, null].map((day, index) => proposal(String(index), day));
+      server.use(http.get("*/api/proposals/open", ({ request }) => pageOf(request, rows)));
+      openWith(true);
+      const block = await screen.findByRole("region", { name: "Propostas abertas (6)" });
+      const items = within(block).getAllByRole("listitem");
+      expect(items).toHaveLength(5);
+      expect(items[0]).toHaveTextContent("Cliente 0Negócio de Cliente 0Proposta do comprador: R$ 400.000,00Aberta. Prazo: até 22/12/2026");
+      expect(within(block).getByRole("link", { name: "Negócio de Cliente 0" })).toHaveAttribute("href", "/negocios/negocio-0");
+      expect(items[2]).toHaveTextContent("Prazo vencido em 20/12/2026");
+      expect(within(block).getAllByText(/^Prazo vencido/)).toHaveLength(1);
+      await userEvent.click(within(block).getByRole("button", { name: "Mostrar mais" }));
+      expect(await within(block).findByRole("link", { name: "Casa 5" })).toBeInTheDocument();
+    });
+
+    it("is not there with nothing to show, and says when it could not be read", async () => {
+      const answers = [HttpResponse.json({ error: { code: "error", message: "Erro", field: null } }, { status: 403 })];
+      const asked = vi.fn();
+      server.use(
+        http.get("*/api/proposals/open", ({ request }) => {
+          asked();
+          return answers.pop() ?? pageOf(request, []);
+        }),
+      );
+      openWith(true);
+      const block = await screen.findByRole("region", { name: "Propostas abertas" });
+      await userEvent.click(within(block).getByRole("button", { name: /Tentar/ }));
+      await waitFor(() => expect(block).not.toBeInTheDocument());
+      expect(asked).toHaveBeenCalledTimes(2);
+    });
+
+    it("asks for nothing while it is off", () => {
+      const asked = vi.fn();
+      server.events.on("request:start", asked);
+      openWith();
+      expect(screen.queryByText("Propostas abertas")).not.toBeInTheDocument();
+      expect(asked).not.toHaveBeenCalled();
+      server.events.removeAllListeners();
+    });
   });
 });

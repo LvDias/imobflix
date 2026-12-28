@@ -10,17 +10,20 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use shared_kernel::{Actor, ErrorBody, UseCaseError};
+use shared_kernel::{Actor, ErrorBody, PageRequest, UseCaseError};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
     CompleteFollowUpBody, FollowUpBody, FollowUpListResponse, FollowUpResponse, ListFollowUpsQuery,
-    RegisterFollowUpBody,
+    ListPropertyVisitsQuery, PropertyVisitListResponse, RegisterFollowUpBody,
 };
 use crate::application::ports::PropertyDirectory;
 use crate::application::usecases::follow_up::complete::CompleteFollowUpUseCase;
 use crate::application::usecases::follow_up::list::ListFollowUpsUseCase;
+use crate::application::usecases::follow_up::list_of_property::{
+    ListPropertyVisitsRequest, ListPropertyVisitsUseCase,
+};
 use crate::application::usecases::follow_up::register::{
     RegisterFollowUpRequest, RegisterFollowUpUseCase,
 };
@@ -40,7 +43,8 @@ use crate::infra::database::PostgresFollowUpRepository;
     register_follow_up,
     update_follow_up,
     complete_follow_up,
-    remove_follow_up
+    remove_follow_up,
+    list_property_visits
 ))]
 pub struct ApiDoc;
 
@@ -69,6 +73,11 @@ impl FollowUpState {
 pub fn router(context: &CustomersContext) -> Router {
     let follow_ups = Arc::new(PostgresFollowUpRepository::new(context.pool.clone()));
     let members = &context.members;
+    let of_property = Arc::new(ListPropertyVisitsUseCase::new(
+        follow_ups.clone(),
+        members.clone(),
+        context.property_directory.clone(),
+    ));
     let state = FollowUpState {
         list: Arc::new(ListFollowUpsUseCase::new(
             follow_ups.clone(),
@@ -92,14 +101,22 @@ pub fn router(context: &CustomersContext) -> Router {
         properties: context.property_directory.clone(),
         visits_enabled: context.visits_enabled,
     };
-    Router::new()
+    let router = Router::new()
         .route("/follow-ups", get(list_follow_ups).post(register_follow_up))
         .route(
             "/follow-ups/{id}",
             put(update_follow_up).delete(remove_follow_up),
         )
         .route("/follow-ups/{id}/complete", post(complete_follow_up))
-        .with_state(state)
+        .with_state(state);
+    if !context.property_visits_enabled {
+        return router;
+    }
+    router.merge(
+        Router::new()
+            .route("/properties/{id}/visits", get(list_property_visits))
+            .with_state(of_property),
+    )
 }
 
 fn follow_up_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
@@ -112,7 +129,7 @@ fn follow_up_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseEr
     path = "/follow-ups",
     tag = "follow_up",
     operation_id = "listFollowUps",
-    description = "Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first",
+    description = "Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first. With from and to, both or none and at most 42 days, only those of these days, and the completed ones too",
     params(ListFollowUpsQuery),
     responses(
         (status = 200, description = "OK", body = FollowUpListResponse),
@@ -255,4 +272,36 @@ async fn remove_follow_up(
         .handle(&actor, RemoveFollowUpRequest { id })
         .await?;
     state.answer(&actor, response.data).await
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/{id}/visits",
+    tag = "follow_up",
+    operation_id = "listPropertyVisits",
+    description = "The visits to this property that the person sees, by the rule of the follow-ups. state=scheduled, or without it, is the open ones, late too, the earliest first; state=happened is the ones completed as happened since the visits record it, the last first. meta.total and customers count only what the person sees, and nothing says whether there are others",
+    params(("id" = Uuid, Path), ListPropertyVisitsQuery),
+    responses(
+        (status = 200, description = "OK", body = PropertyVisitListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "The person does not see this property, it was removed, or the visits of a property are off", body = ErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn list_property_visits(
+    State(use_case): State<Arc<ListPropertyVisitsUseCase>>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<ListPropertyVisitsQuery>, QueryRejection>,
+) -> Result<Json<PropertyVisitListResponse>, UseCaseError> {
+    let Path(property_id) = id.map_err(|_| UseCaseError::NotFound("property"))?;
+    let Query(query) = query?;
+    let request = ListPropertyVisitsRequest {
+        property_id,
+        state: query.state.into(),
+        page: PageRequest::new(query.page, query.per_page)?,
+    };
+    let response = use_case.handle(&actor, request).await?;
+    Ok(Json(response.into()))
 }

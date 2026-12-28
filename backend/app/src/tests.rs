@@ -41,6 +41,7 @@ use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod account_balances;
 mod account_closure;
 mod agency_deal_links;
 mod agency_property_people;
@@ -50,9 +51,13 @@ mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
 mod audit_words;
+mod auto_charges;
 mod bodies;
 mod busy_tables;
 mod captor_notices;
+mod catalogue;
+mod catalogue_operation;
+mod catalogue_tables;
 mod cleanup;
 mod closing_owners;
 mod commissions;
@@ -70,6 +75,7 @@ mod deal_properties;
 mod deal_units;
 mod followed_deals;
 mod grants;
+mod morning_email;
 mod old_data;
 mod own_data;
 mod person_dashboards;
@@ -81,7 +87,9 @@ mod platform_team_script;
 mod properties;
 mod property_authorizations;
 mod property_files;
+mod property_match;
 mod property_owners;
+mod property_referrals;
 mod property_rental_months;
 mod property_rentals;
 mod property_side_requests;
@@ -96,6 +104,8 @@ mod sites;
 mod stuck_queue;
 mod suspended_accounts;
 mod terms;
+mod transfer_shares;
+mod undo_import;
 mod uploads;
 
 const PASSWORD: &str = "senhalonga1!";
@@ -326,6 +336,8 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         departures: DepartureSwitches::default(),
         referrals_enabled: true,
         visits_enabled: auth.visits_enabled(),
+        property_visits_enabled: auth.property_visits_enabled(),
+        property_match_enabled: auth.property_match_enabled(),
         proposals_enabled: auth.proposals_enabled(),
         owner_notice_retention: None,
     }
@@ -341,6 +353,7 @@ fn assistant_on() -> Option<Chat> {
             },
         },
         model: assistant_chat::two_lines(false),
+        improver: assistant_chat::two_lines(false),
         alert_email: None,
         stopping: tokio::sync::watch::channel(false).1,
     })
@@ -366,11 +379,23 @@ fn auth_config() -> AuthConfig {
         developments_enabled: true,
         development_units_enabled: true,
         rental_months_enabled: true,
+        ad_texts_enabled: true,
         rental_fees_enabled: true,
+        transfer_shares_enabled: true,
         agency_properties_enabled: false,
         contract_templates_enabled: true,
-        visits_enabled: false,
+        contract_extra_fields_enabled: false,
+        visits_enabled: true,
+        property_visits_enabled: true,
+        owner_search_enabled: true,
+        account_balances_enabled: true,
+        undo_import_enabled: true,
+        auto_charges_enabled: true,
+        property_match_enabled: true,
         proposals_enabled: false,
+        proposals_on_home_enabled: false,
+        authorization_fee_hint_enabled: false,
+        morning_email_enabled: true,
         person_event_retention: None,
         creci_review: Some(auth::CreciReviewAccounts::All),
     }
@@ -529,13 +554,14 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 22] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 23] = [
     // With a gate of its own. Its test is in `platform_team`.
     "/api/platform",
     "/api/me/requests-to-answer",
     "/api/departures",
     "/api/me/data-copy",
     "/api/me/push-device",
+    "/api/me/morning-email",
     "/api/terms",
     "/api/me/terms-acceptances",
     "/api/me/terms-notices",
@@ -749,6 +775,7 @@ fn openapi_documents_every_route() {
         "/api/sign-in",
         "/api/sign-out",
         "/api/me",
+        "/api/me/morning-email",
         "/api/active-workspace",
         "/api/sessions",
         "/api/sessions/refresh",
@@ -807,6 +834,7 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/timeline",
         "/api/activities",
         "/api/activities/{id}",
+        "/api/proposals/open",
         "/api/follow-ups",
         "/api/follow-ups/{id}",
         "/api/follow-ups/{id}/complete",
@@ -836,6 +864,15 @@ fn openapi_documents_every_route() {
         "/api/contacts/{id}/referral/remove",
         "/api/contacts/{id}/referral/validity",
         "/api/contacts/{id}/referrals-made",
+        "/api/properties/{id}/referral",
+        "/api/properties/{id}/referral/remove",
+        "/api/properties/{id}/referral/validity",
+        "/api/properties/referred-by/{contact_id}",
+        "/api/properties/searches",
+        "/api/contacts/{id}/property-search",
+        "/api/contacts/{id}/matching-properties",
+        "/api/properties/{id}/matching-contacts",
+        "/api/properties/{id}/visits",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
@@ -1718,6 +1755,23 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM sites.retired_addresses",
         "TRUNCATE sites.templates",
         "UPDATE dashboards.dashboards SET workspace_id = id",
+        "UPDATE properties.catalogue_offers SET held_at = NULL",
+        "UPDATE properties.catalogue_offers SET property_id = id",
+        "UPDATE properties.catalogue_audiences SET reader_workspace_id = offer_id",
+        "UPDATE properties.catalogue_accesses SET reader_workspace_id = offer_id",
+        "DELETE FROM properties.catalogue_accesses",
+        "UPDATE properties.catalogue_offer_photos SET catalogue_key = offer_id",
+        "UPDATE catalogue.participants SET workspace_id = workspace_id",
+        "DELETE FROM catalogue.participants",
+        "UPDATE catalogue.daily_totals SET workspace_id = workspace_id",
+        "DELETE FROM catalogue.address_requests",
+        "UPDATE catalogue.address_openings SET opened_on = opened_on",
+        "DELETE FROM catalogue.address_openings",
+        "UPDATE catalogue.readings SET read_on = read_on",
+        "UPDATE catalogue.showings SET shown_on = shown_on",
+        "INSERT INTO catalogue.blocks VALUES (gen_random_uuid(), now())",
+        "UPDATE catalogue.blocks SET blocked_at = now()",
+        "DELETE FROM catalogue.blocks",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",
@@ -1765,9 +1819,9 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
          AND oid <> 'auth.account_closures'::regclass \
          AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
-         AND (has_table_privilege('imobflix_app', oid, 'INSERT') \
+         AND (has_any_column_privilege('imobflix_app', oid, 'INSERT') \
          OR oid IN ('billing.plans'::regclass, 'auth.platform_members'::regclass, 'customers.erased_accounts'::regclass, \
-         'sites.retired_addresses'::regclass)))",
+         'sites.retired_addresses'::regclass, 'catalogue.blocks'::regclass)))",
     )
     .fetch_all(&app)
     .await
@@ -2048,7 +2102,7 @@ async fn every_finance_route_refuses_who_has_no_finance_access(pool: PgPool) {
             visited += 1;
         }
     }
-    assert!(visited >= 85, "{visited}");
+    assert!(visited >= 99, "{visited}");
 }
 
 #[sqlx::test(migrations = false)]

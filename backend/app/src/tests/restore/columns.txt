@@ -15,6 +15,7 @@ auth.creci_check_events: consent_version creci_number creci_state event id messa
 auth.creci_checks: asked_at barred_at card_key card_workspace_id check_again_on created_at creci_number creci_state creci_type decided_at decided_by_user_id decision document document_type full_name message professional_name reason source updated_at user_id version
 auth.invitations: accepted_at created_at deleted_at email email_normalized expires_at id invited_by role token_hash updated_at workspace_id
 auth.members: created_at deleted_at finance_granted id kind role updated_at user_id workspace_id
+auth.morning_emails: attempts day done_at email_id is_on next_attempt_at user_id
 auth.notices: attempts departure_id ended_by_member_id id kind left_member_id next_attempt_at occurred_at recipient user_id
 auth.password_recoveries: created_at email_normalized expires_at token_hash user_id
 auth.person_events: channel event id occurred_at session_id user_id
@@ -34,10 +35,17 @@ auth.terms_notices: seen_at user_id version
 auth.two_factors: created_at enabled_at encrypted_secret id last_used_step user_id
 auth.users: created_at deleted_at email email_normalized email_verified_at id marketing_consent_version marketing_consented_at marketing_revoked_at name password_hash phone phone_verified_at terms_accepted_at terms_version updated_at
 auth.verification_codes: attempts channel code_hash consumed_at created_at expires_at id resend_at resend_block updated_at user_id
-auth.workspaces: created_at deleted_at hold_days holder_document holder_document_type id kind name suspended_at updated_at
+auth.workspaces: access_epoch created_at deleted_at hold_days holder_document holder_document_type id kind name suspended_at updated_at
 billing.plans: id monthly_price_cents name published_properties_limit published_properties_unit_price_cents received_leads_limit received_leads_unit_price_cents
 billing.subscriptions: id plan_id started_at status workspace_id
 billing.usage_records: event_id id metric occurred_at period_start workspace_id
+catalogue.address_openings: opened_by_member_id opened_on request_id
+catalogue.address_requests: action_id answered_at answered_by_member_id asked_at asked_by_member_id asker_creci asker_epoch asker_name asker_seen_at asker_whatsapp asker_workspace_id captor_epoch captor_seen_at captor_workspace_id end_cause ended_at expires_at id offer_id owner_agreed_version property_code reader_epoch reason released_until status version
+catalogue.blocks: blocked_at workspace_id
+catalogue.daily_totals: day opened pages shown workspace_id
+catalogue.participants: partner_whatsapp rules_accepted_at rules_accepted_by_member_id rules_version version workspace_id
+catalogue.readings: first_read_at member_id offer_id read_on workspace_id
+catalogue.showings: offer_id shown_on workspace_id
 customers.activities: action_id action_user_id amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id
 customers.arrivals: arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id
 customers.broker_requests: answer answered_at answered_by_member_id answered_by_user_id contact_id created_at customer_name departure_id id kind note refuse_reason told_on waits_for_copy workspace_id
@@ -74,7 +82,7 @@ customers.erased_accounts: workspace_id
 customers.erasure_closings: closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id
 customers.erasure_request_emails: attempts contact_id day id member_id next_attempt_at sent_at workspace_id
 customers.erasure_requests: agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id items_since items_told_on question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id
-customers.follow_ups: action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id is_visit note property_id updated_at workspace_id
+customers.follow_ups: action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id is_visit note property_id result_id updated_at workspace_id
 customers.hold_facts: activity_id deal_id ended_at ended_by_member_id id member_id reason recorded_at workspace_id
 customers.labels: color created_at deleted_at id name name_key updated_at workspace_id
 customers.lead_form_consents: created_at form_id notice policy_name policy_url text version workspace_id
@@ -84,10 +92,13 @@ customers.leads: campaign contact_id created_at deal_id deleted_at desired_insta
 customers.owner_notice_emails: attempts day id member_id next_attempt_at sent_at workspace_id
 customers.owner_notices: actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id
 customers.ownership_requests: answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id
+customers.property_searches: bedrooms_from categories city city_key contact_id district_keys districts has_other_author is_filled price_from_cents price_to_cents purpose recorded_by_user_id state updated_at version workspace_id
 customers.referrals: contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id
 customers.site_lead_notices: last_sent_at waiting_since workspace_id
 customers.stages: created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id
 dashboards.dashboards: cards created_at id member_id name updated_at version workspace_id
+finance.account_balances: account_id amount_cents balance_on book_id created_at deleted_at id updated_at version workspace_id
+finance.account_moves: amount_cents book_id created_at deleted_at from_account_id id moved_on to_account_id workspace_id
 finance.accounts: bank book_id created_at deleted_at id last_digits name updated_at version workspace_id
 finance.actions: created_at id operation record_ids user_id workspace_id
 finance.assets: book_id created_at deleted_at external_reference id kind name note updated_at value_cents valued_on version workspace_id
@@ -102,24 +113,31 @@ finance.categories: book_id created_at deleted_at entry_group external_reference
 finance.charge_emails: attempts day id next_attempt_at sent_at user_id workspace_id
 finance.charge_payments: book_id charge_id created_at deleted_at due_date entry_id id previous_paid_until workspace_id
 finance.commissions: amount_cents book_id closed_on closing_id created_at deal_id fee_cents fee_percentage id issue_reason partner_creci partner_creci_state partner_name partner_percentage partner_planned_on partner_share_cents reopened_at resolved_at reviewed_at sale_value_cents status updated_at version workspace_id
-finance.entries: account_id amount_cents book_id card_id category_id created_at deleted_at description entry_date entry_group external_reference frequency id installment_count installment_number installment_series_id invoice_payment_id note origin origin_id payment_method search_text status subcategory_id transfer_id updated_at version workspace_id
+finance.confirmed_import_entries: book_id commission_version entry_id entry_version import_id line_account_id line_bank_id line_posted_on line_signed_cents previous_account_id previous_amount_cents previous_on workspace_id
+finance.confirmed_imports: account_id book_id created_at id undone_at workspace_id
+finance.entries: account_changed_at account_id amount_cents book_id card_id category_id created_at deleted_at description entry_date entry_group external_reference frequency id installment_count installment_number installment_series_id invoice_payment_id note origin origin_id payment_method search_text status subcategory_id transfer_id updated_at version workspace_id
 finance.imported_lines: account_id bank_id book_id created_at entry_id posted_on signed_cents workspace_id
 finance.invoice_moves: billed_on book_id card_id entry_date entry_id updated_at workspace_id
 finance.invoice_payments: account_id book_id card_id closing_on created_at deleted_at id paid_on workspace_id
 finance.loan_payments: book_id created_at deleted_at entry_id id installment_number loan_id workspace_id
 finance.loans: book_id created_at deleted_at due_day external_reference id installment_cents monthly_rate name next_due_on paid_installments total_installments updated_at version workspace_id
 finance.opening_balances: amount_cents book_id created_at deleted_at id updated_at version workspace_id year
-finance.recurring_charges: amount_cents book_id card_id category_id created_at due_day due_month ended_on entry_group external_reference frequency id is_active name notice_day notify paid_until payment_method responsible_id starts_on subcategory_id updated_at version workspace_id
+finance.recurring_charges: amount_cents book_id card_id category_id created_at due_day due_month ended_on enters_from enters_on_due entry_group external_reference frequency id is_active name notice_day notify paid_until payment_method responsible_id starts_on subcategory_id updated_at version workspace_id
 finance.rental_fees: amount_cents book_id created_at id property_id record_id rental_id reviewed_at status updated_at version workspace_id
 finance.reserve_goals: book_id created_at id months updated_at version workspace_id
 finance.statement_imports: account_id book_id created_at expires_at format id lines user_id workspace_id
 finance.subcategories: book_id category_id created_at deleted_at id name updated_at version workspace_id
 finance.transfers: created_at id workspace_id
 kernel.outbox: attempts event_type failed_at id last_error next_attempt_at occurred_at payload processed_at workspace_id
+properties.ad_texts: body channel property_id source_hash version workspace_id
 properties.arrivals: arrived_at authorization_state has_rental_without_party missing_files package_id property_id reviewed_at workspace_id
 properties.authorization_events: authorization_id fields has_arrived id kind member_id occurred_at workspace_id
 properties.authorization_signers: authorization_id contact_id workspace_id
 properties.authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id
+properties.catalogue_accesses: epoch epoch_cause offer_id reader_workspace_id workspace_id
+properties.catalogue_audiences: offer_id reader_workspace_id workspace_id
+properties.catalogue_offer_photos: catalogue_key offer_id photo_id property_id workspace_id
+properties.catalogue_offers: audience held_at id offered_at offered_by_member_id partners_authorization_id partners_confirmed_at partners_confirmed_by_member_id partners_file_key property_id restored_from version workspace_id
 properties.code_counters: last_number workspace_id
 properties.departure_losses: decided_at decided_by departure_id ended_at file_id id property_id reason workspace_id
 properties.departure_package_files: arrived_at details id kind of_id package_id sha256 size_bytes storage_key width workspace_id
@@ -133,7 +151,7 @@ properties.development_history: changed_at changed_by_member_id development_id f
 properties.developments: action_id catalog_version category city complement created_at deleted_at delivery_month description developer_id differentials district id name photos_version private_notes reference_points registered_by_member_id registration_number removed_by_member_id state street street_number updated_at version works workspace_id zip_code
 properties.documents: content_type created_at file_name id kind property_id sent_by_member_id size_bytes storage_key workspace_id
 properties.floor_plans: action_id added_by_member_id availability bathrooms bedrooms category checked_on created_at deleted_at development_id floors id name name_key parking_spaces photos_version private_area private_bathroom rooms suites total_area version workspace_id
-properties.history: changed_at changed_by_member_id from_status has_arrived id kind property_id sections to_status workspace_id
+properties.history: changed_at changed_by_member_id from_status has_arrived id kind property_id referral_reason referrer_ids sections to_status workspace_id
 properties.owners: contact_id linked_at linked_by_member_id property_id workspace_id
 properties.photos: action_id attempts batch_id batch_place caption content_type created_at development_id file_id floor_plan_id id next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights version_widths versions_bytes workspace_id
 properties.price_changes: changed_at changed_by_member_id from_cents has_arrived id kind property_id to_cents workspace_id
@@ -141,6 +159,7 @@ properties.price_list_changes: changed_at changed_by_member_id development_id fl
 properties.price_list_prices: development_id down_payment_cents floor_plan_id installment_cents price_cents price_list_id workspace_id
 properties.price_lists: action_id created_at development_id ends_on id saved_by_member_id starts_on workspace_id
 properties.properties: accepts_exchange accepts_financing action_id anonymized_at available_from bathrooms bedrooms belongs_to block built_in captor_member_id category city code_number complement condominium_fee_cents condominium_name created_at deleted_at description district floor floors furnished guarantees id leaving_since parking_spaces photos_version private_area private_bathroom private_notes property_tax_cents property_tax_period purpose reference_points registered_by_member_id registry_number registry_number_hash removed_by_member_id rent_cents rooms sale_price_cents search_text state status street street_number suites title title_is_manual total_area transferred_at unit updated_at version workspace_id zip_code
+properties.referrals: invalid_reason invalidated_at note property_id recorded_at recorded_by_member_id referrer_id version workspace_id
 properties.rental_adjustments: created_at id new_rent_cents old_rent_cents percentage previous_adjustment_on rental_id starts_on undone_at workspace_id
 properties.rental_controls: charged_month condominium_fee created_at first_month property_tax rental_id turned_on_by_member_id updated_at workspace_id
 properties.rental_earlier_amounts: amount_cents created_at fee_base fee_percentage from_month has_arrived item member_id payer position rental_id workspace_id
@@ -149,8 +168,8 @@ properties.rental_files: content_type created_at file_name id kind rental_id sen
 properties.rental_month_events: action_id has_arrived id kind member_id month new_condominium_fee_cents new_fee_cents new_property_tax_cents new_rent_cents occurred_at old_condominium_fee_cents old_fee_cents old_property_tax_cents old_rent_cents rental_id workspace_id
 properties.rental_month_records: action_id amount_cents contact_id created_at happened_on has_arrived id kind late_charges_cents month reason recorded_by_member_id removed_at removed_by_member_id rental_id workspace_id
 properties.rental_months: condominium_fee_cents contract_condominium_fee_cents contract_fee_cents contract_property_tax_cents contract_rent_cents created_at due_on fee_cents is_dismissed month property_tax_cents rent_cents rent_receiver rental_id transfer_day version workspace_id
-properties.rental_parties: contact_id rental_id role workspace_id
-properties.rentals: action_id adjustment_index agreed_penalty_cents anonymized_parties brokerage_cents condominium_fee_cents created_at due_day ended_on ending_reason ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on id is_renewal_dismissed kind next_adjustment_on penalty_cents property_id property_tax_cents registered_by_member_id rent_cents rent_receiver starts_on term_started_on transfer_day version workspace_id
+properties.rental_parties: contact_id rental_id role share workspace_id
+properties.rentals: action_id adjustment_index agreed_penalty_cents anonymized_parties brokerage_cents condominium_fee_cents created_at due_day ended_on ending_reason ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on id is_renewal_dismissed kind next_adjustment_on penalty_cents property_id property_tax_cents registered_by_member_id rent_cents rent_receiver shares_set_at starts_on term_started_on transfer_day version workspace_id
 properties.side_requests: answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id
 properties.site_listing_photos: caption photo_id property_id public_key workspace_id
 properties.site_listings: accepts_exchange accepts_financing available_from bathrooms bedrooms built_in category changed_at checked_at checked_by_member_id city code_number condominium_fee_cents description district floors furnished guarantees highlight_position is_checked is_chosen parking_spaces private_area private_bathroom property_id property_tax_cents property_tax_period published_at rent_cents rooms sale_price_cents seen_photo_ids source_text_hash state suites title total_area version workspace_id

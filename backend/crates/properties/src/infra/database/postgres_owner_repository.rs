@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use shared_kernel::{PageRequest, UseCaseError, outbox};
-use sqlx::{AssertSqlSafe, PgPool};
+use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
+use super::catalogue_epoch::{self, Cause};
 use super::owner_lock::{OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_property_repository::{insert_event, touch};
 use super::postgres_rental_repository::has_landlord_in_force;
@@ -20,15 +21,21 @@ pub struct PostgresOwnerRepository {
     pool: PgPool,
     door: WriteDoor,
     owner_lock: Arc<dyn OwnerLock>,
+    referrals_enabled: bool,
 }
 
 impl PostgresOwnerRepository {
-    pub fn new(door: impl Into<WriteDoor>, owner_lock: Arc<dyn OwnerLock>) -> Self {
+    pub fn new(
+        door: impl Into<WriteDoor>,
+        owner_lock: Arc<dyn OwnerLock>,
+        referrals_enabled: bool,
+    ) -> Self {
         let door = door.into();
         Self {
             pool: door.pool.clone(),
             door,
             owner_lock,
+            referrals_enabled,
         }
     }
 }
@@ -36,6 +43,45 @@ impl PostgresOwnerRepository {
 const GONE: &str = "Este cliente não está mais cadastrado.";
 const OF_ANOTHER: &str =
     "Este cliente é da imobiliária. Um imóvel seu só aceita proprietário que você trouxe.";
+
+const REFERRED_IT: &str = "Este cliente é quem indicou o imóvel. Remova a indicação antes.";
+
+/// The caller holds the property. Who enters is seen by the actor, so this says nothing of somebody hidden.
+async fn is_referrer(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM properties.referrals \
+         WHERE workspace_id = $1 AND property_id = $2 AND referrer_id = ANY ($3))",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .bind(contact_ids)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// With the referrals off no screen removes it, and nobody refers what is theirs. The caller holds the property.
+async fn erase_referral_by(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "DELETE FROM properties.referrals \
+         WHERE workspace_id = $1 AND property_id = $2 AND referrer_id = ANY ($3)",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .bind(contact_ids)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
 
 fn owned() -> String {
     format!(
@@ -74,6 +120,11 @@ impl OwnerRepository for PostgresOwnerRepository {
         lock_in_agency(&mut tx, writer, record.id).await?;
         refuse_brought_by_another(writer, &held, ("contact_ids", &change.added), OF_ANOTHER)?;
         touch(&mut tx, update.before.record().version, record).await?;
+        if !self.referrals_enabled {
+            erase_referral_by(&mut tx, record.workspace_id, record.id, &change.added).await?;
+        } else if is_referrer(&mut tx, record.workspace_id, record.id, &change.added).await? {
+            return Err(UseCaseError::validation("contact_ids", REFERRED_IT));
+        }
         if has_landlord_in_force(&mut tx, record.workspace_id, record.id, &change.removed).await? {
             // Whoever does not read the contract does not learn who is in it.
             let message = match require_documents(writer.actor) {
@@ -104,6 +155,8 @@ impl OwnerRepository for PostgresOwnerRepository {
         .bind(update.member_id)
         .execute(&mut *tx)
         .await?;
+        let cause = Cause::AuthorizationOrOwner;
+        catalogue_epoch::raise(&mut tx, record.workspace_id, &[record.id], cause).await?;
         let (kind, sections) = (HistoryKind::Updated, [Section::Owners]);
         let author = Some(update.member_id);
         insert_event(&mut tx, kind, None, &sections, record, author).await?;

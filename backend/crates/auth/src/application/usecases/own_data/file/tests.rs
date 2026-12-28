@@ -38,6 +38,8 @@ fn data(name: &str) -> OwnData {
             .to_vec(),
         dashboards: Vec::new(),
         creci_check: None,
+        morning_email: None,
+        of_other_modules: Vec::new(),
     }
 }
 
@@ -106,6 +108,20 @@ fn the_page_says_in_words_and_local_time_what_the_json_says_in_codes() {
         assert_eq!(event["event"], kind.as_str());
         assert!(!page.contains(kind.as_str()), "{kind:?}");
     }
+}
+
+#[test]
+fn the_choice_of_the_morning_email_is_there_only_for_who_made_one() {
+    let mut own = data("Ana Inventada");
+    let (page, json) = read_data(&own, ProfileData::default());
+    assert_eq!(json.get("morning_email"), None);
+    assert!(!page.contains("<h2>E-mail da manhã</h2>"));
+
+    own.morning_email = Some(false);
+    let (page, json) = read_data(&own, ProfileData::default());
+    assert_eq!(json["morning_email"], json!({ "enabled": false }));
+    assert!(page.contains("<h2>E-mail da manhã</h2>"));
+    assert!(page.contains("<dt>Ligado</dt><dd>Não</dd>"));
 }
 
 fn full_profile() -> ProfileData {

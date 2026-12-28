@@ -3,25 +3,33 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { CircleAlert } from "lucide-react";
 import Link from "next/link";
+import { businessDate } from "@/components/shared/business-date";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatMoney } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
+import { useCurrentUser } from "@/lib/session";
 import { ExternalReference } from "../../shared/components/external-reference";
 import { isConflict, isStale, WriteFailure } from "../../shared/components/record-form";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { useRecordAction } from "../../shared/components/use-record-action";
 import { endCharge, setChargeActive, undoPayment, type Charge } from "../api/charges";
 import { shownDate } from "../../shared/periods";
-import { lateText, paidUntilText } from "./charge-facts";
+import { isWaiting, lateText, paidUntilText } from "./charge-facts";
 import { LastPayments } from "./last-payments";
 
 type ChargeAction = { name: string; run: () => Promise<unknown>; done: string; onCard?: boolean };
 
 const wideButton = "h-11 w-full";
 
-function endingText({ late_total }: Charge) {
+function endingText({ late_total, waiting = [] }: Charge) {
   const late = late_total > 0 ? ` Há R$ ${formatMoney(late_total)} em atraso, que ficam só no histórico.` : "";
-  return `Ela para de somar hoje e sai dos totais.${late} Não dá para reabrir. Os pagamentos já registrados continuam.`;
+  const leaving =
+    waiting.length > 1
+      ? ` ${waiting.length} gastos desta cobrança que estão em Aguardando saem do livro.`
+      : waiting.length === 1
+        ? " 1 gasto desta cobrança que está em Aguardando sai do livro."
+        : "";
+  return `Ela para de somar hoje e sai dos totais.${late}${leaving} Não dá para reabrir. Os pagamentos já registrados continuam.`;
 }
 
 export function SavedCharge({
@@ -57,6 +65,9 @@ export function SavedCharge({
   const { href } = useFinanceAddress();
   const headingRef = useRef<HTMLDivElement>(null);
   const ended = charge.status === "ended";
+  const { data: user } = useCurrentUser();
+  const willEnter =
+    user?.auto_charges_enabled && charge.enters_on_due && charge.is_active && (charge.next_due_date ?? "") > businessDate();
   return (
     <div ref={element} className={ended ? "space-y-6 border-t pt-6" : "space-y-6"}>
       <div ref={headingRef} tabIndex={-1} className="space-y-2 empty:hidden">
@@ -80,6 +91,11 @@ export function SavedCharge({
             </p>
           )}
           <p>{paidUntilText(charge)}</p>
+          {isWaiting(charge) ? (
+            <p>O gasto deste vencimento já está em Lançamentos, como Aguardando.</p>
+          ) : (
+            willEnter && <p>No dia do vencimento, o gasto entra sozinho em Lançamentos.</p>
+          )}
         </div>
       )}
       <LastPayments

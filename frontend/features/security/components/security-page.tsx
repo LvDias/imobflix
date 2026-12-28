@@ -6,9 +6,11 @@ import { useLayoutEffect, useState } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
 import { Card } from "@/components/ui/card";
+import { useCurrentUser } from "@/lib/session";
 import { securityFormKey } from "../api/use-security";
 import { ContactCard } from "./contact-card";
 import { MarketingCard } from "./marketing-card";
+import { MorningEmailCard } from "./morning-email-card";
 import { OwnDataCard } from "./own-data-card";
 import { PasswordCard } from "./password-card";
 import { SessionsCard } from "./sessions-card";
@@ -56,6 +58,7 @@ function Cards({
   onCodes: (codes: string[] | null) => void;
 }) {
   const [open, show] = useState<FormName | null>(null);
+  const { data: user } = useCurrentUser();
   const [waitsFor, setWaitsFor] = useState<string | null>(null);
   const sending = useIsMutating({ mutationKey: securityFormKey }) > 0;
   const forms = { open, show, locked: sending || codes !== null, waitsFor, setWaitsFor };
@@ -65,6 +68,7 @@ function Cards({
       <PasswordCard forms={forms} />
       <TwoFactorCard forms={forms} codes={codes} onCodes={onCodes} />
       <MarketingCard />
+      {user?.morning_email_enabled && <MorningEmailCard />}
       <SessionsCard locked={forms.locked} />
       <Card className="gap-2 p-4">
         <h2 className="text-base font-semibold">Atividade de segurança</h2>

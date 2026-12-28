@@ -19,7 +19,7 @@ import { payersOfApi } from "../api/month-answers";
 import { useHasRentalMonths, useMonthControl, useMonthMoves } from "../api/use-rental-months";
 import { useRentalWrites, type Rental, type RentalCorrection, type RentalProperty } from "../api/use-rentals";
 import type { PropertyOwners } from "../api/use-property";
-import { feeOfNewCharges, hasGuarantee, hasNewMonths, hasOtherAmounts, hasOtherFee, hasTerm, isNewCharge, movesMonths, newRental, rentalSchema, savedRental, toRentalTerms, type RentalValues } from "../schemas/rental";
+import { dividesTransfers, feeOfNewCharges, hasGuarantee, hasNewMonths, hasOtherAmounts, hasOtherFee, hasTerm, isNewCharge, movesMonths, newRental, rentalSchema, savedRental, toRentalTerms, type RentalValues } from "../schemas/rental";
 import { ConfirmTick } from "./confirm-tick";
 import { FromMonth, MonthMoves, sawMoves } from "./month-moves";
 import { payerOptions, payerQuestions } from "./month-texts";
@@ -42,7 +42,7 @@ const chargesNames = [
   "property_tax_cents",
   "property_tax_payer",
 ] as const;
-const managementNames = ["manages", "rent_receiver", "fee_kind", "fee", "fee_base", "transfer_day"] as const;
+const managementNames = ["manages", "rent_receiver", "fee_kind", "fee", "fee_base", "transfer_day", "landlord_shares"] as const;
 const brokerageNames = ["brokerage_cents"] as const;
 const guaranteeNames = ["guarantee", "guarantor_ids", "guarantee_ends_on"] as const;
 const adjustmentNames = ["adjustment_index", "next_adjustment_on"] as const;
@@ -67,7 +67,9 @@ export function RentalForm({
   const { correct, register: registerRental } = useRentalWrites(property.id);
   const actionIdOf = useActionId();
   const hasMonths = useHasRentalMonths();
-  const goesToReview = useCurrentUser().data?.rental_fees_enabled === true;
+  const user = useCurrentUser().data;
+  const goesToReview = user?.rental_fees_enabled === true;
+  const hasShares = user?.transfer_shares_enabled === true;
   const origin = useNewPersonOrigin(property);
   const saved = rental?.landlords ?? [];
   // Who is already in the rental may stay after leaving the property.
@@ -76,7 +78,7 @@ export function RentalForm({
     ...owners.filter((owner) => !owner.is_removed && !saved.some((landlord) => personId(landlord) === personId(owner))),
   ];
   const [start] = useState(() =>
-    rental ? savedRental(rental) : newRental(property, landlords.map(personId)),
+    rental ? savedRental(rental, hasShares) : newRental(property, landlords.map(personId), hasShares),
   );
   const months = useMonthControl(property.id, hasMonths ? rental?.id : undefined).data;
   const isOn = months?.is_on;
@@ -253,6 +255,7 @@ export function RentalForm({
             </>
           )}
           {rent_receiver === "broker" && <DayOfMonth name="transfer_day" label="Dia do repasse (opcional)" />}
+          <Shares landlords={landlords} />
         </>
       )}
     </>
@@ -442,6 +445,56 @@ const payerOf = (rental: Rental, values: RentalValues, charge: "condominium_fee"
   const payer = values[`${charge}_payer`];
   return payer && hasNewMonths(values) && isNewCharge(rental, `${charge}_cents`, values[`${charge}_cents`]) ? payersOfApi[payer] : null;
 };
+
+// Nothing while the percentages are turned off, or with nobody to divide with.
+function Shares({ landlords }: { landlords: Rental["landlords"] }) {
+  const helpId = useId();
+  const { control } = useFormContext<RentalValues>();
+  const [kind, landlord_ids, manages, rent_receiver, shares] = useWatch({
+    control,
+    name: ["kind", "landlord_ids", "manages", "rent_receiver", "landlord_shares"],
+  });
+  if (!shares || !dividesTransfers({ kind, landlord_ids, manages, rent_receiver })) return null;
+  return (
+    <Controller
+      control={control}
+      name="landlord_shares"
+      render={({ field, fieldState }) => (
+        <fieldset
+          ref={field.ref}
+          tabIndex={-1}
+          aria-describedby={helpId}
+          data-problem={fieldState.error ? "" : undefined}
+          className="space-y-3"
+        >
+          <legend className="text-sm font-medium">Porcentagem de cada locador (opcional)</legend>
+          <p id={helpId} className="text-sm text-muted-foreground">
+            Usamos estas porcentagens para sugerir o valor de cada repasse. Elas precisam somar 100%. Para três partes iguais, use
+            33,3334, 33,3333 e 33,3333.
+          </p>
+          {fieldState.error && <FieldProblem>{fieldState.error.message}</FieldProblem>}
+          {landlords
+            .filter((landlord) => landlord_ids.includes(personId(landlord)))
+            .map((landlord) => (
+              <FormField key={personId(landlord)} label={`Porcentagem de ${landlord.name}`}>
+                {(input) => (
+                  <Input
+                    {...input}
+                    value={field.value?.[personId(landlord)] ?? ""}
+                    onChange={({ target }) => field.onChange({ ...field.value, [personId(landlord)]: target.value })}
+                    onBlur={field.onBlur}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    className="tabular-nums"
+                  />
+                )}
+              </FormField>
+            ))}
+        </fieldset>
+      )}
+    />
+  );
+}
 
 // Without a suggested answer. Also when only the API knew that the control is on.
 function Payer({ charge, rental, isOn }: { charge: "condominium_fee" | "property_tax"; rental: Rental; isOn: boolean | undefined }) {

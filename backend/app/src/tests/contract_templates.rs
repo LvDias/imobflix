@@ -200,3 +200,26 @@ async fn the_templates_exist_only_with_their_switch_and_wait_while_it_is_off(poo
         assert_eq!(rows(&pool, saved).await, total);
     }
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_extra_fields_count_only_with_the_templates_on(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    for (templates, extra_fields, shown) in [
+        (true, true, Some(true)),
+        (true, false, None),
+        (false, true, None),
+    ] {
+        let config = AuthConfig {
+            contract_templates_enabled: templates,
+            contract_extra_fields_enabled: extra_fields,
+            ..auth_config()
+        };
+        let router = properties::configured(&pool, config);
+        let session = ana.sign_in(&router).await;
+        let (_, me) = get_as(&router, &session, "/api/me").await;
+        let field = me["data"].get("contract_extra_fields_enabled");
+        assert_eq!(field.and_then(Value::as_bool), shown);
+        assert_eq!(field.is_some(), shown.is_some());
+    }
+}

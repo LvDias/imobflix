@@ -7,12 +7,14 @@ import {
   NextSteps,
   DeparturesBlock,
   NoticesBlock,
+  OpenProposalsBlock,
   ErasuresBlock,
   RequestsBlock,
   StoppedDealsBlock,
   TodayBlock,
 } from "@/features/customers/agenda/components/home-blocks";
 import { MyArrivalsBlock, RequestTermsBlock } from "@/features/customers/departure/components/my-arrivals-block";
+import { CatalogueBlock } from "@/features/catalogue/home/components/catalogue-block";
 import { MonthNoticesBlock } from "@/features/customers/properties/components/month-notices";
 import { ChargesBlock } from "@/features/finance/charges/components/home-block";
 import { HomePage, type HomeEntry } from "@/features/home/components/home-page";
@@ -36,8 +38,11 @@ const entries: HomeEntry[] = [
   { id: "late-months", permission: "property:read", block: <MonthNoticesBlock kind="late" /> },
   { id: "transfers", permission: "property:read", block: <MonthNoticesBlock kind="transfer" /> },
   { id: "charges", permission: "finance:access", block: <ChargesBlock /> },
+  { id: "open-proposals", permission: "customer:read", block: <OpenProposalsBlock /> },
   { id: "birthdays", permission: "customer:read", block: <BirthdaysBlock /> },
   { id: "stopped-deals", permission: "customer:read", block: <StoppedDealsBlock /> },
+  // Somebody waits for the answer, and a request lasts 7 days.
+  { id: "catalogue", permission: "workspace:write", block: <CatalogueBlock /> },
   // Of the next weeks, and what asks for nothing: after the work of the day.
   { id: "authorizations", permission: "property:read", block: <AuthorizationNoticesBlock /> },
   { id: "off-site", permission: "workspace:write", block: <OffSiteBlock /> },

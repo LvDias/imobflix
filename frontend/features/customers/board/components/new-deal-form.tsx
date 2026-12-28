@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import type { z } from "zod";
 import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
+import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
@@ -74,6 +75,7 @@ export function NewDealForm({
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure(mayBeSaved("Novo negócio", "Confira em Negócios antes de repetir."));
   const afterSuccess = useAfterSuccess();
+  const afterRedraw = useAfterRedraw();
   const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const { create, isAnother, lostTry } = useNewDeal();
@@ -209,7 +211,7 @@ export function NewDealForm({
             className="h-11 md:h-9"
             onClick={() => {
               choose({ contact: null, registering: false });
-              requestAnimationFrame(() => setFocus("contact"));
+              afterRedraw(() => setFocus("contact"));
             }}
           >
             Trocar cliente
@@ -233,14 +235,14 @@ export function NewDealForm({
               onPick={({ id, name }) => {
                 choose({ contact: { id, name }, registering: false });
                 const next = takesTitle ? "value" : "property_title";
-                requestAnimationFrame(() => setFocus(getValues("intent") ? next : "intent"));
+                afterRedraw(() => setFocus(getValues("intent") ? next : "intent"));
               }}
               onCreate={(typed) => {
                 choose({ contact: null, registering: true });
                 // Coming back from the search with nothing there keeps what was typed here.
                 if (typed.name) setValue("name", typed.name, { shouldDirty: true });
                 if (typed.whatsapp) setValue("whatsapp", typed.whatsapp, { shouldDirty: true });
-                requestAnimationFrame(() => setFocus(typed.name ? "whatsapp" : "name"));
+                afterRedraw(() => setFocus(typed.name ? "whatsapp" : "name"));
               }}
             />
           )}
@@ -273,7 +275,7 @@ export function NewDealForm({
               className="h-11 md:h-9"
               onClick={() => {
                 choose({ contact: null, registering: false });
-                requestAnimationFrame(() => setFocus("contact"));
+                afterRedraw(() => setFocus("contact"));
               }}
             >
               Buscar cliente cadastrado

@@ -27,6 +27,7 @@ mod ownership_request_repository;
 mod privacy_repository;
 mod property_arrival_repository;
 mod property_copy_repository;
+mod property_search_repository;
 mod referral_repository;
 mod request_to_answer_repository;
 mod site_lead_notice_repository;
@@ -78,7 +79,8 @@ pub use erasure_request_repository::{
     OpenErasure, SettledAudit, SettledErasure,
 };
 pub use follow_up_repository::{
-    FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
+    FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen, VisitState,
+    Visits,
 };
 pub use hold_repository::{HeldDeal, HoldRelease, HoldRepository, HoldTakes};
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
@@ -105,13 +107,13 @@ pub use privacy_repository::{
     ErasedProperties, ErasureAudit, Exported, ExportedActivity, ExportedAuthorization,
     ExportedDeal, ExportedErasureRequest, ExportedFollowUp, ExportedLandlordMonth,
     ExportedLandlordTerms, ExportedMadeReferral, ExportedOwnershipRequest, ExportedPreviousContact,
-    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedReferral,
-    ExportedRentAdjustment, ExportedRental, ExportedRentalFile, ExportedRentalMonth,
-    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, ItemsToErase,
-    KeptPropertyFile, KeptPropertyPhotos, KeptValue, LeftUnits, MergeResult, OwnedProperty,
-    PendingRental, PersonRental, PersonRentalFile, PrivacyRepository, PropertiesPreview,
-    PropertyAuthorizations, RemovedContact, RentalLink, RestorationPreview, SamePerson,
-    SameWhatsApp, SharedDeal, ShownToErase,
+    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedPropertyReferral,
+    ExportedReferral, ExportedRentAdjustment, ExportedRental, ExportedRentalFile,
+    ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt,
+    ItemsToErase, KeptPropertyFile, KeptPropertyPhotos, KeptValue, LeftUnits, MergeResult,
+    OwnedProperty, PendingRental, PersonRental, PersonRentalFile, PrivacyRepository,
+    PropertiesPreview, PropertyAuthorizations, PropertyReferral, PropertyReferrals, RemovedContact,
+    RentalLink, RestorationPreview, SamePerson, SameWhatsApp, SharedDeal, ShownToErase,
 };
 pub use property_arrival_repository::{
     ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, PropertyArrivalRepository,
@@ -119,6 +121,9 @@ pub use property_arrival_repository::{
 };
 pub use property_copy_repository::{
     PropertyCopyRepository, PropertyFile, PropertyFileCopy, PropertyToCopy,
+};
+pub use property_search_repository::{
+    PropertySearchAudit, PropertySearchRepository, SearchingContact, StoredPropertySearch,
 };
 pub use referral_repository::{
     MadeReferral, MadeReferralCounts, Referral, ReferralAudit, ReferralChange, ReferralRepository,

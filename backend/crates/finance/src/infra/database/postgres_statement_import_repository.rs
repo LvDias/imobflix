@@ -7,12 +7,13 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::entry_store::{EntryRow, claim_action, entry_columns, write_entries};
+use super::postgres_confirmed_import_repository::record;
 use crate::application::repositories::traits::{
     OPEN_PREVIEWS_MAX, StatementConfirmation, StatementImportRepository,
 };
 use crate::enterprise::entities::{
-    AWAITED_COMMISSION_DAYS, Entry, ImportedLine, PAYMENT_DAYS, PaidInvoice, SIMILAR_DAYS,
-    StatementHistory, StatementImport, StatementLine,
+    AWAITED_COMMISSION_DAYS, Entry, ImportedLine, PAYMENT_DAYS, PaidInvoice, RecordedMove,
+    SIMILAR_DAYS, StatementHistory, StatementImport, StatementLine,
 };
 use crate::enterprise::value_objects::StatementFormat;
 
@@ -185,6 +186,27 @@ async fn read_history(
     .bind(near.0)
     .bind(near.1)
     .bind(&amounts)
+    .fetch_all(&mut *conn)
+    .await?;
+    let moves: Vec<(Uuid, String, Date, i64)> = sqlx::query_as(
+        "SELECT moved.id, other.name, moved.moved_on, moved.signed_cents \
+         FROM (SELECT id, workspace_id, moved_on, from_account_id AS other_id, \
+         amount_cents AS signed_cents FROM finance.account_moves \
+         WHERE workspace_id = $1 AND book_id = $2 AND to_account_id = $3 AND deleted_at IS NULL \
+         UNION ALL SELECT id, workspace_id, moved_on, to_account_id, -amount_cents \
+         FROM finance.account_moves \
+         WHERE workspace_id = $1 AND book_id = $2 AND from_account_id = $3 \
+         AND deleted_at IS NULL) AS moved JOIN finance.accounts AS other \
+         ON other.workspace_id = moved.workspace_id AND other.id = moved.other_id \
+         WHERE moved.moved_on BETWEEN $4 AND $5 AND abs(moved.signed_cents) = ANY ($6) \
+         ORDER BY moved.id",
+    )
+    .bind(statement.workspace_id)
+    .bind(statement.book_id)
+    .bind(statement.account_id)
+    .bind(near.0)
+    .bind(near.1)
+    .bind(&amounts)
     .fetch_all(conn)
     .await?;
     Ok(StatementHistory {
@@ -205,6 +227,15 @@ async fn read_history(
                 card,
                 paid_on,
                 total,
+            })
+            .collect(),
+        moves: moves
+            .into_iter()
+            .map(|(id, other_account, date, cents)| RecordedMove {
+                id,
+                other_account,
+                date,
+                cents,
             })
             .collect(),
     })
@@ -254,19 +285,28 @@ async fn read_full_until(
 }
 
 /// Who creates or edits an entry shares its book first, so none is saved until the import ends.
-async fn hold_book_and_account(
+pub(super) async fn hold_book(
     conn: &mut PgConnection,
-    statement: &StatementImport,
+    workspace_id: Uuid,
+    book_id: Uuid,
 ) -> Result<(), UseCaseError> {
     sqlx::query(
         "SELECT 1 FROM finance.books WHERE workspace_id = $1 AND id = $2 \
          AND deleted_at IS NULL FOR NO KEY UPDATE",
     )
-    .bind(statement.workspace_id)
-    .bind(statement.book_id)
-    .fetch_optional(&mut *conn)
+    .bind(workspace_id)
+    .bind(book_id)
+    .fetch_optional(conn)
     .await?
-    .ok_or_else(|| UseCaseError::Conflict("statement book".into()))?;
+    .map(|_| ())
+    .ok_or_else(|| UseCaseError::Conflict("statement book".into()))
+}
+
+async fn hold_book_and_account(
+    conn: &mut PgConnection,
+    statement: &StatementImport,
+) -> Result<(), UseCaseError> {
+    hold_book(conn, statement.workspace_id, statement.book_id).await?;
     sqlx::query(
         "SELECT 1 FROM finance.accounts WHERE workspace_id = $1 AND book_id = $2 AND id = $3 \
          AND deleted_at IS NULL FOR UPDATE",
@@ -423,6 +463,7 @@ impl StatementImportRepository for PostgresStatementImportRepository {
             return Err(UseCaseError::Conflict("statement import".into()));
         }
         write_entries(&mut tx, batch).await?;
+        record(&mut tx, statement, batch).await?;
         insert_imported(&mut tx, statement, confirmation.imported).await?;
         outbox::publish(&mut tx, confirmation.event).await?;
         tx.commit().await?;

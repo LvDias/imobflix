@@ -259,8 +259,9 @@ fn follow_ups(body: &Value) -> Value {
         insert_deal(&mut cut, &follow_up["deal"]);
         cut
     });
-    listed["link"] = json!("/agenda");
-    listed["without_assignee"] = not_in_the_chat("/agenda?responsavel=sem-responsavel");
+    listed["link"] = json!("/agenda?ver=follow-ups");
+    listed["without_assignee"] =
+        not_in_the_chat("/agenda?ver=follow-ups&responsavel=sem-responsavel");
     listed
 }
 
@@ -431,8 +432,8 @@ mod tests {
             assert!(!with.to_string().contains(hidden), "{with}");
         }
         assert!(with.get("total").is_none());
-        let notice =
-            json!({ "notice": SEE_THE_SCREEN, "link": "/agenda?responsavel=sem-responsavel" });
+        let link = "/agenda?ver=follow-ups&responsavel=sem-responsavel";
+        let notice = json!({ "notice": SEE_THE_SCREEN, "link": link });
         assert_eq!(with["without_assignee"], notice);
         assert_eq!(answer(vec![])["without_assignee"], notice);
     }

@@ -5,6 +5,7 @@ use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::ReferralReason;
 use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{PriceChange, Property};
 use crate::enterprise::value_objects::{
@@ -52,6 +53,8 @@ pub enum AuthorizationFilter {
 #[derive(Debug, Clone)]
 pub struct PropertyFilter {
     pub text: Option<String>,
+    /// Who has `text` in the name: it is also found by one of these, where the reader sees everything of it.
+    pub owner_ids: Vec<Uuid>,
     pub code_number: Option<i32>,
     pub purpose: Option<PriceKind>,
     pub statuses: Vec<Status>,
@@ -79,6 +82,7 @@ impl PropertyFilter {
     pub fn of(statuses: &[Status]) -> Self {
         Self {
             text: None,
+            owner_ids: Vec::new(),
             code_number: None,
             purpose: None,
             statuses: statuses.to_vec(),
@@ -181,6 +185,8 @@ pub struct HistoryLine {
     /// None when it came from the erasure of the owner, and in what happened before the property arrived.
     pub changed_by_member_id: Option<Uuid>,
     pub changed_at: OffsetDateTime,
+    /// Only of a referral that changed or was removed.
+    pub reason: Option<ReferralReason>,
 }
 
 /// What to check in a property that came with its broker from an agency, which is never named.

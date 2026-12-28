@@ -1,6 +1,6 @@
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use shared_kernel::{PageMeta, UseCaseError};
+use shared_kernel::{PageMeta, PageRequest, UseCaseError};
 use time::macros::format_description;
 use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
@@ -13,7 +13,7 @@ use crate::application::repositories::traits::{
 use crate::application::usecases::photo::PhotoView;
 use crate::application::usecases::property::changes::PropertyChanges;
 use crate::application::usecases::property::get_overview::GetPropertyOverviewResponse;
-use crate::application::usecases::property::list::SideFilter;
+use crate::application::usecases::property::list::ListPropertiesRequest;
 use crate::application::usecases::property::list_captors::Captor;
 use crate::application::usecases::property::list_matches::ListPropertyMatchesRequest;
 use crate::application::usecases::property::register::RegisterPropertyRequest;
@@ -352,11 +352,13 @@ pub struct RemovePropertyQuery {
     pub version: Option<i64>,
 }
 
-#[derive(Deserialize, IntoParams)]
+/// What the list takes in the address and the search in the body.
+#[derive(Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
+#[schema(as = SearchPropertiesBody)]
 pub struct ListPropertiesQuery {
-    pub page: Option<u32>,
-    pub per_page: Option<u32>,
+    page: Option<u32>,
+    per_page: Option<u32>,
     #[param(max_length = 200)]
     text: Option<String>,
     purpose: Option<PropertyPriceKindDto>,
@@ -393,17 +395,22 @@ pub struct ListPropertiesQuery {
 }
 
 impl ListPropertiesQuery {
-    pub fn side(&self) -> Option<SideFilter> {
-        self.belongs_to.map(Into::into)
+    pub fn into_request(self) -> Result<ListPropertiesRequest, UseCaseError> {
+        Ok(ListPropertiesRequest {
+            page: PageRequest::new(self.page, self.per_page)?,
+            side: self.belongs_to.map(Into::into),
+            filter: self.filter(),
+        })
     }
 
-    pub fn filter(self) -> PropertyFilter {
+    fn filter(self) -> PropertyFilter {
         let default = || match self.arrival {
             Some(PropertyArrivalFilterDto::Pending) => Status::ALL.to_vec(),
             None => Status::ON_OFFER.to_vec(),
         };
         PropertyFilter {
             text: self.text,
+            owner_ids: Vec::new(),
             code_number: None,
             purpose: self.purpose.map(Into::into),
             statuses: self
@@ -498,6 +505,9 @@ struct PropertyDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     may_be_repeated_of: Option<Vec<RepeatedPropertyDto>>,
     has_price_history: bool,
+    /// Left out while the referrals are off, and for who does not read the customers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    has_referrals: Option<bool>,
     #[serde(with = "time::serde::rfc3339::option")]
     anonymized_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339")]
@@ -531,6 +541,7 @@ impl From<PropertyDetails> for PropertyDto {
                 .repeated
                 .map(|others| others.into_iter().map(Into::into).collect()),
             has_price_history: stored.has_price_history,
+            has_referrals: details.has_referrals.then_some(true),
             created_at: stored.created_at,
             updated_at: stored.updated_at,
             title: data.title(),
@@ -992,6 +1003,9 @@ pub struct PropertyHistoryDto {
     to_status: Option<PropertyStatusDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sections: Option<Vec<PropertySectionDto>>,
+    /// Why who referred the property changed or was removed. Left out for who does not see all of those people.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
     changed_by: Option<PropertyAuthorDto>,
     #[serde(with = "time::serde::rfc3339")]
     changed_at: OffsetDateTime,
@@ -1005,6 +1019,7 @@ impl From<NamedHistory> for PropertyHistoryDto {
             from_status: None,
             to_status: None,
             sections: None,
+            reason: line.reason.map(|reason| reason.text),
             changed_by: name.map(|name| PropertyAuthorDto { name }),
             changed_at: line.changed_at,
         };

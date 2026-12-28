@@ -10,6 +10,7 @@ Built by C3 (`usecases/activity`, `usecases/follow_up`). Types: `frontend/lib/ap
 | `POST /activities` | exactly one of `contact_id` and `deal_id`; `kind`, `occurred_at`, `text`, `amount_cents`. A comment on the card is a `note` on the deal. Takes an `action_id`, below |
 | `PUT`, `DELETE /activities/{id}` | the whole record, `PUT` with the `version` that was read (409 `conflict` when it changed or was erased): an omitted text or amount is erased. The author and the contact or deal stay |
 | `POST /activities/{id}/answer` | the answer of a proposal, below |
+| `GET /proposals/open` | the open proposals of the deals in progress, for Início, below; `page`, `per_page` |
 | `GET /follow-ups` | open ones only. `when`, `assignee`, `contact_id`, `deal_id`, `page`, `per_page` (up to 100). `contact.whatsapp`, below |
 | `POST /follow-ups`, `PUT`, `DELETE /follow-ups/{id}` | the whole follow-up: an omitted `due_time` or `deal_id` is erased. `POST` takes an `action_id`, below. `PUT` takes `seen`, below |
 | `POST /follow-ups/{id}/complete` | `{}`, or `kind` and `text`; a text without `kind` is a note |
@@ -43,6 +44,7 @@ Newest first; ties by `id`. The timeline of a contact has what is about it and e
 
 - `when`: `late`, `today`, `next`, and `until_today`, which is late and today together, late first (the block "Para hoje" reads it whole and shows the ones of today first). Order: date, then time, those without a time last. The number of a group is `meta.total`.
 - Late: from the next day on, with or without a time. `today` is the whole day, also what its time has passed: the client marks it with `hasPassedToday`. Same rule in the board (C2) and in `isLate` of the client, always in `America/Sao_Paulo`.
+- `from` and `to`, both or none and at most 42 days (`infra/http/period.rs`, also in `/contacts/birthdays`): the days of the calendar. Only with them do the completed ones come, with `is_completed`.
 - `assignee`: `me`, a **member** id, or `nobody`. Without it, everyone's.
 - `nobody` is what was left by who is no longer in the workspace. It needs `customer:manage` (403); hand one over with `PUT` and a new `assignee_id`. In the other lists these come with `assignee: null`.
 
@@ -71,6 +73,10 @@ A visit (`../product/visits.md`) is a follow-up with `visit` (`property_id`, `no
 - `complete` takes `visit_outcome` (`happened`, `missed`, `cancelled`), a `text` up to 500, and `seen`, with the 409 `refused` of `PUT`. `happened` before the day of the visit is 422. The place, the day and the hour go into the text of the timeline; only `happened` is of the kind `visit`.
 - Switched off, only `visit` in `POST` is refused, with 422. The visits already scheduled answer, change and complete as before.
 
+`GET /properties/{id}/visits?state=scheduled|happened` (operation `listPropertyVisits`, behind `PROPERTY_VISITS_ENABLED`) gives the visits to a property, with `meta` and `customers`, how many different ones. Every row, `total` and `customers` go through the same scope as `/follow-ups`; nothing says that there are others. 404 for a property that the person does not see or that was removed, and while it is off.
+
+- `follow_ups.result_id` is the activity that the completion made, of any visit or follow-up, also with the switch off. "Happened" is not a column: it is that activity being there and of the kind `visit`, so that who corrects the timeline corrects the count. It has no foreign key, because `restore-keep.sql` copies the two tables in no order.
+
 ## Proposals
 
 A proposal with a state (`../product/proposals.md`) is the record of the kind `proposal`, of a deal, with `proposal` (`made_by`, `valid_until`, `status`, `answers_id`), behind `PROPOSALS_ENABLED`. It is in `activities.details`, and the entries without it are the ones from before, or from "Registrar contato": they have no state and nothing gives them one.
@@ -83,6 +89,7 @@ A proposal with a state (`../product/proposals.md`) is the record of the kind `p
 - One accepted in each deal is `activities_accepted_proposal_unique`. `targets::hold` does not serialize two answers: the version and this index do.
 - What holds a deal in a departure looks at the kind, so both hold it and the state changes nothing (`customers-ownership.md`).
 - Switched off, `proposal`, `type=proposal` and the answer are refused with 422, and no answer has `proposal`. The 409 of one with an answer still holds.
+- `GET /proposals/open` (`ActivityRepository::open_proposals`) is of who sees the deal (`sees_deal`), by deadline: still in time, expired, without one. `activities_open_proposals_idx` finds them. A deal whose people were all erased is out. It is always mounted, and answers 404 unless `PROPOSALS_ENABLED` and `PROPOSALS_ON_HOME_ENABLED` are both on. The chat does not have it.
 
 An id inside a body that is not in this workspace is always 422 on its field, never 404, so that 404 and 409 `conflict` mean "Este follow-up já foi concluído ou removido". The contact must take part in the deal, checked when either of them changes. `due_time` is `HH:MM`.
 

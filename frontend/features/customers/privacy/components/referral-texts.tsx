@@ -10,19 +10,33 @@ const kinds = {
   invalid: { label: "Por que não vale", one: "o motivo de não valer", many: "os motivos de não valer" },
   changed: { label: "Motivo da troca", one: "o motivo da troca", many: "os motivos das trocas" },
   removed: { label: "Motivo da remoção", one: "o motivo da remoção", many: "os motivos das remoções" },
+  ofProperty: {
+    label: "Motivo da troca ou da remoção",
+    one: "o motivo da troca ou da remoção no imóvel",
+    many: "os motivos das trocas e das remoções nos imóveis",
+  },
 };
 type Kind = keyof typeof kinds;
 export type ReferralText = { kind: Kind; text: string };
 
 const ofHistory: Record<string, Kind | undefined> = { referral_changed: "changed", referral_removed: "removed" };
-const inOrder: Kind[] = ["note", "invalid", "changed", "removed"];
+const inOrder: Kind[] = ["note", "invalid", "changed", "removed", "ofProperty"];
 
-// What was typed about who referred the person, as it is in the file.
-export function referralTexts({ referral, activities }: Pick<Export, "referral" | "activities">): ReferralText[] {
+// What was typed about who referred the person or a property of theirs, as it is in the file.
+export function referralTexts({
+  referral,
+  activities,
+  property_referrals = [],
+}: Pick<Export, "referral" | "activities" | "property_referrals">): ReferralText[] {
   const found: { kind?: Kind; text?: string | null }[] = [
     { kind: "note", text: referral?.note },
     { kind: "invalid", text: referral?.invalid_reason },
     ...activities.map(({ kind, text }) => ({ kind: ofHistory[kind], text })),
+    ...property_referrals.flatMap(({ note, invalid_reason, change_reasons }) => [
+      { kind: "note" as const, text: note },
+      { kind: "invalid" as const, text: invalid_reason },
+      ...change_reasons.map((text) => ({ kind: "ofProperty" as const, text })),
+    ]),
   ];
   return found.flatMap(({ kind, text }) => (kind && text ? [{ kind, text }] : []));
 }

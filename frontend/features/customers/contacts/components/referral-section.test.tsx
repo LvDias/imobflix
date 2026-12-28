@@ -39,7 +39,7 @@ const answer = async ({ request }: { request: Request }) => {
   return new HttpResponse(null, { status: 204 });
 };
 
-function open(has_referrals = true) {
+function open(has_referrals = true, readsProperties = false) {
   serveRecord(() => ({ ...bia, has_referrals }));
   openRowsWhenShown();
   return renderSignedIn(
@@ -47,7 +47,9 @@ function open(has_referrals = true) {
       <ContactPage id={bia.id} />
       <Toaster />
     </>,
-    ["customer:read", "customer:write", "customer:document"],
+    ["customer:read", "customer:write", "customer:document", ...(readsProperties ? ["property:read"] : [])],
+    "individual",
+    readsProperties,
   );
 }
 
@@ -310,5 +312,33 @@ describe("Indicações feitas", () => {
   it("says when there is none", async () => {
     open();
     expect(await (await block("Indicações feitas")).findByText("Nenhuma indicação para mostrar.")).toBeInTheDocument();
+  });
+});
+
+describe("Imóveis indicados", () => {
+  it("counts them and links each one with its code", async () => {
+    const property = {
+      property_id: "casa",
+      code: "IM-0042",
+      title: "Casa Exemplo",
+      recorded_at: "2026-12-05T15:00:00Z",
+      state: "succeeded",
+    };
+    server.use(
+      http.get("*/api/properties/referred-by/:id", () =>
+        HttpResponse.json({ data: [property], succeeded: 1, meta: { page: 1, per_page: 20, total: 1 } }),
+      ),
+    );
+    open(true, true);
+    const shown = await block("Imóveis indicados");
+    expect(await shown.findByText("1 indicação · 1 deu certo", { selector: "p" })).toBeInTheDocument();
+    expect(shown.getByRole("link", { name: "IM-0042 · Casa Exemplo" })).toHaveAttribute("href", "/imoveis/casa");
+    expect(shown.getByText("Deu certo")).toBeInTheDocument();
+  });
+
+  it("is not there for who does not read properties", async () => {
+    open();
+    await block("Indicações feitas");
+    expect(screen.queryByRole("region", { name: "Imóveis indicados" })).not.toBeInTheDocument();
   });
 });

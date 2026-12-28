@@ -429,6 +429,7 @@ impl Rental {
                 RentalField::Landlords,
                 !same(&old.landlord_ids, &new.landlord_ids),
             ),
+            (RentalField::LandlordShares, old.shares() != new.shares()),
             (
                 RentalField::Tenants,
                 !same(&old.tenant_ids, &new.tenant_ids),
@@ -492,8 +493,10 @@ fn check_ended_on(ended_on: Date, starts_on: Date, today: Date) -> Result<(), Us
 mod tests {
     use time::macros::date;
 
+    use super::super::Management;
     use super::super::tests::{rental, terms};
     use super::*;
+    use crate::enterprise::value_objects::RentReceiver;
     use crate::enterprise::value_objects::rental_math::adjustment_percentage;
 
     const TODAY: Date = date!(2028 - 01 - 15);
@@ -785,6 +788,36 @@ mod tests {
         terms.ends_on = Some(date!(2029 - 06 - 30));
         let refused = renewed.corrected(2, terms, None, false, TODAY);
         assert_eq!(what(refused), "ends_on");
+    }
+
+    #[test]
+    fn a_correction_says_that_the_percentages_changed_whatever_their_order() {
+        let ids = [1, 2].map(Uuid::from_u128);
+        let before = saved(|terms| {
+            terms.landlord_ids = ids.to_vec();
+            terms.management = Some(Management {
+                rent_receiver: RentReceiver::Broker,
+                fee: None,
+                transfer_day: None,
+            });
+            terms.landlord_shares = Some([60, 40].map(Decimal::from).to_vec());
+        });
+        let changed = |[one, other]: [Uuid; 2], shares: Option<[i64; 2]>| {
+            let mut terms = terms_of(&before);
+            terms.landlord_ids = vec![one, other];
+            terms.landlord_shares = shares.map(|shares| shares.map(Decimal::from).to_vec());
+            let after = before.corrected(1, terms, None, false, TODAY).unwrap();
+            before.changed_fields(&after)
+        };
+        let [first, second] = ids;
+        assert!(changed([second, first], Some([40, 60])).is_empty());
+        for (order, shares) in [
+            ([first, second], Some([40, 60])),
+            ([second, first], Some([60, 40])),
+            ([first, second], None),
+        ] {
+            assert_eq!(changed(order, shares), [RentalField::LandlordShares]);
+        }
     }
 
     #[test]

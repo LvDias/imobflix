@@ -114,12 +114,12 @@ mod tests {
         };
         // More than the limit: none of them reaches our team.
         for (channel, consent_version, creci, status) in [
-            (Channel::Assistant, 1, 0, 403),
-            (Channel::Web, 0, 0, 409),
-            (Channel::Web, 2, 0, 409),
-            (Channel::Web, 1, 1, 409),
-            (Channel::Web, 1, 0, 422),
-            (Channel::Web, 1, 0, 422),
+            (Channel::Assistant, 2, 0, 403),
+            (Channel::Web, 1, 0, 409),
+            (Channel::Web, 3, 0, 409),
+            (Channel::Web, 2, 1, 409),
+            (Channel::Web, 2, 0, 422),
+            (Channel::Web, 2, 0, 422),
         ] {
             let actor = Actor::new(signed_in.user_id, Uuid::now_v7(), vec![], channel);
             let from = AskedFrom {

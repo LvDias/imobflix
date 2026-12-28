@@ -104,6 +104,35 @@ async fn the_partner_of_a_commission_gives_up_on_a_busy_table(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_charges_that_enter_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = finance_migrator();
+    let version = 20270101100000;
+    let tables = "finance.recurring_charges";
+    let created = "recurring_charges.enters_on_due";
+    gives_up_on(&pool, "finance", migrator, version, tables, created).await;
+}
+
+/// The entries come after the two tables, which were already created when it stops.
+#[sqlx::test(migrations = false)]
+async fn the_balances_of_the_accounts_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = finance_migrator();
+    let version = 20261231210000;
+    let created = "account_balances";
+    let tables = "finance.entries";
+    gives_up_on(&pool, "finance", migrator, version, tables, created).await;
+}
+
+/// The table of its entries needs them, and the one of the imports was already created when it stops.
+#[sqlx::test(migrations = false)]
+async fn the_imports_kept_to_undo_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = finance_migrator();
+    let version = 20270101110000;
+    let created = "confirmed_imports";
+    let tables = "finance.entries";
+    gives_up_on(&pool, "finance", migrator, version, tables, created).await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_review_of_the_fees_of_the_rentals_gives_up_on_a_busy_table(pool: PgPool) {
     let version = 20261231150000;
     let tables = "finance.entries";
@@ -157,10 +186,26 @@ async fn the_copy_of_the_own_data_gives_up_on_a_busy_table(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_morning_emails_give_up_on_a_busy_table(pool: PgPool) {
+    let version = 20270101140000;
+    let tables = "auth.person_events, auth.users";
+    let created = "morning_emails";
+    gives_up_on(&pool, "auth", auth_migrator(), version, tables, created).await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_suspended_accounts_give_up_on_a_busy_table(pool: PgPool) {
     let version = 20261229130000;
     let tables = "auth.workspaces";
     let created = "workspaces.suspended_at";
+    gives_up_on(&pool, "auth", auth_migrator(), version, tables, created).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_number_that_ends_the_released_addresses_gives_up_on_a_busy_table(pool: PgPool) {
+    let version = 20261231170100;
+    let tables = "auth.workspaces";
+    let created = "workspaces.access_epoch";
     gives_up_on(&pool, "auth", auth_migrator(), version, tables, created).await;
 }
 
@@ -220,6 +265,24 @@ async fn the_packages_of_the_properties_give_up_on_a_busy_table(pool: PgPool) {
     let version = 20261228160000;
     let created = "departure_packages";
     let tables = "properties.rental_month_events";
+    gives_up_on(&pool, "properties", migrator, version, tables, created).await;
+}
+
+/// The history comes after the new table, which was already created when it stops.
+#[sqlx::test(migrations = false)]
+async fn who_referred_a_property_gives_up_on_a_busy_table(pool: PgPool) {
+    let migrator = properties_migrator();
+    let version = 20261231230000;
+    let tables = "properties.history";
+    gives_up_on(&pool, "properties", migrator, version, tables, "referrals").await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_offers_of_the_catalogue_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = properties_migrator();
+    let version = 20261231170200;
+    let created = "catalogue_offers";
+    let tables = "properties.site_listings, properties.site_listing_photos";
     gives_up_on(&pool, "properties", migrator, version, tables, created).await;
 }
 

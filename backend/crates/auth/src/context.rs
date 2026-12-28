@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use ipnet::IpNet;
@@ -14,7 +14,7 @@ use crate::application::identity::{ConfirmedIdentity, IdentityCheck};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{
-    OwnDashboards, PasswordHasher, PhotoCleaner, PlatformAccess, Secrets,
+    OwnDashboards, OwnRecords, PasswordHasher, PhotoCleaner, PlatformAccess, Secrets,
 };
 use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{
@@ -22,10 +22,13 @@ use crate::application::repositories::traits::{
 };
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
+use crate::application::usecases::catalogue_broker::{
+    self, CRECI_SEARCHED, CRECI_SEARCHES, CatalogueBroker, ListedBroker, MissingCatalogueItem,
+};
 use crate::application::usecases::push_device::choose::ChoosePushDeviceUseCase;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
 use crate::application::usecases::terms::TermsCheck;
-use crate::enterprise::entities::creci_check::CreciCheckAnswer;
+use crate::enterprise::entities::creci_check::{CreciCheckAnswer, comparable_number};
 use crate::enterprise::entities::{ActiveAccount, PublicBroker, TermsSchedule};
 use crate::enterprise::value_objects::{Email, Role};
 use crate::infra::crypto::{
@@ -34,10 +37,10 @@ use crate::infra::crypto::{
 use crate::infra::database::postgres_creci_check_repository;
 use crate::infra::database::postgres_platform_access::PostgresPlatformAccess;
 use crate::infra::database::{
-    ManagerGuard, PostgresMemberRepository, PostgresNoticeRepository,
-    PostgresPublicBrokerRepository, PostgresPushDeviceRepository, PostgresRateLimitRepository,
-    PostgresSessionRepository, PostgresSignUpRepository, PostgresTermsRepository,
-    PostgresTwoFactorRepository, PostgresUserRepository,
+    ManagerGuard, PostgresCatalogueBrokerRepository, PostgresMemberRepository,
+    PostgresNoticeRepository, PostgresPublicBrokerRepository, PostgresPushDeviceRepository,
+    PostgresRateLimitRepository, PostgresSessionRepository, PostgresSignUpRepository,
+    PostgresTermsRepository, PostgresTwoFactorRepository, PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -59,11 +62,23 @@ pub struct AuthConfig {
     pub developments_enabled: bool,
     pub development_units_enabled: bool,
     pub rental_months_enabled: bool,
+    pub ad_texts_enabled: bool,
     pub rental_fees_enabled: bool,
+    pub transfer_shares_enabled: bool,
     pub agency_properties_enabled: bool,
     pub contract_templates_enabled: bool,
+    pub contract_extra_fields_enabled: bool,
     pub visits_enabled: bool,
+    pub property_visits_enabled: bool,
+    pub owner_search_enabled: bool,
+    pub account_balances_enabled: bool,
+    pub undo_import_enabled: bool,
+    pub auto_charges_enabled: bool,
+    pub property_match_enabled: bool,
     pub proposals_enabled: bool,
+    pub proposals_on_home_enabled: bool,
+    pub authorization_fee_hint_enabled: bool,
+    pub morning_email_enabled: bool,
     pub person_event_retention: Option<Duration>,
     /// None: turned off, without the block of the profile nor the area of the team.
     pub creci_review: Option<CreciReviewAccounts>,
@@ -105,8 +120,10 @@ pub struct AuthContext {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
     pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
+    pub(crate) own_records: Option<Arc<dyn OwnRecords>>,
     /// None: every individual one.
     pub(crate) site_accounts: Option<Arc<[Uuid]>>,
+    pub(crate) catalogue_accounts: Arc<[Uuid]>,
     pub(crate) platform_access: Arc<dyn PlatformAccess>,
     pub(crate) photo_cleaner: Option<Arc<dyn PhotoCleaner>>,
     /// None: the reminders with the site closed are off.
@@ -140,12 +157,19 @@ impl AuthContext {
             storage,
             manager_guard: None,
             own_dashboards: None,
+            own_records: None,
             site_accounts: Some(Arc::default()),
+            catalogue_accounts: Arc::default(),
         }
     }
 
     pub fn with_manager_guard(mut self, guard: Arc<dyn ManagerGuard>) -> Self {
         self.manager_guard = Some(guard);
+        self
+    }
+
+    pub fn with_own_records(mut self, records: Arc<dyn OwnRecords>) -> Self {
+        self.own_records = Some(records);
         self
     }
 
@@ -168,6 +192,12 @@ impl AuthContext {
 
     pub fn with_push_gateway(mut self, gateway: Option<Arc<dyn PushGateway>>) -> Self {
         self.push_gateway = gateway;
+        self
+    }
+
+    /// The accounts of the list of the catalogue between brokers. None while it is turned off.
+    pub fn with_catalogue_accounts(mut self, accounts: Vec<Uuid>) -> Self {
+        self.catalogue_accounts = accounts.into();
         self
     }
 
@@ -194,8 +224,44 @@ impl AuthContext {
         self.config.visits_enabled
     }
 
+    /// They are part of the visits and of the properties, and do not exist without both.
+    pub fn property_visits_enabled(&self) -> bool {
+        self.config.properties_enabled
+            && self.config.visits_enabled
+            && self.config.property_visits_enabled
+    }
+
+    /// It is part of the search of the properties, and does not exist without them.
+    pub fn owner_search_enabled(&self) -> bool {
+        self.config.properties_enabled && self.config.owner_search_enabled
+    }
+
+    pub fn account_balances_enabled(&self) -> bool {
+        self.config.account_balances_enabled
+    }
+
+    pub fn undo_import_enabled(&self) -> bool {
+        self.config.undo_import_enabled
+    }
+
+    pub fn auto_charges_enabled(&self) -> bool {
+        self.config.auto_charges_enabled
+    }
+
+    pub fn property_match_enabled(&self) -> bool {
+        self.config.property_match_enabled
+    }
+
     pub fn proposals_enabled(&self) -> bool {
         self.config.proposals_enabled
+    }
+
+    pub fn proposals_on_home_enabled(&self) -> bool {
+        self.config.proposals_enabled && self.config.proposals_on_home_enabled
+    }
+
+    pub fn morning_email_enabled(&self) -> bool {
+        self.config.morning_email_enabled
     }
 
     pub fn departures_enabled(&self) -> bool {
@@ -217,13 +283,28 @@ impl AuthContext {
         self.config.properties_enabled && self.config.rental_months_enabled
     }
 
+    /// They are part of the properties, and do not exist without them.
+    pub fn ad_texts_enabled(&self) -> bool {
+        self.config.properties_enabled && self.config.ad_texts_enabled
+    }
+
     /// They come from the months of the rentals, and do not exist without them.
     pub fn rental_fees_enabled(&self) -> bool {
         self.rental_months_enabled() && self.config.rental_fees_enabled
     }
 
+    /// The percentages divide the transfers of the months, and do not exist without them.
+    pub fn transfer_shares_enabled(&self) -> bool {
+        self.rental_months_enabled() && self.config.transfer_shares_enabled
+    }
+
     pub fn contract_templates_enabled(&self) -> bool {
         self.config.contract_templates_enabled
+    }
+
+    /// They are fields of the templates, and do not exist without them.
+    pub fn contract_extra_fields_enabled(&self) -> bool {
+        self.contract_templates_enabled() && self.config.contract_extra_fields_enabled
     }
 
     pub fn creci_review_enabled(&self) -> bool {
@@ -275,6 +356,79 @@ impl AuthContext {
             Some(photo) => self.storage.read(photo.workspace_id, &photo.key).await,
             None => Ok(None),
         }
+    }
+
+    fn catalogue_repository(&self) -> PostgresCatalogueBrokerRepository {
+        PostgresCatalogueBrokerRepository::new(self.pool.clone())
+    }
+
+    /// Who of the list takes part in the catalogue at this moment. Never to be kept.
+    pub async fn catalogue_brokers(
+        &self,
+        listed: &[ListedBroker],
+    ) -> Result<Vec<CatalogueBroker>, UseCaseError> {
+        let ids: Vec<Uuid> = listed.iter().map(|account| account.workspace_id).collect();
+        let found = self.catalogue_repository().find(&ids).await?;
+        Ok(catalogue_broker::taking_part(listed, &found))
+    }
+
+    /// `None` for an account that no change of the profile brings in: an agency, suspended, closed or without its owner.
+    pub async fn missing_for_the_catalogue(
+        &self,
+        listed: &ListedBroker,
+    ) -> Result<Option<Vec<MissingCatalogueItem>>, UseCaseError> {
+        let ids = [listed.workspace_id];
+        let found = self.catalogue_repository().find(&ids).await?;
+        let broker = found.first();
+        Ok(broker.map(|(_, broker)| catalogue_broker::missing(listed, broker)))
+    }
+
+    /// The number of each account that ends the addresses released before it went up.
+    pub async fn access_epochs(
+        &self,
+        workspace_ids: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, i64>, UseCaseError> {
+        self.catalogue_repository()
+            .access_epochs(workspace_ids)
+            .await
+    }
+
+    /// The member of this person in the account. `None` for who left it. Only for the own account of who reads.
+    pub async fn member_of(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError> {
+        self.catalogue_repository()
+            .member_of(workspace_id, user_id)
+            .await
+    }
+
+    /// By member, everybody who was ever in the account, also who left. Empty when it only ever had one person.
+    /// Only for the own account of who reads: another one never learns who is in it.
+    pub async fn member_names(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<BTreeMap<Uuid, String>, UseCaseError> {
+        self.catalogue_repository().member_names(workspace_id).await
+    }
+
+    /// All of them or none, each with its state and number. One that this account searched today does not count again.
+    pub async fn count_creci_searches(
+        &self,
+        workspace_id: Uuid,
+        crecis: &[(&str, &str)],
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let marked = crecis.iter().map(|(state, number)| {
+            let (state, number) = (state.trim().to_uppercase(), comparable_number(number));
+            format!("{workspace_id}/{state}/{number}")
+        });
+        let marked: Vec<String> = marked.collect();
+        let subject = workspace_id.to_string();
+        self.rate_limiter
+            .count_new((CRECI_SEARCHES, &subject), (CRECI_SEARCHED, &marked), now)
+            .await
     }
 
     pub async fn members_with(

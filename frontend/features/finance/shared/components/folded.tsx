@@ -45,7 +45,8 @@ export function Folded<Input extends FieldValues, Output>({
         <Button
           type="button"
           variant="outline"
-          className="h-auto min-h-11 w-full justify-between gap-3 py-2 text-left font-normal whitespace-normal"
+          // The gray text of the label has too little contrast over the /50 of the outline button in the dark.
+          className="h-auto min-h-11 w-full justify-between gap-3 py-2 text-left font-normal whitespace-normal dark:hover:bg-input/40"
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen(!open)}

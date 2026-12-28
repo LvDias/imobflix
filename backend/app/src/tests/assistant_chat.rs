@@ -954,3 +954,69 @@ async fn a_question_lost_before_any_line_is_not_asked_nor_charged_again(pool: Pg
     assert_eq!(stored().await, (1, 1, 1, 1, 7));
     app.close().await;
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_text_is_improved_with_the_chat_off_and_only_its_spend_is_stored(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router(app.clone())).await;
+    let uri = "/api/assistant/text-improvements";
+    let body = json!({ "field": "presentation", "text": "Texto inventado" });
+    // Conversations, messages, events, calls to the model, and what they cost.
+    let stored = async || -> (i64, i64, i64, i64, i64) {
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM assistant.conversations), \
+             (SELECT count(*) FROM assistant.messages), (SELECT count(*) FROM kernel.outbox), \
+             count(*), coalesce(sum(coalesce(charged_micros, reserved_micros)), 0)::bigint \
+             FROM assistant.model_calls",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let before = stored().await;
+
+    let mut elsewhere = assistant_on().unwrap();
+    elsewhere.config.workspaces = assistant::Workspaces::Only(vec![Uuid::now_v7()]);
+    let (auth, customers) = contexts(&app);
+    let without_the_key = showing_the_active_account(http::router(
+        app.clone(),
+        auth,
+        customers,
+        None::<Chat>,
+        roomy(),
+        UploadLimits::default(),
+        BodyLimits::default(),
+    ));
+    for web in [without_the_key, web_of(&app, elsewhere)] {
+        let (status, answer) = call(&web, &session, "POST", uri, body.clone()).await;
+        assert_eq!(status, 404, "{answer}");
+    }
+
+    let web = web_with(&app, two_lines(false), 16);
+    for invalid in [
+        json!({ "field": "presentation", "text": " " }),
+        json!({ "field": "presentation", "text": "é".repeat(2_001) }),
+        json!({ "field": "presentation", "text": "CPF 529.982.247-25" }),
+        json!({ "field": "agency", "text": "Texto inventado" }),
+    ] {
+        let (status, answer) = call(&web, &session, "POST", uri, invalid).await;
+        assert_eq!(status, 422, "{answer}");
+    }
+    assert_eq!(stored().await, before);
+
+    let (status, answer) = call(&web, &session, "POST", uri, body.clone()).await;
+    assert_eq!(status, 200, "{answer}");
+    let improved = json!({ "data": { "text": "Primeira linha.\nLigue 62 98888-0002" } });
+    assert_eq!(answer, improved);
+    assert_eq!(stored().await, (0, 0, before.2, 1, 7));
+
+    // The first one cost 7, and each reserves 10.
+    let (status, answer) = call(&web, &session, "POST", uri, body).await;
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (429, &json!("monthly_limit_reached"))
+    );
+    assert_eq!(stored().await, (0, 0, before.2, 1, 7));
+    app.close().await;
+}

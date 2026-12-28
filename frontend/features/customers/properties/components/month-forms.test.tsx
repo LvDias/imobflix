@@ -160,6 +160,39 @@ describe("recording", () => {
     await waitFor(() => expect(save.mock.lastCall?.[0]).toMatchObject({ landlord: "caio", amount: 225_000 }));
   });
 
+  const withShares = [
+    { id: "bia", name: "Bia Inventada", transferred: 0, proposed: 135_000, isLandlord: true },
+    { id: "caio", name: "Caio Exemplo", transferred: 10_000, proposed: 80_000, isLandlord: true },
+  ];
+
+  it("proposes what the API says for the chosen landlord, until the person types an amount", async () => {
+    record("transfer", paid({ landlords: withShares, toTransfer: 215_000 }));
+    expect(screen.getByText("Sugerido pela porcentagem de cada um. Você pode mudar o valor.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^Caio Exemplo/ })).toHaveAccessibleDescription(
+      "Repasse sugerido: R$ 800,00 · Já recebeu R$ 100,00 neste mês",
+    );
+    expect(amount()).toHaveValue("");
+    await userEvent.click(screen.getByRole("radio", { name: /^Bia Inventada/ }));
+    expect(amount()).toHaveValue("1.350,00");
+    await userEvent.click(screen.getByRole("radio", { name: /^Caio Exemplo/ }));
+    expect(amount()).toHaveValue("800,00");
+    await userEvent.clear(amount());
+    await userEvent.type(amount(), "500");
+    await userEvent.click(screen.getByRole("radio", { name: /^Bia Inventada/ }));
+    await press("Salvar repasse");
+    await waitFor(() => expect(save.mock.lastCall?.[0]).toMatchObject({ landlord: "bia", amount: 50_000 }));
+  });
+
+  it("proposes the whole, and says why, when the percentages changed after a transfer", () => {
+    const landlords = withShares.map((landlord) => ({ ...landlord, proposed: undefined }));
+    record("transfer", paid({ landlords, toTransfer: 215_000, haveSharesChanged: true }));
+    expect(
+      screen.getByText("As porcentagens mudaram depois de um repasse deste mês. Confira o valor de cada um."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Repasse sugerido/)).not.toBeInTheDocument();
+    expect(amount()).toHaveValue("2.150,00");
+  });
+
   it("offers nothing to who left the rental, and chooses the only landlord that stayed", async () => {
     const landlords = [
       { id: "bia", name: "Bia Inventada", transferred: 100_000, isLandlord: false },

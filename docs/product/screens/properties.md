@@ -65,6 +65,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 | "Quartos" | `quartos` | "Qualquer", "1 ou mais" … "5 ou mais" |
 
 - **The search never puts a CPF or CNPJ, whole or in part, in the address:** the rule of the customers' list, also in `PropertySearch`. Refused: "Aqui não dá para buscar por CPF ou CNPJ. Pelo código, digite IM-0042. Por preço, use os Filtros." In `PropertySearch`, which has no filters: "Aqui não dá para buscar por CPF ou CNPJ. Busque por título, bairro ou código, como IM-0042." † A search with only digits, as "0042", is refused too: it may be a part of a CPF.
+- **With `owner_search_enabled` in `/api/me` and `customer:read`** (`../properties.md`, 16.1 to 16.8), the label is "Buscar por título, bairro, código ou proprietário" †, and what is typed never goes to `busca`: it stays only on the screen, with the page of its list, until the person leaves it. So the button of the browser to go back does not turn those pages. Nothing on the row says that it was found by its owner. The empty list keeps its text.
 - "Ordenar" (`ordem`): "Alterados por último" (default), "Menor preço", "Maior preço", "Maior área", "Menor área". The two of price only with a purpose chosen, for the same reason.
 - "Filtros (3)" opens the `Sheet` of the board, "Ver resultados" / "Limpar filtros". "Até" below "De": "O valor final não pode ser menor que o inicial."
 - Changing the purpose clears the price range: a sale price makes no sense as a rent.
@@ -253,6 +254,10 @@ After "Localização". Not designed before the build: texts and choices below ar
 
 **Início (P2b),** after "Negócios parados", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis", or "Ver imóveis (mais 4)" †, opens the list with the filter. The block counts authorizations and the list counts properties, so the numbers may differ. Loading and failing show nothing, as in the other notices.
 
+### "Catálogo" †
+
+After "Autorização para anunciar", in an individual account with `catalogue_enabled` that takes part in the catalogue. Switched off today. Closed: "No catálogo · todos os corretores", "Fora: {motivo}" or "Não está no catálogo". Nothing, and no request, for a property only for rent or with the switch off. Behavior: `catalogue-offer.md`, section 3.
+
 ### "Locação" (P4a)
 
 After "Autorização para anunciar", only when the property is for rent. **Limit:** a property that is only for sale now does not show the contracts it had; they come back with the purpose. Written before the code, for review: every text here is †. The contract of the API is Forja's and wins; what it has to answer is in "Gaps", 6 to 14.
@@ -356,6 +361,25 @@ On saving "Localização" with the same CEP, number and complement (and, under a
 
 Rows: main customer (link to the deal), stage, people in charge, value. Open ones first. "Ver todos ({N})" after 5: only then the others are read, 20 at a time, with "Carregar mais" and the focus on the first new one. The API counts the open and the closed ones. Empty: "Nenhum negócio com este imóvel." + "Criar negócio".
 
+### "Quem procura um imóvel como este" †
+
+`../property-match.md`. After "Negócios", also for who reads only the overview; only with `property_match_enabled` in `/api/me` and `customer:read`. Every text here is new and waits for Luan.
+
+- Each line: the name (link to the customer) and the reasons, one for each thing that the customer asked for: "Quer comprar", "Cidade: São Paulo", "Bairro: Moema", "Quer apartamento", "Quer 2 quartos ou mais", "Pode pagar até R$ 500.000,00". The most recent search first, 10 at a time, "Carregar mais".
+- None: "Nenhum cliente seu procura um imóvel como este." The same for everybody, and it never says that there are others.
+- Not available: "Este imóvel não está disponível. Quando estiver, aqui aparece quem procura um como ele."
+- "Preencha O que procura no cadastro do cliente para ele aparecer aqui. O Imobflix não avisa o cliente."
+
+### "Visitas" †
+
+`../visits.md`, criteria 23 to 32. After "Negócios", also for who reads only the overview; only with `property_visits_enabled` in `/api/me` and `customer:read`. Every text here is new and waits for Luan.
+
+- Beside the title of the section: "3 aconteceram, 1 marcada" †, "1 marcada", "3 aconteceram" ("1 aconteceu"), or what the others say with nothing in them.
+- "Marcar visita", with the property already chosen (`phase-2-agenda.md`).
+- **"Marcadas":** the item of the Agenda, with "Editar" and "Concluir". 20 at a time, "Carregar mais". None: "Nenhuma visita marcada." †
+- **"Que aconteceram":** "3 visitas, de 2 clientes." † ("1 visita, de 1 cliente."), and each line: the customer (link, when the reader may open the record), "26/12/2026 às 10:00", and the deal. The last first, "Carregar mais". None: "Nenhuma visita aconteceu ainda." †
+- Always, at the end: "Conta só as visitas dos clientes que você pode ver, marcadas em Marcar visita e concluídas com Aconteceu. Visitas concluídas antes de esta lista existir podem não entrar." †
+
 ### In an agency (P3, reading)
 
 Nothing here changes an individual account, which never asks for the overview.
@@ -438,7 +462,7 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 **"Anonimizar",** customer who owns properties, also removed ones. The lists show with Imóveis off too, because what is erased does not come back when it is turned on; only the links need it on. † After the deals, `h3` "Imóveis desta pessoa", two lists, each only if it has items:
 
-- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características, condomínio, IPTU, condições de venda e locação, anotações, fotos, arquivos e a autorização para anunciar que só esta pessoa deu [, menos os arquivos da lista abaixo]. Fica: código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado." Then: "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."
+- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características, condomínio, IPTU, condições de venda e locação, anotações, [textos do anúncio, †] fotos, arquivos e a autorização para anunciar que só esta pessoa deu [, menos os arquivos da lista abaixo]. Fica: código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado." Then: "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."
 - **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos [, menos as autorizações apagadas da lista abaixo]. Confira se citam quem pediu:" with links to each. With Imóveis off, or without `property:read`, it ends with "Eles podem citar esta pessoa:" † and has no links. Then the same sentence about the copy of the title.
 - **"Autorizações para anunciar" (P2b)** †, `h3`, only when the person gave any, also when they own nothing: "A autorização que só esta pessoa deu é apagada, também em imóvel que não é mais dela:" and "A autorização que outra pessoa também deu continua, sem o nome desta:", or, with any signed file among them, "A autorização que outra pessoa também deu continua. O nome desta sai do cadastro, mas o arquivo assinado fica como está, com os dados dela:", because the content of the file does not change; each with its properties: "IM-0042: 1 autorização, com o arquivo assinado", "2 autorizações, 1 com arquivo assinado". The file is only mentioned where there is one. The button of the confirmation reads them.
 - **What would be erased changed (409 `conflict`)** †: "Anonimizar" sends the ids of the properties without another owner, removed ones too, and of the authorizations to erase, as they are on the screen, never of a preview read again behind it. When the API would erase anything else, nothing is erased: the sheet reads the preview again, shows the new lists and, with the focus, "O que será apagado mudou, e nada foi apagado ainda. Confira a lista e digite o nome de novo." Only the typed name is emptied, and the ticks stay, and nothing is sent again without a new click. If the new list does not load: "O que será apagado mudou, e nada foi apagado ainda. Não foi possível carregar a lista nova: digite o nome e tente de novo." When the request to the agency was already sent, the notice starts with "O pedido à imobiliária já foi enviado.", and the new click does not send it again.

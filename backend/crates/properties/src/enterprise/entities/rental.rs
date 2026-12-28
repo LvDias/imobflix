@@ -1,5 +1,6 @@
 mod changes;
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use rust_decimal::Decimal;
@@ -56,6 +57,9 @@ pub struct RentalTerms {
     pub next_adjustment_on: Option<Date>,
     pub management: Option<Management>,
     pub brokerage_cents: Option<i64>,
+    /// The percentage of each one of `landlord_ids`, in the same order. As it is sent, empty takes them out and
+    /// None says nothing of them.
+    pub landlord_shares: Option<Vec<Decimal>>,
 }
 
 fn refuse<T>(field: &str, message: &str) -> Result<T, UseCaseError> {
@@ -73,10 +77,32 @@ impl RentalTerms {
         .flat_map(|(role, ids)| ids.iter().map(move |id| (role, *id)))
     }
 
+    /// Nobody while the rental has no percentages.
+    pub fn shares(&self) -> BTreeMap<Uuid, Decimal> {
+        let shares = self.landlord_shares.iter().flatten().copied();
+        self.landlord_ids.iter().copied().zip(shares).collect()
+    }
+
+    /// The ones saved here, for a correction that says nothing of them: None once they are of other landlords, or
+    /// there is no transfer to divide.
+    pub fn shares_for(&self, terms: &Self) -> Option<Vec<Decimal>> {
+        let saved = self.shares();
+        let ids = terms.landlord_ids.iter();
+        let kept: Vec<_> = ids.filter_map(|id| saved.get(id).copied()).collect();
+        let is_of_the_same = kept.len() == saved.len() && kept.len() == terms.landlord_ids.len();
+        (is_of_the_same && terms.is_through_the_broker()).then_some(kept)
+    }
+
+    fn is_through_the_broker(&self) -> bool {
+        let management = self.management.as_ref();
+        management.is_some_and(|one| one.rent_receiver == RentReceiver::Broker)
+    }
+
     pub fn checked(self) -> Result<Self, UseCaseError> {
         self.check_parties()?;
         self.check_dates()?;
         self.check_amounts()?;
+        self.check_shares()?;
         let index = text::line("adjustment_index", self.adjustment_index.clone(), 60)?;
         Ok(Self {
             adjustment_index: index,
@@ -159,6 +185,32 @@ impl RentalTerms {
                 "adjustment_index",
                 "A locação de temporada não tem reajuste.",
             );
+        }
+        Ok(())
+    }
+
+    fn check_shares(&self) -> Result<(), UseCaseError> {
+        const FIELD: &str = "landlord_shares";
+        let Some(shares) = &self.landlord_shares else {
+            return Ok(());
+        };
+        if !self.is_through_the_broker() {
+            return refuse(
+                FIELD,
+                "Só há porcentagem de repasse quando o aluguel passa pela sua conta.",
+            );
+        }
+        if shares.len() != self.landlord_ids.len() {
+            return refuse(
+                FIELD,
+                "Informe a porcentagem de todos, ou deixe todas em branco.",
+            );
+        }
+        let sum: Decimal = shares.iter().sum();
+        if sum != Decimal::ONE_HUNDRED {
+            let sum = sum.normalize().to_string().replace('.', ",");
+            let message = format!("As porcentagens precisam somar 100%. Agora somam {sum}%.");
+            return refuse(FIELD, &message);
         }
         Ok(())
     }
@@ -268,6 +320,8 @@ pub struct RentalRecord {
     pub registered_by_member_id: Uuid,
     pub version: i64,
     pub created_at: OffsetDateTime,
+    /// When the percentages of the landlords last changed.
+    pub shares_set_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -443,6 +497,7 @@ mod tests {
             next_adjustment_on: None,
             management: None,
             brokerage_cents: None,
+            landlord_shares: None,
         }
     }
 
@@ -463,6 +518,7 @@ mod tests {
             registered_by_member_id: Uuid::now_v7(),
             version: 1,
             created_at: OffsetDateTime::UNIX_EPOCH,
+            shares_set_at: None,
         })
     }
 
@@ -472,6 +528,66 @@ mod tests {
             fee,
             transfer_day: None,
         })
+    }
+
+    fn divided(shares: &[i64]) -> RentalTerms {
+        RentalTerms {
+            landlord_ids: shares.iter().map(|_| Uuid::now_v7()).collect(),
+            management: managed(RentReceiver::Broker, None),
+            landlord_shares: Some(shares.iter().copied().map(Decimal::from).collect()),
+            ..terms()
+        }
+    }
+
+    #[test]
+    fn the_percentages_are_of_every_landlord_and_make_100() {
+        assert!(rental(divided(&[60, 40])).is_ok());
+        assert!(rental(divided(&[100, 0])).is_ok());
+        for wrong in [
+            divided(&[60, 30]),
+            divided(&[60, 50]),
+            RentalTerms {
+                landlord_shares: Some(vec![Decimal::ONE_HUNDRED]),
+                ..divided(&[60, 40])
+            },
+            RentalTerms {
+                management: managed(RentReceiver::Landlord, None),
+                ..divided(&[60, 40])
+            },
+            RentalTerms {
+                management: None,
+                ..divided(&[60, 40])
+            },
+        ] {
+            let error = rental(wrong).err().unwrap();
+            let UseCaseError::Validation { field, .. } = error else {
+                panic!("{error:?}");
+            };
+            assert_eq!(field.as_deref(), Some("landlord_shares"));
+        }
+    }
+
+    #[test]
+    fn a_correction_that_says_nothing_keeps_the_percentages_only_of_the_same_landlords() {
+        let saved = divided(&[60, 40]);
+        let [first, second] = [saved.landlord_ids[0], saved.landlord_ids[1]];
+        let of = |landlord_ids: Vec<Uuid>| RentalTerms {
+            landlord_ids,
+            landlord_shares: None,
+            ..saved.clone()
+        };
+        let turned = Some(vec![Decimal::from(40), Decimal::from(60)]);
+        assert_eq!(saved.shares_for(&of(vec![second, first])), turned);
+        assert_eq!(saved.shares_for(&of(vec![first])), None);
+        let other = Uuid::now_v7();
+        assert_eq!(saved.shares_for(&of(vec![first, other])), None);
+        assert_eq!(saved.shares_for(&of(vec![first, second, other])), None);
+        let direct = RentalTerms {
+            management: managed(RentReceiver::Landlord, None),
+            ..of(vec![first, second])
+        };
+        assert_eq!(saved.shares_for(&direct), None);
+        assert_eq!(terms().shares_for(&of(vec![first, second])), None);
     }
 
     fn field(change: impl FnOnce(&mut RentalTerms)) -> String {

@@ -7,6 +7,7 @@ import { useRef } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
+import { photoLate } from "@/components/shared/listing-copy/copy-fields";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
@@ -15,7 +16,7 @@ import { useSiteWrites, type MySite } from "../api/use-my-site";
 import { lookSchema } from "../schemas/site";
 import type { Broker } from "./broker";
 import { SettingForm, type FormPlace } from "./setting-form";
-import { accents, photoLate } from "./words";
+import { accents } from "./words";
 
 const colors = Object.keys(accents) as MySite["accent"][];
 const photoChoices = [

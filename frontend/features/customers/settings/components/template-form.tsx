@@ -14,7 +14,7 @@ import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { templateKindLabels, type ContractTemplate } from "@/features/customers/shared/api/use-contract-templates";
+import { templateKindLabels, useHasExtraFields, type ContractTemplate } from "@/features/customers/shared/api/use-contract-templates";
 import { fieldGroups, unknownFields } from "@/features/customers/shared/schemas/template-fields";
 import { ApiError } from "@/lib/api/client";
 import { useTemplateWrites } from "../api/use-template-writes";
@@ -53,7 +53,8 @@ export function TemplateForm({
     },
   });
   const { errors, isDirty, isSubmitted, isSubmitting } = form.formState;
-  const unknown = unknownFields(useWatch({ control: form.control, name: "text" }));
+  const hasExtraFields = useHasExtraFields();
+  const unknown = unknownFields(useWatch({ control: form.control, name: "text" }), hasExtraFields);
   const textField = form.register("text");
 
   function insert(name: string) {
@@ -146,7 +147,7 @@ export function TemplateForm({
           </h3>
           <p className="text-sm text-muted-foreground">Toque em um para colocar no texto, onde está o cursor.</p>
         </div>
-        {fieldGroups.map(({ title, fields }) => (
+        {fieldGroups(hasExtraFields).map(({ title, fields }) => (
           <div key={title} role="group" aria-label={title} className="space-y-2">
             <p className="text-sm text-muted-foreground" aria-hidden>
               {title}

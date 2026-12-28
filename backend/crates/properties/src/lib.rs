@@ -15,6 +15,7 @@ pub use application::repositories::traits::{
     PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms, ShownCounts, ShownPhoto,
     SiteListing, SitePhoto,
 };
+pub use application::scope::CatalogueViewer;
 pub use application::usecases::property::numbers::{
     Counted, PropertyMeasure, PropertyNumbers, PropertyNumbersUseCase,
 };
@@ -28,10 +29,12 @@ pub use application::usecases::site_listing::{
     ListingRowView, SiteListingUseCases, TemporaryImages,
 };
 pub use context::PropertiesContext;
-pub use enterprise::entities::{DealStanding, MonthSums, Photo, PhotoRecord, RentalMonth};
+pub use enterprise::entities::{
+    DealStanding, MonthSums, Photo, PhotoRecord, ReferralState, RentalMonth,
+};
 pub use enterprise::value_objects::{
     AreaUnit, BuildingUse, Category, FollowedStage, Guarantee, PhotoVersion, PriceKind,
-    PropertyHold, PurposeHold, TaxPeriod,
+    PropertyHold, Purpose, PurposeHold, TaxPeriod,
 };
 pub use infra::database::ownership::{
     AllAuthorizationsGiven, ArrivedFiles, ArrivingFile, ArrivingPhoto, ArrivingProperty,
@@ -40,11 +43,12 @@ pub use infra::database::ownership::{
     LandlordMonth, LandlordTerms, OwnedDocument, OwnedPhoto, OwnedProperty, OwnedPropertyData,
     PartyAdjustment, PartyMonth, PartyRental, PartyRentalData, PartyRentalFile, PendingRental,
     PersonOnTheWay, PropertyArrival, PropertyFile, PropertyFileOutside, PropertyLoss,
-    PropertyOutside, PropertyPackage, PropertyToCopy, RentalLink, RentalTransfer, RentalsOnTheWay,
-    SentRentalFile, StoredPropertyFile, TenantMonth, TenantReceipt, accept_losses, arrive_photo,
-    arrive_property, captor_leaves, captors_naming, count_given, count_kept_originals,
-    count_kept_photos, erase_from_packages, erase_original, erase_owner, erase_package,
-    export_given, export_owned, export_party_rentals, export_rental_transfers, files_of_property,
+    PropertyOutside, PropertyPackage, PropertyToCopy, ReceivedReferral, ReferralChangeReason,
+    RentalLink, RentalTransfer, RentalsOnTheWay, SentReferral, SentRentalFile, StoredPropertyFile,
+    TenantMonth, TenantReceipt, accept_losses, arrive_photo, arrive_property, captor_leaves,
+    captors_naming, count_given, count_kept_originals, count_kept_photos, erase_from_packages,
+    erase_original, erase_owner, erase_package, erase_referrer, export_given, export_owned,
+    export_party_rentals, export_received, export_rental_transfers, export_sent, files_of_property,
     files_to_copy, give_up_file, has_files_on_the_way, has_pending_money, hold_original,
     hold_package, is_named, last_copies, list_arriving, list_captured, list_departed,
     list_kept_files, list_only_copies, list_originals_due, list_owned, list_party_rental_files,
@@ -56,12 +60,20 @@ pub use infra::database::ownership::{
 };
 pub use infra::database::{
     DealCopy, DealReservation, DealUnit, DevelopmentCopy, FloorPlanCopy, HeldCustomer, LeftUnits,
-    LinkedUnit, ListedPrice, MemberLock, NamedCustomer, OwnerLock, RentalFee, RentalFeeKind,
-    ReservedDeals, deal_copy, developer_names, development_copy, hold_development, hold_property,
-    hold_property_owners, leave_units, linked_floor_plans, linked_unit, named_properties,
-    overviewed_properties, property_owners, refuse_own_properties, rental_fees, units_of_deals,
+    LinkedUnit, ListedPrice, MemberLock, NamedCustomer, OwnerLock, PropertyOffer, RentalFee,
+    RentalFeeKind, ReservedDeals, WantedProperty, deal_copy, developer_names, development_copy,
+    hold_development, hold_property, hold_property_owners, leave_units, linked_floor_plans,
+    linked_unit, named_properties, overviewed_properties, property_offer, property_owners,
+    refuse_own_properties, rental_fees, units_of_deals, wanted_properties,
 };
-pub use infra::http::{ApiDoc, developments_router, rental_months_router, router, units_router};
+pub use infra::http::{
+    ApiDoc, ad_texts_router, developments_router, rental_months_router, router, units_router,
+};
+// Of the catalogue between brokers, whole: each side is written in its own files.
+pub use application::usecases::{catalogue_desk, catalogue_reader};
+pub use infra::database::{
+    postgres_catalogue_desk_repository, postgres_catalogue_reader_repository,
+};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
 
 /// How many properties, for the dashboards. `pool` has the time limit and the connections of who asks.

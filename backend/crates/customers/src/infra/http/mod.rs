@@ -15,10 +15,13 @@ mod follow_up;
 mod label;
 mod lead;
 mod lead_form;
+mod open_proposal;
 mod options;
 mod owner_notice;
 mod ownership;
+mod period;
 mod privacy;
+mod property_match;
 mod referral;
 mod request_to_answer;
 mod stage;
@@ -38,6 +41,7 @@ impl OpenApi for ApiDoc {
             .merge_from(deal::ApiDoc::openapi())
             .merge_from(lead::ApiDoc::openapi())
             .merge_from(activity::ApiDoc::openapi())
+            .merge_from(open_proposal::ApiDoc::openapi())
             .merge_from(follow_up::ApiDoc::openapi())
             .merge_from(contact_document::ApiDoc::openapi())
             .merge_from(label::ApiDoc::openapi())
@@ -56,10 +60,12 @@ impl OpenApi for ApiDoc {
             .merge_from(arrival::ApiDoc::openapi())
             .merge_from(contract_template::ApiDoc::openapi())
             .merge_from(referral::ApiDoc::openapi())
+            .merge_from(property_match::ApiDoc::openapi())
     }
 }
 
 pub use contract_template::router as contract_templates_router;
+pub use open_proposal::router as open_proposals_router;
 
 pub fn router(context: &CustomersContext) -> Router {
     Router::new()
@@ -85,4 +91,5 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(broker_request::router(context))
         .merge(arrival::router(context))
         .merge(referral::router(context))
+        .merge(property_match::router(context))
 }

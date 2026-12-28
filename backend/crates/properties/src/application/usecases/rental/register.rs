@@ -43,12 +43,15 @@ impl RegisterRentalUseCase {
         let writer = Writer::of(actor, property.record());
         let people = self.desk.people(actor, property_id, &[]).await?;
         let terms = with_ids(&people, request.terms, None)?;
+        let terms = self.desk.with_shares(actor, terms, None)?;
+        let now = clock::now();
         let rental = Rental::new(RentalRecord {
             id: Uuid::now_v7(),
             workspace_id,
             property_id,
             action_id: request.action_id,
             term_started_on: terms.starts_on,
+            shares_set_at: terms.landlord_shares.is_some().then_some(now),
             terms,
             adjustments: Vec::new(),
             ending: None,
@@ -58,7 +61,7 @@ impl RegisterRentalUseCase {
             anonymized_parties: 0,
             registered_by_member_id: self.desk.property_desk.member_id(actor).await?,
             version: 1,
-            created_at: clock::now(),
+            created_at: now,
         })?;
         let repository = &self.desk.rental_repository;
         let kept = match repository.find_repeated(&rental).await? {

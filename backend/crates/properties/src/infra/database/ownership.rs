@@ -8,6 +8,7 @@ mod departure;
 mod lost;
 mod original_term;
 mod package_erasure;
+mod referrals;
 mod rentals;
 
 pub use arrival::{
@@ -39,6 +40,10 @@ pub use original_term::{
 pub use package_erasure::{
     PersonOnTheWay, RentalsOnTheWay, erase_from_packages, has_files_on_the_way, rentals_on_the_way,
 };
+pub use referrals::{
+    ReceivedReferral, ReferralChangeReason, SentReferral, erase_referrer, export_received,
+    export_sent,
+};
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,
     PartyRentalFile, PendingRental, RentalLink, RentalTransfer, SentRentalFile, TenantMonth,
@@ -51,7 +56,9 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::catalogue_epoch::{self, Cause};
 use super::photo_row::{self, PhotoRow};
+use super::postgres_ad_text_repository;
 use super::postgres_property_repository::insert_event;
 use super::postgres_registry_number_repository::context;
 use super::postgres_side_request_repository::cancel_open;
@@ -383,8 +390,11 @@ pub async fn move_owner(
     .bind(removed)
     .fetch_all(&mut *conn)
     .await?;
+    let cause = Cause::AuthorizationOrOwner;
+    catalogue_epoch::raise(conn, workspace_id, &moved, cause).await?;
     moved.extend(rentals::move_party(conn, workspace_id, [kept, removed]).await?);
     advance(conn, workspace_id, &moved, now).await?;
+    referrals::merge(conn, workspace_id, [kept, removed]).await?;
     authorizations::move_signer(conn, workspace_id, [kept, removed]).await
 }
 
@@ -424,12 +434,16 @@ pub async fn erase_owner(
     .bind(&left)
     .fetch_all(&mut *conn)
     .await?;
+    // The ones that nobody else owns lose the offer in `empty`.
+    let cause = Cause::AuthorizationOrOwner;
+    catalogue_epoch::raise(conn, workspace_id, &shared, cause).await?;
     let party = rentals::erase_party(conn, workspace_id, contact_id).await?;
     let changed = [shared.as_slice(), &party.property_ids].concat();
     advance(conn, workspace_id, &changed, now).await?;
 
     let alone: Vec<Uuid> = left.into_iter().filter(|id| !shared.contains(id)).collect();
     let erased = empty(conn, workspace_id, &alone, now).await?;
+    referrals::erase(conn, workspace_id, Some(contact_id), &erased).await?;
     let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
     package_erasure::forget_waiting_photos(conn, &erased).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
@@ -497,6 +511,7 @@ async fn empty(
     }
     cancel_open(conn, workspace_id, &erased, None).await?;
     site_listing_copy::erase(conn, workspace_id, &erased).await?;
+    postgres_ad_text_repository::erase(conn, workspace_id, &erased).await?;
     Ok(erased)
 }
 

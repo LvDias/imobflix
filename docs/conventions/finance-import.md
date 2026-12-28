@@ -40,9 +40,10 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
   | `awaited_share` | the share of the partner of a commission, still to be passed on. Never settled by the line: the screen sends the person to Comissões | 60 |
   | `charge`, `loan` | payment of a Conta a pagar or of an installment, already recorded | 10 (`PAYMENT_DAYS`) |
   | `invoice` | payment of a card invoice, already recorded, by this account | 3 (`SIMILAR_DAYS`) |
+  | `account_move` | money moved between this account and another one of the book, already recorded in "Saldo das contas" | 3 |
   | `other` | any other entry, also a commission already settled, or one linked to a transfer, which Lançamentos does not settle | 3; the fee of a rental 10, and its brokerage 60, as its confirmation asks (`RentalFeeKind::similar_within_days`). The entry only says which one in its text: a brokerage with the text rewritten is searched up to 10 |
 
-- `similar.status` says if that entry is still Aguardando (`pending`) or already Efetivado (`settled`, always so for an invoice). `similar.can_settle` says if the line may settle it: a pending one that is of no transfer, invoice, charge, loan or share of a partner, which have their own records (`Entry::is_awaited`). Those stay pending: the person leaves the line out and settles them where they were made. Until then they are not in what was received or paid.
+- `similar.status` says if that entry is still Aguardando (`pending`) or already Efetivado (`settled`, always so for an invoice or a movement). `similar.can_settle` says if the line may settle it: a pending one that is of no transfer, invoice, charge, loan or share of a partner, which have their own records (`Entry::is_awaited`). Those stay pending: the person leaves the line out and settles them where they were made. Until then they are not in what was received or paid.
 - **An entry still Aguardando, typed or of a commission:** it already counts in the total of the month, and importing the line too would count it twice. So the line can settle it: the entry becomes Efetivado with the date of the line and the account of the statement, and keeps everything else, the category too; its previous date stays in the audit. The entry is never taken from the request: `settles_entry_id` only counts when it is the one suggested for that line in the reading of that moment. Another id, of another book, invented, or the same entry in two lines, gives the same 409 as a line that changed, without saying which. The 60 days of a commission are a choice, with no measure behind it.
 - **A commission that came with another amount** (a tax taken out, the part of a colleague) is never suggested: the person looks for the installment and says that the line is it.
   - The list is `GET /finance/books/{book_id}/entries?awaited_in={account}`, with the account of the statement: installments still Aguardando, of that account or of none, without the ones linked to a transfer, of every date. It is paginated, newest date first, and takes `text`. `Entry::is_awaited_in` is the same rule.
@@ -52,6 +53,7 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
   - Not covered: several installments in one deposit, and one installment paid in two.
 - **A payment of a charge or of a loan** is often recorded days after it was made. The limit is 10 days and not more, because the one of the next month has the same amount.
 - **An invoice** is not an entry: `similar.id` is the payment, `description` the name of the card and `amount` the sum of its purchases, which already count. An undone payment, or one by another account, is not read.
+- **A movement between accounts** (`finance.account_moves`) is not an entry either: `similar.id` is the movement and `description` the name of the other account. It is read in the statement of each one of the two, also with `ACCOUNT_BALANCES_ENABLED` turned off after some use. With another movement, or an invoice, of the same amount and as many days away, the newest `id` is the one shown: the line starts unticked with any of them. **Known limit:** the one recorded after both statements were imported is not recognized: the lines are already entries, and the movement counts again in the two balances. The form says not to record it, and "Conferir saldo" shows the difference.
 - **A purchase on a card is never `similar`.** It leaves the account only with its invoice, so a line of the account with the same amount is something else.
 - **What this does not recognize,** so the line comes as `new`, already ticked, and may count twice:
   - an amount that is not the same: a tax or a fee taken out, interest, a discount, or several payments in one line; for a commission, the person may still say which installment it is;
@@ -69,6 +71,21 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
 `StatementImportRepository::confirm` runs in one transaction: it claims the action (the id of the import), deletes the preview, takes `FOR NO KEY UPDATE` on the book and `FOR UPDATE` on the account, in this order, and reads the history again. If it is not the one the use case saw, 409. Every write that creates or edits an entry takes `FOR SHARE` on its book first (`write_entries`). An entry settled by a line is part of the same transaction. A deal reopened meanwhile either comes first, and the import stops with 409, or finds the installment settled, and leaves a pending matter (criterion 84). So two previews of the same file never enter twice, and an entry saved meanwhile is seen, also one without an account, as the ones of a commission. The other writes of that book wait while the import is saved; reading does not.
 
 Known limit: confirming a statement of 5,000 lines holds its book for about 0.3 s, measured in the cloud with 20,000 entries in the book. Whoever saves in that book waits for it, and with many saving at once other accounts may wait as long. There is no time limit on that wait. Measure again before raising the 5,000 lines.
+
+## Undoing a whole import
+
+Behind `UNDO_IMPORT_ENABLED`; the rules are in `../product/undo-import.md`. Under `/finance/books/{book_id}/confirmed-imports`, 404 while it is off:
+
+| Route | What |
+|---|---|
+| `GET ?page=&per_page=` | the imports confirmed, newest first, the undone ones too |
+| `GET /{id}` | `items`, never paginated: `goes_back_to` is null for what is cancelled, and `blocked_by` says why it cannot be undone. Empty once undone |
+| `POST /{id}/undoing` | all or none. Repeating gives the same 200. 409 `refused` when something blocks it, `conflict` when it changed at that moment |
+
+- `confirm` records the group with the switch on or off (`postgres_confirmed_import_repository::record`), after the entries are written and before `insert_imported` replaces the line of an entry imported before. `finance.confirmed_imports` has the id of the preview; `finance.confirmed_import_entries` has the version in which each entry was left, the one of its commission, and what is needed to go back.
+- `ImportedEntry::obstacle` is the only place that decides what blocks. A new way of changing an entry has to raise its version, as `write_entries` does, or it is not seen. A closing of a period, if there is ever one, is one more reason there.
+- `undo` holds the book as the confirmation does, reads the group again and compares it whole, then writes with `write_entries`, which leaves the audit and `account_changed_at`. It takes the lines of the group out of `finance.imported_lines`, so they are `new` again, and puts back the earlier ones.
+- `write_entries` updates every entry of a batch in one statement. The time of undoing 5,000 is not measured yet: `cargo test -p finance --release measure_the_undoing -- --ignored --nocapture`.
 
 ## Files and data
 

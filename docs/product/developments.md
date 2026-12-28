@@ -1,6 +1,6 @@
 # Developments (launches): P7
 
-**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner.** P7a3 and P7a4 were added on 2026-12-27, and their texts and legal points wait for review. **P7b is approved to build since 2026-12-27, switched off by `DEVELOPMENT_UNITS_ENABLED` until the product owner approves what he sees.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
+**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner.** P7a3 and P7a4 were added on 2026-12-27, and their texts and legal points wait for review. **P7b is approved to build since 2026-12-27, behind `DEVELOPMENT_UNITS_ENABLED`, on in production since PR 237.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
 
 Goal: a broker who sells launches stops typing the development, the floor plan and the price in each deal, and does not quote a price list that is no longer valid.
 
@@ -78,7 +78,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 
 ### Price list
 
-13. **A price list is of the whole development:** first day, last day (optional), and for each floor plan the price, the down payment ("Entrada") and the monthly installment ("Parcela") [B]. Only the first day and one price are required. It is saved whole or not at all. The down payment is never above the price (422). With a list, the screen says "São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega." † **[confirmar]**
+13. **A price list is of the whole development:** first day, last day (optional), and for each floor plan the price, the down payment ("Entrada") and the monthly installment ("Parcela") [B]. Only the first day and one price are required. It is saved whole or not at all. The down payment is never above the price (422). With a list, the screen says "Valores cadastrados nesta conta. Confirme com a construtora antes de oferecer. O saldo pode ser corrigido até a entrega." † **[confirmar]**
 14. **"Nova tabela"** † starts with the values of the last one, to be changed. It never erases the previous one.
 15. **Which one is in force:** the last one that already started, by calendar days in `America/Sao_Paulo`. One with a future day waits, and the screen says "Nova tabela a partir de 01/02/2027." † Two with the same first day are refused (422).
 16. **After its last day, a price list does not disappear:** the prices stay with "Tabela vencida em 31/01/2027. Confirme com a construtora." † on the development, the list and the deal being created. The earlier list does not come back. A floor plan that the new list left without a price shows "Preço não informado", never the old one.

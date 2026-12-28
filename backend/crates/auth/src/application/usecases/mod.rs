@@ -1,10 +1,12 @@
 pub mod agency_rule;
+pub mod catalogue_broker;
 pub mod cleanup;
 pub mod contact_change;
 pub mod creci_check;
 pub mod invitation;
 pub mod marketing_consent;
 pub mod member;
+pub mod morning_email;
 pub mod notice;
 pub mod own_data;
 pub mod password;

@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use shared_kernel::{PageMeta, UseCaseError};
 use time::{Date, OffsetDateTime};
@@ -18,7 +21,7 @@ use crate::enterprise::entities::{
     RentalTerms,
 };
 use crate::enterprise::value_objects::rental_math::{
-    Penalty, adjustment_percentage, fee_percentage,
+    Penalty, adjustment_percentage, fee_percentage, share_percentage,
 };
 use crate::infra::http::authorization::dto::date;
 use crate::infra::http::options::{
@@ -114,7 +117,7 @@ impl From<&Management> for PropertyRentalManagementTerms {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord"
+    description = "landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. landlord_shares is the percentage of each one of landlord_ids in the transfers, in the same order, with up to 4 decimal places and together exactly 100, only with the receiver broker; empty takes them out, and without it the saved ones stay while the landlords are the same and the receiver is the broker, and otherwise they leave. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord"
 )]
 pub struct PropertyRentalTerms {
     kind: PropertyRentalKindDto,
@@ -141,6 +144,8 @@ pub struct PropertyRentalTerms {
     next_adjustment_on: Option<String>,
     management: Option<PropertyRentalManagementTerms>,
     brokerage_cents: Option<i64>,
+    #[schema(example = json!(["60", "40"]))]
+    landlord_shares: Option<Vec<String>>,
 }
 
 impl PropertyRentalTerms {
@@ -173,6 +178,13 @@ impl PropertyRentalTerms {
                 .map(PropertyRentalManagementTerms::management)
                 .transpose()?,
             brokerage_cents: self.brokerage_cents,
+            landlord_shares: self
+                .landlord_shares
+                .map(|shares| {
+                    let shares = shares.iter().map(|share| share_percentage(share));
+                    shares.collect::<Result<Vec<_>, _>>()
+                })
+                .transpose()?,
         })
     }
 }
@@ -328,7 +340,7 @@ impl EndPropertyRentalBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too"
+    description = "is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too. share, in percentage, only of a landlord of a rental that has them, while they are turned on"
 )]
 struct PropertyRentalPartyDto {
     contact_id: Option<Uuid>,
@@ -338,6 +350,9 @@ struct PropertyRentalPartyDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     whatsapp: Option<String>,
     is_removed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "60")]
+    share: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -468,7 +483,7 @@ impl From<RentalView> for PropertyRentalDto {
         let (rental, today) = (&view.rental, view.today);
         let record = rental.record();
         let terms = &record.terms;
-        let people = |ids: &[Uuid]| {
+        let people = |ids: &[Uuid], shares: &BTreeMap<Uuid, Decimal>| {
             let ours = view
                 .contacts
                 .iter()
@@ -479,6 +494,9 @@ impl From<RentalView> for PropertyRentalDto {
                 name: contact.name.clone(),
                 whatsapp: contact.unseen_whatsapp(),
                 is_removed: contact.is_removed,
+                share: shares
+                    .get(&contact.id)
+                    .map(|share| share.normalize().to_string()),
             };
             ours.map(dto).collect()
         };
@@ -489,9 +507,9 @@ impl From<RentalView> for PropertyRentalDto {
             version: record.version,
             state: rental.state(today).into(),
             kind: terms.kind.into(),
-            landlords: people(&terms.landlord_ids),
-            tenants: people(&terms.tenant_ids),
-            guarantors: people(&terms.guarantor_ids),
+            landlords: people(&terms.landlord_ids, &view.shares),
+            tenants: people(&terms.tenant_ids, &BTreeMap::new()),
+            guarantors: people(&terms.guarantor_ids, &BTreeMap::new()),
             removed_parties: record.anonymized_parties,
             starts_on: terms.starts_on.to_string(),
             term_started_on: record.term_started_on.to_string(),

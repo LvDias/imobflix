@@ -1,6 +1,7 @@
 use std::io;
 use std::sync::LazyLock;
 
+use ::catalogue::{CatalogueSwitches, Creci};
 use ::sites::{SiteAccounts, SiteSwitches};
 use shared_kernel::{AUDIT_RECORDED, PROPERTY_CAPTOR_TOLD};
 use tracing::Dispatch;
@@ -176,6 +177,11 @@ async fn the_start_says_what_counts_and_nothing_secret() {
             accounts: SiteAccounts::Only([Uuid::now_v7()].into()),
             is_indexed: true,
         };
+        let catalogue = CatalogueSwitches {
+            is_enabled: true,
+            accounts: [(Uuid::now_v7(), Creci::parse("GO-98765").unwrap())].into(),
+            ..CatalogueSwitches::default()
+        };
         let (_, logs) = logs_of(async {
             settings::log(
                 &auth,
@@ -186,6 +192,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 has_chat,
                 has_chat,
                 &sites,
+                &catalogue,
                 &settings::Server::default(),
             )
         })
@@ -214,6 +221,11 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         properties_enabled: false,
         contract_templates_enabled: false,
         agency_properties_enabled: true,
+        visits_enabled: false,
+        account_balances_enabled: false,
+        morning_email_enabled: false,
+        undo_import_enabled: false,
+        auto_charges_enabled: false,
         creci_review: None,
         ..config()
     };
@@ -252,8 +264,10 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         ..DepartureSwitches::default()
     };
     let with_both = AuthConfig {
-        visits_enabled: true,
         proposals_enabled: true,
+        contract_extra_fields_enabled: true,
+        proposals_on_home_enabled: true,
+        authorization_fee_hint_enabled: true,
         ..config()
     };
     let on = line(with_both, packages, false, true).await;
@@ -267,17 +281,30 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"developments="off""#,
                 r#"development_units="off""#,
                 r#"rental_months="off""#,
+                r#"ad_texts="off""#,
                 r#"rental_fees="off""#,
+                r#"transfer_shares="off""#,
                 r#"agency_properties="off""#,
                 r#"contract_templates="off""#,
+                r#"contract_extra_fields="off""#,
                 r#"departure_packages="off""#,
                 r#"referrals="on""#,
-                r#"visits="off""#,
+                r#" visits="off""#,
+                r#"property_visits="off""#,
+                r#"owner_search="off""#,
+                r#"account_balances="off""#,
+                r#"undo_import="off""#,
+                r#"auto_charges="off""#,
+                r#"property_match="off""#,
                 r#"proposals="off""#,
+                r#"proposals_on_home="off""#,
+                r#"authorization_fee_hint="off""#,
+                r#"morning_email="off""#,
                 "owner_notices_kept_days=all",
                 r#"chat="off""#,
                 r#"notices_to_devices="off""#,
                 r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off" creci_review="off""#,
+                r#"catalogue="off" catalogue_accounts=1"#,
             ],
         ),
         (
@@ -289,16 +316,29 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"developments="on""#,
                 r#"development_units="on""#,
                 r#"rental_months="on""#,
+                r#"ad_texts="on""#,
                 r#"rental_fees="on""#,
+                r#"transfer_shares="on""#,
                 r#"contract_templates="on""#,
+                r#"contract_extra_fields="on""#,
                 r#"departure_packages="on""#,
                 r#"referrals="off""#,
-                r#"visits="on""#,
+                r#" visits="on""#,
+                r#"property_visits="on""#,
+                r#"owner_search="on""#,
+                r#"account_balances="on""#,
+                r#"undo_import="on""#,
+                r#"auto_charges="on""#,
+                r#"property_match="on""#,
                 r#"proposals="on""#,
+                r#"proposals_on_home="on""#,
+                r#"authorization_fee_hint="on""#,
+                r#"morning_email="on""#,
                 r#"chat="on""#,
                 r#"notices_to_devices="on""#,
                 "person_events_kept_days=all",
                 r#"broker_sites="on" broker_sites_accounts=1 broker_sites_indexed="on""#,
+                r#"catalogue="after its first round" catalogue_accounts=1"#,
                 "owner_notices_kept_days=all",
             ],
         ),
@@ -363,6 +403,7 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_came(pool: 
                 false,
                 false,
                 &SiteSwitches::default(),
+                &CatalogueSwitches::default(),
                 &server,
             )
         })

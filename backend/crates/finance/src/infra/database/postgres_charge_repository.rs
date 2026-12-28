@@ -1,16 +1,18 @@
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError, outbox};
 use sqlx::{PgConnection, PgPool};
-use time::{Date, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::entry_store::{claim_action, write_entries};
+use super::entry_store::{EntryRow, claim_action, entry_columns, write_entries};
 use super::references::{Reference, hold_references};
 use crate::application::action::Action;
 use crate::application::repositories::traits::{ChargeChange, ChargeRepository, PaymentChange};
-use crate::enterprise::entities::{ChargeData, ChargePayment, RecurringCharge};
+use crate::enterprise::entities::{
+    ChargeData, ChargePayment, Entry, PAYMENT_DAYS, RecurringCharge,
+};
 use crate::enterprise::value_objects::{
-    Amount, BillingDay, ChargeSchedule, Frequency, PaymentMethod,
+    Amount, BillingDay, ChargeSchedule, Frequency, Month, PaymentMethod,
 };
 
 const MAX_OPEN: i64 = 500;
@@ -19,7 +21,8 @@ macro_rules! charge_columns {
     () => {
         "id, workspace_id, book_id, name, payment_method, card_id, amount_cents, frequency, \
          due_month, due_day, notice_day, category_id, subcategory_id, responsible_id, is_active, \
-         notify, starts_on, paid_until, ended_on, external_reference, version"
+         notify, starts_on, paid_until, ended_on, external_reference, version, enters_on_due, \
+         enters_from"
     };
 }
 
@@ -56,6 +59,8 @@ struct ChargeRow {
     ended_on: Option<Date>,
     external_reference: Option<String>,
     version: i32,
+    enters_on_due: bool,
+    enters_from: Option<Date>,
 }
 
 impl TryFrom<ChargeRow> for RecurringCharge {
@@ -82,6 +87,8 @@ impl TryFrom<ChargeRow> for RecurringCharge {
             paid_until: row.paid_until,
             ended_on: row.ended_on,
             external_reference: row.external_reference,
+            enters_on_due: row.enters_on_due,
+            enters_from: row.enters_from,
         };
         Ok(Self::restore(
             row.id,
@@ -140,7 +147,7 @@ async fn insert(conn: &mut PgConnection, charge: &RecurringCharge) -> Result<(),
         "INSERT INTO finance.recurring_charges (",
         charge_columns!(),
         ") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
-         $18, $19, $20, $21)"
+         $18, $19, $20, $21, $22, $23)"
     ))
     .bind(charge.id())
     .bind(charge.workspace_id())
@@ -163,6 +170,8 @@ async fn insert(conn: &mut PgConnection, charge: &RecurringCharge) -> Result<(),
     .bind(data.ended_on)
     .bind(&data.external_reference)
     .bind(charge.version())
+    .bind(data.enters_on_due)
+    .bind(data.enters_from)
     .execute(conn)
     .await
     .map_err(changed_meanwhile)?;
@@ -177,7 +186,7 @@ async fn update(conn: &mut PgConnection, change: &ChargeChange) -> Result<(), Us
          amount_cents = $8, frequency = $9, due_month = $10, due_day = $11, notice_day = $12, \
          category_id = $13, subcategory_id = $14, responsible_id = $15, is_active = $16, \
          notify = $17, starts_on = $18, paid_until = $19, ended_on = $20, version = $21, \
-         updated_at = now() \
+         enters_on_due = $22, enters_from = $23, updated_at = now() \
          WHERE workspace_id = $1 AND book_id = $2 AND id = $3 AND version = $4",
     )
     .bind(before.workspace_id())
@@ -201,6 +210,8 @@ async fn update(conn: &mut PgConnection, change: &ChargeChange) -> Result<(), Us
     .bind(data.paid_until)
     .bind(data.ended_on)
     .bind(after.version())
+    .bind(data.enters_on_due)
+    .bind(data.enters_from)
     .execute(conn)
     .await
     .map_err(changed_meanwhile)?;
@@ -213,6 +224,7 @@ async fn write_payment(
     change: &PaymentChange,
 ) -> Result<(), UseCaseError> {
     let written = match change {
+        PaymentChange::Waiting => return Ok(()),
         PaymentChange::Recorded(payment, _) => {
             sqlx::query(
                 "INSERT INTO finance.charge_payments (id, workspace_id, book_id, charge_id, \
@@ -389,9 +401,69 @@ impl ChargeRepository for PostgresChargeRepository {
         if let Some((payment, _)) = &change.payment {
             write_payment(&mut tx, &change.before, payment).await?;
         }
-        outbox::publish(&mut tx, &change.event).await?;
+        if let Some(event) = &change.event {
+            outbox::publish(&mut tx, event).await?;
+        }
         tx.commit().await?;
         Ok(())
+    }
+
+    async fn waiting(
+        &self,
+        workspace_id: Uuid,
+        book_id: Uuid,
+        charge_ids: &[Uuid],
+    ) -> Result<Vec<Entry>, UseCaseError> {
+        sqlx::query_as::<_, EntryRow>(concat!(
+            "SELECT ",
+            entry_columns!(),
+            " FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 \
+             AND origin = 'charge' AND origin_id = ANY ($3) AND status = 'pending' \
+             AND card_id IS NULL AND deleted_at IS NULL ORDER BY entry_date, id"
+        ))
+        .bind(workspace_id)
+        .bind(book_id)
+        .bind(charge_ids)
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect()
+    }
+
+    async fn has_equal_expense(
+        &self,
+        charge: &RecurringCharge,
+        due_date: Date,
+    ) -> Result<bool, UseCaseError> {
+        let (month, data) = (Month::of(due_date), charge.data());
+        let from = due_date.saturating_sub(Duration::days(PAYMENT_DAYS));
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM finance.entries WHERE workspace_id = $1 \
+             AND book_id = $2 AND entry_date BETWEEN $3 AND $4 AND amount_cents = $5 \
+             AND card_id IS NOT DISTINCT FROM $6 AND entry_group = 'expense' \
+             AND origin IN ('manual', 'statement') AND status <> 'cancelled' \
+             AND deleted_at IS NULL)",
+        )
+        .bind(charge.workspace_id())
+        .bind(charge.book_id())
+        .bind(from.min(month.first_day()))
+        .bind(month.last_day())
+        .bind(data.amount.cents())
+        .bind(data.card_id)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    async fn workspaces_with_entering(&self, today: Date) -> Result<Vec<Uuid>, UseCaseError> {
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT workspace_id FROM finance.recurring_charges \
+             WHERE enters_on_due AND is_active AND ended_on IS NULL AND enters_from <= $1 \
+             ORDER BY workspace_id",
+        )
+        .bind(today)
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     async fn workspaces_with_notices(&self) -> Result<Vec<Uuid>, UseCaseError> {

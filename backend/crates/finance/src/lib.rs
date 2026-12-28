@@ -9,6 +9,7 @@ pub use application::ports::{
     ChargeMailer, ChargeNoticeEmail, ChargeNoticeLine, DealDirectory, DealName, FinanceMember,
     FinanceMembers, PersonalBooksInChat, RentalFeeDirectory,
 };
+pub use application::usecases::charge::enter::{EnterChargesRequest, EnterChargesUseCase};
 pub use application::usecases::charge::send_notices::{
     SendChargeNoticesRequest, SendChargeNoticesUseCase,
 };
@@ -24,7 +25,9 @@ pub use enterprise::entities::{EarnedFee, InvoiceStatus};
 pub use enterprise::value_objects::RentalFeeKind;
 pub use infra::events::{DealConsumer, RentalFeeConsumer};
 pub use infra::http::{ApiDoc, rental_fees_router, router};
-pub use infra::jobs::{charge_notices, clean_up, send_charge_notices};
+pub use infra::jobs::{
+    charge_entering, charge_notices, clean_up, enter_charges, send_charge_notices,
+};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

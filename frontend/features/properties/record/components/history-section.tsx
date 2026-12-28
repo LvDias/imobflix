@@ -23,6 +23,7 @@ const sectionTexts: Record<components["schemas"]["PropertySectionDto"], string> 
   registry_number: "Matrícula alterada",
   captor: "Captador alterado",
   side: "Mudou de quem é o imóvel",
+  referral: "Indicação",
 };
 
 function EntryText({ entry }: { entry: HistoryEntry }) {
@@ -62,6 +63,7 @@ export function HistorySection({ propertyId, ...section }: { id: string; title: 
                   <p>
                     <EntryText entry={entry} />
                   </p>
+                  {entry.reason && <p className="whitespace-pre-line wrap-anywhere">Motivo: {entry.reason}</p>}
                   <Authorship {...entry} isBySystem={entry.kind === "arrived"} />
                 </li>
               ))}

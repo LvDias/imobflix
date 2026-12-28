@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::attempt::Attempt;
@@ -15,6 +15,7 @@ pub struct FollowUpRecord {
     pub property_title: Option<String>,
     pub contact_members: Vec<Uuid>,
     pub contact_has_left: bool,
+    pub contact_is_removed: bool,
     pub assignee_is_in_deal: bool,
 }
 
@@ -38,21 +39,46 @@ pub enum FollowUpAssignee {
 pub struct FollowUpFilter {
     pub now: OffsetDateTime,
     pub when: Option<FollowUpWhen>,
+    /// From one day to the other. Only with it do the completed ones come too.
+    pub period: Option<(Date, Date)>,
     pub assignee: Option<FollowUpAssignee>,
     pub contact_id: Option<Uuid>,
     pub deal_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisitState {
+    Scheduled,
+    Happened,
+}
+
+pub struct Visits {
+    pub records: Vec<FollowUpRecord>,
+    /// Of every page, as the next one.
+    pub total: u64,
+    pub customers: u64,
 }
 
 #[async_trait]
 pub trait FollowUpRepository: Send + Sync {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<FollowUpRecord>, UseCaseError>;
 
-    async fn list_open(
+    async fn list(
         &self,
         scope: Scope,
         filter: &FollowUpFilter,
         page: PageRequest,
     ) -> Result<(Vec<FollowUpRecord>, u64), UseCaseError>;
+
+    /// The ones to this property, of the scope as in `list_open`: scheduled, the earliest first, or happened, the
+    /// last first. One happened while its line of the timeline is there and is a visit.
+    async fn list_visits(
+        &self,
+        scope: Scope,
+        property_id: Uuid,
+        state: VisitState,
+        page: PageRequest,
+    ) -> Result<Visits, UseCaseError>;
 
     /// What the attempt already registered. 404 when it was removed, is out of the scope or came from somebody else.
     async fn registered_by(

@@ -825,14 +825,22 @@ async fn a_broker_who_cannot_merge_is_not_told_of_the_rental(pool: PgPool) {
 /// They stop at the properties, and go on in the order they are sent.
 pub(super) async fn one_after_the_other(
     pool: &PgPool,
+    who: (&Router, &str),
+    requests: [(&'static str, String, Value); 2],
+) -> Vec<(u16, Value)> {
+    let at = "SELECT 1 FROM properties.properties ORDER BY id FOR UPDATE";
+    one_after_the_other_at(pool, at, who, requests).await
+}
+
+/// The same, where `at` holds.
+pub(super) async fn one_after_the_other_at(
+    pool: &PgPool,
+    at: &'static str,
     (router, session): (&Router, &str),
     requests: [(&'static str, String, Value); 2],
 ) -> Vec<(u16, Value)> {
     let mut held = pool.begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM properties.properties ORDER BY id FOR UPDATE")
-        .execute(&mut *held)
-        .await
-        .unwrap();
+    sqlx::query(at).execute(&mut *held).await.unwrap();
     let mut sent = Vec::new();
     for (method, uri, body) in requests {
         sent.push(spawn(router, session, method, uri, body));

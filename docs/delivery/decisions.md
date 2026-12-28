@@ -2,6 +2,27 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-27 — The transfer of each landlord is proposed by percentage
+
+**Decided by the product owner:** the percentage of each landlord and the proposed amount of each transfer may be built, switched off (`TRANSFER_SHARES_ENABLED`). The person still confirms each transfer. Rules 20.1 to 20.13 of `rentals-monthly.md`.
+
+**Decided while building; reversible:**
+
+- **A month with a transfer from before the last change of the percentages gets no proposal.** Why: the new ones over an amount divided by the old ones would propose a correction that nobody agreed on. The cost: the person works out the rest of that month.
+- **Other landlords without new percentages drop the old ones.** Why: guessing who takes the part of who left would pay the wrong person.
+
+## 2026-12-27 — Charges that enter the book by themselves
+
+**Decided by the product owner:** a recurring charge that the broker marks may create its expense on the due day, as Aguardando and never as paid. It comes switched off (`AUTO_CHARGES_ENABLED`). Rules: `../product/auto-charges.md`.
+
+**Decided while building; reversible:**
+
+- **The charge stays unpaid until somebody records the payment, which settles the same expense.** Why: an expense in Aguardando is not a payment, and a charge taken as paid would leave the notices while the bill is still owed. On a credit card it moves on, as its payment already does.
+- **The line of the statement does not settle it; it leads to "Registrar pagamento".** Why: settling it by the line has to move the charge too, and move it back when the import is undone. The cost: one more step for each bill.
+- **Moving "Pago até" past a month, or ending the charge, takes the expense in Aguardando out of the book.** Why: nobody could pay it any more, and it would count for ever.
+- **An equal expense already in the book keeps the month from entering.** Why: an expense too many is worse than one to record by hand.
+- **The routine makes up for at most 7 days.** Why: turned on again after months, it would fill the book with old bills.
+
 ## 2026-12-27 — Reminders of the agenda
 
 **Asked by Luan:** the agenda sends notifications with sound. **Assumed while writing `docs/product/reminders.md`; Luan may revisit:**
@@ -26,6 +47,18 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **What was recorded with the switch off never goes to a review.** Why: the screens told the person to type that fee by hand, so it would enter twice.
 - **While a fee of a rental is in the book with a wrong amount, no other of that rental is confirmed.** Why: a receipt removed and recorded again is another record, and without this the same month would have two entries. The cost: one more step before the next fee.
 - **After a complete return from a backup, every review of today is asked for again.** Why: the months stay as today and the finance goes back, so a fee would be lost in silence, or stay with an old amount.
+
+## 2026-12-27 — "Melhorar com IA" in the texts of the profile
+
+**Decided by the product owner:** a button with a glitter icon beside "Apresentação" and "Experiência", which sends the text to Claude with the key of EasyPanel and improves it.
+
+**Decided while building; reversible:**
+
+- **It works with the chat turned off by the owner, and without the acceptance of the chat.** Why: only the text that the person typed goes, when they ask, and nothing is read from the records. The notice stays beside the button. The cost: turning the chat off does not turn this off; only the server does, by the key or by the list of accounts.
+- **No variable of its own.** The five of the chat turn on both, for the same accounts.
+- **Each use counts as one of the 30 messages of the day, and in the same ceilings.** Why: one count needs no new table, and the spend is the same money.
+- **A text with a valid CPF or CNPJ is refused, not masked.** Why: a mask would end in the public presentation.
+- **What is typed while the AI writes wins, and the answer is dropped,** although it was charged.
 
 ## 2026-12-25 — Migrations over a database with data
 
@@ -1331,6 +1364,16 @@ Decided by who wrote it, from the rules that already existed; the product owner 
 - **The category starts on "Pessoas"** and can be changed. The system says nothing about taxes: whether the broker owes them on the whole amount or on their own part is a question for an accountant.
 - **Look at it again** when the council answers, when somebody shares a sale among three, or when the share has to be passed on in installments.
 
+## 2026-12-27 — Who looks for a property like this one
+
+**Assumed while writing `docs/product/property-match.md`; Luan may revisit:**
+
+- **A match is every filled field satisfied, with no note and no almost.** Why: the reason is then the field itself, and nobody has to explain a number to a customer. The cost: one field too strict hides a property that would do.
+- **What the property does not say does not fit, and only an available one is shown.** The other way would bring properties whose price nobody knows, or that cannot be offered.
+- **Comprar or alugar alone matches nothing.** It would bring the whole account.
+- **One table with one row for each customer, apart from the interests that came with a lead.** Those are what was said on one day, and stay as they were.
+- **It goes with a broker who leaves only when nobody else wrote in it,** as a referral does.
+
 ## 2026-12-27 — The check of a broker's CRECI, written switched off
 
 Decided by the Maestro, over `creci-review.md`; the product owner may review it. Nothing here turns it on for real brokers: "What holds turning it on" of that file says what does.
@@ -1341,3 +1384,31 @@ Decided by the Maestro, over `creci-review.md`; the product owner may review it.
 - **The area is a router apart, and answers 404 to everybody else,** also to a write from another site and with the database down.
 - **The team receives both photos as bytes and without their metadata,** never by a link.
 - **The catalogue between brokers is out of this build.**
+
+## 2026-12-27 — The morning e-mail starts off for each person
+
+**Assumed while writing `docs/product/morning-email.md`; Luan may revisit:**
+
+- **Two switches: `MORNING_EMAIL_ENABLED` for everybody, and the choice of each person, which starts off.** Why: nobody is surprised by an e-mail about their day. The cost: fewer people find it.
+- **Once a day is worth more than always.** The day is claimed before it is read, and looked at once. An e-mail lost in between is tried again with the same id until noon, and then given up.
+- **The port that brings the day carries only hours,** so no name can reach the text, the subject or the log.
+- **Turning it off asks to sign in.** A link that does it alone would work for whoever got the e-mail forwarded.
+
+## 2026-12-27 — The calendar of the Agenda
+
+**Asked by the product owner:** an agenda that works like Google Calendar. **Assumed while writing it (`docs/product/screens/phase-2-agenda.md`, "Calendar"); Luan may revisit:**
+
+- **The calendar is the first thing in Agenda, and the lists stay beside it.** The links that promise a list open the list.
+- **An event has no duration.** Follow-ups and visits have no end in the database, and drawing one hour would say something that nobody typed. The cost: two visits that overlap in real life only show it when their hours are close.
+- **Completed ones show in the calendar, crossed out,** so that a past week is not empty. The outcome of a visit stays in the timeline.
+- **The colour says only the state,** as in the design system. The kind is told by icon and text.
+- **Changing the date by dragging, repetition and other calendars are left for later.**
+- **No index.** A period reads every follow-up of the account by the index of the customers, completed ones included. Look at it again when an account has tens of thousands.
+
+## 2026-12-27 — What is finished comes on by itself
+
+Decided by the product owner: he does not want a finished screen to arrive hidden and wait for a variable in the panel.
+
+- **The default in `deploy/compose.prod.yml` is `true` for what is finished** and passed the tests. The variable stays only to turn one off in a hurry, with `false`.
+- **Still off, because this version does not let them work or they need an answer first:** agencies and the departure of a broker, the public sites, the check of the CRECI, new terms, what erases by a term, and what needs a key of another company.
+- **A new switch is born with this default** when its function is finished in the same pull request.

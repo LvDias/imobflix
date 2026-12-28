@@ -17,6 +17,7 @@ export const templateKindLabels: Record<Schemas["TemplateKindDto"], string> = {
 };
 
 export const useHasContractTemplates = () => useCurrentUser().data?.contract_templates_enabled === true;
+export const useHasExtraFields = () => useCurrentUser().data?.contract_extra_fields_enabled === true;
 
 export const readTemplates = (signal?: AbortSignal) => answer(api.GET("/api/contract-templates", { signal }));
 

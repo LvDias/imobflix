@@ -5,9 +5,10 @@ use time::{Date, Time};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::FollowUpWhen;
+use crate::application::repositories::traits::{FollowUpWhen, VisitState};
 use crate::application::usecases::follow_up::complete::{CompleteFollowUpRequest, FollowUpResult};
 use crate::application::usecases::follow_up::list::{ListFollowUpsRequest, WhoseFollowUps};
+use crate::application::usecases::follow_up::list_of_property::ListPropertyVisitsResponse;
 use crate::application::usecases::follow_up::register::RegisterFollowUpRequest;
 use crate::application::usecases::follow_up::{FollowUpFields, FollowUpView};
 use crate::enterprise::entities::Visit;
@@ -15,6 +16,7 @@ use crate::enterprise::value_objects::RecordKind;
 use crate::infra::http::activity::DealLinkDto;
 use crate::infra::http::deal::dto::PartyAccessDto;
 use crate::infra::http::options::{RecordKindDto, VisitOutcomeDto};
+use crate::infra::http::period::period;
 
 #[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -35,6 +37,10 @@ pub struct ListFollowUpsQuery {
     assignee: Option<String>,
     contact_id: Option<Uuid>,
     deal_id: Option<Uuid>,
+    #[param(format = Date)]
+    from: Option<String>,
+    #[param(format = Date)]
+    to: Option<String>,
 }
 
 impl TryFrom<ListFollowUpsQuery> for ListFollowUpsRequest {
@@ -60,12 +66,38 @@ impl TryFrom<ListFollowUpsQuery> for ListFollowUpsRequest {
                 FollowUpWhenDto::UntilToday => FollowUpWhen::UntilToday,
                 FollowUpWhenDto::Next => FollowUpWhen::Next,
             }),
+            period: period(query.from, query.to)?,
             whose,
             contact_id: query.contact_id,
             deal_id: query.deal_id,
             page: PageRequest::new(query.page, query.per_page)?,
         })
     }
+}
+
+#[derive(Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VisitStateDto {
+    Scheduled,
+    Happened,
+}
+
+impl From<Option<VisitStateDto>> for VisitState {
+    fn from(state: Option<VisitStateDto>) -> Self {
+        match state {
+            None | Some(VisitStateDto::Scheduled) => Self::Scheduled,
+            Some(VisitStateDto::Happened) => Self::Happened,
+        }
+    }
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListPropertyVisitsQuery {
+    #[param(inline)]
+    pub state: Option<VisitStateDto>,
+    pub page: Option<u32>,
+    pub per_page: Option<u32>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -259,6 +291,9 @@ struct FollowUpContactDto {
     whatsapp: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     access: Option<PartyAccessDto>,
+    /// Only when true, and for who had the record of this customer: it does not open any more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    is_removed: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -287,6 +322,9 @@ struct FollowUpDto {
     assignee: Option<FollowUpPersonDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     visit: Option<VisitDto>,
+    /// Only when true: in the list of a period, one that was already completed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    is_completed: bool,
 }
 
 impl From<FollowUpView> for FollowUpDto {
@@ -295,6 +333,7 @@ impl From<FollowUpView> for FollowUpDto {
         let data = record.follow_up.data().clone();
         Self {
             id: record.follow_up.id(),
+            is_completed: record.follow_up.completed_at().is_some(),
             action: data.action,
             due_on: data.due_on.to_string(),
             due_time: data
@@ -305,6 +344,8 @@ impl From<FollowUpView> for FollowUpDto {
                 name: record.contact_name,
                 whatsapp: record.contact_whatsapp,
                 access: view.has_full_access.map(Into::into),
+                is_removed: (record.contact_is_removed && view.has_full_access != Some(false))
+                    .then_some(true),
             },
             deal: data.deal_id.map(|id| DealLinkDto {
                 id,
@@ -345,6 +386,23 @@ impl FollowUpListResponse {
         Self {
             data: follow_ups.into_iter().map(Into::into).collect(),
             meta,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyVisitListResponse {
+    data: Vec<FollowUpDto>,
+    meta: PageMeta,
+    customers: u64,
+}
+
+impl From<ListPropertyVisitsResponse> for PropertyVisitListResponse {
+    fn from(response: ListPropertyVisitsResponse) -> Self {
+        Self {
+            data: response.data.into_iter().map(Into::into).collect(),
+            meta: response.meta,
+            customers: response.customers,
         }
     }
 }

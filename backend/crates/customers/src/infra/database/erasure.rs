@@ -12,6 +12,7 @@ use super::hold_facts;
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::postgres_departure_repository::{PASSED_ON, people_of};
+use super::property_searches;
 use super::referrals;
 use crate::application::repositories::traits::{DealUnit, Departed, Erased, ErasedProperties};
 use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
@@ -352,6 +353,7 @@ pub async fn erase(
             if !properties.is_named(conn, workspace_id, id).await? {
                 end_erasure_passed_on(conn, workspace_id, id, "expired", now).await?;
             }
+            properties.erase_referrer(conn, workspace_id, id).await?;
             ErasedProperties::default()
         }
     };
@@ -434,6 +436,7 @@ pub async fn erase_contact(
     departure_package::referrals::hold(conn, workspace_id, id).await?;
     referrals::erase(conn, workspace_id, id).await?;
     referrals::erase_history(conn, workspace_id, id, now).await?;
+    property_searches::erase(conn, workspace_id, id).await?;
     for sql in [
         "UPDATE customers.contacts SET name = 'Pessoa removida', whatsapp = '', email = NULL, \
          document_type = NULL, document = NULL, rg = NULL, rg_issuer = NULL, birth_date = NULL, \

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ProfilePage } from "@/features/profile/components/profile-page";
+import { ProfileWithAi } from "./profile-with-ai";
 
 export const metadata: Metadata = { title: "Perfil" };
 
 export default function Page() {
   return (
     <Suspense>
-      <ProfilePage />
+      <ProfileWithAi />
     </Suspense>
   );
 }

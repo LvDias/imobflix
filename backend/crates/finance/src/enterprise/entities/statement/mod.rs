@@ -96,11 +96,21 @@ pub struct PaidInvoice {
     pub total: i64,
 }
 
+/// Money moved between the account of the statement and another one of the book. `cents` has the sign it has in this account.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RecordedMove {
+    pub id: Uuid,
+    pub other_account: String,
+    pub date: Date,
+    pub cents: i64,
+}
+
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct StatementHistory {
     pub imported: Vec<ImportedLine>,
     pub entries: Vec<Entry>,
     pub invoices: Vec<PaidInvoice>,
+    pub moves: Vec<RecordedMove>,
 }
 
 impl SimilarKind {
@@ -121,7 +131,7 @@ impl SimilarKind {
         match self {
             Self::AwaitedCommission | Self::AwaitedShare => AWAITED_COMMISSION_DAYS,
             Self::Charge | Self::Loan => PAYMENT_DAYS,
-            Self::Invoice | Self::Other => SIMILAR_DAYS,
+            Self::Invoice | Self::AccountMove | Self::Other => SIMILAR_DAYS,
         }
     }
 }
@@ -153,6 +163,18 @@ impl From<&PaidInvoice> for Candidate {
             date: invoice.paid_on,
             cents: -invoice.total,
             days: SimilarKind::Invoice.days(),
+            is_of_this_account: true,
+        }
+    }
+}
+
+impl From<&RecordedMove> for Candidate {
+    fn from(moved: &RecordedMove) -> Self {
+        Self {
+            id: moved.id,
+            date: moved.date,
+            cents: moved.cents,
+            days: SimilarKind::AccountMove.days(),
             is_of_this_account: true,
         }
     }
@@ -287,6 +309,7 @@ impl StatementImport {
             .filter(|entry| !explained.contains(&entry.id()))
             .filter_map(Candidate::of)
             .chain(history.invoices.iter().map(Candidate::from))
+            .chain(history.moves.iter().map(Candidate::from))
             .collect();
         let Some(furthest) = candidates.iter().map(|candidate| candidate.days).max() else {
             return;

@@ -10,12 +10,12 @@ use crate::enterprise::entities::{
     Standing, UnitSituation,
 };
 use crate::enterprise::value_objects::{
-    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo, Category,
-    ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentFileKind,
-    DevelopmentSection, DocumentKind, FollowedStage, Guarantee, MonthFeeKind, MonthRecordKind,
-    PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField,
-    RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section, SideRequestStatus, Status,
-    TaxPeriod, UnitEventKind, Works,
+    AdChannel, AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo,
+    Category, ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind,
+    DevelopmentFileKind, DevelopmentSection, DocumentKind, FollowedStage, Guarantee, MonthFeeKind,
+    MonthRecordKind, PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase,
+    RentalField, RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section,
+    SideRequestStatus, Status, TaxPeriod, UnitEventKind, Works,
 };
 
 macro_rules! option_dtos {
@@ -62,11 +62,12 @@ option_dtos! {
     impl both PropertyBelongsToDto = BelongsTo { Agency, Captor }
     impl both PropertyTaxPeriodDto = TaxPeriod { Monthly, Yearly }
     impl both PropertyGuaranteeDto = Guarantee { Deposit, Guarantor, RentInsurance, CapitalizationBond, InvestmentFundShares }
+    impl both PropertyAdChannelDto = AdChannel { Portal, Instagram, Whatsapp }
     impl both PropertyPriceKindDto = PriceKind { Sale, Rent }
     impl shown PropertyAreaUnitDto = AreaUnit { SquareMeter, Hectare }
     impl shown PropertyMissingDto = Missing { Price, Area, Bedrooms, Address, Description }
     impl shown PropertySectionDto = Section { PurposeAndTitle, Prices, Features, Location, Description, PrivateNotes, Owners,
-    RegistryNumber, Captor, Side }
+    RegistryNumber, Captor, Side, Referral }
     impl shown FollowedStageDto = FollowedStage { Received, InContact, Visit, Proposal, Documentation, Closed, NotAdvanced }
     impl both PropertySideRequestStatusDto = SideRequestStatus { Open, Accepted, Refused, Cancelled }
     impl both PropertyDocumentKindDto = DocumentKind { RegistryRecord, PropertyTax, FloorPlan, Other }
@@ -86,7 +87,7 @@ option_dtos! {
     impl both PropertyRentalFeeBaseDto = RentalFeeBase { Rent, RentAndCharges }
     impl shown PropertyRentalNoticeKindDto = RentalNoticeKind { Adjustment, GuaranteeEnd, End, Renewal }
     impl shown PropertyRentalEventKindDto = RentalEventKind { Registered, Corrected, Adjusted, AdjustmentUndone, Renewed, WentOnWithoutEnd, Ended, EndingUndone }
-    impl shown PropertyRentalFieldDto = RentalField { Kind, Landlords, Tenants, Guarantors, Start, End, Rent, CondominiumFee, PropertyTax, DueDay, Guarantee, GuaranteeEnd, AdjustmentIndex, NextAdjustment, Management, Brokerage, EndedOn }
+    impl shown PropertyRentalFieldDto = RentalField { Kind, Landlords, LandlordShares, Tenants, Guarantors, Start, End, Rent, CondominiumFee, PropertyTax, DueDay, Guarantee, GuaranteeEnd, AdjustmentIndex, NextAdjustment, Management, Brokerage, EndedOn }
     /// Which month each due date charges: the one that ended, due in the next one, or the one that is running.
     impl both PropertyRentalChargedMonthDto = ChargedMonth { Previous, Current }
     /// `tenant`: paid directly, and out of the month. `with_rent`: part of what the tenant owes for the month.

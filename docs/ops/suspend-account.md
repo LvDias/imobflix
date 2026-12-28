@@ -4,7 +4,7 @@ Only by decision of Imobflix, and only an individual account: an agency is refus
 
 **What stops, at once and for everybody in the account:** every screen and route of it, the chat, its invitations, its site forms and the reminders of its charges. A request already being saved at that moment still ends. A link to a file that is already open works until it ends, 15 minutes at most.
 
-**What goes on:** signing in and out, security, "Baixar meus dados" and the accounts of others where the person takes part. The e-mail, the phone and the document stay taken, and the owner cannot create another account. The terms of the requests to erase that are already open also go on, and may erase the customer.
+**What goes on:** signing in and out, security, "Baixar meus dados" and the accounts of others where the person takes part. The e-mail, the phone and the document stay taken, and the owner cannot create another account. The terms of the requests to erase that are already open also go on, and may erase the customer. With `AUTO_CHARGES_ENABLED`, the charges marked for it go on entering the books, and nobody sees them until the suspension is lifted.
 
 **Nobody can answer a customer from inside a suspended account, and we have no tool for it.** Answer the open requests before suspending. One that arrives later: write down the day it arrived, tell the customer that it was received, and, if it cannot wait, lift the suspension for as long as the owner needs to answer it, unless an order or an abuse forbids that: then ask for help. Never change the data of a customer by hand in the database.
 

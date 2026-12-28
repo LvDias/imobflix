@@ -32,6 +32,7 @@ import { useClosingWrites, useDealToEnd, type Deal, type Missing, type Parties }
 import { useReadOnReturn } from "../api/use-read-on-return";
 import { useRefusedDeal } from "../api/use-refused-deal";
 import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
+import { AuthorizationFee } from "./authorization-fee";
 import type { EndingFormProps } from "./ending-sheet";
 import { OwnerNotice } from "./owner-notice";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
@@ -326,6 +327,7 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
             valueHelp={canReadDevelopments && loaded && priceOfToday(loaded)}
             feeHelp="Use o que foi combinado. Se não houver honorários, informe zero."
           />
+          {loaded && <AuthorizationFee deal={loaded} />}
           <Controller
             control={control}
             name="closed_on"

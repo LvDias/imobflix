@@ -185,7 +185,7 @@ test("an assistant gets no fee from the API and is refused what the role does no
   await test.step("no answer the screens received carries the fee, not even after a closing", async () => {
     const { version } = await get<Deal>(context, `/deals/${id}`);
     await send(context, "POST", `/deals/${id}/close`, { version, ...closing });
-    for (const path of ["/negocios", "/negocios?ver=lista", `/negocios/${id}`, `/clientes/${contactId}`, "/agenda", "/"]) {
+    for (const path of ["/negocios", "/negocios?ver=lista", `/negocios/${id}`, `/clientes/${contactId}`, "/agenda?ver=follow-ups", "/"]) {
       await page.goto(path, { waitUntil: "networkidle" });
     }
     const bodies = await Promise.all(answers);

@@ -688,3 +688,33 @@ async fn repeating_the_action_of_a_colleague_is_404_and_creates_nothing(pool: Pg
     let all: i64 = sqlx::query_scalar(all).fetch_one(&pool).await.unwrap();
     assert_eq!(all, 1);
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_name_of_an_owner_finds_only_what_already_says_who_the_owner_is(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let hidden = team.customer(&team.of_bia, "Lia Reservada").await;
+    let seen = team.customer(&team.of_caio, "Eva Inventada").await;
+    let of_caio = team.property("agency", team.caio_id, &[hidden, seen]).await;
+    // Caio reads only their overview, and the second does not exist for him.
+    let overview = team.property("agency", team.bia_id, &[hidden, seen]).await;
+    team.property("captor", team.bia_id, &[hidden]).await;
+    let search = async |session: &str, text: &str| {
+        let body = json!({ "text": text });
+        let uri = "/api/properties/searches";
+        let (status, answer) = team.call(session, "POST", uri, body).await;
+        assert_eq!(status, 200, "{answer}");
+        answer
+    };
+
+    let nobody = search(&team.of_caio, "Nome Inexistente").await;
+    assert_eq!(nobody["meta"]["total"], 0);
+    assert_eq!(search(&team.of_caio, "Lia Reservada").await, nobody);
+    let found = search(&team.of_caio, "eva").await;
+    assert_eq!(found["meta"]["total"], 1, "not the overview {overview}");
+    assert_eq!(found["data"][0]["id"], json!(of_caio));
+
+    // Neither one of a customer of a colleague, in what she captures.
+    assert_eq!(search(&team.of_bia, "eva").await, nobody);
+    assert_eq!(search(&team.of_bia, "lia").await["meta"]["total"], 2);
+    assert_eq!(search(&team.of_ana, "lia").await["meta"]["total"], 3);
+}

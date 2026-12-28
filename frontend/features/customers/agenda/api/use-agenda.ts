@@ -17,9 +17,11 @@ async function readFollowUps(query: FollowUpQuery, signal: AbortSignal) {
   return data;
 }
 
-async function readBirthdays(page: number, signal: AbortSignal) {
+type Period = { from: string; to: string };
+
+async function readBirthdays(page: number, signal: AbortSignal, period?: Period) {
   const { data, error, response } = await api.GET("/api/contacts/birthdays", {
-    params: { query: { page, per_page: wholePage } },
+    params: { query: { ...period, page, per_page: wholePage } },
     signal,
   });
   if (!data) throw new ApiError(response, error);
@@ -89,6 +91,14 @@ export function useTodayFollowUps(assignee: string | undefined, enabled: boolean
   });
 }
 
+// The completed ones too.
+export function useFollowUpsOfPeriod(period: Period, assignee: string | undefined) {
+  return useQuery({
+    queryKey: [...followUpsKey, "period", period, assignee],
+    queryFn: ({ signal }) => readWhole((page) => readFollowUps({ ...period, assignee, page, per_page: wholePage }, signal)),
+  });
+}
+
 export function useNextFollowUps(assignee: string | undefined, enabled: boolean) {
   return useFollowUpPages("next", assignee, enabled);
 }
@@ -119,10 +129,11 @@ export function useUnassignedCount(enabled: boolean) {
   });
 }
 
-export function useBirthdays(enabled = true) {
+// Without a period, the next 30 days.
+export function useBirthdays(enabled = true, period?: Period) {
   return useQuery({
-    queryKey: ["customers", "birthdays"],
-    queryFn: ({ signal }) => readWhole((page) => readBirthdays(page, signal)),
+    queryKey: ["customers", "birthdays", period],
+    queryFn: ({ signal }) => readWhole((page) => readBirthdays(page, signal, period)),
     enabled,
   });
 }
@@ -135,6 +146,23 @@ function useDealsForHome(name: string, query: DealQuery, enabled = true) {
     queryFn: async ({ pageParam, signal }) => {
       const { data, error, response } = await api.GET("/api/deals", {
         params: { query: { ...query, page: pageParam, per_page: homeItems } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    ...pages,
+    select: joinPages,
+    enabled,
+  });
+}
+
+export function useOpenProposals(enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: ["customers", "open-proposals"],
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/proposals/open", {
+        params: { query: { page: pageParam, per_page: homeItems } },
         signal,
       });
       if (!data) throw new ApiError(response, error);

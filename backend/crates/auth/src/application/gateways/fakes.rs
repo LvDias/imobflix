@@ -102,43 +102,6 @@ impl SmsGateway for InMemorySmsGateway {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use uuid::Uuid;
-
-    use super::*;
-
-    #[tokio::test]
-    async fn fakes_keep_what_was_accepted_and_refuse_on_demand() {
-        let phone = Phone::parse("62900000000").unwrap();
-        let message = EmailMessage {
-            id: Uuid::now_v7(),
-            takes_replies: false,
-            to: "ana@example.com".into(),
-            subject: "Seu código".into(),
-            text: "123456".into(),
-        };
-        let email = InMemoryEmailGateway::default();
-        let whatsapp = InMemoryWhatsAppGateway::default();
-        let sms = InMemorySmsGateway::default();
-        let code = ("+5562900000000".to_string(), "123456".to_string());
-
-        email.send(&message).await.unwrap();
-        whatsapp.send_code(&phone, "123456").await.unwrap();
-        sms.send_code(&phone, "123456").await.unwrap();
-        email.refuse(true);
-        whatsapp.refuse(true);
-        let refused_email = email.send(&message).await.unwrap_err();
-        let refused_code = whatsapp.send_code(&phone, "654321").await.unwrap_err();
-
-        assert!(email.sent() == vec![message]);
-        assert_eq!(whatsapp.sent(), vec![code.clone()]);
-        assert_eq!(sms.sent(), vec![code]);
-        assert_eq!(refused_email.status().as_u16(), 502);
-        assert_eq!(refused_code.status().as_u16(), 502);
-    }
-}
-
 /// Accepts any address that starts with `https://`, and answers `Sent` when it has no other answer left.
 #[derive(Default)]
 pub struct InMemoryPushGateway {
@@ -179,5 +142,42 @@ impl PushGateway for InMemoryPushGateway {
         sent.push(message);
         let mut answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
         answers.pop_front().unwrap_or(PushOutcome::Sent)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn fakes_keep_what_was_accepted_and_refuse_on_demand() {
+        let phone = Phone::parse("62900000000").unwrap();
+        let message = EmailMessage {
+            id: Uuid::now_v7(),
+            takes_replies: false,
+            to: "ana@example.com".into(),
+            subject: "Seu código".into(),
+            text: "123456".into(),
+        };
+        let email = InMemoryEmailGateway::default();
+        let whatsapp = InMemoryWhatsAppGateway::default();
+        let sms = InMemorySmsGateway::default();
+        let code = ("+5562900000000".to_string(), "123456".to_string());
+
+        email.send(&message).await.unwrap();
+        whatsapp.send_code(&phone, "123456").await.unwrap();
+        sms.send_code(&phone, "123456").await.unwrap();
+        email.refuse(true);
+        whatsapp.refuse(true);
+        let refused_email = email.send(&message).await.unwrap_err();
+        let refused_code = whatsapp.send_code(&phone, "654321").await.unwrap_err();
+
+        assert!(email.sent() == vec![message]);
+        assert_eq!(whatsapp.sent(), vec![code.clone()]);
+        assert_eq!(sms.sent(), vec![code]);
+        assert_eq!(refused_email.status().as_u16(), 502);
+        assert_eq!(refused_code.status().as_u16(), 502);
     }
 }

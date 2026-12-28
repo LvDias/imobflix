@@ -3,7 +3,9 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::AskUseCase;
-use crate::application::ports::Turn;
+use crate::application::ports::{Model, Turn};
+use crate::application::repositories::traits::SpendRepository;
+use crate::context::AssistantConfig;
 use crate::enterprise::entities::{ModelCall, Reached, Usage};
 
 /// Who pays for every call of one question.
@@ -24,40 +26,56 @@ impl AskUseCase {
     ) -> Result<ModelCall, UseCaseError> {
         let config = self.config.as_ref();
         let config = config.ok_or(UseCaseError::NotFound("assistant"))?;
-        let call = ModelCall {
-            id: Uuid::now_v7(),
-            workspace_id: payer.workspace_id,
-            user_id: payer.user_id,
-            answer_id: payer.answer_id,
-            model: self.model.name(),
-            reserved: self.model.most(turns, may_use_tools)?,
-            started_at: clock::now(),
-        };
-        let reached = self
-            .spend_repository
-            .reserve(&call, &config.ceilings)
-            .await?;
-        match reached {
-            None => Ok(call),
-            Some(reached) => {
-                tracing::warn!(?reached, "a limit of the chat was reached");
-                Err(refused(reached, call.started_at))
-            }
-        }
+        let (spend, model) = (self.spend_repository.as_ref(), self.model.as_ref());
+        reserve(spend, config, model, payer, turns, may_use_tools).await
     }
 
-    /// A failure here leaves the reserve charged and never loses the answer.
     pub(super) async fn settle(&self, call: &ModelCall, charged: i64, usage: Option<Usage>) {
-        if charged > call.reserved {
-            tracing::error!(call_id = %call.id, "a call of the chat cost more than its reserve");
+        settle(self.spend_repository.as_ref(), call, charged, usage).await;
+    }
+}
+
+pub async fn reserve(
+    spend_repository: &dyn SpendRepository,
+    config: &AssistantConfig,
+    model: &dyn Model,
+    payer: Payer,
+    turns: &[Turn],
+    may_use_tools: bool,
+) -> Result<ModelCall, UseCaseError> {
+    let call = ModelCall {
+        id: Uuid::now_v7(),
+        workspace_id: payer.workspace_id,
+        user_id: payer.user_id,
+        answer_id: payer.answer_id,
+        model: model.name(),
+        reserved: model.most(turns, may_use_tools)?,
+        started_at: clock::now(),
+    };
+    match spend_repository.reserve(&call, &config.ceilings).await? {
+        None => Ok(call),
+        Some(reached) => {
+            tracing::warn!(?reached, "a limit of the chat was reached");
+            Err(refused(reached, call.started_at))
         }
-        let settled = self
-            .spend_repository
-            .settle(call, charged, usage, clock::now())
-            .await;
-        if let Err(error) = settled {
-            tracing::error!(call_id = %call.id, %error, "a call of the chat was not settled");
-        }
+    }
+}
+
+/// A failure here leaves the reserve charged and never loses the answer.
+pub async fn settle(
+    spend_repository: &dyn SpendRepository,
+    call: &ModelCall,
+    charged: i64,
+    usage: Option<Usage>,
+) {
+    if charged > call.reserved {
+        tracing::error!(call_id = %call.id, "a call of the chat cost more than its reserve");
+    }
+    let settled = spend_repository
+        .settle(call, charged, usage, clock::now())
+        .await;
+    if let Err(error) = settled {
+        tracing::error!(call_id = %call.id, %error, "a call of the chat was not settled");
     }
 }
 

@@ -2,7 +2,9 @@ use shared_kernel::{Actor, UseCaseError};
 use time::Date;
 use uuid::Uuid;
 
-use super::{ChargeDesk, ChargeDetails};
+use super::{ChargeDesk, ChargeDetails, leaving};
+use crate::application::entry_batch::EntryBatch;
+use crate::application::repositories::traits::PaymentChange;
 use crate::enterprise::entities::ChargeData;
 
 pub struct EndChargeRequest {
@@ -39,7 +41,11 @@ impl EndChargeUseCase {
             ended_on: Some(request.today),
             ..before.data().clone()
         })?;
-        self.desk.save(actor, before, after.clone(), None).await?;
+        let batch = leaving(EntryBatch::new(actor), self.desk.waiting(&before).await?)?;
+        let payment = Some((PaymentChange::Waiting, batch));
+        self.desk
+            .save(actor, before, after.clone(), payment)
+            .await?;
         Ok(EndChargeResponse {
             data: self.desk.details_of(request.today, after).await?,
         })

@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod seen_tests;
 
+mod ad_text;
 mod authorization;
 mod development;
 mod development_file;
@@ -13,6 +14,7 @@ mod owner;
 pub(crate) mod photo;
 mod price_list;
 mod property;
+mod referral;
 mod registry_number;
 mod rental;
 mod rental_file;
@@ -47,10 +49,12 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/properties/of-owner/{contact_id}"),
     ("GET", "/properties/places"),
     ("GET", "/properties/removed"),
+    ("GET", "/properties/referred-by/{contact_id}"),
     ("GET", "/properties/rental-notices"),
     ("GET", "/properties/rentals-of/{contact_id}"),
     ("GET", "/properties/side-requests"),
     ("GET", "/properties/{id}"),
+    ("GET", "/properties/{id}/ad-texts"),
     ("GET", "/properties/{id}/authorizations"),
     ("GET", "/properties/{id}/authorizations/situation"),
     (
@@ -64,6 +68,7 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/properties/{id}/owners"),
     ("GET", "/properties/{id}/photos"),
     ("GET", "/properties/{id}/price-changes"),
+    ("GET", "/properties/{id}/referral"),
     ("GET", "/properties/{id}/registry-number"),
     ("GET", "/properties/{id}/rentals"),
     ("GET", "/properties/{id}/rentals/situation"),
@@ -71,6 +76,7 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/properties/{id}/rentals/{rental_id}/files"),
     ("POST", "/properties/matches"),
     ("POST", "/properties/matches/registry-number"),
+    ("POST", "/properties/searches"),
     (
         "POST",
         "/properties/{id}/rentals/{rental_id}/penalty-previews",
@@ -100,6 +106,8 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("PATCH", "/properties/{id}"),
     ("PUT", "/properties/{id}/status"),
     ("PUT", "/properties/{id}/registry-number"),
+    ("PUT", "/properties/{id}/ad-texts/{channel}"),
+    ("DELETE", "/properties/{id}/ad-texts/{channel}"),
     ("POST", "/properties/{id}/photos"),
     ("PUT", "/properties/{id}/photos/order"),
     ("PATCH", "/properties/{id}/photos/{photo_id}"),
@@ -123,6 +131,9 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("DELETE", "/properties/{id}"),
     ("POST", "/properties/{id}/restoration"),
     ("PUT", "/properties/{id}/owners"),
+    ("PUT", "/properties/{id}/referral"),
+    ("POST", "/properties/{id}/referral/remove"),
+    ("PUT", "/properties/{id}/referral/validity"),
     ("POST", "/properties/{id}/authorizations"),
     ("PUT", "/properties/{id}/authorizations/{authorization_id}"),
     ("POST", "/properties/{id}/rentals"),
@@ -153,6 +164,7 @@ impl OpenApi for ApiDoc {
         doc.merge(document::ApiDoc::openapi());
         doc.merge(authorization::ApiDoc::openapi());
         doc.merge(owner::ApiDoc::openapi());
+        doc.merge(referral::ApiDoc::openapi());
         doc.merge(registry_number::ApiDoc::openapi());
         doc.merge(rental::ApiDoc::openapi());
         doc.merge(rental_file::ApiDoc::openapi());
@@ -163,6 +175,7 @@ impl OpenApi for ApiDoc {
         doc.merge(development_file::ApiDoc::openapi());
         doc.merge(unit::ApiDoc::openapi());
         doc.merge(rental_month::ApiDoc::openapi());
+        doc.merge(ad_text::ApiDoc::openapi());
         doc
     }
 }
@@ -203,6 +216,7 @@ fn routes(context: &PropertiesContext) -> Router {
         .merge(document::router(context))
         .merge(authorization::router(context))
         .merge(owner::router(context, covers))
+        .merge(referral::router(context))
         .merge(registry_number::router(context))
         .merge(rental::router(context))
         .merge(rental_file::router(context))
@@ -229,6 +243,12 @@ pub fn units_router(context: &PropertiesContext) -> Router {
 /// Apart from the other routes, because `RENTAL_MONTHS_ENABLED` turns it on alone.
 pub fn rental_months_router(context: &PropertiesContext) -> Router {
     rental_month::router(context).layer(middleware::from_fn(hide_from_agencies))
+}
+
+/// Apart from the other routes, because `AD_TEXTS_ENABLED` turns it on alone.
+pub fn ad_texts_router(context: &PropertiesContext) -> Router {
+    let is_open = context.agency_properties_enabled;
+    ad_text::router(context).layer(middleware::from_fn_with_state(is_open, open_to_agencies))
 }
 
 async fn open_to_agencies(

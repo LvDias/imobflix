@@ -8,6 +8,7 @@ use time::{Date, Duration, Month};
 const VACATION_DAYS: i64 = 90;
 const FEE_PLACES: u32 = 2;
 const ADJUSTMENT_PLACES: u32 = 4;
+const SHARE_PLACES: u32 = 4;
 const DAYS_OF_A_MONTH: i64 = 30;
 
 /// The same day of another month, or its last one when it is shorter.
@@ -60,6 +61,18 @@ pub fn fee_percentage(value: &str) -> Result<Decimal, UseCaseError> {
     Ok(percentage)
 }
 
+/// The part of a landlord in the transfers.
+pub fn share_percentage(value: &str) -> Result<Decimal, UseCaseError> {
+    let percentage = percentage("landlord_shares", value, SHARE_PLACES)?;
+    if percentage.is_sign_negative() || percentage > Decimal::ONE_HUNDRED {
+        return Err(UseCaseError::validation(
+            "landlord_shares",
+            "A porcentagem vai de 0 a 100.",
+        ));
+    }
+    Ok(percentage)
+}
+
 pub fn adjustment_percentage(value: &str) -> Result<Decimal, UseCaseError> {
     let percentage = percentage("percentage", value, ADJUSTMENT_PLACES)?;
     let message = match percentage {
@@ -97,6 +110,28 @@ pub fn proportion(cents: i64, part: i64, whole: i64) -> i64 {
         .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
         .to_i64()
         .unwrap_or_default()
+}
+
+/// In proportion to the weights, always adding up to `cents`: the ones that are left go one by one to the first
+/// weights that are not zero. Nothing without any weight.
+pub fn split(cents: i64, weights: &[Decimal]) -> Vec<i64> {
+    let whole: Decimal = weights.iter().sum();
+    if whole.is_zero() {
+        return vec![0; weights.len()];
+    }
+    let part = |weight: &Decimal| {
+        let part = Decimal::from(cents) * weight / whole;
+        part.floor().to_i64().unwrap_or_default()
+    };
+    let mut parts: Vec<i64> = weights.iter().map(part).collect();
+    let mut left = cents - parts.iter().sum::<i64>();
+    for (part, weight) in parts.iter_mut().zip(weights) {
+        if left > 0 && !weight.is_zero() {
+            *part += 1;
+            left -= 1;
+        }
+    }
+    parts
 }
 
 fn whole_months(from: Date, to: Date) -> i32 {
@@ -178,6 +213,41 @@ mod tests {
 
     fn adjusted(rent_cents: i64, percentage: &str) -> Option<i64> {
         adjusted_rent(rent_cents, adjustment_percentage(percentage).unwrap())
+    }
+
+    fn shares(values: &[&str]) -> Vec<Decimal> {
+        let shares = values.iter().map(|value| share_percentage(value));
+        shares.collect::<Result<_, _>>().unwrap()
+    }
+
+    #[test]
+    fn a_split_always_adds_up_and_the_cents_left_go_to_the_first_ones() {
+        for (cents, weights, expected) in [
+            (
+                116_129,
+                shares(&["33.3334", "33.3333", "33.3333"]),
+                vec![38_710, 38_710, 38_709],
+            ),
+            (100, shares(&["0", "50", "50"]), vec![0, 50, 50]),
+            (101, shares(&["0", "50", "50"]), vec![0, 51, 50]),
+            (1, shares(&["99.9999", "0.0001"]), vec![1, 0]),
+            (225_000, shares(&["100"]), vec![225_000]),
+            (0, shares(&["60", "40"]), vec![0, 0]),
+            (100, shares(&["0", "0"]), vec![0, 0]),
+            (100, vec![], vec![]),
+        ] {
+            assert_eq!(split(cents, &weights), expected, "{cents} {weights:?}");
+        }
+    }
+
+    #[test]
+    fn a_share_goes_from_0_to_100_with_up_to_4_decimals() {
+        for value in ["0", "100", "33.3334", "12.50"] {
+            assert!(share_percentage(value).is_ok(), "{value}");
+        }
+        for value in ["", "-1", "100.0001", "33.33334", "1e1", "33,3334"] {
+            assert_eq!(field(share_percentage(value)), "landlord_shares", "{value}");
+        }
     }
 
     #[test]

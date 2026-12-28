@@ -13,7 +13,7 @@ import { StepForm, type StepProps } from "./step-form";
 const maxLength = 2000;
 const nearLimit = 100;
 
-export function PresentationStep(props: StepProps) {
+export function PresentationStep({ improveText: ImproveText, ...props }: StepProps) {
   const { public: shown, private: own } = props.profile;
   const form = useForm({
     resolver: zodResolver(presentationSchema),
@@ -27,6 +27,9 @@ export function PresentationStep(props: StepProps) {
   const { errors } = formState;
   const presentation = useWatch({ control, name: "presentation" });
   const experience = useWatch({ control, name: "experience" });
+
+  const improved = (field: "presentation" | "experience") => (text: string) =>
+    form.setValue(field, text, { shouldDirty: true, shouldValidate: true });
 
   return (
     <StepForm
@@ -44,6 +47,7 @@ export function PresentationStep(props: StepProps) {
             {(field) => <Textarea {...field} {...register("presentation")} className="min-h-32" />}
           </FormField>
           <CharacterCount text={presentation} />
+          {ImproveText && <ImproveText field="presentation" text={presentation} onChange={improved("presentation")} />}
         </div>
         <Controller
           control={control}
@@ -59,6 +63,7 @@ export function PresentationStep(props: StepProps) {
             {(field) => <Textarea {...field} {...register("experience")} className="min-h-32" />}
           </FormField>
           <CharacterCount text={experience} />
+          {ImproveText && <ImproveText field="experience" text={experience} onChange={improved("experience")} />}
         </div>
       </FieldsGroup>
     </StepForm>

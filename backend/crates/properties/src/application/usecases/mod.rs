@@ -1,4 +1,7 @@
+pub mod ad_text;
 pub mod authorization;
+pub mod catalogue_desk;
+pub mod catalogue_reader;
 pub mod development;
 pub mod development_file;
 pub mod document;
@@ -8,6 +11,7 @@ pub mod owner;
 pub mod photo;
 pub mod price_list;
 pub mod property;
+pub mod referral;
 pub mod registry_number;
 pub mod rental;
 pub mod rental_file;

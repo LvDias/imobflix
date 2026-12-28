@@ -260,8 +260,26 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    ```
 
    **Still with the site closed, cancel the open requests to erase and empty the chat:** run the command of "Requests to erase and the chat", below. After step 7 it is too late: the API could already erase a customer whose broker had contested, and whoever opens the site would see conversations that were erased.
+   **Also before step 7, take everybody out of our team, and off the air again who our team refused or suspended:** "After a restore", in `platform-team.md`, and then "After a restore", in `creci-check.md`. The copy may give both back.
    **Also before step 7, close or erase again the accounts of the list of closed accounts,** which is kept outside the database: "After a restore", in `erase-account.md`. The copy may not know that they were closed, and their owners would have them open again.
    **In the same way, suspend or lift again the accounts of the list of suspended accounts:** "After a restore", in `suspend-account.md`.
+
+   **Shut the catalogue, still before step 7, also when it is turned off.** The copy may show again who was taken out of "Quem vê", an offer that had left, or an address that was ended. Copy `docs/ops/catalogue-after-restore.sql` to the folder you are in. Then copy this line alone, press Enter, type the day and time of the copy, as `2027-01-15 03:00-03`, and press Enter:
+
+   ```
+   read -r COPY
+   ```
+
+   Now this one, changing only the name of the container:
+
+   ```
+   docker exec -i <postgres container> psql -qAt -v ON_ERROR_STOP=1 -v copy="$COPY" -U imobflix -d imobflix < catalogue-after-restore.sql
+   ```
+
+   **It must end with `CHECKED`. Without it, nothing was shut: do not open the site, and ask for help.** Above it is what changed: `offers that wait for their captor: 12, requests cancelled: 3, addresses ended: 1`, with other numbers, or `the copy is from before the catalogue: nothing to shut`. Running it again before the site opens does no harm. With `the API is connected`, the API is still up: stop it, as in step 2, and run it again. With `invalid input syntax` or `out of range`, the day and time were typed wrong: go back to `read -r COPY`.
+
+   **Then apply the list of blocked accounts and the list of offers held:** "After a restore", in `catalogue-block.md` and in `catalogue-hold.md`. **If it said that the copy is from before the catalogue,** the lists wait for the tables: follow "When the copy is from before the catalogue", below, which starts before step 7.
+
    **Also before step 7, keep the addresses of the sites of the brokers:** "The addresses of the sites", below. After step 7 it is too late: somebody else could choose one, and a card of a broker would open the site of that person.
 6. Files, **only if they were lost too**: otherwise this would bring back the ones of erased customers.
 
@@ -280,6 +298,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    **Leave `DEPARTURE_PACKAGES_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off until step 8 is done**, even if they were on: by every agency, and also by the individual accounts of the brokers. With the first, the API would deliver customers who were erased after the copy, or deliver again the ones already received, and end by the term a hold that somebody had already released or closed. With the second, the agency would lose its copy while what is outside was not checked again. With the third, an individual account created after the copy is lost, and the API would erase the documents of customers who wait for somebody who had already created it. As soon as it starts, the API also erases the files, of customers and of who waits after a departure, that no row of the restored database points to: decide before this whether to go back to `imobflix_before`. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4. `DEPARTURES_ENABLED` stays as it was: access can always be ended, and the customers wait hidden.
 8. The same day:
+   - tell each account that had something in the catalogue that its offers are out until it confirms them, in "Meus no catálogo", and that whoever had a released address has to ask again. Nobody else can confirm them;
    - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again. For one that another person brought, the screen offers the request to erase instead: open it, and that person has the whole term again. The ones that step 4 also shows as `erased, asked in the agency` or `erased, passed on by the broker` are not there: see the items below. It also empties their properties, which came back hidden, and erases the authorizations that only they gave: a property of theirs shared with another owner stays. Do it before anything else: until then, a property shared with another owner still shows the name and WhatsApp of who was erased. One whom the 5 years of a closed deal or of a sale still keep is refused (409), and no routine tries again: the agency writes down the day and comes back then;
    - the lines have only the `id`. This shows who it is, on the screen only: do not save it. For a line `asked after the copy` it has no name any more, and the agency has to say who asked:
 
@@ -312,7 +331,9 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
      If the tables do not exist, no payment was recorded;
    - tell each account that has properties that the codes given after the copy will be given again, to other properties: an old message or ad with one of them may now point to the wrong one;
+   - where `AD_TEXTS_ENABLED` is on, tell the same accounts that a text of an ad written or corrected after the copy is lost, and that one removed after it is back: remove it again;
    - tell each account that has developments that what was done to them after the copy is lost: **check every price list with the developer before offering anything,** because an old price may be in force again. A development or a floor plan removed after the copy is back: remove it again. An image or a file sent after the copy is lost, and one erased after it may come back: remove it. **Check every reservation of a unit with the developer too:** one made, renewed or released after the copy is as it was before, and a unit sold after it may show as available;
+   - tell each account that a template of contract is as in the copy: one registered or changed after it is made again, and one removed after it is back: remove it again. The fees of the rentals answered after the copy wait for a review again, in Financeiro, and what they had put in a book is lost;
    - tell each account that has properties that the photos, files and authorizations sent after the copy are lost, and that one erased after it may come back, with its content if step 6 was done: remove it. An authorization ended or corrected after the copy is as it was before: end or correct it again;
    - tell each agency that who brought each customer is as in the copy: a broker may see again a customer who went to the agency or to another broker after it. The owner or an administrator opens the request to change who brought them again, the same day, and until it is accepted that broker sees the customer;
    - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again, also a broker who left;
@@ -376,6 +397,17 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    ```
 
    Then write `backup` in `COMPOSE_PROFILES` and a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Only then put `BACKUP_KEEP_DAYS` back.
+
+### When the copy is from before the catalogue
+
+The tables of the catalogue come only with the Deploy, and come empty: no offer, no request and **no block**. Whoever was blocked would be inside again. Nothing else changes in the restore:
+
+1. Before the Deploy of step 7, take `CATALOGUE_ENABLED` out of EasyPanel, even if it was on. Without it the catalogue stays closed for everybody.
+2. After that Deploy, apply the list of blocked accounts: "After a restore", in `catalogue-block.md`. Each one must end with `APPLIED`, but for the accounts that are not in the copy.
+3. Only then put `CATALOGUE_ENABLED` back, if it was on, and press **Deploy** again.
+4. The offers held do not exist any more. As each captor puts theirs in again, look for the properties of the list of offers held whose last step is `hold`, with the last command of `catalogue-hold.md`, and hold the new offer. Do it every day of the first week, and then once a week while there is one missing.
+
+The same is done when a version without the catalogue was on the air and one that has it comes back.
 
 ### Files that left the bucket
 

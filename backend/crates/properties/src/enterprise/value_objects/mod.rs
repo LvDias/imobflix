@@ -1,3 +1,4 @@
+mod ad_text;
 mod field;
 mod options;
 mod photo;
@@ -6,10 +7,11 @@ pub mod rental_math;
 mod site_text;
 pub mod text;
 
+pub use ad_text::{AdFacts, warnings};
 pub use field::Field;
 pub use options::{
-    AreaUnit, ArrivedAuthorization, AuthorizationEventKind, AuthorizationField, Availability,
-    BelongsTo, BuildingUse, Category, ChargePayer, ChargedMonth, DeductionReason,
+    AdChannel, AreaUnit, ArrivedAuthorization, AuthorizationEventKind, AuthorizationField,
+    Availability, BelongsTo, BuildingUse, Category, ChargePayer, ChargedMonth, DeductionReason,
     DevelopmentEventKind, DevelopmentFileKind, DevelopmentSection, DocumentKind, FollowedStage,
     Guarantee, HistoryKind, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind, PropertyHold,
     Purpose, PurposeHold, RentReceiver, RentalEventKind, RentalFeeBase, RentalField,
@@ -21,4 +23,4 @@ pub use photo::{
     PhotoVersion,
 };
 pub use registry_number::RegistryNumber;
-pub use site_text::{Finding, OwnAddress, findings};
+pub use site_text::{OwnAddress, described, findings};

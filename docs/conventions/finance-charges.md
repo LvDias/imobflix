@@ -35,6 +35,17 @@ Under `/finance/books/{book_id}/charges`:
 - 409 `conflict`: reload. 409 `refused`: show the message (cycle already paid, charge ended, something chosen was removed, not the last payment, expense in a paid invoice or paired with another book, dates changed after the payment).
 - A charge is never removed, only ended, so its book cannot be removed and its category does not change group.
 
+## A charge that enters the book by itself
+
+`docs/product/auto-charges.md`, behind `AUTO_CHARGES_ENABLED`. `infra/jobs.rs::enter_charges` runs in the API every 5 minutes, only when it is on.
+
+- `enters_on_due` in the body marks, and left out keeps what is saved: a screen that does not show the choice does not send it. `true` with the switch off is 422. In the charge it comes only when true.
+- `waiting` has the dates of the expenses that entered and nobody paid, and comes only when there is one. They are entries with the charge as origin, `pending` and without a card; the month of their date says which due date they are of. "Registrar pagamento" settles the one of its month (`paid_with`).
+- `enters_from` is the first day whose due date may still enter. `entered` moves it to the next month in the transaction that creates the expense, under the `version` of the charge: that is what makes it once per month. Only `max` changes it elsewhere, never backwards; undoing a payment on the due day or later moves it past that month too.
+- A charge that no longer owes a month, or that ends, takes its expense out of the book in the same transaction (`leaving`). New dates alone never do: without `paid_until`, `starts_on` goes back to the first day of the oldest waiting month, and what would still be left out is 409 `refused`.
+- The routine does nothing for a month with a payment or with an equal expense typed or imported (`has_equal_expense`).
+- For tests: `finance::charge_entering(&context)` handles one account with the `today` it is given.
+
 ## The daily e-mail
 
 `infra/jobs.rs::send_charge_notices` runs in the API every 5 minutes. From 8:00 in São Paulo each person gets at most one e-mail per day and workspace, with name, due date and state, never an amount.

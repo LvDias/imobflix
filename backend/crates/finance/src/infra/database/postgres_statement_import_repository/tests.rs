@@ -1,3 +1,5 @@
+mod undoing;
+
 use std::sync::Arc;
 
 use rust_decimal::Decimal;
@@ -1314,6 +1316,53 @@ async fn an_invoice_undone_after_the_preview_stops_the_import(pool: PgPool) {
         .await;
     assert!(matches!(refused, Err(UseCaseError::Refused(_))));
     assert_eq!(scene.confirm(id, 1).await.unwrap().entries, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_movement_between_accounts_looks_the_same_in_the_statement_of_each_one(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let (this, other) = (scene.catalog.account, scene.other_account().await);
+    let moved = async |sender: Uuid, receiver: Uuid, date: Date| -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO finance.account_moves (id, workspace_id, book_id, from_account_id, \
+             to_account_id, moved_on, amount_cents) VALUES ($1, $2, $3, $4, $5, $6, 100)",
+        )
+        .bind(id)
+        .bind(scene.actor.workspace_id())
+        .bind(scene.catalog.book.book_id)
+        .bind(sender)
+        .bind(receiver)
+        .bind(date)
+        .execute(&scene.pool)
+        .await
+        .unwrap();
+        id
+    };
+    let sent = moved(this, other, date!(2026 - 12 - 21)).await;
+    let received = moved(other, this, date!(2026 - 12 - 23)).await;
+    moved(this, other, date!(2026 - 12 - 18)).await;
+    let preview = scene.upload(&ofx(1)).await;
+    assert_eq!(situations(&preview), [LineSituation::Similar]);
+    assert_eq!(preview.checked[0].similar, Some(sent));
+    let found: Vec<_> = preview
+        .moves
+        .iter()
+        .map(|moved| (moved.id, moved.other_account.as_str(), moved.cents))
+        .collect();
+    assert_eq!(
+        found,
+        [(sent, "Outra conta", -100), (received, "Outra conta", 100)]
+    );
+    let came_in = scene.upload(&ofx(1).replace("-1.00", "1.00")).await;
+    assert_eq!(came_in.checked[0].similar, Some(received));
+
+    sqlx::query("UPDATE finance.account_moves SET deleted_at = now()")
+        .execute(&scene.pool)
+        .await
+        .unwrap();
+    let again = scene.upload(&ofx(1)).await;
+    assert_eq!(situations(&again), [LineSituation::New]);
 }
 
 #[sqlx::test(migrations = false)]

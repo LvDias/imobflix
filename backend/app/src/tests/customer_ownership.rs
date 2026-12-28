@@ -249,6 +249,24 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             json!({ "referrer_id": own }),
         ),
         (
+            "GET",
+            "/api/contacts/{id}/property-search",
+            at("/api/contacts/{id}/property-search", contact),
+            none.clone(),
+        ),
+        (
+            "PUT",
+            "/api/contacts/{id}/property-search",
+            at("/api/contacts/{id}/property-search", contact),
+            json!({ "search": { "districts": [], "categories": [], "bedrooms_from": 1 } }),
+        ),
+        (
+            "GET",
+            "/api/contacts/{id}/matching-properties",
+            at("/api/contacts/{id}/matching-properties", contact),
+            none.clone(),
+        ),
+        (
             "POST",
             "/api/contacts/{id}/referral/remove",
             at("/api/contacts/{id}/referral/remove", contact),
@@ -680,7 +698,7 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     ]
 }
 
-const SEARCHES: [(&str, &str, &str); 17] = [
+const SEARCHES: [(&str, &str, &str); 18] = [
     ("GET", "/api/departure-preview", "/api/departure-preview"),
     (
         "GET",
@@ -703,6 +721,7 @@ const SEARCHES: [(&str, &str, &str); 17] = [
     ("GET", "/api/deals", "/api/deals?customer=reservado"),
     ("GET", "/api/deals/board", "/api/deals/board"),
     ("GET", "/api/follow-ups", "/api/follow-ups"),
+    ("GET", "/api/proposals/open", "/api/proposals/open"),
     ("GET", "/api/labels", "/api/labels"),
     ("GET", "/api/stages", "/api/stages"),
     ("GET", "/api/lead-forms", "/api/lead-forms"),
@@ -782,8 +801,11 @@ fn customer_routes() -> BTreeSet<String> {
 #[sqlx::test(migrations = false)]
 async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool) {
     let app = app_role_pool(&pool).await;
+    // Without properties in the agency, what a customer looks for would answer 404 to everybody.
     let config = AuthConfig {
+        agency_properties_enabled: true,
         proposals_enabled: true,
+        proposals_on_home_enabled: true,
         ..auth_config()
     };
     let router = properties::configured(&app, config);
@@ -828,6 +850,12 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
     ];
     let asked = erasure_requests::ask_to_erase(&router, &of_ana, hidden.contact, &fields).await;
     hidden.erasure = id_of(&asked.1);
+    let offer = json!({
+        "deal_id": hidden.deal, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z",
+        "text": "Condição reservada", "amount_cents": 40_000_000,
+        "proposal": { "made_by": "buyer", "valid_until": null },
+    });
+    create(&router, &of_bia, "/api/activities", offer).await;
     for (method, route, uri) in SEARCHES {
         let (status, answer) = call(&router, &of_bia, method, uri, search_body(route)).await;
         let answer = answer.to_string();
@@ -836,6 +864,11 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
             status != 200 || !is_same || ["/api/stages", "/api/lead-forms"].contains(&route),
             "{route} proves nothing"
         );
+    }
+    for path in ["property-search", "matching-properties"] {
+        let uri = format!("/api/contacts/{}/{path}", hidden.contact);
+        let (status, answer) = get_as(&router, &of_bia, &uri).await;
+        assert_eq!(status, 200, "{path} proves nothing: {answer}");
     }
     let me = member_of(&pool, &caio).await;
     let stage = &stages["data"][0]["id"];
@@ -921,6 +954,9 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
 
     covered.extend(ABOUT_NO_CUSTOMER.map(String::from));
     covered.extend(OF_A_DEPARTURE.map(String::from));
+    // Proved in property_match.rs and customer_visits.rs, where the agency has properties.
+    covered.insert("GET /api/properties/{id}/matching-contacts".into());
+    covered.insert("GET /api/properties/{id}/visits".into());
     let routes = customer_routes();
     assert!(routes.len() > 50, "{}", routes.len());
     assert_eq!(
@@ -968,7 +1004,8 @@ async fn snapshot(pool: &PgPool) -> String {
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.deal_checklist_items t), \
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.contact_documents t), \
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.leads t), \
-         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.ownership_requests t))",
+         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.ownership_requests t), \
+         (SELECT string_agg(t::text, ' ' ORDER BY contact_id) FROM customers.property_searches t))",
     )
     .fetch_one(pool)
     .await
@@ -1044,6 +1081,7 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
                 shown["data"] != json!([])
                     || route.ends_with("/consents")
                     || route.ends_with("/referrals-made")
+                    || route.ends_with("/matching-properties")
                     || uri.contains("?deal_id="),
                 "{role} {route} is empty"
             );

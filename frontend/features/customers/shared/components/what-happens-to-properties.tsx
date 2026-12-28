@@ -4,6 +4,7 @@ import { unitName } from "@/components/shared/property-text";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { propertyFileKinds } from "@/features/customers/shared/components/property-file-kinds";
 import type { components } from "@/lib/api/schema";
+import { useCurrentUser } from "@/lib/session";
 
 type Preview = Pick<
   components["schemas"]["AnonymizationPreviewDto"],
@@ -67,6 +68,7 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
 
 function Properties({ id, preview }: { id: string; preview: Preview }) {
   const { canRead } = usePropertyAccess();
+  const hasAdTexts = useCurrentUser().data?.ad_texts_enabled === true;
   const { properties, kept_property_files, erased_property_authorizations } = preview;
   if (properties.length === 0) return null;
   const erased = properties.filter(({ has_other_owners }) => !has_other_owners);
@@ -92,8 +94,9 @@ function Properties({ id, preview }: { id: string; preview: Preview }) {
           </ul>
           <p>
             <strong className="font-semibold">Sai:</strong> endereço, bairro, matrícula, título, descrição, áreas,
-            características, condomínio, IPTU, condições de venda e locação, anotações, fotos, arquivos e a
-            autorização para anunciar que só esta pessoa deu{keepsFile && ", menos os arquivos da lista abaixo"}.{" "}
+            características, condomínio, IPTU, condições de venda e locação, anotações,{" "}
+            {hasAdTexts && "textos do anúncio, "}fotos, arquivos e a autorização para anunciar que só esta pessoa
+            deu{keepsFile && ", menos os arquivos da lista abaixo"}.{" "}
             <strong className="font-semibold">Fica:</strong> código, finalidade, categoria, cidade, preços de venda e de
             aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado.
           </p>

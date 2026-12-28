@@ -250,7 +250,7 @@ test("a deal is worked, closed, reopened, lost and brought back", async ({ page,
     await dialog.getByRole("button", { name: "Amanhã" }).click();
     await dialog.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText(/^Follow-up salvo\. Ele aparece no Início em /)).toBeVisible();
-    await page.goto("/agenda");
+    await page.goto("/agenda?ver=follow-ups");
     await button(page, "Concluir: Ligar para a Bia").click();
     await dialog.getByLabel("Como foi? (opcional)").fill("Vai visitar no sábado");
     await dialog.getByRole("button", { name: "Concluir" }).click();

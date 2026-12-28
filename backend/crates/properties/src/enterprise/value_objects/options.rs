@@ -80,6 +80,11 @@ options!(SideRequestStatus {
     Refused = "refused",
     Cancelled = "cancelled",
 });
+options!(AdChannel {
+    Portal = "portal",
+    Instagram = "instagram",
+    Whatsapp = "whatsapp",
+});
 options!(TaxPeriod { Monthly = "monthly", Yearly = "yearly" });
 options!(Guarantee {
     Deposit = "deposit",
@@ -125,6 +130,7 @@ options!(Section {
     RegistryNumber = "registry_number",
     Captor = "captor",
     Side = "side",
+    Referral = "referral",
 });
 
 options!(DocumentKind {
@@ -189,6 +195,7 @@ options!(RentalEventKind {
 options!(RentalField {
     Kind = "kind",
     Landlords = "landlords",
+    LandlordShares = "landlord_shares",
     Tenants = "tenants",
     Guarantors = "guarantors",
     Start = "start",

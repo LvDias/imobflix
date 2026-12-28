@@ -74,12 +74,14 @@ export const toDetail = (rentalId: string, month: Schemas["PropertyRentalMonthDe
   deducted: month.deducted_cents,
   transferred: month.transferred_cents,
   byContract: month.by_contract && { ...toAmounts(month.by_contract.amounts), total: month.by_contract.total_cents },
-  landlords: month.landlords.map(({ contact_id, is_landlord, name, transferred_cents }) => ({
+  landlords: month.landlords.map(({ contact_id, is_landlord, name, proposed_cents, transferred_cents }) => ({
     id: contact_id,
     name,
     transferred: transferred_cents,
+    proposed: proposed_cents ?? undefined,
     isLandlord: is_landlord,
   })),
+  haveSharesChanged: month.have_shares_changed,
   lateTenants: (month.late_tenants ?? []).map(({ contact_id, contact_type, name, whatsapp }) => ({
     id: contact_id,
     type: contact_type,

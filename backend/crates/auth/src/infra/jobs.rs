@@ -1,23 +1,28 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use shared_kernel::{UseCaseError, clock};
+use time::OffsetDateTime;
 use tokio::time::sleep;
 
-use crate::application::ports::AppointmentHours;
+use crate::application::ports::{AppointmentHours, DayAgenda};
 use crate::application::usecases::cleanup::run::RunCleanupUseCase;
+use crate::application::usecases::morning_email::send::SendMorningEmailUseCase;
 use crate::application::usecases::notice::send_due::SendDueNoticesUseCase;
 use crate::application::usecases::push_device::send_due::SendDuePushNoticesUseCase;
 use crate::application::usecases::terms::announce::AnnounceTermsUseCase;
 use crate::context::AuthContext;
 use crate::infra::database::{
-    PostgresCleanupRepository, PostgresNoticeRepository, PostgresPushDeviceRepository,
-    PostgresTermsEmailRepository,
+    PostgresCleanupRepository, PostgresMorningEmailRepository, PostgresNoticeRepository,
+    PostgresPushDeviceRepository, PostgresTermsEmailRepository,
 };
 
 const NOTICE_INTERVAL: Duration = Duration::from_secs(1);
 const PUSH_INTERVAL: Duration = Duration::from_secs(60);
 const TERMS_EMAIL_INTERVAL: Duration = Duration::from_secs(1);
 const TERMS_EMAIL_PAUSE: Duration = Duration::from_secs(60);
+const MORNING_EMAIL_INTERVAL: Duration = Duration::from_secs(1);
+const MORNING_EMAIL_PAUSE: Duration = Duration::from_secs(5 * 60);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 pub fn notices(context: &AuthContext) -> SendDueNoticesUseCase {
@@ -87,6 +92,39 @@ pub async fn announce_terms(context: AuthContext) {
     }
 }
 
+/// The e-mail of the morning of the next person who waits for it. False when nobody does.
+pub async fn send_next_morning_email(
+    context: &AuthContext,
+    agenda: Arc<dyn DayAgenda>,
+    now: OffsetDateTime,
+) -> Result<bool, UseCaseError> {
+    SendMorningEmailUseCase {
+        morning_email_repository: Arc::new(PostgresMorningEmailRepository::new(
+            context.pool.clone(),
+        )),
+        agenda,
+        terms_check: context.terms_check(),
+        email_gateway: context.email_gateway.clone(),
+        web_url: context.config.web_url.clone(),
+    }
+    .handle(now)
+    .await
+}
+
+pub async fn send_morning_emails(context: AuthContext, agenda: Arc<dyn DayAgenda>) {
+    loop {
+        let wait = match send_next_morning_email(&context, agenda.clone(), clock::now()).await {
+            Ok(true) => MORNING_EMAIL_INTERVAL,
+            Ok(false) => MORNING_EMAIL_PAUSE,
+            Err(error) => {
+                tracing::warn!(%error, "the morning e-mails were not read, will retry");
+                MORNING_EMAIL_PAUSE
+            }
+        };
+        sleep(wait).await;
+    }
+}
+
 pub async fn clean_up(context: AuthContext) {
     let cleanup = RunCleanupUseCase {
         cleanup_repository: Arc::new(PostgresCleanupRepository::new(context.pool.clone())),
@@ -101,7 +139,6 @@ pub async fn clean_up(context: AuthContext) {
 
 #[cfg(test)]
 mod tests {
-    use shared_kernel::clock;
     use sqlx::PgPool;
 
     use super::*;

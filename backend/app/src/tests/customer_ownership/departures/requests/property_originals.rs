@@ -347,3 +347,32 @@ async fn the_cleanup_takes_the_files_that_an_emptied_property_left_behind(pool: 
     documents.abort();
     assert_eq!(asked.property_files().await, 0);
 }
+
+/// Who referred it stays with the agency, whose copy then goes with the rest at the term.
+#[sqlx::test(migrations = false)]
+async fn who_referred_a_property_never_goes_with_its_broker(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    for referred in [
+        "INSERT INTO properties.referrals (workspace_id, property_id, referrer_id, note, recorded_at, recorded_by_member_id) \
+         SELECT workspace_id, id, uuidv7(), 'Texto-da-nota', now(), id FROM properties.properties",
+        "INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, changed_by_member_id, changed_at, \
+         referral_reason, referrer_ids) SELECT uuidv7(), workspace_id, id, 'updated', '{referral}', id, now(), \
+         'Texto-da-troca', ARRAY[uuidv7()] FROM properties.properties",
+    ] {
+        asked.run(referred).await;
+    }
+    asked.copy().await;
+    asked.copy_properties().await;
+    assert_eq!(asked.packaged().await, PACKED);
+    let open = asked.opened().await;
+    for stays in ["Texto-", "referral", "referrer"] {
+        assert!(!open.contains(stays), "{stays}: {open}");
+    }
+
+    let left = "SELECT concat_ws(' ', (SELECT count(*) FROM properties.referrals), \
+                (SELECT count(referral_reason) FROM properties.history))";
+    assert_eq!(text(&asked.pool, left).await, "1 1");
+    asked.originals(31).await;
+    assert_eq!(asked.property().await, EMPTIED);
+    assert_eq!(text(&asked.pool, left).await, "0 0");
+}

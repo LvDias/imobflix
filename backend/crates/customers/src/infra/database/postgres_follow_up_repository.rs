@@ -12,7 +12,8 @@ use super::scope::{push_sees_target, sees_contact, shown_name};
 use super::targets::{self, visible};
 use crate::application::attempt::Attempt;
 use crate::application::repositories::traits::{
-    FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
+    FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen, VisitState,
+    Visits,
 };
 use crate::application::scope::Scope;
 use crate::application::usecases::follow_up::{assignee_without_access, changed_elsewhere};
@@ -39,6 +40,8 @@ fn select(scope: Scope, member: u8) -> String {
       WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_members, \
      (SELECT c.transferred_at IS NOT NULL FROM customers.contacts c \
       WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_has_left, \
+     (SELECT c.deleted_at IS NOT NULL FROM customers.contacts c \
+      WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_is_removed, \
      EXISTS (SELECT 1 FROM customers.deal_assignees a WHERE a.workspace_id = t.workspace_id \
       AND a.deal_id = t.deal_id AND a.user_id = t.assignee_id) AS assignee_is_in_deal"
     )
@@ -73,6 +76,7 @@ struct FollowUpRow {
     property_title: Option<String>,
     contact_members: Vec<Uuid>,
     contact_has_left: bool,
+    contact_is_removed: bool,
     assignee_is_in_deal: bool,
 }
 
@@ -97,6 +101,7 @@ impl From<FollowUpRow> for FollowUpRecord {
             property_title: row.property_title,
             contact_members: row.contact_members,
             contact_has_left: row.contact_has_left,
+            contact_is_removed: row.contact_is_removed,
             assignee_is_in_deal: row.assignee_is_in_deal,
         }
     }
@@ -173,11 +178,21 @@ fn require_one(result: PgQueryResult) -> Result<(), UseCaseError> {
 
 fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &FollowUpFilter) {
     query
-        .push(
-            " FROM customers.follow_ups t WHERE t.completed_at IS NULL AND t.deleted_at IS NULL \
-             AND t.workspace_id = ",
-        )
+        .push(" FROM customers.follow_ups t WHERE t.deleted_at IS NULL AND t.workspace_id = ")
         .push_bind(scope.workspace_id());
+    match filter.period {
+        None => {
+            query.push(" AND t.completed_at IS NULL");
+        }
+        // One without words was of a customer who was erased.
+        Some((from, to)) => {
+            query
+                .push(" AND t.action <> '' AND t.due_on BETWEEN ")
+                .push_bind(from)
+                .push(" AND ")
+                .push_bind(to);
+        }
+    }
     push_sees_target(query, scope);
     if let Some(when) = filter.when {
         query
@@ -259,6 +274,60 @@ pub async fn appointment_hours(
         .collect())
 }
 
+/// Of a follow-up or a visit, only this: no name, text or id leaves the database.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct DueToday {
+    pub is_visit: bool,
+    pub due_time: Option<Time>,
+}
+
+/// The open ones of today in the name of `actor` that they see now, by hour. None for who may not see customers.
+pub async fn due_today(
+    pool: &PgPool,
+    actor: &Actor,
+    now: OffsetDateTime,
+) -> Result<Vec<DueToday>, UseCaseError> {
+    if actor.require("customer:read").is_err() {
+        return Ok(Vec::new());
+    }
+    let filter = FollowUpFilter {
+        now,
+        when: Some(FollowUpWhen::Today),
+        period: None,
+        assignee: Some(FollowUpAssignee::User(actor.user_id())),
+        contact_id: None,
+        deal_id: None,
+    };
+    let mut query = QueryBuilder::new("SELECT t.is_visit, t.due_time");
+    push_matching(&mut query, Scope::from(actor), &filter);
+    query.push(" ORDER BY t.due_time, t.id");
+    Ok(query.build_query_as().fetch_all(pool).await?)
+}
+
+fn push_visits(
+    query: &mut QueryBuilder<Postgres>,
+    scope: Scope,
+    property_id: Uuid,
+    state: VisitState,
+) {
+    query
+        .push(
+            " FROM customers.follow_ups t WHERE t.is_visit AND t.deleted_at IS NULL \
+             AND t.workspace_id = ",
+        )
+        .push_bind(scope.workspace_id())
+        .push(" AND t.property_id = ")
+        .push_bind(property_id)
+        .push(match state {
+            VisitState::Scheduled => " AND t.completed_at IS NULL",
+            VisitState::Happened => {
+                " AND EXISTS (SELECT 1 FROM customers.activities a WHERE a.workspace_id = t.workspace_id \
+                 AND a.id = t.result_id AND a.kind = 'visit' AND a.deleted_at IS NULL)"
+            }
+        });
+    push_sees_target(query, scope);
+}
+
 fn note(data: &FollowUpData) -> Option<&String> {
     data.visit.as_ref().and_then(|visit| visit.note.as_ref())
 }
@@ -274,7 +343,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         find(&mut conn, scope, id).await
     }
 
-    async fn list_open(
+    async fn list(
         &self,
         scope: Scope,
         filter: &FollowUpFilter,
@@ -299,6 +368,41 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         let rows: Vec<FollowUpRow> = query.build_query_as().fetch_all(&mut *conn).await?;
         let records = rows.into_iter().map(Into::into).collect();
         Ok((records, total.unsigned_abs()))
+    }
+
+    async fn list_visits(
+        &self,
+        scope: Scope,
+        property_id: Uuid,
+        state: VisitState,
+        page: PageRequest,
+    ) -> Result<Visits, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let mut count = QueryBuilder::new("SELECT count(*), count(DISTINCT t.contact_id)");
+        push_visits(&mut count, scope, property_id, state);
+        let (total, customers): (i64, i64) = count.build_query_as().fetch_one(&mut *conn).await?;
+
+        let mut arguments = PgArguments::default();
+        arguments
+            .add(scope.only_member())
+            .map_err(sqlx::Error::Encode)?;
+        let mut query = QueryBuilder::with_arguments(select(scope, 1), arguments);
+        push_visits(&mut query, scope, property_id, state);
+        query
+            .push(match state {
+                VisitState::Scheduled => " ORDER BY t.due_on, t.due_time, t.id",
+                VisitState::Happened => " ORDER BY t.due_on DESC, t.due_time DESC, t.id DESC",
+            })
+            .push(" LIMIT ")
+            .push_bind(page.limit())
+            .push(" OFFSET ")
+            .push_bind(page.offset());
+        let rows: Vec<FollowUpRow> = query.build_query_as().fetch_all(&mut *conn).await?;
+        Ok(Visits {
+            records: rows.into_iter().map(Into::into).collect(),
+            total: total.unsigned_abs(),
+            customers: customers.unsigned_abs(),
+        })
     }
 
     async fn registered_by(
@@ -457,7 +561,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         }
         // The result of a visit says its place, day and hour: they are still the ones that were read.
         let updated = sqlx::query(
-            "UPDATE customers.follow_ups SET completed_at = $3, updated_at = $3 \
+            "UPDATE customers.follow_ups SET completed_at = $3, updated_at = $3, result_id = $9 \
              WHERE workspace_id = $1 AND id = $2 AND completed_at IS NULL AND deleted_at IS NULL \
              AND (NOT is_visit OR (action = $4 AND due_on = $5 AND due_time IS NOT DISTINCT FROM $6 \
              AND contact_id = $7 AND deal_id IS NOT DISTINCT FROM $8))",
@@ -470,6 +574,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         .bind(data.due_time)
         .bind(data.contact_id)
         .bind(data.deal_id)
+        .bind(result.map(Activity::id))
         .execute(&mut *tx)
         .await?;
         require_one(updated)?;

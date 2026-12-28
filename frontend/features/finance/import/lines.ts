@@ -209,6 +209,9 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
   if (kind === "awaited_share") {
     return `Parece o que falta repassar ao parceiro: ${description}, previsto para ${date}. Se for, não importe esta linha: em Comissões, toque em Marcar como repassado.`;
   }
+  if (kind === "charge" && status === "pending") {
+    return `Parece a cobrança ${description}, de ${date}, que ainda está em Aguardando. Se for, não importe esta linha: em Cobranças, toque em Registrar pagamento.`;
+  }
   // It has a record of its own, and the line does not settle it: left out, it would wait forever. `kind` does not tell a transfer apart.
   if (status === "pending" && !canSettle) {
     return `Parecida com ${description}, ${date}, R$\u00a0${formatMoney(amount)}, que ainda está em Aguardando. Se for o mesmo dinheiro, não importe esta linha: em Lançamentos, toque em Marcar como efetivado. Em transferência, abra o lançamento e mude a situação por lá.`;
@@ -219,6 +222,9 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
     // No entry: `id` is of the payment, and `description` the name of the card.
     case "invoice":
       return `Parece o pagamento da fatura de ${description}, já registrado em ${date}. Se for, não importe esta linha.`;
+    // No entry either: `description` is the name of the other account.
+    case "account_move":
+      return `Parece a movimentação com a conta ${description}, já registrada em ${date}. Se for, não importe esta linha.`;
     case "charge":
     case "loan":
       return `Parece ${description}, já registrada em ${date}. Se for, não importe esta linha.`;

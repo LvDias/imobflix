@@ -11,12 +11,13 @@ use super::*;
 const TABLES: &str = "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables \
      WHERE schemaname IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel') \
      AND tablename NOT LIKE '\\_%' ORDER BY 1";
-/// Created after the backup, by the closed accounts, the check of the CRECI, our team, the copy of the own data, the devices with reminders, the recovery links and the versions of the terms: they come empty.
-const NEW_TABLES: [&str; 12] = [
+/// Created after the backup, by the closed accounts, the check of the CRECI, our team, the copy of the own data, the morning e-mails, the devices with reminders, the recovery links and the versions of the terms: they come empty.
+const NEW_TABLES: [&str; 13] = [
     "auth.account_closures",
     "auth.creci_case_views",
     "auth.creci_check_events",
     "auth.creci_checks",
+    "auth.morning_emails",
     "auth.platform_entries",
     "auth.platform_members",
     "auth.previous_emails",
@@ -41,9 +42,9 @@ async fn rows(pool: &PgPool) -> Vec<(String, Vec<String>)> {
     let tables: Vec<String> = sqlx::query_scalar(TABLES).fetch_all(pool).await.unwrap();
     let mut rows = Vec::new();
     for table in tables {
-        // Without the empty columns, which a migration may add.
+        // Without the empty columns, which a migration may add, and the one that it adds with a zero.
         let sql = format!(
-            "SELECT concat(ctid, xmin, jsonb_strip_nulls(to_jsonb(t))) FROM {table} t ORDER BY 1"
+            "SELECT concat(ctid, xmin, jsonb_strip_nulls(to_jsonb(t) - 'access_epoch')) FROM {table} t ORDER BY 1"
         );
         let of_table = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .fetch_all(pool)

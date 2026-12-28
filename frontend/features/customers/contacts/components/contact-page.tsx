@@ -45,8 +45,9 @@ import { ErasureNotices } from "./erasure-notices";
 import { FilesBlock } from "./files-block";
 import { OwnershipSection } from "./ownership-section";
 import { PropertiesBlock, RentalsBlock, useOwnBlock } from "./properties-block";
+import { MatchingProperties, PropertySearchSection } from "./property-search-section";
 import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
-import { MadeReferralsBlock, ReferralSection } from "./referral-section";
+import { MadeReferralsBlock, ReferralSection, ReferredPropertiesBlock } from "./referral-section";
 import { RepeatedNotice } from "./repeated-notice";
 
 export function ContactPage({
@@ -168,7 +169,7 @@ function Record({
   const source = useFollowUpSource();
   const timeline = useContactTimeline(contact.id);
   const canSeeDocuments = useCanSeeDocuments();
-  const { canRead: readsProperties } = usePropertyAccess();
+  const { canRead: readsProperties, matchesCustomers } = usePropertyAccess();
   const owned = useContactProperties(contact.id);
   const rented = useContactRentals(contact.id);
   const { isShown: showsProperties, hadFocusRef: propertiesHadFocus } = useOwnBlock(contact.id, owned, readsProperties);
@@ -192,14 +193,17 @@ function Record({
       : [{ id: "sobre", title: "Sobre a pessoa", Section: PersonalSection }]),
     { id: "endereco", title: "Endereço", Section: AddressSection },
     { id: "perfil", title: "Perfil e origem", Section: ProfileSection },
+    ...(matchesCustomers ? [{ id: "o-que-procura", title: "O que procura", Section: PropertySearchSection }] : []),
     ...(contact.has_referrals ? [{ id: "indicado-por", title: "Indicado por", Section: ReferralSection }] : []),
   ];
   const followUps = { id: "follow-ups", title: "Follow-ups" };
   const deals = { id: "negocios", title: "Negócios" };
+  const matching = { id: "imoveis-que-combinam", title: "Imóveis que combinam" };
   const properties = { id: "imoveis", title: "Imóveis" };
   const rentals = { id: "locacoes", title: "Locações" };
   const files = { id: "arquivos", title: "Arquivos" };
   const referrals = { id: "indicacoes", title: "Indicações feitas" };
+  const referredProperties = { id: "imoveis-indicados", title: "Imóveis indicados" };
   const history = { id: "linha-do-tempo", title: "Linha do tempo" };
   const privacy = { id: "privacidade", title: "Dados e privacidade" };
 
@@ -232,10 +236,12 @@ function Record({
             followUps,
             deals,
             history,
+            ...(matchesCustomers ? [matching] : []),
             ...(showsProperties ? [properties] : []),
             ...(showsRentals ? [rentals] : []),
             ...(canSeeDocuments ? [files] : []),
             ...(contact.has_referrals ? [referrals] : []),
+            ...(contact.has_referrals && readsProperties ? [referredProperties] : []),
             ...data,
             privacy,
           ]}
@@ -250,10 +256,14 @@ function Record({
               </OpenBlocks>
               <OpenAllButton />
               <RowGroup>
+                {matchesCustomers && <MatchingProperties {...matching} contactId={contactId} />}
                 {showsProperties && <PropertiesBlock {...properties} query={owned} hadFocusRef={propertiesHadFocus} />}
                 {showsRentals && <RentalsBlock {...rentals} query={rented} hadFocusRef={rentalsHadFocus} />}
                 {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
                 {contact.has_referrals && <MadeReferralsBlock {...referrals} contactId={contactId} />}
+                {contact.has_referrals && readsProperties && (
+                  <ReferredPropertiesBlock {...referredProperties} contactId={contactId} />
+                )}
               </RowGroup>
             </div>
             <div className="min-w-0">

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use shared_kernel::{UseCaseError, outbox};
 use sqlx::{PgConnection, PgExecutor};
 use time::Date;
@@ -146,11 +148,7 @@ pub async fn write_entries(
     if let Some(installments) = batch.card_installments() {
         bill(conn, installments).await?;
     }
-    for (before, after) in batch.updated() {
-        if before != after {
-            update(conn, batch.workspace_id(), before, after).await?;
-        }
-    }
+    update_all(conn, batch.workspace_id(), batch.updated()).await?;
     for entry in batch.removed() {
         remove(conn, batch.workspace_id(), entry).await?;
     }
@@ -223,14 +221,16 @@ async fn lock_entries(conn: &mut PgConnection, batch: &EntryBatch) -> Result<(),
         return Ok(());
     }
     let ids: Vec<Uuid> = expected.iter().map(|entry| entry.id()).collect();
-    let current: Vec<(Uuid, Uuid, i32)> = sqlx::query_as(
+    let current: HashSet<(Uuid, Uuid, i32)> = sqlx::query_as(
         "SELECT book_id, id, version FROM finance.entries \
          WHERE workspace_id = $1 AND id = ANY ($2) AND deleted_at IS NULL ORDER BY id FOR UPDATE",
     )
     .bind(batch.workspace_id())
     .bind(&ids)
     .fetch_all(conn)
-    .await?;
+    .await?
+    .into_iter()
+    .collect();
     if expected
         .iter()
         .any(|entry| !current.contains(&(entry.book_id(), entry.id(), entry.version())))
@@ -250,7 +250,7 @@ fn group_changed_meanwhile(error: sqlx::Error) -> UseCaseError {
     error.into()
 }
 
-fn column<'a, T>(entries: &'a [Entry], value: impl Fn(&'a Entry) -> T) -> Vec<T> {
+fn column<'a, E, T>(entries: &'a [E], value: impl Fn(&'a E) -> T) -> Vec<T> {
     entries.iter().map(value).collect()
 }
 
@@ -349,57 +349,98 @@ async fn bill(
     Ok(())
 }
 
-async fn update(
+/// All or none: one that is not in the version it was read in is not written, and the count tells.
+async fn update_all(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    before: &Entry,
-    after: &Entry,
+    updated: &[(Entry, Entry)],
 ) -> Result<(), UseCaseError> {
-    let data = after.data();
-    let updated = sqlx::query(
-        "UPDATE finance.entries SET entry_date = $5, description = $6, category_id = $7, \
-         entry_group = $8, subcategory_id = $9, payment_method = $10, account_id = $11, \
-         card_id = $12, amount_cents = $13, status = $14, frequency = $15, note = $16, \
-         external_reference = $17, origin = $18, origin_id = $19, transfer_id = $20, \
-         invoice_payment_id = $21, version = version + 1, updated_at = now() \
-         WHERE workspace_id = $1 AND book_id = $2 AND id = $3 AND version = $4 \
-         AND deleted_at IS NULL",
+    let changed: Vec<_> = updated
+        .iter()
+        .filter(|(before, after)| before != after)
+        .collect();
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let written = sqlx::query(
+        "UPDATE finance.entries SET entry_date = entry.entry_date, \
+         description = entry.description, category_id = entry.category_id, \
+         entry_group = entry.entry_group, subcategory_id = entry.subcategory_id, \
+         payment_method = entry.payment_method, account_id = entry.account_id, \
+         card_id = entry.card_id, amount_cents = entry.amount_cents, status = entry.status, \
+         frequency = entry.frequency, note = entry.note, \
+         external_reference = entry.external_reference, origin = entry.origin, \
+         origin_id = entry.origin_id, transfer_id = entry.transfer_id, \
+         invoice_payment_id = entry.invoice_payment_id, version = entries.version + 1, \
+         updated_at = now(), account_changed_at = CASE WHEN entry.touches_account THEN now() \
+         ELSE entries.account_changed_at END \
+         FROM unnest($2::uuid[], $3::uuid[], $4::integer[], $5::date[], $6::text[], $7::uuid[], \
+         $8::text[], $9::uuid[], $10::text[], $11::uuid[], $12::uuid[], $13::bigint[], \
+         $14::text[], $15::text[], $16::text[], $17::text[], $18::text[], $19::uuid[], \
+         $20::uuid[], $21::uuid[], $22::boolean[]) AS entry (book_id, id, version, entry_date, \
+         description, category_id, entry_group, subcategory_id, payment_method, account_id, \
+         card_id, amount_cents, status, frequency, note, external_reference, origin, origin_id, \
+         transfer_id, invoice_payment_id, touches_account) \
+         WHERE entries.workspace_id = $1 AND entries.book_id = entry.book_id \
+         AND entries.id = entry.id AND entries.version = entry.version \
+         AND entries.deleted_at IS NULL",
     )
     .bind(workspace_id)
-    .bind(before.book_id())
-    .bind(before.id())
-    .bind(before.version())
-    .bind(data.date)
-    .bind(&data.description)
-    .bind(data.category_id)
-    .bind(after.group().as_str())
-    .bind(data.subcategory_id)
-    .bind(data.payment_method.as_str())
-    .bind(data.account_id)
-    .bind(data.card_id)
-    .bind(data.amount.cents())
-    .bind(data.status.as_str())
-    .bind(data.frequency.as_str())
-    .bind(&data.note)
-    .bind(&data.external_reference)
-    .bind(data.origin.kind().as_str())
-    .bind(data.origin.id())
-    .bind(data.transfer_id)
-    .bind(data.invoice_payment_id)
+    .bind(column(&changed, |(before, _)| before.book_id()))
+    .bind(column(&changed, |(before, _)| before.id()))
+    .bind(column(&changed, |(before, _)| before.version()))
+    .bind(column(&changed, |(_, after)| after.data().date))
+    .bind(column(&changed, |(_, after)| {
+        after.data().description.as_str()
+    }))
+    .bind(column(&changed, |(_, after)| after.data().category_id))
+    .bind(column(&changed, |(_, after)| after.group().as_str()))
+    .bind(column(&changed, |(_, after)| after.data().subcategory_id))
+    .bind(column(&changed, |(_, after)| {
+        after.data().payment_method.as_str()
+    }))
+    .bind(column(&changed, |(_, after)| after.data().account_id))
+    .bind(column(&changed, |(_, after)| after.data().card_id))
+    .bind(column(&changed, |(_, after)| after.data().amount.cents()))
+    .bind(column(&changed, |(_, after)| after.data().status.as_str()))
+    .bind(column(&changed, |(_, after)| {
+        after.data().frequency.as_str()
+    }))
+    .bind(column(&changed, |(_, after)| after.data().note.as_deref()))
+    .bind(column(&changed, |(_, after)| {
+        after.data().external_reference.as_deref()
+    }))
+    .bind(column(&changed, |(_, after)| {
+        after.data().origin.kind().as_str()
+    }))
+    .bind(column(&changed, |(_, after)| after.data().origin.id()))
+    .bind(column(&changed, |(_, after)| after.data().transfer_id))
+    .bind(column(&changed, |(_, after)| {
+        after.data().invoice_payment_id
+    }))
+    .bind(column(&changed, |(before, after)| {
+        before.account_effect() != after.account_effect()
+    }))
     .execute(&mut *conn)
     .await
     .map_err(group_changed_meanwhile)?;
-    ensure_written(updated.rows_affected())?;
-    if before.leaves_its_invoice(after) {
-        sqlx::query(
-            "UPDATE finance.invoice_moves SET billed_on = entry_date, updated_at = now() \
-             WHERE workspace_id = $1 AND entry_id = $2",
-        )
-        .bind(workspace_id)
-        .bind(before.id())
-        .execute(conn)
-        .await?;
+    ensure_written(written.rows_affected(), changed.len())?;
+    let left_invoices: Vec<Uuid> = changed
+        .iter()
+        .filter(|(before, after)| before.leaves_its_invoice(after))
+        .map(|(before, _)| before.id())
+        .collect();
+    if left_invoices.is_empty() {
+        return Ok(());
     }
+    sqlx::query(
+        "UPDATE finance.invoice_moves SET billed_on = entry_date, updated_at = now() \
+         WHERE workspace_id = $1 AND entry_id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(left_invoices)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -409,7 +450,8 @@ async fn remove(
     entry: &Entry,
 ) -> Result<(), UseCaseError> {
     let removed = sqlx::query(
-        "UPDATE finance.entries SET deleted_at = now(), updated_at = now(), version = version + 1 \
+        "UPDATE finance.entries SET deleted_at = now(), updated_at = now(), version = version + 1, \
+         account_changed_at = CASE WHEN $5 THEN now() ELSE account_changed_at END \
          WHERE workspace_id = $1 AND book_id = $2 AND id = $3 AND version = $4 \
          AND deleted_at IS NULL",
     )
@@ -417,13 +459,14 @@ async fn remove(
     .bind(entry.book_id())
     .bind(entry.id())
     .bind(entry.version())
+    .bind(entry.account_effect().is_some())
     .execute(conn)
     .await?;
-    ensure_written(removed.rows_affected())
+    ensure_written(removed.rows_affected(), 1)
 }
 
-fn ensure_written(rows: u64) -> Result<(), UseCaseError> {
-    if rows == 1 {
+fn ensure_written(rows: u64, expected: usize) -> Result<(), UseCaseError> {
+    if usize::try_from(rows).ok() == Some(expected) {
         Ok(())
     } else {
         Err(UseCaseError::Conflict("entry".into()))

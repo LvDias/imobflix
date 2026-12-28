@@ -18,6 +18,7 @@ import {
   templatesKey,
   useContractTemplate,
   useContractTemplates,
+  useHasExtraFields,
   type ListedTemplate,
 } from "@/features/customers/shared/api/use-contract-templates";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/api/use-privacy-access";
@@ -26,7 +27,8 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { unknownFields } from "@/features/customers/shared/schemas/template-fields";
 import type { Deal } from "../api/use-deal";
-import { contactsToRead, fillTemplate, numbersToReveal, type FilledPiece } from "./fill-template";
+import { usePropertyAddress } from "../api/use-property-address";
+import { contactsToRead, fillTemplate, numbersToReveal, propertyToRead, type FilledPiece } from "./fill-template";
 import { PrintCopy } from "./print-copy";
 import { ProtectedNumbers } from "./protected-numbers";
 
@@ -133,13 +135,17 @@ function Filled({
   onReveal: (key: string, value: string | undefined) => void;
 }) {
   const canSeeDocuments = useCanSeeDocuments();
+  const hasExtraFields = useHasExtraFields();
   const ids = contactsToRead(text, deal);
-  const readings = useQueries({
+  const propertyId = propertyToRead(text, deal, hasExtraFields);
+  const address = usePropertyAddress(propertyId);
+  const contactReadings = useQueries({
     queries: ids.map((id) => ({
       queryKey: contactKey(id),
       queryFn: ({ signal }: { signal: AbortSignal }) => readContact(id, signal),
     })),
   });
+  const readings = [...contactReadings, ...(propertyId ? [address] : [])];
   const failed = readings.filter((reading) => (reading.isError && !refusalOf(reading.error)) || (reading.isPending && reading.isPaused));
   if (failed.length > 0) {
     return (
@@ -147,18 +153,21 @@ function Filled({
         retrying={failed.some(({ isFetching }) => isFetching)}
         onRetry={() => failed.forEach(({ refetch }) => void refetch())}
       >
-        Não foi possível carregar os dados dos clientes.
+        {failed.every((reading) => reading === address)
+          ? "Não foi possível carregar o endereço do imóvel."
+          : "Não foi possível carregar os dados dos clientes."}
       </LoadFailure>
     );
   }
   if (readings.some(({ isPending }) => isPending)) return <LoadingRows rows={6} />;
 
-  const contacts = new Map(ids.map((id, index) => [id, (!readings[index].isError && readings[index].data) || null]));
-  const filling = { deal, contacts, revealed, canSeeDocuments, today: businessDate() };
+  const contacts = new Map(ids.map((id, index) => [id, (!contactReadings[index].isError && contactReadings[index].data) || null]));
+  const propertyAddress = (!address.isError && address.data) || null;
+  const filling = { deal, contacts, propertyAddress, hasExtraFields, revealed, canSeeDocuments, today: businessDate() };
   const pieces = fillTemplate(text, filling);
   const numbers = numbersToReveal(text, filling);
   const blanks = pieces.filter((piece) => piece.is === "blank").length;
-  const unknown = unknownFields(text);
+  const unknown = unknownFields(text, hasExtraFields);
   const plain = pieces.map((piece) => piece.text).join("");
 
   return (

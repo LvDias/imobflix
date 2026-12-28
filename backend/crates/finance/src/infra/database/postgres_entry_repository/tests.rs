@@ -4,7 +4,9 @@ use shared_kernel::Actor;
 
 use super::*;
 use crate::enterprise::entities::{EntryData, EntryRecord, Installment, InstallmentPart};
-use crate::enterprise::value_objects::{BookKind, EntryOrigin, EntryStatus};
+use crate::enterprise::value_objects::{
+    BookKind, EntryOrigin, EntryStatus, Frequency, PaymentMethod,
+};
 use crate::test_support::{
     Catalog, cents, insert_book, insert_catalog, insert_invoice_payment, insert_transfer, migrated,
     owner,
@@ -112,6 +114,130 @@ async fn every_field_of_an_entry_and_of_the_catalog_survives_the_database(pool: 
         assert!(scene.stored(entry.id()).await == Some(entry));
     }
     assert_eq!(scene.counts().await, (5, 5));
+}
+
+/// They are written together, each beside one with the opposite fields: a column in the place of another, or a value
+/// that slips to the next entry, changes what is read back.
+#[sqlx::test(migrations = false)]
+async fn entries_changed_together_keep_each_field_filled_or_empty_as_its_own(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let catalog = &scene.catalog;
+    let other = Catalog::stored(&pool, catalog.book.workspace_id).await;
+    let closing_on = time::macros::date!(2026 - 01 - 25);
+    let payment_id =
+        insert_invoice_payment(&pool, &catalog.book.cards[0], catalog.account, closing_on).await;
+    let full = EntryData {
+        date: time::macros::date!(2026 - 03 - 11),
+        description: "Cheio".into(),
+        subcategory_id: Some(catalog.subcategory),
+        payment_method: PaymentMethod::Boleto,
+        account_id: Some(catalog.account),
+        amount: cents(111),
+        status: EntryStatus::Settled,
+        frequency: Frequency::Monthly,
+        note: Some("Observação do cheio".into()),
+        external_reference: Some("referência do cheio".into()),
+        origin: EntryOrigin::Charge(Uuid::now_v7()),
+        transfer_id: Some(insert_transfer(&pool, catalog.book.workspace_id).await),
+        ..catalog.entry(EntryGroup::Income)
+    };
+    let empty = EntryData {
+        date: time::macros::date!(2026 - 04 - 12),
+        description: "Vazio".into(),
+        amount: cents(222),
+        ..catalog.entry(EntryGroup::Investment)
+    };
+    let on_card = EntryData {
+        date: time::macros::date!(2026 - 01 - 13),
+        description: "No cartão".into(),
+        amount: cents(333),
+        status: EntryStatus::Settled,
+        frequency: Frequency::Yearly,
+        external_reference: Some("referência do cartão".into()),
+        origin: EntryOrigin::Loan(Uuid::now_v7()),
+        invoice_payment_id: Some(payment_id),
+        ..catalog.card_entry()
+    };
+    let cancelled = EntryData {
+        date: time::macros::date!(2026 - 05 - 14),
+        description: "Cancelado".into(),
+        payment_method: PaymentMethod::Cash,
+        amount: cents(444),
+        status: EntryStatus::Cancelled,
+        note: Some("Observação do cancelado".into()),
+        ..catalog.entry(EntryGroup::Withdrawal)
+    };
+    let same_account = EntryData {
+        account_id: Some(other.account),
+        status: EntryStatus::Settled,
+        note: Some("Observação do outro livro".into()),
+        ..other.entry(EntryGroup::Expense)
+    };
+    let same_account_changed = EntryData {
+        description: "Outro livro".into(),
+        subcategory_id: Some(other.subcategory),
+        note: None,
+        external_reference: Some("referência do outro livro".into()),
+        ..same_account.clone()
+    };
+    // The last one says if the account of the entry has another amount, or one on another day.
+    let changes = [
+        (&catalog.book, &full, &empty, true),
+        (&catalog.book, &empty, &full, true),
+        (&catalog.book, &on_card, &cancelled, false),
+        (&catalog.book, &cancelled, &on_card, false),
+        (&other.book, &same_account, &same_account_changed, false),
+    ];
+    let before: Vec<Entry> = changes
+        .iter()
+        .map(|(book, data, ..)| Entry::new(book, (*data).clone()).unwrap())
+        .collect();
+    scene
+        .save(EntryBatch::new(&scene.actor).create(before.clone()))
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE finance.entries SET updated_at = '2026-01-01', account_changed_at = '2026-01-01'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut batch = EntryBatch::new(&scene.actor);
+    let mut expected = Vec::new();
+    for (entry, (book, _, data, _)) in before.iter().zip(&changes) {
+        let after = entry.changed(book, 1, (*data).clone()).unwrap();
+        expected.push(Entry::restore(EntryRecord {
+            id: after.id(),
+            workspace_id: after.workspace_id(),
+            book_id: after.book_id(),
+            group: after.group(),
+            installment: after.installment(),
+            version: 2,
+            data: after.data().clone(),
+        }));
+        batch = batch.update(entry.clone(), after);
+    }
+    scene.save(batch).await.unwrap();
+
+    for (entry, (.., moves_account)) in expected.iter().zip(&changes) {
+        let found = scene
+            .repository
+            .find(entry.workspace_id(), entry.book_id(), &[entry.id()])
+            .await
+            .unwrap();
+        let name = &entry.data().description;
+        assert!(found == [entry.clone()], "{name}");
+        let moments: (bool, bool, bool) = sqlx::query_as(
+            "SELECT updated_at > '2026-01-01', account_changed_at = updated_at, \
+             account_changed_at = '2026-01-01' FROM finance.entries WHERE id = $1",
+        )
+        .bind(entry.id())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(moments, (true, *moves_account, !moves_account), "{name}");
+    }
 }
 
 #[sqlx::test(migrations = false)]

@@ -80,14 +80,18 @@ impl Api {
             storage: storage.clone(),
             photo_space: space.clone(),
             agency_properties_enabled: false,
+            referrals_enabled: true,
+            owner_search_enabled: true,
             rental_fees_enabled: false,
+            transfer_shares_enabled: false,
             is_delivery_paused: false,
         };
         let mut api = Self {
             pool: pool.clone(),
             router: crate::router(&context)
                 .merge(crate::developments_router(&context))
-                .merge(crate::rental_months_router(&context)),
+                .merge(crate::rental_months_router(&context))
+                .merge(crate::ad_texts_router(&context)),
             context,
             members,
             storage,

@@ -1,6 +1,7 @@
 "use client";
 
 import { Ban, CircleCheck, CircleDashed, CircleX, Handshake } from "lucide-react";
+import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -17,15 +18,16 @@ import { Value, Values } from "@/features/customers/shared/components/values";
 import type { Contact } from "../api/use-contacts";
 import {
   useMadeReferrals,
+  useReferredProperties,
   useReferral,
   useReferralWrites,
-  type MadeReferral,
   type Referral,
   type ReferralState,
+  type Referred,
 } from "../api/use-referral";
 import type { Customer } from "../schemas/referral";
 import { ReferralForm } from "./referral-form";
-import { ReferralReasonForm, reasonTitles, type ReasonStep } from "./referral-reason-form";
+import { ofWhat, ReferralReasonForm, reasonTitles, type ReasonStep } from "./referral-reason-form";
 
 type Section = { id: string; title: string };
 type Step = "edit" | ReasonStep;
@@ -41,8 +43,12 @@ const states: Record<ReferralState, Status> = {
 const buttonClass = "h-11 w-full md:h-9 md:w-fit";
 
 export function ReferralSection({ contact, ...section }: Section & { contact: Contact }) {
+  return <ReferralBlock {...section} referred={{ kind: "contact", id: contact.id }} canEdit />;
+}
+
+export function ReferralBlock({ referred, canEdit, ...section }: Section & { referred: Referred; canEdit: boolean }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const query = useReferral(contact.id);
+  const query = useReferral(referred);
   const sheet = useSheet(headingRef);
   const [step, setStep] = useState<Step>("edit");
   const referral = query.data;
@@ -68,9 +74,10 @@ export function ReferralSection({ contact, ...section }: Section & { contact: Co
         {() => (
           <>
             {referral && !details && <p className="text-sm">Indicação registrada</p>}
-            {details && <Details referral={details} />}
-            {!referral && button("edit", "Registrar quem indicou")}
-            {details && (
+            {details && <Details referral={details} kind={referred.kind} />}
+            {!referral && canEdit && button("edit", "Registrar quem indicou")}
+            {!referral && !canEdit && <p className="text-sm text-muted-foreground">Nada informado</p>}
+            {details && canEdit && (
               <div className="flex flex-col gap-2 md:flex-row md:flex-wrap">
                 {button("edit", details.referrer.id ? "Editar indicação" : "Trocar quem indicou")}
                 {details.state === "invalid"
@@ -86,7 +93,7 @@ export function ReferralSection({ contact, ...section }: Section & { contact: Co
         Só para o seu controle. O Imobflix não avisa quem indicou e não calcula pagamento.
       </p>
       <FormSheet title={step === "edit" ? "Indicado por" : reasonTitles[step]} {...sheet.sheet}>
-        <Steps step={step} contactId={contact.id} referral={details} onClose={() => sheet.sheet.onOpenChange(false)} />
+        <Steps step={step} referred={referred} referral={details} onClose={() => sheet.sheet.onOpenChange(false)} />
       </FormSheet>
     </RecordSection>
   );
@@ -95,16 +102,16 @@ export function ReferralSection({ contact, ...section }: Section & { contact: Co
 // The referral of when the sheet opened: another version comes only when the person asks for it.
 function Steps({
   step,
-  contactId,
+  referred,
   referral,
   onClose,
 }: {
   step: Step;
-  contactId: string;
+  referred: Referred;
   referral: Referral | undefined;
   onClose: () => void;
 }) {
-  const { reload } = useReferralWrites(contactId);
+  const { reload } = useReferralWrites(referred);
   const [start, setStart] = useState({ referral, reloads: 0 });
   // Outside the form: a reload after a conflict must not register the same person twice.
   const [registered, setRegistered] = useState<Customer | null>(null);
@@ -121,7 +128,7 @@ function Steps({
     onClose();
   }
 
-  const form = { contactId, onSaved: onClose, onReload };
+  const form = { referred, onSaved: onClose, onReload };
   if (step === "edit") {
     return (
       <ReferralForm
@@ -136,7 +143,7 @@ function Steps({
   return start.referral && <ReferralReasonForm key={start.reloads} {...form} step={step} referral={start.referral} />;
 }
 
-function Details({ referral }: { referral: Referral }) {
+function Details({ referral, kind }: { referral: Referral; kind: Referred["kind"] }) {
   const { invalid_reason, is_old, note, recorded_at, recorded_by, referrer, registered_on, state } = referral;
   const { date, time } = localDateTime(recorded_at);
   return (
@@ -172,16 +179,52 @@ function Details({ referral }: { referral: Referral }) {
         </time>
         {recorded_by && `, por ${recorded_by}`}.
       </p>
-      {registered_on && <p className="text-sm">Este cliente já estava cadastrado em {formatDay(registered_on)}.</p>}
+      {registered_on && <p className="text-sm">Este {ofWhat[kind]} já estava cadastrado em {formatDay(registered_on)}.</p>}
       {is_old && <p className="text-sm">Indicação de mais de 12 meses. Confira se ainda vale.</p>}
     </>
   );
 }
 
 export function MadeReferralsBlock({ contactId, ...section }: Section & { contactId: string }) {
+  return (
+    <MadeList
+      {...section}
+      query={useMadeReferrals(contactId)}
+      what="as indicações"
+      none="Nenhuma indicação para mostrar."
+      draw={(made) => <MadeRow key={made.id} made={made} href={`/clientes/${made.id}`} name={made.name} />}
+    />
+  );
+}
+
+export function ReferredPropertiesBlock({ contactId, ...section }: Section & { contactId: string }) {
+  return (
+    <MadeList
+      {...section}
+      query={useReferredProperties(contactId)}
+      what="os imóveis indicados"
+      none="Nenhum imóvel indicado para mostrar."
+      draw={(made) => (
+        <MadeRow key={made.id} made={made} href={`/imoveis/${made.id}`} name={`${made.code} · ${made.title}`} />
+      )}
+    />
+  );
+}
+
+function MadeList<Row extends { id: string }>({
+  query,
+  what,
+  none,
+  draw,
+  ...section
+}: Section & {
+  query: UseInfiniteQueryResult<{ rows: Row[]; total: number; succeeded: number }>;
+  what: string;
+  none: string;
+  draw: (row: Row) => React.ReactNode;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const query = useMadeReferrals(contactId);
   const counts = query.data && madeText(query.data);
   return (
     <RecordSection
@@ -189,17 +232,15 @@ export function MadeReferralsBlock({ contactId, ...section }: Section & { contac
       headingRef={headingRef}
       summary={query.data && (query.data.total === 0 ? nothingYet : counts)}
     >
-      <RecordBlock query={query} headingRef={headingRef} what="as indicações">
+      <RecordBlock query={query} headingRef={headingRef} what={what}>
         {({ rows, total }) =>
           total === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhuma indicação para mostrar.</p>
+            <p className="text-sm text-muted-foreground">{none}</p>
           ) : (
             <>
               <p className="text-sm">{counts}</p>
               <ul ref={listRef} className="divide-y">
-                {rows.map((made) => (
-                  <MadeRow key={made.id} made={made} />
-                ))}
+                {rows.map(draw)}
               </ul>
               <LoadMore query={query} listRef={listRef}>
                 Carregar mais
@@ -215,11 +256,19 @@ export function MadeReferralsBlock({ contactId, ...section }: Section & { contac
 const madeText = ({ total, succeeded }: { total: number; succeeded: number }) =>
   `${total} ${total === 1 ? "indicação" : "indicações"} · ${succeeded} ${succeeded === 1 ? "deu" : "deram"} certo`;
 
-function MadeRow({ made: { id, name, recorded_at, state } }: { made: MadeReferral }) {
+function MadeRow({
+  made: { recorded_at, state },
+  href,
+  name,
+}: {
+  made: { recorded_at: string; state: ReferralState };
+  href: string;
+  name: string;
+}) {
   return (
     <li tabIndex={-1} className="space-y-1 py-3 text-sm first:pt-0">
       <p>
-        <Link href={`/clientes/${id}`} className="text-primary underline wrap-anywhere">
+        <Link href={href} className="text-primary underline wrap-anywhere">
           {name}
         </Link>
       </p>

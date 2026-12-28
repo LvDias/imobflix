@@ -10,14 +10,14 @@ use uuid::Uuid;
 
 use super::{
     PackagedContact, PackagedDeal, PackagedFile, PackagedLabel, activities, contacts, finish_deals,
-    hold_people, referrals, stored,
+    hold_people, property_searches, referrals, stored,
 };
 use crate::application::audit::contact_arrived;
 use crate::application::repositories::traits::{ArrivedFile, Arriving, Departed, PackedFile};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, ActivityTarget, Contact, ContactData, DataBlock,
-    MAX_LABELS,
+    MAX_LABELS, PropertySearch,
 };
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, LeadSource, Placement, RecordKind, WhatsApp, original_term,
@@ -215,6 +215,10 @@ pub async fn insert(
     for entry in &package.history {
         activities::insert_packaged(conn, workspace_id, [Some(contact_id), None], broker, entry)
             .await?;
+    }
+    if let Some(search) = package.property_search {
+        let search: PropertySearch = search.try_into()?;
+        property_searches::insert(conn, (workspace_id, contact_id), &search, broker, now).await?;
     }
 
     let deals = arrive_deals(

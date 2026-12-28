@@ -60,7 +60,8 @@ function Watch() {
     let due = dueNow(data ?? []);
     if (due.some(isNew) && Date.now() - dataUpdatedAt > justRead) {
       const read = await refetch();
-      if (read.error instanceof ApiError && read.error.status < 500) return;
+      // Too many requests is as no network: what was read before is told, and nothing asks again at each look.
+      if (read.error instanceof ApiError && read.error.status < 500 && read.error.status !== 429) return;
       due = dueNow(read.data ?? []);
     }
     for (const id of told.current.keys()) {

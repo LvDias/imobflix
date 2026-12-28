@@ -457,6 +457,8 @@ async function open(page: Page, path: string, own?: typeof answers) {
 const pages = {
   Início: "/",
   Agenda: "/agenda",
+  "Agenda em mês": "/agenda?visao=mes",
+  "Follow-ups": "/agenda?ver=follow-ups",
   Aniversários: "/agenda?ver=aniversarios",
   Clientes: "/clientes",
   "a ficha do cliente": `/clientes/${id(30)}`,
@@ -937,7 +939,7 @@ const pagesOfToday: [string, string][] = [
   ["/", "Ligar para confirmar a visita de sábado"],
   ["/clientes", longName],
   ["/negocios", longName],
-  ["/agenda", "Ligar para confirmar a visita de sábado"],
+  ["/agenda?ver=follow-ups", "Ligar para confirmar a visita de sábado"],
   ["/financeiro?livro=empresa&ano=2026&mes=12", category.name],
   ["/configuracoes", "Membros"],
   ["/configuracoes/membros", caio.name],

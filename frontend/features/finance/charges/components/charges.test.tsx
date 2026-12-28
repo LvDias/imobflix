@@ -57,6 +57,7 @@ let payments: Schemas["ChargePaymentDto"][];
 let responsibles: Schemas["ChargeResponsibleDto"][];
 let catalog: Schemas["CatalogDto"];
 let notices: Schemas["ChargeNoticeListResponse"];
+let hasAutoCharges: boolean;
 let sent: { method: string; path: string; body: unknown }[];
 
 const showAt = (screenSize: "phone" | "desktop") =>
@@ -84,6 +85,7 @@ const accept =
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   showAt("phone");
+  hasAutoCharges = false;
   sent = [];
   charges = [charge("Aluguel", late)];
   payments = [
@@ -127,7 +129,11 @@ function open(page: React.ReactNode, search = "?livro=empresa") {
   server.use(
     http.get("*/api/me", () =>
       HttpResponse.json({
-        data: { id: "ana", workspace: { id: "w", role: "owner", permissions: ["finance:access", "finance:manage"] } },
+        data: {
+          id: "ana",
+          workspace: { id: "w", role: "owner", permissions: ["finance:access", "finance:manage"] },
+          ...(hasAutoCharges && { auto_charges_enabled: true }),
+        },
       }),
     ),
     http.get("*/api/finance/books", () =>
@@ -446,6 +452,15 @@ describe("the charge form", () => {
     expect(screen.getByText("Próximo vencimento: 10/10/2026. Aviso a partir de 05/10/2026.")).toBeInTheDocument();
     await type("Dia do vencimento", "12");
     expect(screen.getByText("O próximo vencimento será contado a partir do dia do cadastro.")).toBeInTheDocument();
+  });
+
+  it("does not say so when an expense that entered by itself still waits", async () => {
+    charges = [charge("Aluguel", { ...late, paid_until: null, waiting: ["2026-10-10"] })];
+    openPage();
+    await press("Aluguel");
+    await openData();
+    await type("Dia do vencimento", "5");
+    expect(screen.queryByText("O próximo vencimento será contado a partir do dia do cadastro.")).not.toBeInTheDocument();
   });
 
   it("asks for another choice when the category or the person is gone", async () => {
@@ -794,6 +809,81 @@ describe("a payment", () => {
     const sheet = await screen.findByRole("dialog", { name: "Registrar pagamento de Aluguel" });
     expect(sheet).toHaveTextContent("Vencimento de 10/01/2027");
     expect(sheet).toContainElement(document.activeElement as HTMLElement);
+  });
+});
+
+describe("a charge that enters by itself", () => {
+  const choice = "Lançar sozinha no dia do vencimento";
+  const waits = "O gasto deste vencimento já está em Lançamentos, como Aguardando.";
+  const willEnter = "No dia do vencimento, o gasto entra sozinho em Lançamentos.";
+
+  it.each([true, false])("offers the choice only once on, and sends nothing of it when off: %s", async (isOn) => {
+    hasAutoCharges = isOn;
+    charges = [charge("Aluguel", { enters_on_due: true })];
+    server.use(http.put(`${inBook}/charges/Aluguel`, accept()));
+    openPage();
+    await press("Aluguel");
+    expect(await screen.findByText("Pago até 10/12/2026")).toBeVisible();
+    await openData();
+    await type("Cobrança", "Aluguel da sala");
+    if (isOn) {
+      expect(screen.getByText(willEnter)).toBeInTheDocument();
+      const box = screen.getByRole("checkbox", { name: choice });
+      expect(box).toBeChecked();
+      expect(box).toHaveAccessibleDescription(/Quando pagar, registre o pagamento aqui\. Marque só se o valor for sempre o mesmo\./);
+      await userEvent.selectOptions(screen.getByLabelText("Forma"), "Cartão de crédito");
+      expect(box).toHaveAccessibleDescription(/na fatura do cartão/);
+      await userEvent.selectOptions(screen.getByLabelText("Forma"), "Pix");
+      await userEvent.click(box);
+    } else {
+      expect(screen.queryByText(willEnter)).not.toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: choice })).not.toBeInTheDocument();
+    }
+    await press("Salvar");
+    await screen.findByText("Cobrança salva.");
+    const body = sent[0].body as Record<string, unknown>;
+    expect(body.enters_on_due).toBe(isOn ? false : undefined);
+  });
+
+  it("starts unmarked in a new charge", async () => {
+    hasAutoCharges = true;
+    openPage();
+    await screen.findByText("Aluguel");
+    await press("Nova cobrança");
+    await openDetails();
+    const box = screen.getByRole("checkbox", { name: choice });
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    await openDetails();
+    expect(screen.getByRole("button", { name: /^Mais detalhes.* · Entra sozinha$/ })).toBeInTheDocument();
+  });
+
+  it("says in the sheet and in the payment that the expense is already there, also when off", async () => {
+    charges = [charge("Aluguel", { ...late, enters_on_due: true, waiting: ["2026-10-10", "2026-11-10"] })];
+    openPage();
+    await press("Aluguel");
+    expect(await screen.findByText(waits)).toBeVisible();
+    await press("Encerrar");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      "2 gastos desta cobrança que estão em Aguardando saem do livro.",
+    );
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar" }));
+    await press("Registrar pagamento");
+    const sheet = await screen.findByRole("dialog", { name: "Registrar pagamento de Aluguel" });
+    expect(sheet).toHaveTextContent(
+      "O gasto que já está em Aguardando passa a Efetivado, com este valor e esta data, e a cobrança passa ao próximo vencimento.",
+    );
+    expect(sheet).toHaveTextContent("O gasto em Aguardando sai do livro.");
+    expect(sheet).not.toHaveTextContent("Cria um gasto");
+  });
+
+  it("creates the expense in the payment when only a later month is there", async () => {
+    charges = [charge("Aluguel", { ...late, enters_on_due: true, waiting: ["2026-12-10"] })];
+    openPage();
+    await press("Registrar pagamento de Aluguel");
+    const sheet = await screen.findByRole("dialog", { name: "Registrar pagamento de Aluguel" });
+    expect(sheet).toHaveTextContent("Cria um gasto de R$ 150,00 em Escritório");
+    expect(sheet).not.toHaveTextContent("em Aguardando");
   });
 });
 

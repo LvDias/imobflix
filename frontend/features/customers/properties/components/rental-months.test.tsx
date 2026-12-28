@@ -13,7 +13,7 @@ import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
-import type { MonthControl } from "../api/month-answers";
+import { toDetail, type MonthControl } from "../api/month-answers";
 import type { Rental, RentalProperty } from "../api/use-rentals";
 import { RentalSection } from "./rental-section";
 
@@ -231,6 +231,13 @@ it.each([
     true,
   );
   expect(await screen.findByRole("button", { name: new RegExp(`^Locação ${text} · Falta o contrato assinado · Em vigor`), expanded: false })).toBeInTheDocument();
+});
+
+it("reads the transfer proposed for each landlord, and nothing where the API proposes none", () => {
+  const month = { ...monthOf("2027-01"), have_shares_changed: true };
+  expect(toDetail("locacao", month)).toMatchObject({ haveSharesChanged: true, landlords: [{ proposed: undefined }] });
+  const landlords = month.landlords.map((landlord) => ({ ...landlord, proposed_cents: 38_710 }));
+  expect(toDetail("locacao", { ...month, landlords }).landlords).toMatchObject([{ id: "bia", proposed: 38_710 }]);
 });
 
 it("reads and shows nothing while the control is off for the account", async () => {

@@ -34,10 +34,7 @@ impl RateLimiter {
     ) -> Result<Reservation, UseCaseError> {
         let mut hits: Vec<LimitHit> = limits
             .iter()
-            .map(|(limit, subject)| LimitHit {
-                limit: *limit,
-                subject_hash: self.secrets.hash(HashPurpose::Limit(limit.scope), subject),
-            })
+            .map(|(limit, subject)| self.hit(*limit, subject))
             .collect();
         hits.sort_by(|a, b| {
             (a.limit.scope, &a.subject_hash).cmp(&(b.limit.scope, &b.subject_hash))
@@ -48,6 +45,25 @@ impl RateLimiter {
             at: now,
             is_last,
         })
+    }
+
+    /// Counts in `total` only the subjects of `marks` that `mark` still admits, all of them or none.
+    pub async fn count_new(
+        &self,
+        (total, subject): (RateLimit, &str),
+        (mark, marked): (RateLimit, &[String]),
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let marks: Vec<LimitHit> = marked.iter().map(|one| self.hit(mark, one)).collect();
+        let total = self.hit(total, subject);
+        self.repository.admit_new(&total, &marks, now).await
+    }
+
+    fn hit(&self, limit: RateLimit, subject: &str) -> LimitHit {
+        LimitHit {
+            limit,
+            subject_hash: self.secrets.hash(HashPurpose::Limit(limit.scope), subject),
+        }
     }
 
     pub async fn release(&self, reservation: Reservation) -> Result<(), UseCaseError> {

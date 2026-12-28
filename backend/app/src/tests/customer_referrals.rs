@@ -4,7 +4,11 @@ use axum::Extension;
 
 const HIDDEN: &str = "A indicação deste cliente já foi registrada e você não pode mudar. Fale com o titular ou um administrador da conta.";
 
-fn switched(app: &PgPool, departures: DepartureSwitches, referrals_enabled: bool) -> Router {
+pub(super) fn switched(
+    app: &PgPool,
+    departures: DepartureSwitches,
+    referrals_enabled: bool,
+) -> Router {
     let auth = auth_context(app.clone(), Arc::default(), Arc::default());
     let context = CustomersContext {
         departures,

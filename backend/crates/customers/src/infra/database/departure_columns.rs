@@ -243,7 +243,7 @@ const DECIDED: &[Decided] = &[
         table: "follow_ups",
         goes: "action completed_at due_on due_time is_visit note",
         goes_on_a_condition: "",
-        stays: "action_id action_user_id assignee_id contact_id created_at deal_id deleted_at id property_id updated_at workspace_id",
+        stays: "action_id action_user_id assignee_id contact_id created_at deal_id deleted_at id property_id result_id updated_at workspace_id",
     },
     Decided {
         table: "hold_facts",
@@ -298,6 +298,13 @@ const DECIDED: &[Decided] = &[
         goes: "",
         goes_on_a_condition: "",
         stays: "answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id",
+    },
+    // Goes when nobody but who leaves wrote in it.
+    Decided {
+        table: "property_searches",
+        goes: "",
+        goes_on_a_condition: "bedrooms_from categories city city_key district_keys districts is_filled price_from_cents price_to_cents purpose state",
+        stays: "contact_id has_other_author recorded_by_user_id updated_at version workspace_id",
     },
     // It speaks of another customer: it goes when that one goes too, and nobody but who leaves wrote in it.
     Decided {
@@ -397,6 +404,11 @@ const ERASED_READS: [(&str, usize, &str); 26] = [
         "the captor is not told the name of the buyer",
     ),
     ("leads.rs", 1, "hides, and who left is hidden anyway"),
+    (
+        "postgres_activity_repository.rs",
+        1,
+        "hides the proposals of a deal where nobody is left",
+    ),
     (
         "postgres_broker_request_repository.rs",
         3,

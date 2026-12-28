@@ -205,6 +205,77 @@ describe("list", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("");
   });
 
+  it("searches by the owner without the text in any address", async () => {
+    const bodies: unknown[] = [];
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    server.use(
+      http.post("*/api/properties/searches", async ({ request }) => {
+        expect(new URL(request.url).search).toBe("");
+        bodies.push(await request.json());
+        return list([summary()]);
+      }),
+    );
+    const { client } = open("?finalidade=venda", [...broker, "customer:read"], onUrlUpdate);
+    expect(screen.queryByRole("searchbox", { name: /proprietário/ })).not.toBeInTheDocument();
+    act(() => {
+      client.setQueryData(currentUserKey, (user: object | undefined) => user && { ...user, owner_search_enabled: true });
+    });
+    const search = await screen.findByRole("searchbox", { name: "Buscar por título, bairro, código ou proprietário" });
+    await userEvent.type(search, "conceição");
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ text: "conceição", purpose: "sale", page: 1, per_page: 20 }));
+    expect(search).toHaveValue("conceição");
+    expect(asked.some(({ text }) => text)).toBe(false);
+    expect(onUrlUpdate.mock.calls.some(([{ queryString }]) => queryString.includes("busca"))).toBe(false);
+
+    const before = bodies.length;
+    await userEvent.clear(search);
+    await userEvent.type(search, "529.982.247-25");
+    expect(await screen.findByText(/Aqui não dá para buscar por CPF ou CNPJ/)).toBeInTheDocument();
+    expect(bodies).toHaveLength(before);
+  });
+
+  it("keeps the page of a hidden search out of the address, and leaves both with the page", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    server.use(
+      http.post("*/api/properties/searches", async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return list([summary()], 41, Number(body.page));
+      }),
+    );
+    const page = (mode: "visible" | "hidden") => (
+      <NuqsTestingAdapter onUrlUpdate={onUrlUpdate} hasMemory>
+        <Activity mode={mode}>
+          <PropertiesPage />
+        </Activity>
+      </NuqsTestingAdapter>
+    );
+    const { client, rerender } = renderSignedIn(page("visible"), [...broker, "customer:read"]);
+    act(() => {
+      client.setQueryData(currentUserKey, (user: object | undefined) => user && { ...user, owner_search_enabled: true });
+    });
+    const search = async () => userEvent.type(await screen.findByRole("searchbox", { name: /proprietário/ }), "conceição");
+    await search();
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ text: "conceição", page: 1 }));
+    await userEvent.click(await screen.findByRole("button", { name: /Próxima/ }));
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ text: "conceição", page: 2 }));
+    expect(onUrlUpdate.mock.calls.some(([{ queryString }]) => queryString.includes("pagina"))).toBe(false);
+
+    await userEvent.click(await screen.findByRole("button", { name: /Próxima/ }));
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ page: 3 }));
+    const dialog = await openFilters();
+    await userEvent.selectOptions(within(dialog).getByLabelText("Finalidade"), "Venda");
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ purpose: "sale", page: 1 }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ver resultados" }));
+
+    asked = [];
+    rerender(page("hidden"));
+    rerender(page("visible"));
+    await waitFor(() => expect(lastAsked()).toEqual({ purpose: "sale", page: "1", per_page: "20" }));
+    expect(await screen.findByRole("searchbox")).toHaveValue("");
+  });
+
   it("ignores in the address what the API would refuse", async () => {
     open("?de=200&ate=100&ordem=maior-preco&quartos=9&cidade=Goiânia&bairro=Centro&situacao=outra");
     await screen.findByRole("table");

@@ -7,6 +7,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::creci_check_rows::{self as rows, COMPARABLE_NUMBER, Compared};
+use super::postgres_catalogue_broker_repository::raise_access_epoch;
 use super::postgres_notice_repository::insert_notice;
 use super::postgres_profile_repository::stored_file;
 use crate::application::repositories::traits::platform_case_repository::{
@@ -422,6 +423,9 @@ impl PlatformCaseRepository for PostgresPlatformCaseRepository {
             departure: None,
         };
         insert_notice(&mut tx, &notice).await?;
+        if decision.outcome.bars() {
+            raise_access_epoch(&mut tx, user_id).await?;
+        }
         tx.commit().await?;
         Ok(())
     }

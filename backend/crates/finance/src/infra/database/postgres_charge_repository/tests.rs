@@ -8,12 +8,16 @@ use super::*;
 use crate::application::audit::{self, FinanceEntity};
 use crate::application::entry_batch::EntryBatch;
 use crate::application::ports::{FinanceMember, InMemoryFinanceMembers};
+use crate::application::repositories::traits::EntryRepository;
 use crate::application::usecases::charge::end::{EndChargeRequest, EndChargeUseCase};
 use crate::application::usecases::charge::list::{ListChargesRequest, ListChargesUseCase};
 use crate::application::usecases::charge::list_notices::{
     ListChargeNoticesRequest, ListChargeNoticesUseCase,
 };
 use crate::context::FinanceContext;
+use crate::enterprise::entities::EntryData;
+use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus};
+use crate::infra::database::PostgresEntryRepository;
 use crate::infra::database::uses::{BOOK_USES, CATEGORY_USES, is_used};
 use crate::test_support::fictional_year::{FictionalYear, TODAY, expected_table, reais};
 use crate::test_support::{Catalog, cents, charge_data, member, migrated, owner};
@@ -52,7 +56,7 @@ impl Stored {
     fn change(&self, before: &RecurringCharge, after: RecurringCharge) -> ChargeChange {
         let entity = FinanceEntity::RecurringCharge;
         ChargeChange {
-            event: audit::updated(&self.actor, entity, before.id(), vec![], vec![]).unwrap(),
+            event: audit::updated(&self.actor, entity, before.id(), vec![], vec![]).ok(),
             before: before.clone(),
             after,
             payment: None,
@@ -95,7 +99,7 @@ async fn a_book_keeps_at_most_500_open_charges(pool: PgPool) {
         ") SELECT gen_random_uuid(), workspace_id, book_id, name, payment_method, card_id, \
          amount_cents, frequency, due_month, due_day, notice_day, category_id, subcategory_id, \
          responsible_id, is_active, notify, starts_on, paid_until, ended_on, external_reference, \
-         version FROM finance.recurring_charges, generate_series(1, 498) WHERE id = $1"
+         version, enters_on_due, enters_from FROM finance.recurring_charges, generate_series(1, 498) WHERE id = $1"
     ))
     .bind(stored.charge.id())
     .execute(&pool)
@@ -133,6 +137,8 @@ async fn a_charge_reads_back_as_written_only_in_its_workspace_and_book(pool: PgP
         .unwrap(),
         paid_until: Some(date!(2025 - 02 - 28)),
         external_reference: Some("linha 9".into()),
+        enters_on_due: true,
+        enters_from: Some(TODAY),
         ..data
     })
     .await;
@@ -250,7 +256,7 @@ async fn undoing_removes_the_expense_once_and_the_cycle_can_be_paid_again(pool: 
             PaymentChange::Undone(recorded.clone()),
             EntryBatch::new(&stored.actor).remove(batch.created()[0].clone()),
         )),
-        ..stored.change(&paid, paid.payment_undone(recorded).unwrap())
+        ..stored.change(&paid, paid.payment_undone(recorded, TODAY).unwrap())
     };
     let changes = [undo(), undo()];
     let (first, second) = tokio::join!(
@@ -389,6 +395,104 @@ async fn only_accounts_with_something_to_warn_about_are_visited(pool: PgPool) {
     }
 }
 
+#[sqlx::test(migrations = false)]
+async fn two_routines_at_once_enter_one_expense_and_only_marked_accounts_are_visited(pool: PgPool) {
+    let due = date!(2026 - 02 - 10);
+    let stored = stored(&pool, |_, data| ChargeData {
+        enters_on_due: true,
+        enters_from: Some(TODAY),
+        ..data
+    })
+    .await;
+    let (workspace_id, book_id) = (stored.charge.workspace_id(), stored.charge.book_id());
+    let repository = &stored.repository;
+    let entering = || {
+        let (after, payment, entry) = stored.charge.entered(&stored.catalog.book, due).unwrap();
+        assert!(payment.is_none());
+        let batch = EntryBatch::from_event(workspace_id).create([entry]);
+        ChargeChange {
+            before: stored.charge.clone(),
+            after,
+            payment: Some((PaymentChange::Waiting, batch)),
+            event: None,
+        }
+    };
+    let visited = async |today| {
+        let found = repository.workspaces_with_entering(today).await;
+        found.unwrap().len()
+    };
+    assert_eq!(visited(TODAY.previous_day().unwrap()).await, 0);
+    assert_eq!(visited(TODAY).await, 1);
+    let changes = [entering(), entering()];
+    let (first, second) = tokio::join!(repository.save(&changes[0]), repository.save(&changes[1]));
+    assert_eq!([&first, &second].iter().filter(|r| r.is_ok()).count(), 1);
+    assert!(matches!(first.and(second), Err(UseCaseError::Conflict(_))));
+    assert_eq!(entries(&pool).await, 1);
+    assert_eq!(visited(due).await, 0);
+    assert_eq!(visited(date!(2026 - 03 - 01)).await, 1);
+
+    let ids = [stored.charge.id()];
+    let other = Uuid::now_v7();
+    for (workspace_id, book_id, expected) in [
+        (workspace_id, book_id, 1),
+        (workspace_id, other, 0),
+        (other, book_id, 0),
+    ] {
+        let waiting = repository.waiting(workspace_id, book_id, &ids).await;
+        assert_eq!(waiting.unwrap().len(), expected);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_expense_typed_with_the_same_amount_near_the_due_date_is_found(pool: PgPool) {
+    let stored = stored(&pool, |_, data| data).await;
+    let book = &stored.catalog.book;
+    let due = date!(2026 - 02 - 10);
+    let found = async || {
+        let equal = stored.repository.has_equal_expense(&stored.charge, due);
+        equal.await.unwrap()
+    };
+    let data = EntryData {
+        date: date!(2026 - 01 - 31),
+        amount: stored.charge.data().amount,
+        ..stored.catalog.entry(EntryGroup::Expense)
+    };
+    let entries = PostgresEntryRepository::new(pool.clone());
+    let write = async |data: EntryData| {
+        let entry = Entry::new(book, data).unwrap();
+        let batch = EntryBatch::new(&stored.actor).create([entry]);
+        entries.save(&batch).await.unwrap();
+    };
+    for another in [
+        EntryData {
+            date: date!(2026 - 01 - 30),
+            ..data.clone()
+        },
+        EntryData {
+            amount: cents(1),
+            ..data.clone()
+        },
+        EntryData {
+            status: EntryStatus::Cancelled,
+            ..data.clone()
+        },
+        EntryData {
+            payment_method: PaymentMethod::CreditCard,
+            card_id: Some(stored.catalog.card),
+            ..data.clone()
+        },
+        EntryData {
+            origin: EntryOrigin::Charge(Uuid::now_v7()),
+            ..data.clone()
+        },
+    ] {
+        write(another).await;
+        assert!(!found().await);
+    }
+    write(data).await;
+    assert!(found().await);
+}
+
 fn day(cell: &str) -> Date {
     let parts: Vec<&str> = cell.split('/').collect();
     let month: u8 = parts[1].parse().unwrap();
@@ -443,6 +547,8 @@ async fn the_charges_of_the_fictional_year_match_its_table(pool: PgPool) {
             paid_until: Some(day(row[5])),
             ended_on: None,
             external_reference: None,
+            enters_on_due: false,
+            enters_from: None,
         };
         let charge = RecurringCharge::new(year.owner.workspace_id(), book_id, data).unwrap();
         let action = Action::new(&year.owner, "charge.register", Uuid::now_v7());

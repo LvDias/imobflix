@@ -35,6 +35,12 @@ pub struct FinanceContext {
     pub(crate) members: Arc<dyn FinanceMembers>,
     deals: Option<Arc<dyn DealDirectory>>,
     personal_in_chat: Option<Arc<dyn PersonalBooksInChat>>,
+    /// `ACCOUNT_BALANCES_ENABLED`: off, the routes of the balance of an account do not exist.
+    pub(crate) account_balances_enabled: bool,
+    /// `UNDO_IMPORT_ENABLED`: off, the routes that undo an import do not exist. What they need is recorded all the same.
+    pub(crate) undo_import_enabled: bool,
+    /// `AUTO_CHARGES_ENABLED`: off, no charge is marked to enter the book by itself.
+    pub(crate) auto_charges_enabled: bool,
 }
 
 impl FinanceContext {
@@ -44,6 +50,30 @@ impl FinanceContext {
             members,
             deals: None,
             personal_in_chat: None,
+            account_balances_enabled: false,
+            undo_import_enabled: false,
+            auto_charges_enabled: false,
+        }
+    }
+
+    pub fn with_account_balances(self, account_balances_enabled: bool) -> Self {
+        Self {
+            account_balances_enabled,
+            ..self
+        }
+    }
+
+    pub fn with_undo_import(self, undo_import_enabled: bool) -> Self {
+        Self {
+            undo_import_enabled,
+            ..self
+        }
+    }
+
+    pub fn with_auto_charges(self, auto_charges_enabled: bool) -> Self {
+        Self {
+            auto_charges_enabled,
+            ..self
         }
     }
 

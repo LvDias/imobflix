@@ -28,6 +28,10 @@ const fn stays(table: &'static str, stays: &'static str) -> Decided {
 
 pub(super) const DECIDED: &[Decided] = &[
     stays(
+        "ad_texts",
+        "body channel property_id source_hash version workspace_id",
+    ),
+    stays(
         "arrivals",
         "arrived_at authorization_state has_rental_without_party missing_files package_id property_id reviewed_at workspace_id",
     ),
@@ -49,6 +53,22 @@ pub(super) const DECIDED: &[Decided] = &[
         goes_on_a_condition: "anonymized_signers content_type file_name sent_at size_bytes storage_key",
         stays: "action_id created_at id property_id registered_by_member_id version workspace_id",
     },
+    stays(
+        "catalogue_accesses",
+        "epoch epoch_cause offer_id reader_workspace_id workspace_id",
+    ),
+    stays(
+        "catalogue_audiences",
+        "offer_id reader_workspace_id workspace_id",
+    ),
+    stays(
+        "catalogue_offer_photos",
+        "catalogue_key offer_id photo_id property_id workspace_id",
+    ),
+    stays(
+        "catalogue_offers",
+        "audience held_at id offered_at offered_by_member_id partners_authorization_id partners_confirmed_at partners_confirmed_by_member_id partners_file_key property_id restored_from version workspace_id",
+    ),
     stays("code_counters", "last_number workspace_id"),
     stays(
         "departure_losses",
@@ -104,7 +124,7 @@ pub(super) const DECIDED: &[Decided] = &[
         table: "history",
         goes: "changed_at kind",
         goes_on_a_condition: "from_status sections to_status",
-        stays: "changed_by_member_id has_arrived id property_id workspace_id",
+        stays: "changed_by_member_id has_arrived id property_id referral_reason referrer_ids workspace_id",
     },
     Decided {
         table: "owners",
@@ -142,6 +162,11 @@ pub(super) const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "action_id anonymized_at belongs_to captor_member_id code_number created_at deleted_at id leaving_since photos_version private_notes registered_by_member_id registry_number_hash removed_by_member_id search_text transferred_at updated_at version workspace_id",
     },
+    // Nothing of it goes: docs/product/referral-and-reviews.md, criterion 9k.
+    stays(
+        "referrals",
+        "invalid_reason invalidated_at note property_id recorded_at recorded_by_member_id referrer_id version workspace_id",
+    ),
     Decided {
         table: "rental_adjustments",
         goes: "created_at new_rent_cents old_rent_cents percentage previous_adjustment_on starts_on undone_at",
@@ -194,13 +219,13 @@ pub(super) const DECIDED: &[Decided] = &[
         table: "rental_parties",
         goes: "",
         goes_on_a_condition: "contact_id role",
-        stays: "rental_id workspace_id",
+        stays: "rental_id share workspace_id",
     },
     Decided {
         table: "rentals",
         goes: "agreed_penalty_cents brokerage_cents condominium_fee_cents due_day ended_on ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on kind next_adjustment_on penalty_cents property_tax_cents rent_cents rent_receiver starts_on term_started_on transfer_day",
         goes_on_a_condition: "adjustment_index anonymized_parties ending_reason",
-        stays: "action_id created_at id is_renewal_dismissed property_id registered_by_member_id version workspace_id",
+        stays: "action_id created_at id is_renewal_dismissed property_id registered_by_member_id shares_set_at version workspace_id",
     },
     stays(
         "side_requests",

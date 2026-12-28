@@ -50,6 +50,10 @@ impl OwnerDirectory for CustomersAsOwners {
         Ok(seen.collect())
     }
 
+    async fn named(&self, actor: &Actor, text: &str) -> Result<Vec<Uuid>, UseCaseError> {
+        customers::contacts_named(&self.pool, actor, text).await
+    }
+
     async fn list_of_property(
         &self,
         actor: &Actor,

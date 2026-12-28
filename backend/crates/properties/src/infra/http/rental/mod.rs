@@ -113,6 +113,7 @@ pub fn rental_desk(context: &PropertiesContext) -> RentalDesk {
         )),
         owner_repository: owner_repository(context),
         owner_directory: context.owners.clone(),
+        transfer_shares_enabled: context.transfer_shares_enabled,
     }
 }
 
@@ -250,7 +251,7 @@ async fn list_property_rentals(
         (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "refused, with the message to show: it already has a rental in force, was removed, is only for sale, or lost the data of its owner. conflict: the property changed after the page was read. In an agency also refused when who was sent by a reference cannot enter now, and conflict when the captor or what the person may do changed meanwhile", body = ErrorBody),
-        (status = 422, description = "The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show", body = ErrorBody),
+        (status = 422, description = "The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_shares also when they are turned off, or in an agency. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show", body = ErrorBody),
     )
 )]
 async fn register_property_rental(

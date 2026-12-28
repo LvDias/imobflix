@@ -169,6 +169,15 @@ impl PostgresOwnDataRepository {
         Ok(rows.into_iter().map(session).collect())
     }
 
+    async fn morning_email(&self, user_id: Uuid) -> Result<Option<bool>, UseCaseError> {
+        Ok(
+            sqlx::query_scalar("SELECT is_on FROM auth.morning_emails WHERE user_id = $1")
+                .bind(user_id)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
+    }
+
     async fn creci_check(&self, user_id: Uuid) -> Result<Option<OwnCreciCheck>, UseCaseError> {
         let row = sqlx::query_as::<_, CreciCheckRow>(
             "SELECT full_name, professional_name, document_type, document, creci_number, creci_state, creci_type, \
@@ -394,6 +403,8 @@ impl OwnDataRepository for PostgresOwnDataRepository {
             events,
             dashboards: Vec::new(),
             creci_check: self.creci_check(user_id).await?,
+            morning_email: self.morning_email(user_id).await?,
+            of_other_modules: Vec::new(),
         }))
     }
 
@@ -498,7 +509,7 @@ mod tests {
         stays: &'static str,
     }
 
-    const DECIDED: [Decided; 28] = [
+    const DECIDED: [Decided; 29] = [
         // Written by whoever answers the request to leave, for a person who no longer signs in.
         Decided {
             table: "account_closures",
@@ -540,6 +551,11 @@ mod tests {
             table: "members",
             goes: "created_at deleted_at finance_granted kind role",
             stays: "id updated_at user_id workspace_id",
+        },
+        Decided {
+            table: "morning_emails",
+            goes: "is_on",
+            stays: "attempts day done_at email_id next_attempt_at user_id",
         },
         Decided {
             table: "notices",
@@ -641,7 +657,7 @@ mod tests {
         Decided {
             table: "workspaces",
             goes: "deleted_at holder_document holder_document_type kind name",
-            stays: "created_at hold_days id suspended_at updated_at",
+            stays: "access_epoch created_at hold_days id suspended_at updated_at",
         },
     ];
 

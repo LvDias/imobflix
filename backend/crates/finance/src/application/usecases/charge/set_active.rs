@@ -39,9 +39,14 @@ impl SetChargeActiveUseCase {
         let charge = if before.data().is_active == request.is_active {
             before
         } else {
-            let after = before.changed(ChargeData {
+            let data = ChargeData {
                 is_active: request.is_active,
                 ..before.data().clone()
+            };
+            let after = before.changed(if request.is_active {
+                data.entering_from(request.today)
+            } else {
+                data
             })?;
             self.desk.save(actor, before, after.clone(), None).await?;
             after

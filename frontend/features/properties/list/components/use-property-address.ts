@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { parseAsOption } from "@/components/shared/option-parser";
 import { staysOutOfAddress } from "@/components/shared/private-search";
 import { useCurrentUser } from "@/lib/session";
-import { useCaptors, useInAgency, usePlaces, usePropertyPermissions, type PropertyFilters } from "../../shared/api/use-properties";
+import { useCaptors, useInAgency, usePlaces, usePropertyPermissions, useSearchesOwners, type PropertyFilters } from "../../shared/api/use-properties";
 import { categoryLabels, keysOf, priceKindLabels, statuses, type PropertyStatus } from "../../shared/options";
 import { knownPlace, nobody, parseAsCaptor, parseAsCity, parseAsSearch, parseAsText, validBedrooms, validRange } from "./address-parts";
 
@@ -67,13 +67,16 @@ const noChoices = {
 
 export function usePropertyAddress() {
   const [address, setAddress] = useQueryStates(parsers);
-  // What cannot be in the address of the page stays only here, to be shown with the reason.
+  // What cannot be in the address of the page stays only here.
   const [hiddenSearch, setHiddenSearch] = useState("");
-  // The page stays hidden after leaving: a link that brings its own filters must not find the refused search.
+  // Its page too, or going back would show that page of all the properties. It is of these filters and this order only.
+  const [hiddenPage, setHiddenPage] = useState({ number: 1, of: "" });
+  // The page stays hidden after leaving: a link that brings its own filters must not find this search.
   useEffect(() => () => setHiddenSearch(""), []);
   const places = usePlaces();
   const inAgency = useInAgency();
   const { canManage } = usePropertyPermissions();
+  const searchesOwners = useSearchesOwners();
   const captors = useCaptors(inAgency);
 
   const search = hiddenSearch || address.busca;
@@ -115,6 +118,7 @@ export function usePropertyAddress() {
     bedrooms_from: quartos ?? undefined,
     sort: ordem === "updated" ? undefined : ordem,
   };
+  const listed = JSON.stringify(filters);
   const chosen = [
     finalidade,
     situacao,
@@ -132,21 +136,23 @@ export function usePropertyAddress() {
 
   return {
     values: { finalidade, situacao, autorizacao, de_quem, captador, repetido, chegada, categoria, cidade, bairro, de, ate, quartos, ordem },
-    page: Math.max(1, address.pagina),
+    page: hiddenSearch ? (hiddenPage.of === listed ? hiddenPage.number : 1) : Math.max(1, address.pagina),
     isAdding: address.novo !== null,
     places,
     captors,
     isAssistant,
     search,
     refused: staysOutOfAddress(search),
+    searchesOwners,
     filters,
     chosen,
     change(next: Parameters<typeof setAddress>[0] & object) {
       return setAddress({ ...next, pagina: null });
     },
     applySearch(text: string) {
-      const hidden = staysOutOfAddress(text);
+      const hidden = searchesOwners || staysOutOfAddress(text);
       setHiddenSearch(hidden ? text : "");
+      setHiddenPage({ number: 1, of: "" });
       void setAddress({ busca: hidden ? null : text || null, pagina: null });
     },
     clearChoices: () => setAddress(noChoices),
@@ -154,7 +160,10 @@ export function usePropertyAddress() {
       setHiddenSearch("");
       return setAddress({ ...noChoices, busca: null });
     },
-    goTo: (page: number) => setAddress({ pagina: page === 1 ? null : page }, { history: "push" }),
+    goTo(page: number) {
+      if (hiddenSearch) setHiddenPage({ number: page, of: listed });
+      else void setAddress({ pagina: page === 1 ? null : page }, { history: "push" });
+    },
     setAdding: (adding: boolean) => setAddress({ novo: adding ? "1" : null }),
   };
 }

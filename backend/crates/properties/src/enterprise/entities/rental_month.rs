@@ -4,19 +4,20 @@ mod account;
 mod changes;
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::{fmt, iter};
 
 use rust_decimal::Decimal;
 use shared_kernel::UseCaseError;
 use time::macros::format_description;
-use time::{Date, Duration, Weekday};
+use time::{Date, Duration, OffsetDateTime, Weekday};
 use uuid::Uuid;
 
 pub use account::{MonthPick, MonthSums};
 pub use changes::{MonthAction, MonthChange};
 
 use super::rental::{Rental, RentalFee, RentalTerms};
-use crate::enterprise::value_objects::rental_math::{monthly_fee, plus_months, proportion};
+use crate::enterprise::value_objects::rental_math::{monthly_fee, plus_months, proportion, split};
 use crate::enterprise::value_objects::{ChargePayer, ChargedMonth, RentReceiver, RentalFeeBase};
 
 /// The calendar month in which the property was used, kept as its first day.
@@ -653,6 +654,8 @@ pub struct MonthRecords {
     pub transferred_cents: i64,
     /// One by one, without the ones to somebody who was anonymized.
     pub transfers: Vec<(Uuid, i64)>,
+    /// When the oldest one was recorded. Not in the months of the whole account.
+    pub first_transfer_at: Option<OffsetDateTime>,
     /// Without the brokerage, which has a total of its own.
     pub administration_fee_cents: i64,
     pub brokerage_fee_cents: i64,
@@ -766,6 +769,45 @@ impl MonthAccount {
             advanced_cents: (-transfer).max(0),
             fee_to_receive_cents: fee_to_receive.max(0),
         }
+    }
+
+    /// What to transfer now to each landlord, which together is what is to transfer. What somebody received above
+    /// their part is taken off the others by the percentages. A part only ever goes down on the way, so paying one
+    /// proposal never changes another: splitting what is left again could move a cent.
+    pub fn proposed(&self, shares: &BTreeMap<Uuid, Decimal>) -> BTreeMap<Uuid, i64> {
+        let of = |id: &Uuid| -> i64 {
+            let theirs = self.records.transfers.iter().filter(|(to, _)| to == id);
+            theirs.map(|(_, cents)| cents).sum()
+        };
+        let received: Vec<i64> = shares.keys().map(of).collect();
+        let mut weights: Vec<Decimal> = shares.values().copied().collect();
+        // Without what went to who left the rental.
+        let whole = received.iter().sum::<i64>() + self.balance().to_transfer_cents;
+        let mut parts = split(whole, &weights);
+        loop {
+            let mut above = 0;
+            for ((part, weight), received) in parts.iter_mut().zip(&mut weights).zip(&received) {
+                if *received > *part {
+                    above += *received - *part;
+                    *part = *received;
+                    *weight = Decimal::ZERO;
+                }
+            }
+            if above == 0 {
+                break;
+            }
+            // From the last ones, for the cents left to stay with the first.
+            let backwards: Vec<Decimal> = weights.iter().rev().copied().collect();
+            for (part, less) in parts.iter_mut().rev().zip(split(above, &backwards)) {
+                *part -= less;
+            }
+        }
+        let missing = parts.iter().zip(&received);
+        shares
+            .keys()
+            .copied()
+            .zip(missing.map(|(part, received)| part - received))
+            .collect()
     }
 
     pub fn situation(&self, due_on: Date, today: Date) -> MonthSituation {

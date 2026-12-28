@@ -8,9 +8,12 @@ use super::rental_fees::{rental_with_months, through_the_broker};
 use super::*;
 use crate::channel_routes;
 
-const READS_SENT_AS_WRITES: [&str; 2] =
-    ["POST /api/contacts/matches", "POST /api/contacts/searches"];
-pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 24] = [
+const READS_SENT_AS_WRITES: [&str; 3] = [
+    "POST /api/contacts/matches",
+    "POST /api/contacts/searches",
+    "POST /api/properties/searches",
+];
+pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 25] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",
     "PUT /api/contact-changes/phone",
@@ -25,6 +28,7 @@ pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 24] = [
     "POST /api/me/data-copy",
     "PUT /api/me/push-device",
     "DELETE /api/me/push-device",
+    "PUT /api/me/morning-email",
     "POST /api/me/terms-acceptances",
     "POST /api/me/terms-notices",
     "POST /api/opened-invitation/accept",
@@ -83,10 +87,11 @@ pub(super) fn of_properties(path: &str) -> bool {
 pub(super) fn with_ids(path: &str) -> String {
     let id = Uuid::now_v7().to_string();
     let part = |part: &str| match part {
+        "{channel}" if path.contains("/ad-texts/") => "portal".into(),
         "{channel}" => "email".into(),
         "{year}" => "2026".into(),
         "{month}" => "2027-01".into(),
-        "{closing_on}" => "2026-01-10".into(),
+        "{closing_on}" | "{date}" => "2026-01-10".into(),
         part if part.starts_with('{') => id.clone(),
         part => part.to_string(),
     };
@@ -144,7 +149,7 @@ pub(super) async fn stored(pool: &PgPool) -> String {
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
          ORDER BY table_schema, table_name) FROM information_schema.tables \
-         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant', 'dashboards', 'properties', 'sites') \
+         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant', 'dashboards', 'properties', 'sites', 'catalogue') \
          AND table_type = 'BASE TABLE' AND table_name <> '_sqlx_migrations'",
     )
     .fetch_one(pool)
@@ -364,6 +369,14 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         ("remove", json!({ "reason": "Engano", "version": 1 })),
         ("validity", json!({ "is_valid": true, "version": 1 })),
         ("referral", json!({ "referrer_id": id })),
+        (
+            "property-search",
+            json!({ "search": { "districts": [], "categories": [] } }),
+        ),
+        (
+            "ad-texts",
+            json!({ "source_hash": "x", "text": "Texto", "version": 1 }),
+        ),
         ("reveals", json!({ "field": "document" })),
         ("checklist", json!({ "text": "Item", "version": 1 })),
         ("lose", json!({ "reason": "gave_up", "version": 1 })),
@@ -486,7 +499,9 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             false => (&with_a_session, 403),
         };
         let mut uri = with_ids(&path);
-        if route.starts_with("DELETE /api/site/") {
+        if route.starts_with("DELETE /api/site/")
+            || route.starts_with("DELETE /api/properties/{id}/ad-texts/")
+        {
             uri += "?version=1";
         }
         let (status, answer) = call(chat, "", &method, &uri, body).await;
@@ -653,6 +668,9 @@ async fn without_the_route_lock_the_chat_is_refused_before_a_write_of_finance_re
                 with(&body, json!({ "answer": "discarded", "amount": null }))
             }
             path if path.contains("/transfers/") => with(&body, json!({ "version": "1" })),
+            path if path.ends_with("/account-moves") => {
+                with(&body, json!({ "sender": id, "receiver": Uuid::now_v7() }))
+            }
             _ => body.clone(),
         };
         let uri = format!(
@@ -666,7 +684,7 @@ async fn without_the_route_lock_the_chat_is_refused_before_a_write_of_finance_re
         refused += 1;
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert!(refused >= 60, "{refused}");
+    assert!(refused >= 68, "{refused}");
     assert_eq!(before, stored(&pool).await);
 }
 
@@ -948,6 +966,42 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
     scene
         .only_the_owner(&format!("DELETE {route}"), &uri, json!({}))
         .await;
+
+    let route = "/books/{book_id}/accounts/{id}/balances/{date}";
+    let of_account = format!("{of_company}/accounts/{}", account.as_str().unwrap());
+    let uri = format!("{of_account}/balances/{yesterday}");
+    let body = json!({ "amount": 1_000, "version": null });
+    let made = scene
+        .only_the_owner(&format!("PUT {route}"), &uri, body)
+        .await;
+    let uri = format!("{uri}?version={}", made["version"]);
+    scene
+        .only_the_owner(&format!("DELETE {route}"), &uri, json!({}))
+        .await;
+    let savings = scene
+        .only_the_owner(
+            "POST /books/{book_id}/accounts",
+            &format!("{of_company}/accounts"),
+            json!({ "name": "Poupança" }),
+        )
+        .await;
+    let moved = json!({
+        "action_id": new_id(), "sender": account, "receiver": savings["id"],
+        "date": yesterday, "amount": 1_000,
+    });
+    let uri = format!("{of_company}/account-moves");
+    let made = scene
+        .only_the_owner("POST /books/{book_id}/account-moves", &uri, moved)
+        .await;
+    let uri = format!("{uri}/{}", id(&made));
+    scene
+        .only_the_owner(
+            "DELETE /books/{book_id}/account-moves/{id}",
+            &uri,
+            json!({}),
+        )
+        .await;
+
     for book in [&of_company, &of_personal] {
         let uri = format!("{book}/reserve");
         scene
@@ -988,6 +1042,12 @@ async fn without_the_route_lock_no_write_of_finance_accepts_the_chat(pool: PgPoo
     scene
         .only_the_owner(route, &uri, json!({ "lines": [line] }))
         .await;
+    let uri = format!(
+        "{of_company}/confirmed-imports/{}/undoing",
+        id(&sent["data"]["import"])
+    );
+    let route = "POST /books/{book_id}/confirmed-imports/{id}/undoing";
+    scene.only_the_owner(route, &uri, json!({})).await;
 
     let deals = [(); 2].map(|()| (new_id(), new_id()));
     let deliver = async |event_type: &str, (deal_id, closing_id): (Uuid, Uuid)| {

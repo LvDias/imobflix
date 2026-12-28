@@ -359,13 +359,15 @@ impl PropertyRentalMonthByContractDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them"
+    description = "Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them. proposed_cents only for a landlord of today of a rental with the percentages, while they are turned on: what to transfer now, and all of them add up to to_transfer_cents. It is only to propose, and any other amount is taken"
 )]
 struct PropertyRentalMonthLandlordDto {
     contact_id: Uuid,
     name: String,
     is_landlord: bool,
     transferred_cents: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proposed_cents: Option<i64>,
 }
 
 /// The `contact_type` of the customer.
@@ -428,7 +430,7 @@ impl From<MonthAction> for PropertyRentalMonthActionDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
+    description = "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. have_shares_changed, left out when false: the percentages of the landlords changed after a transfer of this month, so nothing is proposed for each one. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
 )]
 struct PropertyRentalMonthDetailDto {
     #[serde(flatten)]
@@ -447,6 +449,8 @@ struct PropertyRentalMonthDetailDto {
     #[schema(required)]
     by_contract: Option<PropertyRentalMonthByContractDto>,
     landlords: Vec<PropertyRentalMonthLandlordDto>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    have_shares_changed: bool,
     #[schema(required)]
     late_tenants: Option<Vec<PropertyRentalMonthLateTenantDto>>,
     #[schema(required)]
@@ -478,6 +482,7 @@ impl From<MonthView> for PropertyRentalMonthResponse {
                 .iter()
                 .filter_map(|(id, cents)| (*id == contact.id).then_some(cents))
                 .sum(),
+            proposed_cents: view.proposed.get(&contact.id).copied(),
             contact_id: contact.id,
             name: contact.name,
         };
@@ -514,6 +519,7 @@ impl From<MonthView> for PropertyRentalMonthResponse {
                 by_contract: by_contract
                     .map(|contract| PropertyRentalMonthByContractDto::new(amounts, &contract)),
                 landlords: view.landlords.into_iter().map(landlord).collect(),
+                have_shares_changed: view.have_shares_changed,
                 late_tenants: (!late_tenants.is_empty()).then_some(late_tenants),
                 brokerage: brokerage
                     .filter(|[missing_cents, _]| *missing_cents > 0)

@@ -321,6 +321,7 @@ impl Year {
                 responsible_id: self.desk.responsible.id,
                 notify: true,
                 paid_until: Some(day(row[5])),
+                enters_on_due: None,
             },
             external_reference: None,
         };

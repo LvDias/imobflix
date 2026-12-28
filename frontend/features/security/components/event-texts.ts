@@ -54,6 +54,8 @@ export const eventTexts: Record<SecurityEvent["event"], EventText> = {
   },
   marketing_consent_granted: { icon: Megaphone, title: "Novidades e ofertas autorizadas" },
   marketing_consent_withdrawn: { icon: Megaphone, title: "Autorização de novidades e ofertas retirada" },
+  morning_email_turned_on: { icon: Mail, title: "E-mail da manhã ligado" },
+  morning_email_turned_off: { icon: Mail, title: "E-mail da manhã desligado" },
   data_downloaded: { icon: Download, title: "Cópia dos seus dados baixada" },
 };
 

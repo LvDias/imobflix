@@ -24,7 +24,23 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 28] = [
+const DECIDED: [(&str, &[Decision]); 36] = [
+    (
+        "matches.rs",
+        &[("property_offer", 1, HIDES), ("found", 1, HIDES)],
+    ),
+    (
+        "catalogue_epoch.rs",
+        &[
+            ("raise_replaced", 3, HELD),
+            ("lock_offers", 2, HELD),
+            ("raise_offers", 1, HELD),
+        ],
+    ),
+    (
+        "catalogue_gate.rs",
+        &[("joined", 5, HIDES), ("SHOWN", 1, HIDES)],
+    ),
     (
         "deal_copies.rs",
         &[
@@ -157,6 +173,15 @@ const DECIDED: [(&str, &[Decision]); 28] = [
         ],
     ),
     (
+        "ownership/referrals.rs",
+        &[
+            ("export_received", 5, HIDES),
+            ("export_sent", 2, HIDES),
+            ("merge", 5, REACHES),
+            ("erase", 5, REACHES),
+        ],
+    ),
+    (
         "ownership/rentals.rs",
         &[
             ("MINE", 1, REACHES),
@@ -165,7 +190,7 @@ const DECIDED: [(&str, &[Decision]); 28] = [
             ("has_pending_money", 2, "of a removal, which refuses it"),
             ("list_pending_rentals", 4, REACHES),
             ("list_party_rental_files", 2, REACHES),
-            ("export_party_rentals", 1, REACHES),
+            ("export_party_rentals", 2, REACHES),
             ("export_rental_transfers", 3, REACHES),
             ("refuse_both_sides", 4, HIDES),
             ("move_party", 4, REACHES),
@@ -183,6 +208,17 @@ const DECIDED: [(&str, &[Decision]); 28] = [
         ],
     ),
     (
+        "postgres_ad_text_repository.rs",
+        &[
+            ("list", 1, HIDES),
+            ("save", 1, HELD),
+            ("remove", 1, HELD),
+            ("hold", 1, HELD),
+            ("is_same_source", 1, HELD),
+            ("erase", 1, REACHES),
+        ],
+    ),
+    (
         "postgres_authorization_repository.rs",
         &[
             ("SELECT", 2, DESK),
@@ -195,6 +231,36 @@ const DECIDED: [(&str, &[Decision]); 28] = [
             ("register", 1, HELD),
             ("save", 2, HELD),
             ("list_changes", 2, DESK),
+        ],
+    ),
+    (
+        "postgres_catalogue_desk_repository.rs",
+        &[
+            ("desk", 3, HIDES),
+            ("COLUMNS", 1, HIDES),
+            ("covers", 3, LISTED),
+            ("lock_offer", 1, HELD),
+            ("raise_version", 1, HELD),
+            ("authorization_to_confirm", 1, HELD),
+            ("write_audience", 4, HELD),
+            ("add_readers", 1, HELD),
+            ("insert_offer", 4, HELD),
+            ("confirm_partners", 1, HELD),
+            ("has_askers", 2, LISTED),
+            ("of_codes", 1, HIDES),
+            ("count_waiting", 2, SITE),
+            ("confirm", 1, HELD),
+            ("offers_made_by", 2, REACHES),
+            ("open_access", 3, SITE),
+            ("access_number", 3, SITE),
+        ],
+    ),
+    (
+        "postgres_catalogue_reader_repository.rs",
+        &[
+            ("photos_of", 3, LISTED),
+            ("stored_photo", 2, HIDES),
+            ("address", 1, HIDES),
         ],
     ),
     (
@@ -220,6 +286,8 @@ const DECIDED: [(&str, &[Decision]); 28] = [
     (
         "postgres_owner_repository.rs",
         &[
+            ("is_referrer", 1, HELD),
+            ("erase_referral_by", 1, HELD),
             ("owned", 2, HIDES),
             ("list_ids", 1, DESK),
             ("save", 2, HELD),
@@ -266,7 +334,7 @@ const DECIDED: [(&str, &[Decision]); 28] = [
             ),
             ("repeated", 1, HIDES),
             ("all_repeated", 1, HIDES),
-            ("filtered", 1, HIDES),
+            ("filtered", 2, HIDES),
             ("register", 2, NEW),
             ("save", 1, REFUSES),
             ("change_captor", 1, HELD),
@@ -277,6 +345,10 @@ const DECIDED: [(&str, &[Decision]); 28] = [
             ("list_places", 1, HIDES),
             ("list_matches", 1, HIDES),
         ],
+    ),
+    (
+        "postgres_referral_repository.rs",
+        &[("referred", 2, HIDES), ("find", 2, DESK), ("save", 6, HELD)],
     ),
     (
         "postgres_registry_number_repository.rs",
@@ -330,7 +402,7 @@ const DECIDED: [(&str, &[Decision]); 28] = [
             ("has_landlord_in_force", 1, HELD),
             ("move_property", 1, HELD),
             ("check_landlords", 1, HELD),
-            ("select", 5, HIDES),
+            ("select", 6, HIDES),
             ("read", 1, LISTED),
             ("insert_parties", 1, HELD),
             ("save_adjustment", 2, HELD),
@@ -361,7 +433,7 @@ const DECIDED: [(&str, &[Decision]); 28] = [
         "postgres_site_listing_repository.rs",
         &[
             ("photos_of", 1, LISTED),
-            ("PANEL", 2, HIDES),
+            ("PANEL", 3, HIDES),
             ("covers", 3, LISTED),
             ("lock_listings", 1, SITE),
             ("held", 1, HELD),
@@ -375,7 +447,7 @@ const DECIDED: [(&str, &[Decision]); 28] = [
             ("keyed_photos", 2, HIDES),
             ("shown_photo", 2, HIDES),
             ("draft", 2, LISTED),
-            ("save", 4, HELD),
+            ("write_copy", 4, HELD),
             ("take_off", 1, HELD),
             ("highlight", 2, SITE),
         ],
@@ -401,6 +473,10 @@ const DECIDED: [(&str, &[Decision]); 28] = [
         &[
             ("refresh", 2, HELD),
             ("erase", 2, HELD),
+            ("remove", 3, HELD),
+            ("close_offers", 1, HELD),
+            ("is_offered", 1, HELD),
+            ("name_offer_photos", 3, HELD),
             ("photo_order", 2, HELD),
             ("touch", 1, HELD),
         ],
@@ -422,9 +498,10 @@ const DECIDED: [(&str, &[Decision]); 28] = [
     ),
 ];
 
-const TABLES: [&str; 13] = [
+const TABLES: [&str; 19] = [
     "properties",
     "owners",
+    "referrals",
     "photos",
     "documents",
     "authorizations",
@@ -436,6 +513,11 @@ const TABLES: [&str; 13] = [
     "departure_properties",
     "site_listings",
     "site_listing_photos",
+    "ad_texts",
+    "catalogue_offers",
+    "catalogue_audiences",
+    "catalogue_accesses",
+    "catalogue_offer_photos",
 ];
 
 fn first_word(text: &str) -> &str {

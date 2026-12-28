@@ -1,12 +1,13 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { Activity } from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { freezePage } from "@/components/shared/freeze-page";
 import { bia as biaContact } from "@/features/customers/contacts/components/test-support";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import { TemplatesSection } from "./templates-section";
 import { bia, caio, openDeal, refuse } from "./test-support";
@@ -49,14 +50,17 @@ beforeEach(() => {
   );
 });
 
-async function open(deal = openDeal, permissions = owner) {
-  renderSignedIn(<TemplatesSection id="contratos" title="Contratos e autorizações" deal={deal} />, permissions);
+async function open(deal = openDeal, permissions = owner, contract_extra_fields_enabled?: boolean) {
+  const { client } = renderSignedIn(<TemplatesSection id="contratos" title="Contratos e autorizações" deal={deal} />, permissions);
+  if (contract_extra_fields_enabled) {
+    act(() => void client.setQueryData<object>(currentUserKey, (user) => user && { ...user, contract_extra_fields_enabled }));
+  }
   await userEvent.click(screen.getByRole("button", { name: "Preencher um modelo" }));
   return within(await screen.findByRole("dialog", { name: "Preencher um modelo" }));
 }
 
-async function choose(deal = openDeal, permissions = owner) {
-  const sheet = await open(deal, permissions);
+async function choose(deal = openDeal, permissions = owner, hasExtraFields = false) {
+  const sheet = await open(deal, permissions, hasExtraFields);
   await userEvent.selectOptions(await sheet.findByLabelText("Modelo"), "Compra e venda (Contrato)");
   return sheet;
 }
@@ -139,6 +143,76 @@ it("does not take a failure for missing data: copying and printing wait", async 
   isDown = false;
   await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
   expect(await sheet.findByRole("button", { name: "Copiar texto" })).toBeInTheDocument();
+});
+
+describe("the address of the property", () => {
+  const deal = { ...openDeal, linked_property: { id: "imovel", code: "IM-0042", is_removed: false } };
+  const missing = "________ [falta: Endereço do imóvel]";
+  const property = {
+    zip_code: "74000000",
+    street: "Rua Inventada",
+    number: "10",
+    district: "Centro",
+    city: "Goiânia",
+    state: "GO",
+    private_notes: "Nota reservada",
+  };
+  let asked: number;
+
+  function serveProperty(respond: () => Response) {
+    asked = 0;
+    server.use(
+      http.get("*/api/properties/imovel", () => {
+        asked += 1;
+        return respond();
+      }),
+    );
+  }
+
+  beforeEach(() => {
+    templates = [{ ...template, text: "{endereco_imovel} ({valor_extenso})" }];
+    serveProperty(() => HttpResponse.json({ data: property }));
+  });
+
+  it("comes from the property of the deal, with the amount in words", async () => {
+    const sheet = await choose(deal, owner, true);
+    expect(await sheet.findByText("Rua Inventada, 10, Centro, Goiânia/GO, CEP 74000-000")).toBeInTheDocument();
+    expect(sheet.getByText("trezentos e cinquenta mil reais")).toBeInTheDocument();
+    expect(sheet.getByText("Nenhum campo em branco.")).toBeInTheDocument();
+    expect(asked).toBe(1);
+  });
+
+  it("is missing for who the API does not show it to", async () => {
+    serveProperty(() => refuse(404, "not_found"));
+    const sheet = await choose(deal, owner, true);
+    expect(await sheet.findByText(missing)).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: "Copiar texto" })).toBeInTheDocument();
+  });
+
+  it("is missing in a deal without a property, and nothing is asked", async () => {
+    const sheet = await choose(openDeal, owner, true);
+    expect(await sheet.findByText(missing)).toBeInTheDocument();
+    expect(asked).toBe(0);
+  });
+
+  it("does not take a failure for a missing address", async () => {
+    let isDown = true;
+    serveProperty(() => (isDown ? refuse(500, "internal") : HttpResponse.json({ data: property })));
+    const sheet = await choose(deal, owner, true);
+    expect(await sheet.findByText("Não foi possível carregar o endereço do imóvel.")).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: "Copiar texto" })).not.toBeInTheDocument();
+    isDown = false;
+    await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
+    expect(await sheet.findByText("Rua Inventada, 10, Centro, Goiânia/GO, CEP 74000-000")).toBeInTheDocument();
+  });
+
+  it("stays as it was typed while the switch is off, and nothing is asked", async () => {
+    const sheet = await choose(deal);
+    const notice = "Estes campos não existem e saem como no modelo: {endereco_imovel}, {valor_extenso}";
+    expect(await sheet.findByText(notice)).toBeInTheDocument();
+    expect(onPaper()).toHaveTextContent("{endereco_imovel} ({valor_extenso})");
+    expect(asked).toBe(0);
+  });
 });
 
 it("says that there is no template, and gives the way only to who may create one", async () => {

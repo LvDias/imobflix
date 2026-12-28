@@ -1,6 +1,6 @@
 # Public site of a broker: first release
 
-**Status, 2026-12-27: built and switched off, for sale and for rent, W1 to W3. W4, search engines, is not built** but for the titles, the canonical and `noindex`. This version refuses `BROKER_SITES_ENABLED=true` outside development. Where the code or a later decision differs from the version of 2026-12-26, the text below is the corrected one, and "Decided while building" lists what changed. The nine questions of the first version are answered, at the end. What a lawyer or the council still has to read is marked **[confirmar]**: it holds turning the site on for real customers, and does not hold writing it. `security-qa` reads each public part before it is turned on. Track: Full (migrations, isolation, public surface). Screens: `screens/my-site.md` and `screens/broker-site-*.md`. How the pages are arranged: `site-templates.md`.
+**Status, 2026-12-27: built and switched off, for sale and for rent, W1 to W3. W4, search engines, is built only in part:** the titles, the canonical, the preview of a link and, in the API, what each page and the sitemap need. `robots.txt`, the `sitemap.xml` that a search engine reads and the structured data are not built, and every page has `noindex`. This version refuses `BROKER_SITES_ENABLED=true` outside development. Where the code or a later decision differs from the version of 2026-12-26, the text below is the corrected one, and "Decided while building" lists what changed. The nine questions of the first version are answered, at the end. What a lawyer or the council still has to read is marked **[confirmar]**: it holds turning the site on for real customers, and does not hold writing it. `security-qa` reads each public part before it is turned on. Track: Full (migrations, isolation, public surface). Screens: `screens/my-site.md` and `screens/broker-site-*.md`. How the pages are arranged: `site-templates.md`.
 
 Goal: a broker who already keeps properties in Imobflix turns on a site of their own, with the properties for sale and for rent that they choose, and who asks for contact there becomes a card in Novo.
 
@@ -198,7 +198,7 @@ The counts beside the options are of the purpose chosen. There is no free text s
 
 "At once" is the next request: nothing of an HTML page is stored on the way (criterion 36). A page already open stays on the screen of the visitor.
 
-20. **Texts of the listing.** On choosing a property, the broker reads what will appear: title, description and the caption of each photo. The description starts with the internal one, **to be checked**, and nothing goes out without "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel." † The mark stores who and when.
+20. **Texts of the listing.** On choosing a property, the broker reads what will appear: title, description and the caption of each photo. The description starts with the internal one, **to be checked**, and nothing goes out without "Conferi os textos e as fotos: não têm nome, telefone nem endereço do proprietário, nem o condomínio, o bloco ou a unidade do imóvel." † The mark stores who and when. **With the catalogue open for the account** (`catalogue.md`, criterion 14), the same sheet also asks where it appears: "No meu site", "No catálogo" or both. Taking it out of one does not take it out of the other.
     - Later changes of the internal text do **not** go to the site. The row says "O texto do imóvel mudou depois que você conferiu o do site." † with "Ver a diferença".
     - A photo added later stays out until chosen: "2 fotos novas não estão no site." † A photo removed leaves at once.
     - **Another neighbourhood, city or state takes the check back:** the property is out until somebody reads the texts and the photos again. "Localização" warns before saving, and the property then has the way to the check, or the names of who can do it.
@@ -393,7 +393,7 @@ Panel, with `Actor` and `workspace:write`:
 
 ## 5. Search engines (W4)
 
-**Built: 53, 54 and 58. Not built: 52, 55 and 56.** Every page of the product has `noindex`, these ones too, whatever `BROKER_SITES_INDEXED` says.
+**Built: 53, 54 and 58. Not built: 56. Only the API is built of 52 and 55:** with `BROKER_SITES_INDEXED` on, `resolution` says `is_indexed`, and `GET /api/public/sites/{address}/sitemap` gives the addresses; off, that route answers 404. The web reads neither: `proxy.ts` puts `noindex` in every page of the product, these ones too, whatever the variable says, and there is no `sitemap.xml` nor `robots.txt`. Of 57, the 404 and its page are built, and what the panel and `docs/ops/` say of a removal is not.
 
 52. **`X-Robots-Tag`:** `proxy.ts` leaves out `noindex` only when `resolution` said `is_indexed`: switch on, site on, page found and not a filtered one. Every other page of the product goes on as today. There is no `Disallow` in `robots.txt`: a page that they cannot read keeps an old result.
 53. **Titles** (up to about 60 characters before the name) and descriptions, always from public fields:

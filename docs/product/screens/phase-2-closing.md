@@ -23,6 +23,7 @@ Title: "Fechar negócio de {cliente}".
 - Changing the sale value recalculates the one that was **not** typed, shows "Recalculado" under it and says so to screen readers, politely: "Honorários recalculados: R$ 9.100,00.".
 - Empty by default, with no suggested rate. Help: "Use o que foi combinado. Se não houver honorários, informe zero.".
 - Percentage: up to 4 decimals, comma: "Use até 4 casas decimais, como 2,6." Above the sale value: "Os honorários não podem passar do valor de venda." Empty: "Informe os honorários ou zero."
+- **What was agreed in the authorization** (`../properties.md`, F1 to F8; only with `AUTHORIZATION_FEE_HINT_ENABLED`): under the two fields, "Honorários na autorização: 5%" † and the button "Usar 5%" †. For sale and rent, "Honorários na autorização, para venda e locação: 5%" †. Pressing it fills both, keeps the focus on it and says to screen readers "Honorários da autorização preenchidos." †. The line stays, so nothing moves.
 - The calculation is done on integers (cents and ten-thousandths of a point), rounded half up, with the cases of C42 as tests. The values the API returns win.
 
 ### 2. Falta para fechar

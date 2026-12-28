@@ -14,7 +14,7 @@ test("with its key off an agency has no properties, not even one that is stored"
     belongs_to: "agency", captor, owner, title: "Casa guardada", street: "Rua Inventada", notes: "Nada",
   });
   const own = `/properties/${id}`;
-  for (const path of ["/properties", "/properties/places", "/properties/removed", `/properties/of-owner/${owner}`, own, `${own}/overview`, `${own}/owners`, `${own}/history`]) {
+  for (const path of ["/properties", "/properties/places", "/properties/removed", `/properties/of-owner/${owner}`, own, `${own}/overview`, `${own}/owners`, `${own}/history`, `${own}/referral`, `/properties/referred-by/${owner}`]) {
     const { status, body } = await call<Schemas["ErrorBody"]>(context, "GET", path);
     expect([status, body.error.code], path).toEqual([404, "not_found"]);
   }

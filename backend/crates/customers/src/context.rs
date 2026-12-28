@@ -30,6 +30,10 @@ pub struct CustomersContext {
     pub referrals_enabled: bool,
     /// `VISITS_ENABLED`: off, no new visit is scheduled.
     pub visits_enabled: bool,
+    /// `PROPERTY_VISITS_ENABLED`: docs/product/visits.md, 23 to 32.
+    pub property_visits_enabled: bool,
+    /// `PROPERTY_MATCH_ENABLED`: docs/product/property-match.md.
+    pub property_match_enabled: bool,
     /// `PROPOSALS_ENABLED`: off, a proposal with a state is shown as the line it is, and none is registered or answered.
     pub proposals_enabled: bool,
     /// None: no notice to who brought a customer is erased by time.

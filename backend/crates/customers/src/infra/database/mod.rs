@@ -51,11 +51,13 @@ mod postgres_ownership_request_repository;
 mod postgres_privacy_repository;
 mod postgres_property_arrival_repository;
 mod postgres_property_copy_repository;
+mod postgres_property_search_repository;
 mod postgres_referral_repository;
 mod postgres_request_to_answer_repository;
 mod postgres_site_lead_repository;
 mod postgres_stage_repository;
 mod postgres_waiting_term_repository;
+mod property_searches;
 mod record_access;
 mod referrals;
 mod reserved_deals;
@@ -66,7 +68,7 @@ mod targets;
 
 pub use contact_names::{
     HeldContact, NamedContact, NamedInRecord, contact_names, contact_names_in_record,
-    hold_contacts, hold_for_rental, read_named_in_record,
+    contacts_named, hold_contacts, hold_for_rental, read_named_in_record,
 };
 pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
@@ -94,7 +96,9 @@ pub use postgres_departure_record_repository::PostgresDepartureRecordRepository;
 pub use postgres_departure_repository::PostgresDepartureRepository;
 pub use postgres_departure_request_repository::PostgresDepartureRequestRepository;
 pub use postgres_erasure_request_repository::PostgresErasureRequestRepository;
-pub use postgres_follow_up_repository::{PostgresFollowUpRepository, appointment_hours};
+pub use postgres_follow_up_repository::{
+    DueToday, PostgresFollowUpRepository, appointment_hours, due_today,
+};
 pub use postgres_hold_repository::PostgresHoldRepository;
 pub use postgres_label_repository::PostgresLabelRepository;
 pub use postgres_lead_form_repository::PostgresLeadFormRepository;
@@ -108,6 +112,7 @@ pub use postgres_ownership_request_repository::PostgresOwnershipRequestRepositor
 pub use postgres_privacy_repository::PostgresPrivacyRepository;
 pub use postgres_property_arrival_repository::PostgresPropertyArrivalRepository;
 pub use postgres_property_copy_repository::PostgresPropertyCopyRepository;
+pub use postgres_property_search_repository::PostgresPropertySearchRepository;
 pub use postgres_referral_repository::PostgresReferralRepository;
 pub use postgres_request_to_answer_repository::PostgresRequestToAnswerRepository;
 pub use postgres_site_lead_repository::PostgresSiteLeadRepository;

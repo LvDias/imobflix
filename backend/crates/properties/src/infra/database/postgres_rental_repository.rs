@@ -299,7 +299,11 @@ pub(super) fn select(more: &str) -> String {
         )
     };
     format!(
-        "SELECT r.*, {}, {}, {}, p.code_number, p.title, p.deleted_at IS NOT NULL AS is_property_removed, \
+        "SELECT r.*, {}, {}, {}, \
+         (SELECT CASE WHEN count(party.share) = count(*) AND sum(party.share) = 100 \
+         THEN array_agg(party.share ORDER BY party.contact_id) END FROM properties.rental_parties party \
+         WHERE party.workspace_id = r.workspace_id AND party.rental_id = r.id AND party.role = 'landlord') \
+         AS landlord_shares, p.code_number, p.title, p.deleted_at IS NOT NULL AS is_property_removed, \
          NOT EXISTS (SELECT 1 FROM properties.rentals later WHERE later.workspace_id = r.workspace_id \
          AND later.property_id = r.property_id AND later.created_at > r.created_at) AS is_last, \
          NOT EXISTS (SELECT 1 FROM properties.rental_parties party WHERE party.workspace_id = r.workspace_id \
@@ -348,7 +352,9 @@ pub(super) struct RentalRow {
     registered_by_member_id: Uuid,
     version: i64,
     created_at: OffsetDateTime,
+    shares_set_at: Option<OffsetDateTime>,
     landlord_ids: Vec<Uuid>,
+    landlord_shares: Option<Vec<Decimal>>,
     tenant_ids: Vec<Uuid>,
     guarantor_ids: Vec<Uuid>,
     code_number: i32,
@@ -406,6 +412,7 @@ impl RentalRow {
                 next_adjustment_on: self.next_adjustment_on,
                 management,
                 brokerage_cents: self.brokerage_cents,
+                landlord_shares: self.landlord_shares,
             },
             term_started_on: self.term_started_on,
             adjustments,
@@ -424,6 +431,7 @@ impl RentalRow {
             registered_by_member_id: self.registered_by_member_id,
             version: self.version,
             created_at: self.created_at,
+            shares_set_at: self.shares_set_at,
         });
         let property = RentedProperty {
             id: self.property_id,
@@ -547,15 +555,22 @@ async fn insert_parties(conn: &mut PgConnection, rental: &Rental) -> Result<(), 
         .parties()
         .map(|(role, id)| (role.as_str(), id))
         .unzip();
+    let of_landlords = record.terms.shares();
+    let shares = record.terms.parties().map(|(role, id)| {
+        let share = of_landlords.get(&id).copied();
+        share.filter(|_| role == RentalRole::Landlord)
+    });
+    let shares: Vec<Option<Decimal>> = shares.collect();
     sqlx::query(
-        "INSERT INTO properties.rental_parties (workspace_id, rental_id, role, contact_id) \
-         SELECT $1, $2, party.role, party.contact_id \
-         FROM unnest($3::text[], $4::uuid[]) AS party (role, contact_id)",
+        "INSERT INTO properties.rental_parties (workspace_id, rental_id, role, contact_id, share) \
+         SELECT $1, $2, party.role, party.contact_id, party.share \
+         FROM unnest($3::text[], $4::uuid[], $5::numeric[]) AS party (role, contact_id, share)",
     )
     .bind(record.workspace_id)
     .bind(record.id)
     .bind(roles)
     .bind(ids)
+    .bind(shares)
     .execute(conn)
     .await?;
     Ok(())
@@ -831,9 +846,9 @@ impl RentalRepository for PostgresRentalRepository {
              registered_by_member_id, created_at, version, kind, starts_on, term_started_on, \
              ends_on, rent_cents, condominium_fee_cents, property_tax_cents, due_day, guarantee, \
              guarantee_ends_on, adjustment_index, next_adjustment_on, rent_receiver, fee_cents, \
-             fee_percentage, fee_base, transfer_day, brokerage_cents) \
+             fee_percentage, fee_base, transfer_day, brokerage_cents, shares_set_at) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
-             $18, $19, $20, $21, $22, $23, $24, $25) \
+             $18, $19, $20, $21, $22, $23, $24, $25, $26) \
              ON CONFLICT (workspace_id, action_id) DO NOTHING",
         )
         .bind(record.id)
@@ -842,7 +857,10 @@ impl RentalRepository for PostgresRentalRepository {
         .bind(record.action_id)
         .bind(record.registered_by_member_id)
         .bind(record.created_at);
-        let inserted = bind_changeable!(query, record).execute(&mut *tx).await?;
+        let inserted = bind_changeable!(query, record)
+            .bind(record.shares_set_at)
+            .execute(&mut *tx)
+            .await?;
         // The same key, at the same instant, in another property.
         if inserted.rows_affected() == 0 {
             return Err(UseCaseError::NotFound("property rental"));
@@ -862,6 +880,9 @@ impl RentalRepository for PostgresRentalRepository {
         let record = update.rental.record();
         let ending = record.ending.as_ref();
         let penalty = ending.and_then(|ending| ending.penalty);
+        let event = update.event.as_ref();
+        let changes_shares =
+            event.is_some_and(|event| event.fields.contains(&RentalField::LandlordShares));
         let mut tx = self.door.open(update.writer.actor).await?;
         self.hold(&mut tx, &update).await?;
         let query = sqlx::query(
@@ -871,7 +892,8 @@ impl RentalRepository for PostgresRentalRepository {
              adjustment_index = $15, next_adjustment_on = $16, rent_receiver = $17, \
              fee_cents = $18, fee_percentage = $19, fee_base = $20, transfer_day = $21, \
              brokerage_cents = $22, ended_on = $23, ending_reason = $24, \
-             agreed_penalty_cents = $25, penalty_cents = $26, is_renewal_dismissed = $27 \
+             agreed_penalty_cents = $25, penalty_cents = $26, is_renewal_dismissed = $27, \
+             shares_set_at = COALESCE($28, shares_set_at) \
              WHERE workspace_id = $1 AND id = $2 AND version = $3 \
              AND ($23::date IS NOT NULL OR NOT EXISTS (SELECT 1 FROM properties.rentals other \
              WHERE other.workspace_id = $1 AND other.property_id = rentals.property_id \
@@ -886,6 +908,7 @@ impl RentalRepository for PostgresRentalRepository {
             .bind(penalty.map(|[agreed, _]| agreed))
             .bind(penalty.map(|[_, in_proportion]| in_proportion))
             .bind(record.is_renewal_dismissed)
+            .bind(changes_shares.then(clock::now))
             .execute(&mut *tx)
             .await?;
         if written.rows_affected() == 0 {

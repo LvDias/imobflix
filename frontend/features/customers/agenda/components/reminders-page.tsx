@@ -6,6 +6,7 @@ import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
 import { SettingsRow } from "@/components/shared/settings-list";
+import { Card } from "@/components/ui/card";
 import { useCurrentUser } from "@/lib/session";
 import { PushReminders } from "./push-reminders";
 import { SoundReminders } from "./sound-reminders";
@@ -20,10 +21,10 @@ export function RemindersPage() {
     <div className="max-w-2xl space-y-6">
       <PageHeader title={title} before={<SettingsBackLink />} />
       {canBeReminded ? (
-        <>
+        <Card className="gap-0 p-4">
           <SoundReminders />
           <PushReminders />
-        </>
+        </Card>
       ) : (
         <ErrorState {...pageForbidden} />
       )}

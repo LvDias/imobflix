@@ -1069,3 +1069,25 @@ async fn what_another_account_has_in_the_lists_changes_nothing(pool: PgPool) {
     assert_eq!(json!(left), json!(of_bia));
     app.close().await;
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_hint_of_the_fee_is_said_only_when_it_is_on_and_there_are_properties(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router(app.clone())).await;
+    for (is_on, properties_enabled, said) in [
+        (true, true, Some(&json!(true))),
+        (true, false, None),
+        (false, true, None),
+    ] {
+        let config = AuthConfig {
+            authorization_fee_hint_enabled: is_on,
+            properties_enabled,
+            ..auth_config()
+        };
+        let router = super::properties::configured(&app, config);
+        let (_, me) = get_as(&router, &session, "/api/me").await;
+        assert_eq!(me["data"].get("authorization_fee_hint_enabled"), said);
+    }
+    app.close().await;
+}

@@ -73,6 +73,11 @@ describe("lines", () => {
     expect(detailOf(line(1, { situation: "similar", similar: { ...similar, kind: "invoice", description: "Cartão Azul" } }))).toBe(
       "Parece o pagamento da fatura de Cartão Azul, já registrado em 09/12/2026. Se for, não importe esta linha.",
     );
+    const moved = line(1, { situation: "similar", similar: { ...similar, kind: "account_move", description: "Poupança" } });
+    expect(detailOf(moved)).toBe(
+      "Parece a movimentação com a conta Poupança, já registrada em 09/12/2026. Se for, não importe esta linha.",
+    );
+    expect(rowsOf([moved], noChoices, catalog)[0]).toMatchObject({ selectable: true, asks: false, ticked: false });
     for (const kind of ["charge", "loan"] as const) {
       expect(detailOf(line(1, { situation: "similar", similar: { ...similar, kind } }))).toBe(
         "Parece Aluguel, já registrada em 09/12/2026. Se for, não importe esta linha.",
@@ -87,6 +92,9 @@ describe("lines", () => {
     );
     expect(detailOf(line(1, { situation: "similar", similar: { ...waits, kind: "awaited_share", description: "Repasse" } }))).toBe(
       "Parece o que falta repassar ao parceiro: Repasse, previsto para 09/12/2026. Se for, não importe esta linha: em Comissões, toque em Marcar como repassado.",
+    );
+    expect(detailOf(line(1, { situation: "similar", similar: { ...waits, kind: "charge" } }))).toBe(
+      "Parece a cobrança Aluguel, de 09/12/2026, que ainda está em Aguardando. Se for, não importe esta linha: em Cobranças, toque em Registrar pagamento.",
     );
     const mayBe = line(1, { situation: "similar", similar: { ...waits, can_settle: true } });
     expect(detailOf(mayBe)).toBe("Pode ser um lançamento que ainda está em Aguardando: Aluguel, previsto para 09/12/2026.");

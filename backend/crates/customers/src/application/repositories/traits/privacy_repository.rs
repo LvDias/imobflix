@@ -8,7 +8,7 @@ use super::{ContactConsent, KeptByRental, LabelTag};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
-    Proposal, ReferralState, RequestStatus,
+    PropertySearch, Proposal, ReferralState, RequestStatus,
 };
 use crate::enterprise::value_objects::{Ownership, retention};
 
@@ -378,6 +378,8 @@ pub struct ExportedLandlordTerms {
     pub fee_base: Option<String>,
     pub transfer_day: Option<i16>,
     pub brokerage_cents: Option<i64>,
+    /// Only theirs.
+    pub transfer_percentage: Option<String>,
 }
 
 /// Without the content and the name, which may be of another party.
@@ -572,6 +574,32 @@ pub struct ExportedMadeReferral {
     pub state: ReferralState,
 }
 
+/// Of a property of the person, by its code. None in `recorded_at` when only the reasons of one that was removed are
+/// left.
+pub struct ExportedPropertyReferral {
+    pub property_code: String,
+    pub recorded_at: Option<OffsetDateTime>,
+    pub note: Option<String>,
+    pub invalid_reason: Option<String>,
+    /// Why it changed or was removed.
+    pub changes: Vec<String>,
+}
+
+pub struct PropertyReferral {
+    pub export: ExportedPropertyReferral,
+    /// Who the texts are about: the one of now, and the ones of each change.
+    pub referrer_id: Option<Uuid>,
+    pub changed_referrers: Vec<Vec<Uuid>>,
+}
+
+#[derive(Default)]
+pub struct PropertyReferrals {
+    /// Of what the person owns.
+    pub received: Vec<PropertyReferral>,
+    /// By the person, without the property.
+    pub made: Vec<ExportedMadeReferral>,
+}
+
 pub struct ContactExport {
     pub previous_contacts: Vec<ExportedPreviousContact>,
     pub ownership_requests: Vec<ExportedOwnershipRequest>,
@@ -597,6 +625,9 @@ pub struct ContactExport {
     pub rental_transfers: Vec<Exported<ExportedRentalTransfer>>,
     pub referral: Option<ExportedReferral>,
     pub referrals_made: Vec<ExportedMadeReferral>,
+    pub property_referrals: Vec<ExportedPropertyReferral>,
+    pub property_referrals_made: Vec<ExportedMadeReferral>,
+    pub property_search: Option<PropertySearch>,
 }
 
 pub struct RemovedContact {

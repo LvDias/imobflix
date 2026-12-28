@@ -7,6 +7,7 @@ import { Controller, useForm, useFormState, useWatch, type UseFormReturn } from 
 import type { z } from "zod";
 import { businessDate, isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
+import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
 import { useFormSteps } from "@/components/shared/form-steps";
 import { formatMoney } from "@/components/shared/money";
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCurrentUser } from "@/lib/session";
 import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { Folded, type FoldedHandle } from "../../shared/components/folded";
@@ -45,7 +47,7 @@ type Input = z.input<typeof chargeSchema>;
 type Form = UseFormReturn<Input, unknown, ChargeFields>;
 
 const mainFields = ["name", "amount", "frequency", "month", "due_day", "notice_day", "category"] as const;
-const detailFields = ["subcategory", "payment_method", "card", "responsible", "paid_until", "notify"] as const;
+const detailFields = ["subcategory", "payment_method", "card", "responsible", "paid_until", "notify", "enters_on_due"] as const;
 
 const fieldsOfSteps = [
   ["name", "amount", "category"],
@@ -93,6 +95,8 @@ function Fields({
     records.some(({ id }) => id === chosen?.id) ? (chosen?.id ?? "") : "";
   const me = responsibles.find(({ is_current_user }) => is_current_user);
   const actionId = useActionId();
+  const { data: user } = useCurrentUser();
+  const mayEnter = user?.auto_charges_enabled ?? false;
   const form: Form = useForm<Input, unknown, ChargeFields>({
     resolver: zodResolver(chargeSchema),
     defaultValues: {
@@ -109,6 +113,7 @@ function Fields({
       responsible: charge ? stillIn(responsibles, charge.responsible) : (me?.id ?? ""),
       paid_until: charge?.paid_until ?? "",
       notify: charge?.notify ?? true,
+      enters_on_due: charge?.enters_on_due ?? false,
     },
   });
   const steps = useFormSteps(form, fieldsOfSteps);
@@ -260,7 +265,24 @@ function Fields({
           />
         )}
       />
-      <NotifyField form={form} />
+      <CheckField
+        form={form}
+        name="notify"
+        label="Avisar"
+        help="Um e-mail por dia ao responsável, do dia do aviso até o pagamento. O e-mail não mostra valores."
+      />
+      {mayEnter && (
+        <CheckField
+          form={form}
+          name="enters_on_due"
+          label="Lançar sozinha no dia do vencimento"
+          help={`${
+            method === "credit_card"
+              ? "Entra em Lançamentos como Aguardando, na fatura do cartão, com o valor de referência, e a cobrança passa ao próximo vencimento."
+              : "Entra em Lançamentos como Aguardando, com o valor de referência. Quando pagar, registre o pagamento aqui."
+          } Marque só se o valor for sempre o mesmo. O que venceu antes de hoje não entra.`}
+        />
+      )}
     </>
   );
   const bill = (
@@ -299,9 +321,11 @@ function Fields({
     <RecordForm
       form={form}
       recordId={charge?.id}
-      onSave={(fields) =>
-        charge ? updateCharge(charge, fields) : registerCharge(bookId, { ...fields, action_id: actionId(fields) })
-      }
+      onSave={(typed) => {
+        // Left out, the API keeps what is saved: the choice is not on the screen.
+        const fields = mayEnter ? typed : { ...typed, enters_on_due: undefined };
+        return charge ? updateCharge(charge, fields) : registerCharge(bookId, { ...fields, action_id: actionId(fields) });
+      }}
       done="Cobrança salva."
       steps={
         charge
@@ -361,14 +385,25 @@ function Fields({
   );
 }
 
-function NotifyField({ form }: { form: Form }) {
+function CheckField({
+  form,
+  name,
+  label,
+  help,
+}: {
+  form: Form;
+  name: "notify" | "enters_on_due";
+  label: string;
+  help: string;
+}) {
   const id = useId();
+  const error = form.formState.errors[name]?.message;
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-2">
         <Controller
           control={form.control}
-          name="notify"
+          name={name}
           render={({ field: { value, onChange, onBlur, ref } }) => (
             <Checkbox
               ref={ref}
@@ -381,12 +416,13 @@ function NotifyField({ form }: { form: Form }) {
           )}
         />
         <Label htmlFor={id} className="min-h-11 flex-1">
-          Avisar
+          {label}
         </Label>
       </div>
       <p id={`${id}-help`} className="text-sm text-muted-foreground">
-        Um e-mail por dia ao responsável, do dia do aviso até o pagamento. O e-mail não mostra valores.
+        {help}
       </p>
+      {error && <FieldProblem>{error}</FieldProblem>}
     </div>
   );
 }
@@ -400,7 +436,10 @@ function FilledDetails({
   catalog: Catalog;
   responsibles: ChargeList["responsibles"];
 }) {
-  const [subcategory, method, card, responsible, paidUntil, notify] = useWatch({ control: form.control, name: detailFields });
+  const [subcategory, method, card, responsible, paidUntil, notify, entersOnDue] = useWatch({
+    control: form.control,
+    name: detailFields,
+  });
   const nameIn = (records: { id: string; name: string }[], chosen: string | undefined) =>
     records.find(({ id }) => id === chosen)?.name;
   return (
@@ -412,6 +451,7 @@ function FilledDetails({
         nameIn(responsibles, responsible) ?? "Sem responsável",
         notify ? "Avisar por e-mail" : "Sem aviso",
         isValidDate(paidUntil ?? "") && `Pago até ${shownDate(paidUntil ?? "")}`,
+        entersOnDue && "Entra sozinha",
       ]
         .filter(Boolean)
         .join(" · ")}
@@ -454,6 +494,8 @@ function NextDates({ form, charge, onPaidUntil }: { form: Form; charge?: Charge;
       charge?.due_day === due && charge.notice_day === notice && (charge.month ?? null) === schedule.month;
     const countsFromRegistration = charge && !charge.paid_until && !paidUntil;
     if (countsFromRegistration && !isSameSchedule) {
+      // It counts from the month of that expense, which only the API works out.
+      if (charge.waiting?.length) return null;
       return <p>O próximo vencimento será contado a partir do dia do cadastro.</p>;
     }
     const nextDue = paidUntil

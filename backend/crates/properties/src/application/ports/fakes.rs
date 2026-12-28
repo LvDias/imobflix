@@ -155,6 +155,16 @@ impl OwnerDirectory for InMemoryOwnerDirectory {
         Ok(found)
     }
 
+    async fn named(&self, actor: &Actor, text: &str) -> Result<Vec<Uuid>, UseCaseError> {
+        let contacts = self.contacts.lock().unwrap();
+        let named = contacts.iter().filter(|(workspace_id, contact)| {
+            *workspace_id == actor.workspace_id()
+                && contact.reference.is_none()
+                && contact.name.contains(text)
+        });
+        Ok(named.map(|(_, contact)| contact.id).collect())
+    }
+
     async fn list_of_property(
         &self,
         actor: &Actor,

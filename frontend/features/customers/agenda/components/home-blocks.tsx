@@ -22,6 +22,7 @@ import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
+import { proposalState, proposalTitle } from "@/features/customers/shared/components/proposal-text";
 import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
@@ -31,6 +32,7 @@ import {
   useFollowUpsForHome,
   useFirstFollowUp,
   useNewLeads,
+  useOpenProposals,
   useStoppedDeals,
 } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
@@ -289,7 +291,7 @@ export function TodayBlock({ PropertySearch }: { PropertySearch?: PropertySlots[
         }
         query={query}
         headingRef={headingRef}
-        action={<BlockLink href="/agenda">{withMore("Ver agenda", more)}</BlockLink>}
+        action={<BlockLink href="/agenda?ver=follow-ups">{withMore("Ver agenda", more)}</BlockLink>}
       >
         <ul className="divide-y">
           {[...today, ...late].map((followUp) => (
@@ -386,6 +388,46 @@ export function StoppedDealsBlock() {
         ))}
       </ul>
       <LoadMore query={deals} listRef={listRef}>
+        Mostrar mais
+      </LoadMore>
+    </HomeBlock>
+  );
+}
+
+export function OpenProposalsBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const isOn = Boolean(useCurrentUser().data?.proposals_on_home_enabled);
+  const proposals = useOpenProposals(isOn);
+  if (!isOn) return null;
+  if (!proposals.data?.total && !hasFailed(proposals)) return <NoticeWait query={proposals} />;
+  return (
+    <HomeBlock
+      title="Propostas abertas"
+      count={proposals.data?.total}
+      empty=""
+      query={proposals}
+      headingRef={headingRef}
+    >
+      <ul ref={listRef} className="divide-y">
+        {proposals.data?.rows.map(({ id, amount_cents, customer_name, deal, proposal }) => (
+          <li key={id} tabIndex={-1} className="space-y-1 py-3 text-sm">
+            <p className="text-base font-semibold wrap-anywhere md:text-sm">{customer_name}</p>
+            <p>
+              <DealLink
+                deal={{ ...deal, property_title: deal.property_title || (customer_name && `Negócio de ${customer_name}`) }}
+              />
+            </p>
+            <p>{proposalTitle(proposal, amount_cents)}</p>
+            {proposal.status === "expired" ? (
+              <StatusBadge status={{ label: proposalState(proposal), icon: TriangleAlert, tone: "warning" }} />
+            ) : (
+              <p className="text-muted-foreground">{proposalState(proposal)}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <LoadMore query={proposals} listRef={listRef}>
         Mostrar mais
       </LoadMore>
     </HomeBlock>

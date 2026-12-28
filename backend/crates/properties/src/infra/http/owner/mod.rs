@@ -42,7 +42,8 @@ struct OwnerState {
 
 pub fn owner_repository(context: &PropertiesContext) -> Arc<dyn OwnerRepository> {
     let (door, lock) = (context.write_door(), context.owner_lock.clone());
-    Arc::new(PostgresOwnerRepository::new(door, lock))
+    let referrals_enabled = context.referrals_enabled;
+    Arc::new(PostgresOwnerRepository::new(door, lock, referrals_enabled))
 }
 
 pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) -> Router {

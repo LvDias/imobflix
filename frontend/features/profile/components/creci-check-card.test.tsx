@@ -265,7 +265,7 @@ describe("asking", () => {
     const { bodies } = answer(() => failWith(500, "internal_error"));
     await userEvent.click(await screen.findByRole("button", { name: "Pedir conferência" }));
     expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
-      "Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar nome, número, estado, tipo e situação com a consulta do conselho. Ela também vê a foto do seu perfil e parte do seu CPF ou CNPJ. Cada abertura da foto da carteira fica registrada, e você vê a data aqui.",
+      "Uma pessoa da nossa equipe vai abrir a foto da sua carteira e comparar os dados com a consulta do conselho. Ela também vê a sua foto de perfil e parte do seu CPF ou CNPJ. Você vê aqui a data de cada abertura da carteira.",
     );
     expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
     await userEvent.keyboard("{Escape}");
@@ -289,7 +289,7 @@ describe("asking", () => {
     expect(await screen.findByText("Conferência pedida em 26/12/2026")).toBeInTheDocument();
     await waitFor(() => expect(cardHeading()).toHaveFocus());
     expect(notices()).toEqual(["Pedido enviado."]);
-    expect(bodies).toEqual([{ identification_version: 1, creci_version: 2, consent_version: 1 }]);
+    expect(bodies).toEqual([{ identification_version: 1, creci_version: 2, consent_version: 2 }]);
   });
 
   it("holds the photo, the button and saving until the answer, also after leaving the step and coming back", async () => {
@@ -346,8 +346,8 @@ describe("asking", () => {
     await ask();
     await screen.findByText("Conferência pedida em 26/12/2026");
     expect(bodies).toEqual([
-      { identification_version: 1, creci_version: 2, consent_version: 1 },
-      { identification_version: 1, creci_version: 7, consent_version: 1 },
+      { identification_version: 1, creci_version: 2, consent_version: 2 },
+      { identification_version: 1, creci_version: 7, consent_version: 2 },
     ]);
   });
 

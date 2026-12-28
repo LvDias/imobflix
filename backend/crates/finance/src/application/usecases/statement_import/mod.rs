@@ -1,9 +1,12 @@
 pub mod clean_up;
 pub mod confirm;
 pub mod get;
+pub mod get_confirmed;
+pub mod list_confirmed;
 pub mod register;
 #[cfg(test)]
 mod scene;
+pub mod undo;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -17,7 +20,9 @@ use crate::application::entry_details::EntryDetails;
 use crate::application::repositories::traits::{
     EntryListRepository, EntryRepository, StatementImportRepository,
 };
-use crate::enterprise::entities::{CheckedLine, PaidInvoice, StatementImport};
+use crate::enterprise::entities::{
+    BookCatalog, CheckedLine, Entry, PaidInvoice, RecordedMove, StatementImport,
+};
 
 pub struct StatementPreview {
     pub statement: StatementImport,
@@ -25,6 +30,7 @@ pub struct StatementPreview {
     pub checked: Vec<CheckedLine>,
     pub similar: HashMap<Uuid, EntryDetails>,
     pub invoices: Vec<PaidInvoice>,
+    pub moves: Vec<RecordedMove>,
 }
 
 #[derive(Clone)]
@@ -63,6 +69,25 @@ impl StatementImportDesk {
             .ok_or(UseCaseError::NotFound("statement import"))
     }
 
+    async fn hidden_transfers(
+        &self,
+        actor: &Actor,
+        book_id: Uuid,
+        entries: &[Entry],
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        let transfer_ids: Vec<Uuid> = entries
+            .iter()
+            .filter_map(|entry| entry.data().transfer_id)
+            .collect();
+        if transfer_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let visible_books = self.book_access.transfer_sides(actor, book_id).await?;
+        self.entry_list_repository
+            .transfers_with_hidden_side(actor.workspace_id(), &visible_books, &transfer_ids)
+            .await
+    }
+
     async fn preview(
         &self,
         actor: &Actor,
@@ -77,23 +102,9 @@ impl StatementImportDesk {
             .into_iter()
             .filter(|entry| similar.contains(&entry.id()))
             .collect();
-        let transfer_ids: Vec<Uuid> = entries
-            .iter()
-            .filter_map(|entry| entry.data().transfer_id)
-            .collect();
-        let hidden = if transfer_ids.is_empty() {
-            Vec::new()
-        } else {
-            let visible_books = self.book_access.transfer_sides(actor, book_id).await?;
-            self.entry_list_repository
-                .transfers_with_hidden_side(workspace_id, &visible_books, &transfer_ids)
-                .await?
-        };
+        let hidden = self.hidden_transfers(actor, book_id, &entries).await?;
         let catalog = self.entry_repository.catalog(workspace_id, book_id).await?;
-        let account = catalog
-            .account(statement.account_id)
-            .map(|account| account.data().name.clone())
-            .ok_or_else(|| UseCaseError::Internal("statement account without a record".into()))?;
+        let account = account_name(&catalog, statement.account_id)?;
         let similar = entries
             .into_iter()
             .map(|entry| {
@@ -109,6 +120,14 @@ impl StatementImportDesk {
             checked,
             similar,
             invoices: history.invoices,
+            moves: history.moves,
         })
     }
+}
+
+fn account_name(catalog: &BookCatalog, id: Uuid) -> Result<String, UseCaseError> {
+    catalog
+        .account(id)
+        .map(|account| account.data().name.clone())
+        .ok_or_else(|| UseCaseError::Internal("statement account without a record".into()))
 }
