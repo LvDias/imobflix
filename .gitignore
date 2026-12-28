@@ -13,3 +13,4 @@ rustfs.env
 .DS_Store
 *.log
 .maestri/
+__pycache__/

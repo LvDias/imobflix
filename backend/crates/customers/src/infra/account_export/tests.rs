@@ -82,21 +82,26 @@ async fn who_was_erased_or_asked_to_be_is_neither_a_row_nor_a_name(pool: PgPool)
     insert_deal(&pool, &[&duda]).await;
     insert_deal(&pool, &[&ana]).await;
     insert_deal(&pool, &[&ana, &bia]).await;
-    sqlx::query("UPDATE customers.deals SET description = 'Fala de alguém'")
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE customers.deals SET description = 'Fala de alguém', \
+         property_title = 'Casa de alguém', external_reference = 'Pasta de alguém'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let before = clock::now() + Duration::MINUTE;
     assert!(!somebody_left_since(&pool, account, before).await.unwrap());
     let started = clock::now();
     ask_to_erase(&pool, &bia).await;
     assert!(somebody_left_since(&pool, account, started).await.unwrap());
     assert!(!somebody_left_since(&pool, other, started).await.unwrap());
-    sqlx::query("UPDATE customers.contacts SET anonymized_at = now() WHERE id = $1")
-        .bind(caio.id())
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() WHERE id = $1",
+    )
+    .bind(caio.id())
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let encryption = encryption();
     let contacts = contact_sheet(&pool, &encryption, account, None);
@@ -111,15 +116,21 @@ async fn who_was_erased_or_asked_to_be_is_neither_a_row_nor_a_name(pool: PgPool)
         .iter()
         .map(|row| {
             assert_eq!(row.len(), DEAL_COLUMNS.len());
-            (row[7].clone(), row[18].clone(), row[19].clone())
+            [2, 7, 17, 18, 19].map(|column| row[column].clone())
         })
         .collect();
     let hidden = text("Ana Fica, Cliente fora do arquivo");
     assert_eq!(
         shown,
         [
-            (text("Ana Fica"), text("Fala de alguém"), Cell::Empty),
-            (hidden, Cell::Empty, text("Sim")),
+            [
+                text("Casa de alguém"),
+                text("Ana Fica"),
+                text("Pasta de alguém"),
+                text("Fala de alguém"),
+                Cell::Empty,
+            ],
+            [Cell::Empty, hidden, Cell::Empty, Cell::Empty, text("Sim")],
         ]
     );
 }

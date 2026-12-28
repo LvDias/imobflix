@@ -79,7 +79,7 @@ pub const DEAL_COLUMNS: [&str; 20] = [
     "Motivo da perda",
     "Referência",
     "Descrição",
-    "Descrição retirada",
+    "Textos retirados",
 ];
 
 pub async fn contact_sheet(
@@ -221,12 +221,21 @@ pub async fn deal_sheet(
     })
 }
 
-fn deal_row(deal: DealRow) -> Vec<Cell> {
+fn deal_row(mut deal: DealRow) -> Vec<Cell> {
     let its_funnel = FunnelKind::parse(&deal.funnel);
     let use_of_it = deal.property_use.as_deref().and_then(PropertyUse::parse);
     let reason = deal.loss_reason.as_deref().and_then(LossReason::parse);
-    // It may say who the customer left out is.
-    let is_withdrawn = deal.hides_somebody && deal.description.is_some();
+    // What somebody typed may say who the customer left out is.
+    let mut is_withdrawn = false;
+    if deal.hides_somebody {
+        for typed in [
+            &mut deal.property_title,
+            &mut deal.external_reference,
+            &mut deal.description,
+        ] {
+            is_withdrawn |= typed.take().is_some();
+        }
+    }
     vec![
         its_funnel.map(funnel).into(),
         deal.stage.into(),
@@ -246,7 +255,7 @@ fn deal_row(deal: DealRow) -> Vec<Cell> {
         deal.lost_on.into(),
         reason.map(|reason| loss_reason(reason, its_funnel)).into(),
         deal.external_reference.into(),
-        deal.description.filter(|_| !is_withdrawn).into(),
+        deal.description.into(),
         is_withdrawn.then_some("Sim").into(),
     ]
 }
