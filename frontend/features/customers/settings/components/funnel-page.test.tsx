@@ -569,12 +569,12 @@ describe("what the captor of a property sees", () => {
 
 describe("the stages of rentals", () => {
   const rental = (id: string, name: string, kind: Schemas["StageKindDto"] = "open") => ({ ...stage(id, name, kind), funnel: "rent" as const });
-  const rentals = () => within(screen.getByRole("region", { name: "Etapas de locação" }));
+  const rentals = () => within(screen.getByRole("region", { name: "Etapas de aluguel" }));
 
   it("are not there in an account without them", async () => {
     renderSignedIn(<FunnelPage />, everything);
     await button("Renomear Visita");
-    expect(screen.queryByRole("region", { name: "Etapas de locação" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Etapas de aluguel" })).not.toBeInTheDocument();
   });
 
   it("are changed apart from the ones of sales", async () => {
@@ -603,9 +603,9 @@ describe("the stages of rentals", () => {
       }),
     );
     renderSignedIn(<FunnelPage />, everything);
-    await userEvent.click(await button("Descer Visita, de locação"));
+    await userEvent.click(await button("Descer Visita, de aluguel"));
     await waitFor(() => expect(sent).toEqual([{ stage_ids: ["contrato", "visita-l"] }]));
-    await userEvent.type(rentals().getByRole("textbox", { name: "Nova etapa de locação" }), "Vistoria{Enter}");
+    await userEvent.type(rentals().getByRole("textbox", { name: "Nova etapa de aluguel" }), "Vistoria{Enter}");
     await waitFor(() => expect(sent[1]).toEqual({ name: "Vistoria", funnel: "rent" }));
     expect(await rentals().findByText("Vistoria")).toBeInTheDocument();
     expect(stageNames()).toEqual(["Novo", "Em contato", "Visita", "Papelada", "Fechado", "Perdido"]);

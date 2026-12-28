@@ -100,7 +100,7 @@ impl CloseDealUseCase {
             if sent_a_sale {
                 return Err(UseCaseError::validation(
                     "sale_value_cents",
-                    "Num negócio de locação, só a data é registrada aqui.",
+                    "Num negócio de aluguel, só a data é registrada aqui.",
                 ));
             }
             before.clone()

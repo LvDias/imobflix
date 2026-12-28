@@ -502,7 +502,7 @@ mod tests {
         let in_agency = writer.clone().in_agency(Uuid::now_v7());
         let gone = "Este imóvel não está mais cadastrado.";
         let leaves = "Este imóvel vai sair com o corretor e não pode ser ligado a outro negócio.";
-        let rent = "Este imóvel é só para locação. Por enquanto, os negócios são só de venda.";
+        let rent = "Este imóvel é só para locação, e este negócio é de venda.";
         for (who, property_id, status, message) in [
             (&writer, Uuid::now_v7(), 422, Some(gone)),
             (&writer, foreign.id, 422, Some(gone)),

@@ -100,7 +100,7 @@ function OnlyOne({ by, card, bookId, onChange }: { by: "category_id" | "stage_id
   const { isError, refetch } = isCategory ? categories : stages;
   const options = isCategory
     ? categories.data?.filter(({ group }) => group === card.measures?.[0])
-    : stages.data?.filter(({ kind }) => kind !== "closed" && kind !== "lost");
+    : stages.data?.filter(({ funnel, kind }) => funnel !== "rent" && kind !== "closed" && kind !== "lost");
   const chosen = card.filter?.[by] ?? "";
   return (
     <>

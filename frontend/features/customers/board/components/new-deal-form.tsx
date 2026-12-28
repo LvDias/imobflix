@@ -304,7 +304,7 @@ export function NewDealForm({
             help={
               mayBeForRent
                 ? hasRentals
-                  ? "Para alugar, crie o negócio no funil Locação."
+                  ? "Para alugar, crie o negócio em Negócios, no funil Aluguel."
                   : "Para alugar, marque follow-ups no cliente e, ao fechar, registre a locação na ficha do imóvel."
                 : undefined
             }

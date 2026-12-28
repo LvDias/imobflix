@@ -6,6 +6,7 @@ import { isRental } from "@/features/customers/shared/components/history-text";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
 import { staysOutOfAddress } from "@/features/customers/shared/components/private-search";
+import { useCurrentUser } from "@/lib/session";
 import type { DealFilters } from "../api/use-deals";
 
 export const sourceFilters = { ...sourceLabels, none: "Não informada" };
@@ -23,7 +24,7 @@ const parseAsId = createParser({ parse: (value) => (uuid.test(value) ? value : n
 
 const address = {
   ver: parseAsStringLiteral(["lista"]),
-  funil: parseAsStringLiteral(["locacao"]),
+  funil: parseAsStringLiteral(["aluguel"]),
   busca: createParser({
     parse: (value) => (staysOutOfAddress(value) ? null : value),
     serialize: String,
@@ -46,11 +47,12 @@ const viewLink = createSerializer(address);
 
 export function useDealAddress() {
   const [values, setAddress] = useQueryStates(address);
+  const { data: user } = useCurrentUser();
   const { data: members, isError: membersFailed } = useAllMembers();
   const { data: labels, isError: labelsFailed } = useLabels();
   const { data: allStages, isError: stagesFailed } = useStages();
   const hasRentals = allStages?.some(isRental) ?? false;
-  const rentals = values.funil === "locacao" && (!allStages || hasRentals);
+  const rentals = values.funil === "aluguel" && (!allStages || hasRentals);
   const stages = allStages?.filter((stage) => isRental(stage) === rentals);
 
   const known = (id: string | null, options: { id: string }[] | undefined) =>
@@ -68,7 +70,7 @@ export function useDealAddress() {
     source: values.origem ?? undefined,
     property: values.imovel || undefined,
     // The board is of sales without it. The list would bring both.
-    funnel: rentals ? "rent" : hasRentals && showsList ? "sale" : undefined,
+    funnel: rentals ? "rent" : showsList && (hasRentals || user?.rent_funnel_enabled) ? "sale" : undefined,
   };
   const chosen = [person, label, values.origem, values.imovel, stage].filter(Boolean).length;
   const linkTo = (change: Partial<typeof values>) =>
@@ -88,7 +90,7 @@ export function useDealAddress() {
     boardLink: linkTo({ ver: null }),
     listLink: linkTo({ ver: "lista" }),
     salesLink: linkTo({ funil: null, etapa: null }),
-    rentalsLink: linkTo({ funil: "locacao", etapa: null }),
+    rentalsLink: linkTo({ funil: "aluguel", etapa: null }),
     clearChosen: () =>
       setAddress({ responsavel: null, etiqueta: null, origem: null, imovel: null, etapa: null, pagina: null }),
     clearAll: () =>

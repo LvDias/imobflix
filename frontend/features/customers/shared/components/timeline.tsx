@@ -25,7 +25,7 @@ import { ActivitySheet, type ActivityRecord, type SaveActivity } from "./activit
 import { formatDay, localDateTime, nearDay } from "./dates";
 import { DealLink, type DealRef } from "./deal-link";
 import { useRemovalLanding } from "@/components/shared/focus-next";
-import { historyText, reais, type HistoryChange } from "./history-text";
+import { historyText, isRental, reais, type HistoryChange, type OfFunnel } from "./history-text";
 import { LoadingRows } from "./loading-rows";
 import { LoadMore } from "./load-more";
 import { proposalState, proposalTitle, type ProposalState } from "./proposal-text";
@@ -60,14 +60,15 @@ const rowSelector = "[data-entry]";
 function describe(
   entry: TimelineEntry,
   place: TimelinePlace,
+  funnel: OfFunnel["funnel"],
 ): { Icon: LucideIcon; title: string; state?: string; text?: string | null } {
-  if (entry.type === "history") return { Icon: History, title: historyText(entry.change) };
+  if (entry.type === "history") return { Icon: History, title: historyText(entry.change, { funnel }) };
   if (entry.type === "site_form") {
     return { Icon: Globe, title: `Novo interesse pelo site: ${entry.form_name}`, text: entry.text };
   }
   const { kind, amount_cents, proposal, text } = entry;
   const Icon = recordIcons[kind];
-  if (proposal) return { Icon, title: proposalTitle(proposal, amount_cents), state: proposalState(proposal), text };
+  if (proposal) return { Icon, title: proposalTitle(proposal, amount_cents, isRental({ funnel })), state: proposalState(proposal), text };
   if (kind === "note") return { Icon, title: place === "deal" || entry.deal ? "Comentário" : "Anotação", text };
   const amount = kind === "proposal" && typeof amount_cents === "number" ? `: ${reais(amount_cents)}` : "";
   return { Icon, title: recordKindLabels[kind] + amount, text };
@@ -84,6 +85,7 @@ function byDay(entries: TimelineEntry[]) {
 
 export function Timeline({
   place,
+  funnel,
   entries,
   query,
   headingRef,
@@ -91,6 +93,8 @@ export function Timeline({
   onRemove,
 }: {
   place: TimelinePlace;
+  // Of the deal, on its own page.
+  funnel?: OfFunnel["funnel"];
   entries: TimelineEntry[] | undefined;
   query: Pick<
     UseInfiniteQueryResult<{ rows: TimelineEntry[] }>,
@@ -178,10 +182,10 @@ export function Timeline({
           <ol className="space-y-4">
             {ofDay.map((entry) => (
               <li key={entry.id} id={`${listId}-${entry.id}`} data-entry tabIndex={-1}>
-                <EntryContent entry={entry} place={place} />
+                <EntryContent entry={entry} place={place} funnel={funnel} />
                 {entry.type === "record" && entry.can_edit && !entry.proposal && (
                   <EntryActions
-                    label={`${describe(entry, place).title}, ${nearDay(date)} ${localDateTime(entry.occurred_at).time}`}
+                    label={`${describe(entry, place, funnel).title}, ${nearDay(date)} ${localDateTime(entry.occurred_at).time}`}
                     onEdit={() => {
                       sheet.current += 1;
                       setEditing(entry);
@@ -220,8 +224,8 @@ export function Timeline({
   );
 }
 
-function EntryContent({ entry, place }: { entry: TimelineEntry; place: TimelinePlace }) {
-  const { Icon, title, state, text } = describe(entry, place);
+function EntryContent({ entry, place, funnel }: { entry: TimelineEntry; place: TimelinePlace } & OfFunnel) {
+  const { Icon, title, state, text } = describe(entry, place, funnel);
   const { time } = localDateTime(entry.occurred_at);
   return (
     <div className="flex gap-3">

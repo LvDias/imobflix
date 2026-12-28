@@ -123,7 +123,7 @@ export function DealPage({
                   : "Você não tem permissão para ver este negócio."
                 : deal && (deal.property_title || "Imóvel não informado")
             }
-            before={<BackLink href={dealsPath}>Negócios</BackLink>}
+            before={<BackLink href={deal && isRental(deal) ? `${dealsPath}?funil=aluguel` : dealsPath}>Negócios</BackLink>}
             details={deal && <DealDetails deal={deal} customer={mainPartyOf(deal)} stage={stage} />}
             actions={
               deal &&
@@ -293,7 +293,7 @@ function OpenDeal({
             )}
             <OpenBlocks>
               <FollowUpsBlock {...sections.followUps} place={{ deal_id: id }} />
-              <TimelineSection {...sections.timeline} dealId={id} />
+              <TimelineSection {...sections.timeline} deal={deal} />
             </OpenBlocks>
           </div>
           <div className="min-w-0 space-y-6">

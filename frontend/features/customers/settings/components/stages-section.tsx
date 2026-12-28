@@ -66,8 +66,8 @@ export function StagesSection({ funnel }: { funnel?: "rent" }) {
   if (rentals && stages.length === 0) return null;
   return (
     <RecordSection
-      id={rentals ? "etapas-de-locacao" : "etapas"}
-      title={rentals ? "Etapas de locação" : "Etapas"}
+      id={rentals ? "etapas-de-aluguel" : "etapas"}
+      title={rentals ? "Etapas de aluguel" : "Etapas"}
       headingRef={headingRef}
     >
       {!canManage && (
@@ -104,7 +104,7 @@ export function StagesSection({ funnel }: { funnel?: "rent" }) {
             </p>
             {canManage && stages.length < maxStages && (
               <NewItemForm
-                label={rentals ? "Nova etapa de locação" : "Nova etapa"}
+                label={rentals ? "Nova etapa de aluguel" : "Nova etapa"}
                 noun="etapa"
                 schema={stageSchema}
                 onFailure={(error) => reportFailure(error, addKey, "a etapa foi adicionada")}
@@ -161,7 +161,7 @@ function StageRow({
   const [refusal, setRefusal] = useState<string>();
   const rental = isRental(stage);
   // Two stages may have one name, each in its funnel.
-  const item = rental ? `${name}, de locação` : name;
+  const item = rental ? `${name}, de aluguel` : name;
   const documentation = kind === "documentation" && !rental;
 
   function moveBy(by: 1 | -1) {
@@ -249,7 +249,7 @@ function StageRow({
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
           <span>
             {refusal}{" "}
-            <Link href={`/negocios?ver=lista${rental ? "&funil=locacao" : ""}&etapa=${id}`} className="text-primary underline">
+            <Link href={`/negocios?ver=lista${rental ? "&funil=aluguel" : ""}&etapa=${id}`} className="text-primary underline">
               Ver negócios <span className="sr-only">da etapa {name}</span>
             </Link>
           </span>

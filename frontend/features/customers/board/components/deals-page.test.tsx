@@ -225,12 +225,12 @@ describe("DealsPage", () => {
       expect(await screen.findByRole("region", { name: "Visita" })).toBeInTheDocument();
       expect(asked.every((search) => !search.includes("funnel"))).toBe(true);
       const choice = within(await screen.findByRole("navigation", { name: "Funil" }));
-      expect(choice.getByRole("link", { name: "Venda" })).toHaveAttribute("aria-current", "true");
-      expect(choice.getByRole("link", { name: "Locação" })).toHaveAttribute("href", "/negocios?funil=locacao");
+      expect(choice.getByRole("link", { name: "Vendas" })).toHaveAttribute("aria-current", "true");
+      expect(choice.getByRole("link", { name: "Aluguel" })).toHaveAttribute("href", "/negocios?funil=aluguel");
     });
 
     it("shows the rentals of the address, and offers no stage of the other funnel", async () => {
-      open("?funil=locacao");
+      open("?funil=aluguel");
       expect(await screen.findByRole("region", { name: "Contrato" })).toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Visita" })).not.toBeInTheDocument();
       expect(asked).toContain("?funnel=rent");
@@ -238,6 +238,12 @@ describe("DealsPage", () => {
       const sheet = within(await screen.findByRole("dialog"));
       expect(await sheet.findByRole("radio", { name: "Contrato" })).toBeInTheDocument();
       expect(sheet.queryByRole("radio", { name: "Visita" })).not.toBeInTheDocument();
+    });
+
+    it("leads to the stages of the funnel that is shown", async () => {
+      open("?funil=aluguel", { permissions: ["customer:read", "customer:write", "workspace:write"] });
+      await screen.findByRole("region", { name: "Contrato" });
+      expect(screen.getByRole("link", { name: "Editar etapas" })).toHaveAttribute("href", "/configuracoes/funil#etapas-de-aluguel");
     });
 
     it("asks the list for one funnel at a time", async () => {
@@ -254,7 +260,7 @@ describe("DealsPage", () => {
           return HttpResponse.json({ data: { id: "z", version: 1, stage_id: "novo-l" } }, { status: 201 });
         }),
       );
-      turnOn(open(`?funil=locacao&novo=1&cliente=${labelId}`));
+      turnOn(open(`?funil=aluguel&novo=1&cliente=${labelId}`));
       const sheet = within(await screen.findByRole("dialog"));
       await userEvent.click(await sheet.findByRole("radio", { name: "Alugar" }));
       await fill(sheet.getByLabelText("Aluguel por mês em reais (opcional)"), "2.000,00");
@@ -264,7 +270,7 @@ describe("DealsPage", () => {
     });
 
     it("keeps the rentals and takes no other after it is turned off", async () => {
-      open("?funil=locacao");
+      open("?funil=aluguel");
       expect(await screen.findByRole("link", { name: "Cliente r" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Novo negócio" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /^Adicionar negócio/ })).not.toBeInTheDocument();

@@ -16,7 +16,7 @@ pub const PLAN_WITHOUT_DEVELOPMENT: &str = "Escolha primeiro o empreendimento de
 pub fn no_link_in_a_rental() -> UseCaseError {
     UseCaseError::validation(
         "property_id",
-        "Por enquanto, um negócio de locação não é ligado ao cadastro de imóveis. Escreva o título do imóvel.",
+        "Por enquanto, um negócio de aluguel não é ligado ao cadastro de imóveis. Escreva o título do imóvel.",
     )
 }
 
@@ -39,7 +39,7 @@ pub async fn property_to_link(
     }
     if !property.is_for_sale {
         return Err(refuse(
-            "Este imóvel é só para locação. Por enquanto, os negócios são só de venda.",
+            "Este imóvel é só para locação, e este negócio é de venda.",
         ));
     }
     Ok(property)

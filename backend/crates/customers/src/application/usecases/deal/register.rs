@@ -152,7 +152,7 @@ impl RegisterDealUseCase {
             if !self.rent_funnel_enabled {
                 return Err(UseCaseError::validation(
                     "stage_id",
-                    "O funil de locação não recebe negócios novos.",
+                    "O funil de aluguel não recebe negócios novos.",
                 ));
             }
             if link.iter().any(Option::is_some) {

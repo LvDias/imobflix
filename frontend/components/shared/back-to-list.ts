@@ -8,7 +8,7 @@ function cameFrom(path: string) {
   const { navigation }: HistoryWindow = window;
   const index = navigation?.currentEntry?.index ?? 0;
   const previous = navigation?.entries()[index - 1]?.url;
-  return Boolean(previous) && new URL(String(previous)).pathname === path;
+  return Boolean(previous) && new URL(String(previous)).pathname === path.split("?")[0];
 }
 
 // Returns to the list as it was, with its filters and page, when the person came from it.

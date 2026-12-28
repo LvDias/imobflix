@@ -121,6 +121,16 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
         title="Negócios"
         actions={
           <div className="flex flex-wrap gap-2">
+            {deals.hasRentals && (
+              <nav aria-label="Funil" className="flex large-text:flex-wrap">
+                <ViewLink href={deals.salesLink} active={!rentals}>
+                  Vendas
+                </ViewLink>
+                <ViewLink href={deals.rentalsLink} active={rentals}>
+                  Aluguel
+                </ViewLink>
+              </nav>
+            )}
             <Button asChild variant="outline" className="h-11 md:h-9">
               <Link href="/agenda">
                 <CalendarDays aria-hidden />
@@ -135,7 +145,7 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
             )}
             {canEditStages && (
               <Button asChild variant="outline" className="h-11 md:h-9">
-                <Link href="/configuracoes/funil#etapas">
+                <Link href={`/configuracoes/funil#${rentals ? "etapas-de-aluguel" : "etapas"}`}>
                   <Settings2 aria-hidden />
                   Editar etapas
                 </Link>
@@ -148,16 +158,6 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
         <div className="min-w-0 flex-1 lg:max-xl:contents">
           <DealFilters deals={deals} searchRef={searchRef} open={filtering} onOpenChange={setFiltering} />
         </div>
-        {deals.hasRentals && (
-          <nav aria-label="Funil" className="flex lg:mt-7 large-text:flex-wrap">
-            <ViewLink href={deals.salesLink} active={!rentals}>
-              Venda
-            </ViewLink>
-            <ViewLink href={deals.rentalsLink} active={rentals}>
-              Locação
-            </ViewLink>
-          </nav>
-        )}
         <nav aria-label="Ver negócios em" className="flex lg:mt-7 large-text:flex-wrap">
           <ViewLink href={deals.boardLink} active={!showsList}>
             <KanbanSquare aria-hidden />

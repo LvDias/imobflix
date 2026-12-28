@@ -109,6 +109,14 @@ describe("Timeline", () => {
     expect(screen.getAllByRole("button", { name: /^(Editar|Remover)/ })).toHaveLength(2);
   });
 
+  it("says a rental in its own words", () => {
+    const entry = (change: HistoryChange) => historyText(change, { funnel: "rent" });
+    expect(entry({ kind: "party_added", name: "Bia", role: "buyer" })).toBe("Participante adicionado: Bia (Inquilino)");
+    expect(entry({ kind: "deal_closed" })).toBe("Negócio marcado como alugado");
+    expect(entry({ kind: "deal_lost", reason: "bought_elsewhere" })).toBe("Negócio perdido: Alugou com outra pessoa");
+    expect(historyText({ kind: "deal_closed" })).toBe("Negócio fechado");
+  });
+
   it("calls a note a comment on a deal", () => {
     renderSignedIn(<Example first={[note]} place="deal" />);
     expect(screen.getByText("Comentário")).toBeInTheDocument();

@@ -90,7 +90,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         read(
             "list_stages",
-            "Etapas do funil, na ordem, com o identificador que list_deals usa. funnel rent: do funil de locação.",
+            "Etapas do funil, na ordem, com o identificador que list_deals usa. funnel rent: do funil de aluguel.",
             "/api/stages",
             &[],
             &[],

@@ -161,7 +161,7 @@ impl Funnel {
         if self.stages.is_empty() {
             return Err(UseCaseError::validation(
                 "funnel",
-                "Esta conta não tem o funil de locação.",
+                "Esta conta não tem o funil de aluguel.",
             ));
         }
         Ok(())
