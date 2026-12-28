@@ -3,7 +3,7 @@ mod asking;
 mod opening;
 mod reading;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use shared_kernel::{
@@ -30,7 +30,7 @@ pub struct SentRequest {
 
 pub struct SentCaptor {
     pub broker: Broker,
-    /// Only while the address is released.
+    /// Only while the address is released, and with the numbers of the two accounts as when it was asked.
     pub whatsapp: Option<String>,
 }
 
@@ -93,6 +93,32 @@ impl AddressRequests {
             .collect())
     }
 
+    /// The ones among these whose two accounts have the numbers of when it was asked (criterion 29), in one reading.
+    pub async fn with_numbers_of_now(
+        &self,
+        requests: &[AddressRequest],
+    ) -> Result<BTreeSet<Uuid>, UseCaseError> {
+        let accounts: BTreeSet<Uuid> = requests
+            .iter()
+            .flat_map(|request| {
+                [
+                    Some(request.captor_workspace_id),
+                    request.asker_workspace_id,
+                ]
+            })
+            .flatten()
+            .collect();
+        let accounts: Vec<Uuid> = accounts.into_iter().collect();
+        let numbers = self.ports.brokers.access_epochs(&accounts).await?;
+        let is_same = |request: &&AddressRequest| {
+            let asker = request.asker_workspace_id;
+            numbers.get(&request.captor_workspace_id) == Some(&request.captor_epoch)
+                && asker.is_some_and(|asker| numbers.get(&asker) == Some(&request.asker_epoch))
+        };
+        let same = requests.iter().filter(is_same);
+        Ok(same.map(|request| request.id).collect())
+    }
+
     async fn member(&self, actor: &Actor) -> Result<Uuid, UseCaseError> {
         let (workspace_id, user_id) = (actor.workspace_id(), actor.user_id());
         let member_id = self.ports.brokers.member_of(workspace_id, user_id).await?;
@@ -127,13 +153,14 @@ impl AddressRequests {
             .map(|(captor, _)| captor.workspace_id)
             .collect();
         let whatsapps = self.participants.whatsapps(&to_talk_to).await?;
+        let same = self.with_numbers_of_now(&requests).await?;
         let sent = requests.into_iter().map(|request| {
             let captor = captors.get(&request.offer_id);
             let captor = captor.map(|(captor, broker)| SentCaptor {
                 broker: broker.clone(),
                 whatsapp: whatsapps
                     .get(&captor.workspace_id)
-                    .filter(|_| request.is_released())
+                    .filter(|_| request.is_released() && same.contains(&request.id))
                     .cloned(),
             });
             SentRequest { request, captor }
@@ -164,11 +191,10 @@ impl AddressRequests {
         if !now.had_authorization {
             return Ok(Some(EndCause::AuthorizationOrOwner));
         }
-        let captor = request.captor_workspace_id;
-        let numbers = self.ports.brokers.access_epochs(&[captor, asker]).await?;
-        let is_same = numbers.get(&captor) == Some(&request.captor_epoch)
-            && numbers.get(&asker) == Some(&request.asker_epoch);
-        Ok((!is_same).then_some(EndCause::Participation))
+        let same = self
+            .with_numbers_of_now(std::slice::from_ref(request))
+            .await?;
+        Ok(same.is_empty().then_some(EndCause::Participation))
     }
 }
 

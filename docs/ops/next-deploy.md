@@ -170,7 +170,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 | Free disk | From this version on, no file can be sent while the disk has less than 20% free: photos of the profile, files of customers and statements too. Everything else goes on, and the file of a request to erase a customer still enters until 10% are free. `ALERT_EMAIL` is told once a day from 25% free down |
 | Site | **From `07fa991c`:** the pages answer only GET and HEAD. A form sent before its page was ready opens the same page again, and any other method gets 405; the API stays as it was |
 
-**Turn the chat on (`ANTHROPIC_API_KEY` and the five `ASSISTANT_…`) only in a deploy after this one**, once the new version is on the air and checked.
+**Turn the chat and "Melhorar com IA" on (`ANTHROPIC_API_KEY` and `ASSISTANT_WORKSPACES`; the others have a default, in `deploy.md`, section 2) only in a deploy after this one**, once the new version is on the air and checked.
 
 **Before turning the chat on,** ask one question through the public address and see the lines arrive one by one: a proxy in front of Caddy must neither hold `application/x-ndjson` until the end nor close a response that stays silent for 60 seconds.
 

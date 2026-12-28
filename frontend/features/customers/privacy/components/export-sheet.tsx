@@ -195,7 +195,7 @@ function ExportForm({
               <TriangleAlert className="text-warning!" aria-hidden />
               <AlertDescription className="text-foreground">
                 {who} chegou por indicação. O arquivo diz que a conta sabe quem indicou, mas não traz o nome. Se ela
-                perguntar quem foi, responda.
+                perguntar quem foi, não informe o nome por enquanto: ele é dado de outra pessoa.
               </AlertDescription>
             </Alert>
           ))}

@@ -59,6 +59,7 @@ mod captor_notices;
 mod catalogue;
 mod catalogue_operation;
 mod catalogue_tables;
+mod cited_files;
 mod cleanup;
 mod closing_owners;
 mod commissions;
