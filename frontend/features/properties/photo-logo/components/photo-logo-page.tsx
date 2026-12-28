@@ -2,7 +2,7 @@
 
 import { House, Images } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, maybeDone, retryAdvice } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
@@ -91,6 +91,7 @@ function LogoCard({ logo }: { logo: PhotoLogo }) {
   const save = useSaveLogo();
   const removal = useRemoveLogo();
   const readLogoAgain = useReadLogoAgain();
+  const { closed, onClosed } = useWhenClosed();
   const saidLate = useLateFailure(undefined, { name: title, recordId: "photo-logo" });
   const picked = can_change ? chosen : undefined;
   const busy = save.isPending || removal.isPending;
@@ -220,8 +221,15 @@ function LogoCard({ logo }: { logo: PhotoLogo }) {
                 inputRef.current?.click();
               }}
             >
-              {picked ? "Escolher outra" : logo_url ? "Trocar" : "Escolher logo"}
-              {!picked && logo_url && <span className="sr-only"> logo</span>}
+              {picked ? (
+                "Escolher outra"
+              ) : logo_url ? (
+                <>
+                  Trocar <span className="sr-only">logo</span>
+                </>
+              ) : (
+                "Escolher logo"
+              )}
             </Button>
             {picked && (
               <Button
@@ -248,10 +256,12 @@ function LogoCard({ logo }: { logo: PhotoLogo }) {
                 title="Remover a logo?"
                 description="Ela sai das fotos, novas e antigas. As fotos originais continuam guardadas."
                 confirmLabel="Remover logo"
+                // The answer takes this question away. While it is still leaving, the focus would be lost with it.
                 onConfirm={() => {
                   startOver();
-                  void run(removal.mutateAsync(version), "Logo removida.");
+                  void run(closed().then(() => removal.mutateAsync(version)), "Logo removida.");
                 }}
+                onClosed={onClosed}
                 headingRef={chooseRef}
               />
             )}
