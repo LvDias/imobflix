@@ -134,7 +134,7 @@ struct AccountExportBody {
 }
 
 impl AccountExportBody {
-    fn from_ip(self, client_ip: &ClientIp) -> Confirmation {
+    fn confirmation(self, client_ip: &ClientIp) -> Confirmation {
         Confirmation {
             current_password: self.current_password,
             code: self.code,
@@ -193,7 +193,7 @@ async fn request_account_export(
 ) -> Result<(StatusCode, Json<AccountExportResponse>), UseCaseError> {
     let Json(body) = body?;
     let export = finish_even_if_disconnected(async move {
-        let request = body.from_ip(&client_ip);
+        let request = body.confirmation(&client_ip);
         state.request.handle(&actor, &user, request).await
     })
     .await?;
@@ -230,7 +230,7 @@ async fn download_account_export(
 ) -> Result<Response, UseCaseError> {
     let Json(body) = body?;
     let file = finish_even_if_disconnected(async move {
-        let request = body.from_ip(&client_ip);
+        let request = body.confirmation(&client_ip);
         state.download.handle(&actor, &user, request).await
     })
     .await?;
