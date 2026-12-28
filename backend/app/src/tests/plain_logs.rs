@@ -173,7 +173,7 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
 async fn the_start_says_what_counts_and_nothing_secret() {
     let line = async |auth: AuthConfig, departures, has_referrals, has_chat| {
         let sites = SiteSwitches {
-            is_enabled: has_chat,
+            is_enabled: true,
             accounts: SiteAccounts::Only([Uuid::now_v7()].into()),
             is_indexed: true,
         };
@@ -214,7 +214,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         ..auth_config()
     };
 
-    // The three that need the properties are turned on, and do not count without them.
+    // The ones that need the properties are turned on, and do not count without them.
     let without_properties = AuthConfig {
         sign_up_open: false,
         terms: TermsSchedule::parse("1.0@2027-01-15").unwrap(),

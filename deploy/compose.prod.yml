@@ -211,7 +211,9 @@ services:
       CONTRACT_TEMPLATES_ENABLED: ${CONTRACT_TEMPLATES_ENABLED:-true}
       CONTRACT_EXTRA_FIELDS_ENABLED: ${CONTRACT_EXTRA_FIELDS_ENABLED:-true}
       AGENCY_PROPERTIES_ENABLED: ${AGENCY_PROPERTIES_ENABLED:-false}
-      BROKER_SITES_ENABLED: ${BROKER_SITES_ENABLED:-false}
+      # The accounts below, by id and never by name, and nobody else. Emptying the list in the panel brings this one back:
+      # what stops every site is `false` in BROKER_SITES_ENABLED.
+      BROKER_SITES_ENABLED: ${BROKER_SITES_ENABLED:-true}
       BROKER_SITES_WORKSPACES: ${BROKER_SITES_WORKSPACES:-}
       BROKER_SITES_INDEXED: ${BROKER_SITES_INDEXED:-false}
       CATALOGUE_ENABLED: ${CATALOGUE_ENABLED:-false}
