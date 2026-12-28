@@ -1,6 +1,6 @@
 # Public site of a broker: first release
 
-**Status, 2026-12-27: built and switched off, for sale and for rent, W1 to W3. W4, search engines, is built only in part:** the titles, the canonical, the preview of a link and, in the API, what each page and the sitemap need. `robots.txt`, the `sitemap.xml` that a search engine reads and the structured data are not built, and every page has `noindex`. This version refuses `BROKER_SITES_ENABLED=true` outside development. Where the code or a later decision differs from the version of 2026-12-26, the text below is the corrected one, and "Decided while building" lists what changed. The nine questions of the first version are answered, at the end. What a lawyer or the council still has to read is marked **[confirmar]**: it holds turning the site on for real customers, and does not hold writing it. `security-qa` reads each public part before it is turned on. Track: Full (migrations, isolation, public surface). Screens: `screens/my-site.md` and `screens/broker-site-*.md`. How the pages are arranged: `site-templates.md`.
+**Status, 2026-12-28: built, for sale and for rent, W1 to W3, and open in production only for accounts chosen by hand. The first is the one of the product owner, with invented data; real customers wait for the lawyer. W4, search engines, is built only in part:** the titles, the canonical, the preview of a link and, in the API, what each page and the sitemap need. `robots.txt`, the `sitemap.xml` that a search engine reads and the structured data are not built, and every page has `noindex`. This version refuses `BROKER_SITES_INDEXED=true` outside development. Where the code or a later decision differs from the version of 2026-12-26, the text below is the corrected one, and "Decided while building" lists what changed. The nine questions of the first version are answered, at the end. What a lawyer or the council still has to read is marked **[confirmar]**: it holds putting the account of a real customer in the list, and does not hold writing it. `security-qa` reads each public part before it is turned on. Track: Full (migrations, isolation, public surface). Screens: `screens/my-site.md` and `screens/broker-site-*.md`. How the pages are arranged: `site-templates.md`.
 
 Goal: a broker who already keeps properties in Imobflix turns on a site of their own, with the properties for sale and for rent that they choose, and who asks for contact there becomes a card in Novo.
 
@@ -341,7 +341,7 @@ Panel, with `Actor` and `workspace:write`:
 38. The photo route receives only `public_key`. It finds the row, **passes the gate of the site and of the listing**, and streams the prepared version from the private storage. No path of the storage is accepted or shown, the original is never read, and the bucket stays private. Widths: the ones that the photo has; another is 404.
     - So there is **no second copy to erase**: a property that leaves takes its photos with it, and P 80 stays for the portals, which need files that last. [R, to be read by `security-qa`]
     - `public_key` is random, says nothing of the property, and is new when the photo is chosen again.
-    - Memory: a photo or a portrait goes from the storage to the visitor in pieces, by `Storage::open`. **Measure with 40 visitors before turning on.**
+    - Memory: a photo or a portrait goes from the storage to the visitor in pieces, by `Storage::open`. **Measured with 40 visitors before an account enters the list:** criterion 66.
     - The API has up to 60 seconds to hand a photo over to the proxy. Then it closes that connection if the proxy is still not taking the rest, and the photo arrives cut.
     - Up to 60 photos on their way for each IP, and 400 in all. Beyond: 429 for the IP and 503 for all, with `Retry-After`. Each one counts until its connection with the proxy ends, and not only until the API finished writing.
     - **The time and the places are of the connection between the API and the proxy,** not of how long the visitor takes: what the proxy already took no longer counts here. They depend on one connection for each request, `keepalive off` in the Caddyfile.
@@ -376,12 +376,12 @@ Panel, with `Actor` and `workspace:write`:
 
 ### Switches
 
-50. All start off, and a value that is not valid stops the API, as the others:
+50. In production the site starts on for the accounts of the list, and for nobody else. A value that is not valid stops the API, as the others:
 
 | Variable | Effect |
 |---|---|
-| `BROKER_SITES_ENABLED` | `true` or `false`. In this version `true` stops the API outside development. Off: no menu, routes of the panel and public ones answer 404. What was stored is still refreshed, erased and restored |
-| `BROKER_SITES_WORKSPACES` | the accounts that may have a site, separated by commas, by id. `*` only with the review of the CRECI on, and it is not everybody: `creci-review.md`, criterion 33. Empty: none. **An account only enters after our team looked at the CRECI card and at the page of the council** **[Q2]**. The steps go to `docs/ops/` |
+| `BROKER_SITES_ENABLED` | `true` or `false`. On by itself in production. **`false` is the emergency stop of every site.** Off, and also on for who is not in the list: no menu, routes of the panel and public ones answer 404. What was stored is still refreshed, erased and restored |
+| `BROKER_SITES_WORKSPACES` | the accounts that may have a site, separated by commas, by id. `*` only with the review of the CRECI on, and it is not everybody: `creci-review.md`, criterion 33. Empty: none. **The version brings the list, in `deploy/compose.prod.yml`,** and a value in the panel takes its place whole. Emptying it in the panel brings the one of the version back, so it stops nothing. **An account only enters after our team looked at the CRECI card and at the page of the council** **[Q2]**. The steps go to `docs/ops/` |
 | `BROKER_SITES_INDEXED` | search engines (W4). In this version `true` stops the API outside development. Off: `noindex` in every page of every site. It stays off until the legal reading and the final Terms **[Q9]** |
 
 `GET /api/me` gains `site_enabled`, true only when that account may use it.
@@ -446,7 +446,8 @@ Beside the rules above, which are criteria too:
 63. Site that never existed, off, suspended, closed, out of the list and with the CRECI suspended: same status, same body, same headers.
 64. Visitor, signed-in owner and somebody signed in to another account get the same bytes.
 65. Changing the price or the rent in the panel shows the new one in the next request of the site.
-66. 40 visitors at once: the panel keeps its time in p95, and the API stays under its memory limit.
+66. 40 visitors at once, opening pages and photos for two minutes, while 180 connections from three other addresses take a photo and hardly read it: every page opens, no container stops, the API stays under 80% of its memory limit, and the panel answers in p95 in up to 150 ms, or twice what it took alone when that is more. Measured on the production images and limits by `.github/workflows/site-visitors.yml`.
+    - A broker out of the list, with the switch on, has no "Meu site" in the menu, no page at `/meu-site`, and 404 in every route of the panel and of the site.
 67. Largest image of a property in up to 2.5 s in a simulated 4G phone, in the production build.
 68. **Sale and rent:** for a property for both, with one authorization of each, ending one leaves the page with the other, and no public answer, HTML, count, filter, order or structured data has the price of the one that ended. The same with one authorization for both, ended: the page is out. No list has the two purposes. One only for rent never shows "Aceita financiamento".
 69. axe without failures in each page and each colour; keyboard only; 320 px with text at 200%; 360, 768, 1024 and 1280 px.
